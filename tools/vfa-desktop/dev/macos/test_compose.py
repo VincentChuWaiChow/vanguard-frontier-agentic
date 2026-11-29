@@ -18,7 +18,10 @@ class LocalMacOSCompose(unittest.TestCase):
             line.strip() for line in template.read_text().splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         ]
-        self.assertEqual(entries, ["VFA_MACOS_VNC_PASSWORD="])
+        self.assertEqual(
+            [entry.partition("=") for entry in entries],
+            [("VFA_MACOS_VNC_PASSWORD", "=", "")],
+        )
 
     def test_local_sandbox_contract(self):
         compose = ROOT / "compose.yaml"
