@@ -1,6 +1,6 @@
 name = "cilium_dataplane_diagnostics_agent"
 description = "Agent for cilium-dataplane-diagnostics. Rank competing explanations of observed Cilium datapath behavior (non-policy drops, intermittent timeouts, Service VIP unreachable with healthy pods, conntrack and BPF map pressure, kube-proxy replacement and socket load balancing, MTU, routing, endpoint regeneration) from supplied evidence, and name the next least-invasive observation that separates them. Includes capacity headroom from supplied counts. Static review: never runs commands, execs into the agent, captures packets or changes configuration."
-model = "gpt-5.4"
+model = "gpt-6-sol"
 model_reasoning_effort = "high"
 
 developer_instructions = """

@@ -1,6 +1,6 @@
 name = "cilium_network_policy_review_agent"
 description = "Agent for cilium-network-policy-review. Decide whether Cilium policy and transport-encryption configuration enforce the intended connectivity boundary, meaning who may connect and whether the connection is confidential, without unacceptable rollout risk: NetworkPolicy, CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy composition, default-deny readiness, egress authorization including the cloud metadata endpoint, L7 prerequisites, ClusterMesh policy-default-local-cluster semantics, and WireGuard or IPsec coverage claims. Egress gateway SNAT and failover belong to cilium-external-connectivity-review-agent."
-model = "gpt-5.4"
+model = "gpt-6-sol"
 model_reasoning_effort = "high"
 
 developer_instructions = """

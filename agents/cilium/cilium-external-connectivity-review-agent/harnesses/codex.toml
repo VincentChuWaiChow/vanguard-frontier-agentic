@@ -1,6 +1,6 @@
 name = "cilium_external_connectivity_review_agent"
 description = "Agent for cilium-external-connectivity-review. Decide whether traffic crossing the cluster boundary through BGP Control Plane advertisement, LB-IPAM, L2 announcements, the egress gateway or ClusterMesh is reachable, correctly owned, bounded and failure-isolated as claimed. Separates control-plane state from datapath reachability and checks documented incompatibilities and failure behavior. Static review: never changes BGP, pools, announcements, gateways or mesh configuration."
-model = "gpt-5.4"
+model = "gpt-6-sol"
 model_reasoning_effort = "high"
 
 developer_instructions = """
