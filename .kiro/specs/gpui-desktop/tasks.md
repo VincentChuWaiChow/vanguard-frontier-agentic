@@ -143,7 +143,7 @@ tasks or bypass their dependencies.
 
 - [ ] 2.1 Define portable process contracts and the controlled helper
   - Depends: 1.2, 1.5, 1.6
-  - Paths: tools/vfa-tui/src/subprocess/; tools/vfa-tui/tests/support/process_helper.rs; tools/vfa-tui/tests/process_contracts.rs
+  - Paths: tools/vfa-tui/src/subprocess/; tools/vfa-tui/tests/support/process_helper.rs; tools/vfa-tui/tests/support/process_cases.rs; tools/vfa-tui/tests/process_contracts.rs; tools/vfa-desktop/tests/process_contracts.rs
   - Design: D5, D7, D10
   - Requirements: R9.1-R9.3, R9.8, R12.3, R15.3-R15.5
   - Verification: V6, V11
@@ -154,6 +154,7 @@ tasks or bypass their dependencies.
   - Installation-free preparation: Typed ProgramSpec/additive launcher and finite std-only helper may proceed using verified core/runtime portions; native/both-consumer and full task dependencies remain pending.
   - Preparation evidence: evals/task-2.1.md; real typed launches/finite helper and package checks pass in engine modes; native/full dependencies remain pending and full task unchecked.
   - Finite-tree continuation: The already permitted std-only fixture now exercises bounded, fully joined parent/child/grandchild chains with actual exit observations. Evidence: evals/task-2.1-finite-tree.md. This is not OS descendant ownership or full task completion.
+  - Shared ProgramSpec continuation: The user's subsequent continue/commit/push request admits test-only extraction into tools/vfa-tui/tests/support/process_cases.rs and a tools/vfa-desktop/tests/process_contracts.rs wrapper. Existing validation/native-representation cases and a finite direct-command fixture execute under both consumer locks. Async executor/tree/cancellation parity, native OS ownership and full dependencies remain pending. Evidence: evals/task-2.1-dual-lock.md; full task unchecked.
 
 - [ ] 2.2 Implement and verify Unix descendant ownership
   - Depends: 2.1

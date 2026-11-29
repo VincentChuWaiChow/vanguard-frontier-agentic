@@ -2,76 +2,27 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use vfa_tui::subprocess::program::{ProgramError, ProgramSpec};
 use vfa_tui::subprocess::{SubprocessExecutor, SubprocessHandle};
 
-struct Helper {
-    _temp: TempDir,
-    executable: PathBuf,
-    cwd: PathBuf,
-}
+#[path = "support/process_cases.rs"]
+mod process_cases;
 
-impl Helper {
-    fn compile() -> Self {
-        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let artifacts = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .unwrap_or_else(|| manifest.join("target"))
-            .join("process-contract-fixtures");
-        std::fs::create_dir_all(&artifacts).unwrap();
-        let temp = tempfile::tempdir_in(artifacts).unwrap();
-        let root = temp.path().canonicalize().unwrap();
-        let directory = root.join("helper Ω 空 spaces");
-        std::fs::create_dir(&directory).unwrap();
-        let executable =
-            directory.join(format!("controlled-helper{}", std::env::consts::EXE_SUFFIX));
-        let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
-        let output = Command::new(compiler)
-            .current_dir(manifest)
-            .args(["--edition=2021", "--crate-name=vfa_process_contract_helper"])
-            .arg(manifest.join("tests/support/process_helper.rs"))
-            .arg("-o")
-            .arg(&executable)
-            .output()
-            .expect("an installed compiler is required; never skip or install a helper compiler");
-        assert!(
-            output.status.success(),
-            "helper compilation failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let cwd = root.join("selected cwd Ω 空 ; literal");
-        std::fs::create_dir(&cwd).unwrap();
-        Self {
-            _temp: temp,
-            executable,
-            cwd,
-        }
-    }
+use process_cases::Helper;
 
-    fn spec(
-        &self,
-        arguments: Vec<OsString>,
-        environment: Vec<(OsString, OsString)>,
-    ) -> ProgramSpec {
-        // Explicit Windows loader context only; never ambient inheritance in
-        // ProgramSpec. Other caller-selected keys remain absent.
-        #[cfg(windows)]
-        let environment = {
-            let mut environment = environment;
-            if let Some(root) = std::env::var_os("SystemRoot") {
-                environment.push((OsString::from("SystemRoot"), root));
-            }
-            environment
-        };
-        ProgramSpec::resolve(&self.executable, arguments, &self.cwd, environment).unwrap()
-    }
+fn helper() -> Helper {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let artifacts = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| manifest.join("target"))
+        .join("process-contract-fixtures");
+    let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+    Helper::compile(manifest, &artifacts, &compiler)
 }
 
 async fn lines(
@@ -101,7 +52,7 @@ async fn lines(
 
 #[tokio::test]
 async fn typed_launch_preserves_literal_native_argv_cwd_and_explicit_environment() {
-    let helper = Helper::compile();
+    let helper = helper();
     let marker = helper.cwd.join("injected-marker");
     let values = [
         "space argument",
@@ -149,7 +100,7 @@ async fn typed_launch_preserves_literal_native_argv_cwd_and_explicit_environment
 
 #[tokio::test]
 async fn typed_launch_returns_real_nonzero_exit_and_both_finite_streams() {
-    let helper = Helper::compile();
+    let helper = helper();
     let spec = helper.spec(vec!["exit".into(), "37".into()], Vec::new());
     let mut handle = SubprocessExecutor::spawn_spec(&spec, Duration::from_secs(10))
         .await
@@ -168,7 +119,7 @@ async fn typed_launch_returns_real_nonzero_exit_and_both_finite_streams() {
 
 #[tokio::test]
 async fn controlled_stdin_gate_proves_delay_and_child_is_reaped() {
-    let helper = Helper::compile();
+    let helper = helper();
     let spec = helper.spec(vec!["gate-exit".into(), "23".into()], Vec::new());
     // Only this explicit fixture driver overrides typed stdin-null with a pipe.
     // No speculative stdin API is added to the old owned subprocess handle.
@@ -262,7 +213,7 @@ async fn finite_helper_output(helper: &Helper, arguments: &[&str]) -> (u32, i32,
 
 #[tokio::test]
 async fn controlled_tree_observes_every_join_before_parent_exit() {
-    let helper = Helper::compile();
+    let helper = helper();
     for depth in [0, 2, 3] {
         for code in [0, 37] {
             let (pid, status, stdout, stderr) =
@@ -340,7 +291,7 @@ async fn controlled_tree_observes_every_join_before_parent_exit() {
 
 #[tokio::test]
 async fn controlled_tree_rejects_invalid_inputs_before_any_tree_starts() {
-    let helper = Helper::compile();
+    let helper = helper();
     for arguments in [
         vec!["tree"],
         vec!["tree", "2"],
@@ -367,199 +318,27 @@ async fn controlled_tree_rejects_invalid_inputs_before_any_tree_starts() {
 
 #[test]
 fn invalid_paths_arguments_and_environment_fail_without_execution() {
-    let fixture = tempfile::tempdir().unwrap();
-    let cwd = fixture.path().canonicalize().unwrap();
-    let executable = std::env::current_exe().unwrap().canonicalize().unwrap();
-    let resolve = |exe: &Path, args, dir: &Path, environment| {
-        ProgramSpec::resolve(exe, args, dir, environment)
-    };
-    assert!(matches!(
-        resolve(Path::new("relative"), Vec::new(), &cwd, Vec::new()),
-        Err(ProgramError::RelativePath { .. })
-    ));
-    assert!(resolve(
-        &cwd.join("missing-executable"),
-        Vec::new(),
-        &cwd,
-        Vec::new()
-    )
-    .is_err());
-    assert!(matches!(
-        resolve(&cwd, Vec::new(), &cwd, Vec::new()),
-        Err(ProgramError::NotExecutable)
-    ));
-    assert!(matches!(
-        resolve(&executable, Vec::new(), &executable, Vec::new()),
-        Err(ProgramError::NotDirectory)
-    ));
-    assert!(resolve(
-        &executable,
-        Vec::new(),
-        &cwd.join("missing-directory"),
-        Vec::new()
-    )
-    .is_err());
-    assert!(matches!(
-        resolve(
-            &executable,
-            vec![OsString::from("bad\0argument")],
-            &cwd,
-            Vec::new()
-        ),
-        Err(ProgramError::Nul { field: "argument" })
-    ));
-    let nul_path = cwd.join("bad\0path");
-    assert!(matches!(
-        resolve(&nul_path, Vec::new(), &cwd, Vec::new()),
-        Err(ProgramError::Nul {
-            field: "executable"
-        })
-    ));
-    assert!(matches!(
-        resolve(&executable, Vec::new(), &nul_path, Vec::new()),
-        Err(ProgramError::Nul {
-            field: "working directory"
-        })
-    ));
-    for name in ["", "bad=name", "bad name", "1START", "Ω"] {
-        assert!(matches!(
-            resolve(
-                &executable,
-                Vec::new(),
-                &cwd,
-                vec![(name.into(), "value".into())]
-            ),
-            Err(ProgramError::InvalidEnvironmentName)
-        ));
-    }
-    for name in [
-        "AWS_SECRET_ACCESS_KEY",
-        "github_token",
-        "SSH_AUTH_SOCK",
-        "NODE_OPTIONS",
-        "NPM_CONFIG_USERCONFIG",
-    ] {
-        assert!(matches!(
-            resolve(
-                &executable,
-                Vec::new(),
-                &cwd,
-                vec![(name.into(), "must-not-be-inherited".into())]
-            ),
-            Err(ProgramError::DeniedEnvironmentKey(_))
-        ));
-    }
-    assert!(matches!(
-        resolve(
-            &executable,
-            Vec::new(),
-            &cwd,
-            vec![("VISIBLE".into(), "bad\0value".into())]
-        ),
-        Err(ProgramError::Nul {
-            field: "environment value"
-        })
-    ));
-    assert!(matches!(
-        resolve(
-            &executable,
-            Vec::new(),
-            &cwd,
-            vec![
-                ("VISIBLE".into(), "one".into()),
-                ("VISIBLE".into(), "two".into())
-            ]
-        ),
-        Err(ProgramError::DuplicateEnvironmentKey(_))
-    ));
-    assert_eq!(
-        std::fs::read_dir(cwd).unwrap().count(),
-        0,
-        "validation must not execute or create artifacts"
-    );
+    process_cases::invalid_paths_arguments_and_environment_fail_without_execution();
 }
 
 #[test]
 fn debug_hides_selected_environment_values_and_arguments() {
-    let fixture = tempfile::tempdir().unwrap();
-    let executable = std::env::current_exe().unwrap();
-    let spec = ProgramSpec::resolve(
-        &executable,
-        vec!["argument-sentinel-never-log".into()],
-        fixture.path(),
-        vec![("VISIBLE".into(), "environment-sentinel-never-log".into())],
-    )
-    .unwrap();
-    let diagnostic = format!("{spec:?}");
-    assert!(diagnostic.contains("VISIBLE"));
-    assert!(!diagnostic.contains("environment-sentinel-never-log"));
-    assert!(!diagnostic.contains("argument-sentinel-never-log"));
+    process_cases::debug_hides_selected_environment_values_and_arguments();
 }
 
 #[cfg(unix)]
 #[test]
 fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
-    use std::os::unix::ffi::OsStringExt;
-    use std::os::unix::fs::PermissionsExt;
-    let fixture = tempfile::tempdir().unwrap();
-    let root = fixture.path().canonicalize().unwrap();
-    let executable = root.join(OsString::from_vec(b"native-executable-\xff".to_vec()));
-    std::fs::write(&executable, b"native identity fixture; never executed\n").unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let spec = ProgramSpec::resolve(&executable, Vec::new(), &root, Vec::new()).unwrap();
-    assert_eq!(spec.executable().as_os_str(), executable.as_os_str());
-    assert!(matches!(
-        spec.to_json(),
-        Err(ProgramError::Unrepresentable {
-            field: "executable"
-        })
-    ));
-    let invalid = OsString::from_vec(b"native-argument-\xff".to_vec());
-    let spec = ProgramSpec::resolve(
-        &std::env::current_exe().unwrap(),
-        vec![invalid.clone()],
-        &root,
-        Vec::new(),
-    )
-    .unwrap();
-    assert_eq!(spec.arguments(), [invalid]);
-    assert!(matches!(
-        spec.to_json(),
-        Err(ProgramError::Unrepresentable { field: "argument" })
-    ));
-    let directory = root.join(OsString::from_vec(b"native-directory-\xfe".to_vec()));
-    std::fs::create_dir(&directory).unwrap();
-    let spec = ProgramSpec::resolve(
-        &std::env::current_exe().unwrap(),
-        Vec::new(),
-        &directory,
-        Vec::new(),
-    )
-    .unwrap();
-    assert_eq!(spec.working_directory(), directory);
-    assert!(matches!(
-        spec.to_json(),
-        Err(ProgramError::Unrepresentable {
-            field: "working directory"
-        })
-    ));
-    let mut permissions = std::fs::metadata(&executable).unwrap().permissions();
-    permissions.set_mode(0o600);
-    std::fs::set_permissions(&executable, permissions).unwrap();
-    assert!(matches!(
-        ProgramSpec::resolve(&executable, Vec::new(), &root, Vec::new()),
-        Err(ProgramError::NotExecutable)
-    ));
+    process_cases::native_non_unicode_paths_and_arguments_are_preserved_but_json_fails();
 }
 
 #[cfg(windows)]
 #[test]
 fn windows_batch_files_are_not_admitted_as_shell_free_executables() {
-    let fixture = tempfile::tempdir().unwrap();
-    let executable = fixture.path().join("never-invoke.cmd");
-    std::fs::write(&executable, "@echo must-not-run\r\n").unwrap();
-    assert!(matches!(
-        ProgramSpec::resolve(&executable, Vec::new(), fixture.path(), Vec::new()),
-        Err(ProgramError::NotExecutable)
-    ));
+    process_cases::windows_batch_files_are_not_admitted_as_shell_free_executables();
+}
+
+#[test]
+fn finite_program_launch_preserves_literal_inputs_and_reaps_child() {
+    process_cases::finite_launch_contracts(&helper());
 }

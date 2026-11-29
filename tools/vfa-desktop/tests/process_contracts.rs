@@ -1,0 +1,40 @@
+//! Shared ProgramSpec contracts, not async executor or OS ownership acceptance.
+
+use std::{ffi::OsString, path::Path};
+
+// TUI owns this source's edition-2021 formatting; Desktop uses edition 2024.
+#[rustfmt::skip]
+#[path = "../../vfa-tui/tests/support/process_cases.rs"]
+mod process_cases;
+
+#[test]
+fn invalid_paths_arguments_and_environment_fail_without_execution() {
+    process_cases::invalid_paths_arguments_and_environment_fail_without_execution();
+}
+
+#[test]
+fn debug_hides_selected_environment_values_and_arguments() {
+    process_cases::debug_hides_selected_environment_values_and_arguments();
+}
+
+#[cfg(unix)]
+#[test]
+fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
+    process_cases::native_non_unicode_paths_and_arguments_are_preserved_but_json_fails();
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_batch_files_are_not_admitted_as_shell_free_executables() {
+    process_cases::windows_batch_files_are_not_admitted_as_shell_free_executables();
+}
+
+#[test]
+fn finite_program_launch_preserves_literal_inputs_and_reaps_child() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let engine = manifest.join("../vfa-tui").canonicalize().unwrap();
+    let artifacts = manifest.join("target/process-contract-fixtures");
+    let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+    let helper = process_cases::Helper::compile(&engine, &artifacts, &compiler);
+    process_cases::finite_launch_contracts(&helper);
+}
