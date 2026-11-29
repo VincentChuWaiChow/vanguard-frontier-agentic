@@ -1,0 +1,42 @@
+# Intel macOS experiment only: not ARM64, Metal, or native acceptance evidence.
+name: vfa-macos-local
+
+services:
+  macos:
+    # Registry manifest and linux/amd64 metadata inspected; VM boot unverified.
+    image: sickcodes/docker-osx@sha256:3a3c82c79bc4e73531f819ccdfa4053b3084efd7c1f645678dbf8b4b3a24369c
+    platform: linux/amd64
+    restart: "no"
+    stdin_open: true
+    tty: false
+    cpus: 4
+    mem_limit: 12g
+    stop_grace_period: 2m
+    devices:
+      - /dev/kvm:/dev/kvm:rw
+    environment:
+      SHORTNAME: sequoia
+      RAM: "8"
+      SMP: "4"
+      CORES: "4"
+      GENERATE_UNIQUE: "false"
+      GENERATE_SPECIFIC: "false"
+      CPU: Haswell-noTSX
+      CPUID_FLAGS: kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on
+      # Fail without KVM rather than silently falling back to slow emulation.
+      KVM: accel=kvm
+      AUDIO_DRIVER: none
+      # VNC password is set interactively in the QEMU monitor after each start.
+      EXTRA: -display none -vnc 0.0.0.0:99,password=on
+    ports:
+      - "127.0.0.1:50922:10022"
+      - "127.0.0.1:5999:5999"
+    volumes:
+      # Initial copy-up retains the image's boot files; subsequent starts retain
+      # the guest disk, installer, OpenCore and firmware state together.
+      - type: volume
+        source: vm-data
+        target: /home/arch/OSX-KVM
+
+volumes:
+  vm-data:

@@ -65,3 +65,9 @@ that API is unavailable on macOS/Windows and is not fabricated there.
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual
 results. Unexecuted host capabilities remain UNVERIFIED.
+
+## Optional local macOS sandbox
+
+See [the Intel Docker-OSX sandbox](dev/macos/README.md) for an optional local
+CLI/build environment. It requires KVM and does not provide ARM64/Metal evidence
+or replace any native acceptance gate.
