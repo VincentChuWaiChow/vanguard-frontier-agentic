@@ -1,7 +1,10 @@
 # VFA Desktop bootstrap
 
 Task 1.4 adds the native GPUI Kit foundation, not the finished catalog application.
-No engine workflow, trusted execution or runtime bridge is implemented here.
+The normal bootstrap does not yet expose catalog workflows or trusted execution.
+The approved Linux-only task 1.5 preparation adds `engine_bridge`: bounded report
+subscriptions deliver existing engine outcomes to weak GPUI entities. It does not
+complete application lifecycle, process admission or the cross-platform task.
 Kit owns the window's Root; the application supplies its content and bundled Assets.
 
 ## Build and test
@@ -55,6 +58,12 @@ turn and bounded event-loop exit, then writes build-bound evidence and a log.
 It disables the other Linux selector in the child instead of silently accepting
 XWayland. Unknown scenarios/backends, missing renderer/session, timeouts and file
 errors fail. Existing evidence is never overwritten.
+
+For the Linux-only foreground round trip, replace `--scenario bootstrap` with
+`--scenario bridge` and choose `x11` or `wayland`. This probe uses the repository's
+read-only report fixtures, observes foreground delivery and waits for runtime
+shutdown plus a real off-UI host join before removing its window. It does not
+wire user-facing report controls into the normal bootstrap.
 
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or the later
 runtime/process admission proof. The pinned implementation executes frame callbacks

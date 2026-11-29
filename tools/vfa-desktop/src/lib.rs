@@ -1,4 +1,6 @@
-//! Native bootstrap only; catalog workflows and runtime ownership follow later.
+//! Native bootstrap and report bridge; full application/runtime lifecycle follows later.
+
+pub mod engine_bridge;
 
 use gpui_kit::component::button::Button;
 use gpui_kit::{

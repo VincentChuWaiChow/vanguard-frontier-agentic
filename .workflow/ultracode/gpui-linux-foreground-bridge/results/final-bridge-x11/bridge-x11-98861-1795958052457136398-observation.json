@@ -1,0 +1,12 @@
+{
+  "observed_backend": "x11",
+  "native_frame_progress_observed": true,
+  "painted_quads": 6,
+  "foreground_report_delivered": true,
+  "runtime_stopped": true,
+  "engine_host_joined_off_foreground": true,
+  "foreground_thread": "ThreadId(1)",
+  "join_owner_thread": "ThreadId(2)",
+  "request_id": 1,
+  "event_loop_returned": true
+}

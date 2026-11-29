@@ -33,9 +33,14 @@ and separate no-reply local commits. Preserve other workers' files.
 
 ## Deferred full obligations
 
-GPUI foreground bridge, weak-view delivery, native round trip, complete D10/session
-identity and actual window lifecycle remain UNVERIFIED. No Desktop/native pass or
-full task completion inferred from engine-only tests. Task 1.4 remains unchecked.
+The later user-approved Linux-only foreground preparation is recorded separately
+in [its evaluation](task-1.5-linux-foreground.md). The historical results below are
+not rewritten into cross-platform or full-task completion.
+
+At the end of the original engine-only wave, GPUI foreground delivery, the native
+round trip, complete D10/session identity and actual window lifecycle were
+UNVERIFIED. No Desktop/native pass or full task completion was inferred from
+engine-only tests. Task 1.4 remains unchecked.
 
 ## Sources and initial status
 

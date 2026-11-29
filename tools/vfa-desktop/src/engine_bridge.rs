@@ -1,0 +1,112 @@
+//! Foreground report subscriptions, not application/process lifecycle ownership.
+//!
+//! The caller owns EngineHost off the UI thread. Dropping this entity cancels
+//! only delivery tasks: engine work/outcomes remain owned until explicit cleanup.
+
+use std::{collections::BTreeMap, sync::Arc};
+
+use gpui_kit::{Context, Task};
+use vfa_tui::{
+    engine::{
+        contracts::{
+            Cancellation, EngineError, MAX_RETAINED_REQUESTS, ReportOutcome, RequestId,
+            ShutdownChoice,
+        },
+        runtime::{EngineClient, ReportTicket, ShutdownTicket},
+    },
+    headless::ReportRequest,
+};
+
+struct Subscription {
+    outcome: Option<Result<Arc<ReportOutcome>, EngineError>>,
+    _delivery: Task<()>,
+}
+
+pub struct EngineBridge {
+    client: EngineClient,
+    subscriptions: BTreeMap<RequestId, Subscription>,
+}
+
+impl EngineBridge {
+    pub fn new(client: EngineClient) -> Self {
+        Self {
+            client,
+            subscriptions: BTreeMap::new(),
+        }
+    }
+
+    pub fn build_report(
+        &mut self,
+        request: ReportRequest,
+        cx: &mut Context<Self>,
+    ) -> Result<RequestId, EngineError> {
+        if self.subscriptions.len() >= MAX_RETAINED_REQUESTS {
+            return Err(EngineError::Busy);
+        }
+        let ticket = self.client.build_report(request)?;
+        Ok(self.subscribe(ticket, cx))
+    }
+
+    /// Reattach an engine-retained outcome after losing a view/subscription.
+    pub fn observe(&mut self, id: RequestId, cx: &mut Context<Self>) -> Result<(), EngineError> {
+        if self.subscriptions.contains_key(&id) {
+            return Ok(());
+        }
+        if self.subscriptions.len() >= MAX_RETAINED_REQUESTS {
+            return Err(EngineError::Busy);
+        }
+        let ticket = self.client.observe(id)?;
+        self.subscribe(ticket, cx);
+        Ok(())
+    }
+
+    fn subscribe(&mut self, ticket: ReportTicket, cx: &mut Context<Self>) -> RequestId {
+        let id = ticket.id();
+        let delivery = cx.spawn(async move |weak, cx| {
+            let outcome = ticket.wait().await;
+            // A lost view is not cancellation/cleanup of the engine request.
+            let _ = weak.update(cx, |bridge, cx| {
+                if let Some(subscription) = bridge.subscriptions.get_mut(&id) {
+                    subscription.outcome = Some(outcome);
+                    cx.notify();
+                }
+            });
+        });
+        self.subscriptions.insert(
+            id,
+            Subscription {
+                outcome: None,
+                _delivery: delivery,
+            },
+        );
+        id
+    }
+
+    pub fn outcome(&self, id: RequestId) -> Option<&Result<Arc<ReportOutcome>, EngineError>> {
+        self.subscriptions.get(&id)?.outcome.as_ref()
+    }
+
+    /// Independent control path; ordinary admission/retention cannot starve it.
+    pub fn cancel(&self, id: RequestId) -> Result<Cancellation, EngineError> {
+        self.client.cancel(id)
+    }
+
+    /// Require foreground delivery before acknowledging/releasing engine state.
+    pub fn release(&mut self, id: RequestId) -> Result<(), EngineError> {
+        let subscription = self
+            .subscriptions
+            .get(&id)
+            .ok_or(EngineError::UnknownRequest(id))?;
+        if subscription.outcome.is_none() {
+            return Err(EngineError::NotTerminal(id));
+        }
+        self.client.release(id)?;
+        self.subscriptions.remove(&id);
+        Ok(())
+    }
+
+    /// A stopped ticket proves runtime destruction, not host-thread join.
+    pub fn request_shutdown(&self, choice: ShutdownChoice) -> ShutdownTicket {
+        self.client.request_shutdown(choice)
+    }
+}

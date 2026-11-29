@@ -1,0 +1,31 @@
+{
+  "scenario": "bootstrap",
+  "outcome": "PASS",
+  "requested_backend": "wayland",
+  "observation": {
+    "observed_backend": "wayland",
+    "platform": "PlatformInfo { os: Linux, target: Native }",
+    "compositor": "Wayland",
+    "native_frame_progress_observed": true,
+    "painted_quads": 10,
+    "gpu": {
+      "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+      "driver": "llvmpipe",
+      "driver_info": "Mesa 25.2.8-0ubuntu0.24.04.2 (LLVM 20.1.2)",
+      "software_emulated": true
+    },
+    "event_loop_returned": true
+  },
+  "timed_out": false,
+  "child_exit_code": 0,
+  "elapsed_ms": 390,
+  "binary_sha256": "1e60e0a9d42e296d44abfbe51b93b5e121f21237e347c779c0dfb76c51f25063",
+  "lockfile_sha256": "e3cf2952b825307b739c17a5abb88571e565a5b83af65e3b892719dd25b31aa5",
+  "bootstrap_source_sha256": "850e758b96fedd325ad1906e45323a8009d8ce89ed6922fa35ba10acfa225964",
+  "bridge_source_sha256": "913e3f5ae818a1902b3a18325a16a2023dbd380c8a562bcb0b88c24d129905b2",
+  "toolkit_provenance_sha256": "6ecf254c071533eaed810b5e7353a3391051f617055cbe5b22b52a4af13665ed",
+  "platform_os": "linux",
+  "platform_arch": "x86_64",
+  "observed_at_unix_ns": 1795958047472230126,
+  "limits": "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"
+}

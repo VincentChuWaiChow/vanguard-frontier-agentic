@@ -11,6 +11,11 @@ this continuation. See `evals/installation-prerequisites.md`. Full tasks remain
 unchecked until their actual criteria and native dependencies pass.
 The user subsequently authorized committing/pushing this delivered continuation;
 that authorization does not waive any incomplete native or dependency gate.
+The user subsequently approved a Linux-only task 1.5 foreground-bridge
+preparation while leaving full tasks 1.4/1.5 unchecked. This admits only the
+existing report host's GPUI adapter and scoped native round-trip proof, with no
+installation, dependency upgrades, commits or pushes. See
+`evals/task-1.5-linux-foreground.md`.
 
 Tasks 1.1-1.3, 4.1, 4.2 and 5.1 retain their scoped completion evidence;
 the subsequent3.1 compatibility fix clears the known17/11 library failures and
@@ -118,6 +123,7 @@ tasks or bypass their dependencies.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: Engine-only host/report bridge and its core tests may proceed after 1.2/1.3. GPUI foreground wiring, native round trip, broader D10/session models and full task completion still require 1.4 and subsequent integration.
   - Preparation evidence: evals/task-1.5.md; engine-only runtime/report contracts, strict lint and package checks pass; exact baseline failures remain and full task/native foreground stay pending.
+  - Linux foreground continuation: The separately approved report-only GPUI adapter has bounded, explicitly released subscriptions, weak foreground delivery and independent cancellation/shutdown. Scoped headless/native evidence is in evals/task-1.5-linux-foreground.md. Full cross-platform bootstrap, complete D10/session contracts and application/process lifecycle remain pending; full task unchecked.
 
 - [ ] 1.6 Run shared behavioral contracts under both consumer lock graphs
   - Depends: 1.1, 1.3, 1.4

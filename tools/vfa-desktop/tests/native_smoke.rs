@@ -1,6 +1,6 @@
 //! Explicit real-window bootstrap. Not the later runtime/process admission gate.
 
-use gpui_kit::{QuitMode, WindowOptions};
+use gpui_kit::{AppContext as _, QuitMode, WindowOptions};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -58,6 +58,146 @@ fn compatible_host(backend: &str) -> bool {
         _ => false,
     }
 }
+
+fn bridge_child(backend: String, output: PathBuf) -> Result<(), String> {
+    use vfa_desktop::engine_bridge::EngineBridge;
+    use vfa_tui::{
+        engine::{
+            contracts::{ReportCompletion, ShutdownChoice},
+            runtime::EngineHost,
+        },
+        headless::{ReportProducer, ReportRequest},
+        models::report::{OutputFormat, ReportType},
+    };
+    if !cfg!(target_os = "linux") || !matches!(backend.as_str(), "x11" | "wayland") {
+        return Err("The foreground bridge preparation is Linux-only".into());
+    }
+    let foreground = thread::current().id();
+    let (ready, client) = std::sync::mpsc::sync_channel(1);
+    let (finish, finished) = std::sync::mpsc::channel::<()>();
+    // This real OS thread owns the host from startup through its blocking join.
+    let owner = thread::spawn(move || {
+        let (host, client) = EngineHost::start().map_err(|error| error.to_string())?;
+        ready.send(client).map_err(|error| error.to_string())?;
+        if finished.recv().is_err() {
+            host.request_shutdown(ShutdownChoice::Cancel);
+        }
+        host.join().map_err(|error| error.to_string())?;
+        Ok::<_, String>(thread::current().id())
+    });
+    let client = client.recv().map_err(|error| error.to_string())?;
+    let observation = Rc::new(RefCell::new(None));
+    let captured = observation.clone();
+    // Own both observer and application task until the event loop returns.
+    let observer = Rc::new(RefCell::new(None));
+    let retained_observer = observer.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let setup = (|| {
+                let (handle, _) = vfa_desktop::open_bootstrap(cx, WindowOptions::default())?;
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vfa-tui/tests/fixtures")
+                    .canonicalize().map_err(|error| error.to_string())?;
+                let bridge = cx.new(|_| EngineBridge::new(client.clone()));
+                let id = bridge.update(cx, |bridge, cx| bridge.build_report(ReportRequest {
+                    catalog_root: root.clone(),
+                    registry_path: root.join("not-configured-registry.toml"),
+                    policy_path: root.join("not-configured-policy.toml"),
+                    index_path: root.join("never-created-index.sqlite"),
+                    report_types: vec![ReportType::Summary], format: OutputFormat::Json,
+                    workspace_filter: None,
+                    producer: ReportProducer { name: "native-foreground-probe".into(), version: "fixture".into() },
+                }, cx)).map_err(|error| error.to_string())?;
+                let mut owner = Some(owner);
+                let mut finish = Some(finish);
+                let failed = captured.clone();
+                *retained_observer.borrow_mut() = Some(cx.observe(&bridge, move |bridge, cx| {
+                    let Some(result) = bridge.read(cx).outcome(id) else { return; };
+                    let valid = result.as_ref().is_ok_and(|outcome| {
+                        outcome.request_id == id && matches!(&outcome.completion,
+                            ReportCompletion::Report { report, .. }
+                            if report.producer.name == "native-foreground-probe" && report.provenance.catalog_root == root)
+                    }) && thread::current().id() == foreground;
+                    let Some(owner) = owner.take() else { return; };
+                    if !valid {
+                        *failed.borrow_mut() = Some(Err("Owned foreground report validation failed".into()));
+                        cx.quit();
+                        return;
+                    }
+                    let stopped = bridge.read(cx).request_shutdown(ShutdownChoice::Wait);
+                    let finish = finish.take().expect("single finish signal");
+                    let captured = failed.clone();
+                    let backend = backend.clone();
+                    let bridge = bridge.clone();
+                    *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                        let result = async {
+                            stopped.wait().await.map_err(|error| error.to_string())?;
+                            finish.send(()).map_err(|error| error.to_string())?;
+                            let joined = cx.background_spawn(async move {
+                                owner.join().map_err(|_| "Join owner panicked".to_string())?
+                            }).await?;
+                            if joined == foreground { return Err("Engine joined on foreground".to_string()); }
+                            bridge.update(cx, |bridge, _| bridge.release(id))
+                                .map_err(|error| error.to_string())?;
+                            let observed = captured.clone();
+                            handle.update(cx, move |_, window, _| {
+                                window.on_next_frame(move |window, _| {
+                                    window.refresh();
+                                    window.on_next_frame(move |window, cx| {
+                                        let actual = match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
+                                            Ok(RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) => "x11",
+                                            Ok(RawWindowHandle::Wayland(_)) => "wayland",
+                                            _ => "unsupported",
+                                        };
+                                        let quads = window.painted_quads().len();
+                                        if actual != backend || quads == 0 || window.gpu_specs().is_none() {
+                                            *observed.borrow_mut() = Some(Err("Native bridge frame/backend observation failed".into()));
+                                        } else {
+                                            *observed.borrow_mut() = Some(Ok(json!({
+                                                "observed_backend": actual, "native_frame_progress_observed": true,
+                                                "painted_quads": quads, "foreground_report_delivered": true,
+                                                "runtime_stopped": true, "engine_host_joined_off_foreground": true,
+                                                "foreground_thread": format!("{foreground:?}"), "join_owner_thread": format!("{joined:?}"),
+                                                "request_id": id.get(),
+                                            })));
+                                        }
+                                        window.remove_window();
+                                        cx.quit();
+                                    });
+                                });
+                            }).map_err(|error| error.to_string())?;
+                            Ok::<_, String>(())
+                        }.await;
+                        if let Err(error) = result {
+                            *captured.borrow_mut() = Some(Err(error));
+                            cx.update(|cx| cx.quit());
+                        }
+                    }));
+                }));
+                // Keep the entity alive through the actual subscription, not a detached task.
+                cx.set_global(BridgeProbeEntity { _entity: bridge });
+                Ok::<_, String>(())
+            })();
+            if let Err(error) = setup {
+                *captured.borrow_mut() = Some(Err(error));
+                cx.quit();
+            }
+        });
+    let mut value = observation
+        .take()
+        .ok_or("Event loop returned without a foreground report")??;
+    value["event_loop_returned"] = json!(true);
+    write_new(&output, &value)
+}
+
+struct BridgeProbeEntity {
+    _entity: gpui_kit::Entity<vfa_desktop::engine_bridge::EngineBridge>,
+}
+impl gpui_kit::Global for BridgeProbeEntity {}
 
 fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     if !compatible_host(&backend) {
@@ -149,12 +289,17 @@ fn text(value: OsString) -> Result<String, String> {
 fn run() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() == Some(std::ffi::OsStr::new("--native-child")) {
+        let scenario = text(args.next().ok_or("Missing child scenario")?)?;
         let backend = text(args.next().ok_or("Missing child backend")?)?;
         let output = PathBuf::from(args.next().ok_or("Missing child evidence destination")?);
         if args.next().is_some() {
             return Err("Unexpected native child argument".into());
         }
-        return native_child(backend, output);
+        return match scenario.as_str() {
+            "bootstrap" => native_child(backend, output),
+            "bridge" => bridge_child(backend, output),
+            _ => Err("Unsupported native child scenario".into()),
+        };
     }
     let mut args = std::env::args_os().skip(1);
     let (mut scenario, mut backend, mut evidence) = (None, None, None);
@@ -171,8 +316,11 @@ fn run() -> Result<(), String> {
         };
         *destination = Some(args.next().ok_or("Missing option value")?);
     }
-    if scenario.as_deref() != Some(std::ffi::OsStr::new("bootstrap")) {
-        return Err("Only --scenario bootstrap is implemented; admission is a later task".into());
+    let scenario = text(scenario.ok_or("Missing --scenario")?)?;
+    if !matches!(scenario.as_str(), "bootstrap" | "bridge") {
+        return Err(
+            "Only --scenario bootstrap/bridge are implemented; admission is a later task".into(),
+        );
     }
     let backend = text(backend.ok_or("Missing --backend")?)?;
     if !compatible_host(&backend) {
@@ -186,7 +334,10 @@ fn run() -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_nanos();
-    let prefix = format!("bootstrap-{backend}-{}-{stamp}", std::process::id());
+    if scenario == "bridge" && !matches!(backend.as_str(), "x11" | "wayland") {
+        return Err("The foreground bridge preparation is Linux-only".into());
+    }
+    let prefix = format!("{scenario}-{backend}-{}-{stamp}", std::process::id());
     let record = directory.join(format!("{prefix}-observation.json"));
     let log = OpenOptions::new()
         .write(true)
@@ -198,6 +349,7 @@ fn run() -> Result<(), String> {
     command
         .args([
             OsString::from("--native-child"),
+            OsString::from(&scenario),
             OsString::from(&backend),
             record.as_os_str().to_owned(),
         ])
@@ -239,19 +391,24 @@ fn run() -> Result<(), String> {
                     .as_u64()
                     .is_some_and(|count| count > 0)
                 && value["event_loop_returned"] == true
+                && (scenario != "bridge"
+                    || (value["foreground_report_delivered"] == true
+                        && value["runtime_stopped"] == true
+                        && value["engine_host_joined_off_foreground"] == true))
         });
     let result = json!({
-        "scenario": "bootstrap", "outcome": if passed { "PASS" } else { "FAIL" },
+        "scenario": scenario, "outcome": if passed { "PASS" } else { "FAIL" },
         "requested_backend": backend, "observation": observation,
         "timed_out": timed_out, "child_exit_code": status.code(),
         "elapsed_ms": started.elapsed().as_millis(),
         "binary_sha256": file_digest(&executable)?,
         "lockfile_sha256": digest(include_bytes!("../Cargo.lock")),
         "bootstrap_source_sha256": digest(include_bytes!("../src/lib.rs")),
+        "bridge_source_sha256": digest(include_bytes!("../src/engine_bridge.rs")),
         "toolkit_provenance_sha256": digest(include_bytes!("../provenance/toolkit.json")),
         "platform_os": std::env::consts::OS, "platform_arch": std::env::consts::ARCH,
         "observed_at_unix_ns": stamp,
-        "limits": "Native handle, nonempty scene and intervening draw/present turn only; not pixels/compositor display, AT, IME, clipboard or runtime/process admission",
+        "limits": "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission",
     });
     write_new(&directory.join(format!("{prefix}.json")), &result)?;
     if passed {
