@@ -253,7 +253,7 @@ KPI revisions:
 
 ## 11. Repository audit
 
-- **Location.** The design record moved from `.claude/workflow/cilium-board/` to `docs/architecture/cilium-board/`. The old path is excluded from the Jekyll site and the npm package, is Claude-specific in a multi-harness repository, and sits next to `.claude/workflows/` (executable workflows). The new location follows the precedent of `docs/architecture/atlassian-board.md`. It is tracked, published and harness-neutral. No sensitive data was found by the reviewers' regex sweep. Raw research transcripts were not committed; only the scenarios, responses, grading and scripts were.
+- **Location.** The design record moved from `.claude/workflow/cilium-board/` to `docs/architecture/cilium-board/`. The old path is excluded from the Jekyll site and the npm package, is Claude-specific in a multi-harness repository, and sits next to `.claude/workflows/` (executable workflows). The new location follows the precedent of `docs/architecture/atlassian-board.md`. It is tracked and harness-neutral. *Correction (2026-11-29):* it is **not** published on the documentation site: `_config.yml` excludes `docs/architecture/`, as ADR-0003 already notes for the agentic board. ADR-0006 therefore cites this record by path rather than linking to it. No sensitive data was found by the reviewers' regex sweep. Raw research transcripts were not committed; only the scenarios, responses, grading and scripts were.
 - **CI.** The Rust `Gate` job failed on advisory RUSTSEC-2026-0543 (`chrono` unmaintained), which is not this change's cause. The existing fix from PR #245, commit `4a47a4f6`, was cherry-picked. Locally: fmt, clippy and 1,129 tests pass; `cargo-deny` is not installed here, so CI confirms it.
 - **Backward compatibility.** The retained policy agent id is unchanged, but its scope changed: egress-gateway SNAT and failover moved out, and it is now static-review only. Consumers that relied on egress-gateway review from it must route to the external-connectivity specialist. The live guard is bumped to 0.2.0.
 - **Gates run.** See the pull request; every applicable gate was run after these changes.
@@ -274,7 +274,7 @@ KPI revisions:
 | Business value | INSUFFICIENT EVIDENCE | Nothing measured; measurement path defined for four agents, none for the maestro |
 | Maintainability | FAIL | No named owner or budget for the per-minor refresh (1.5 to 4.5 engineer-days estimated) |
 | Adversarial resilience | CONDITIONAL PASS | 15 of 15 evals and all evasion probes pass; same-family caveat |
-| Architectural evidence | PASS | Durable, published location; seeded, reproducible scripts; corrections recorded in place |
+| Architectural evidence | PASS | Durable, tracked location (repository only; the docs site excludes `docs/architecture/`); seeded, reproducible scripts; corrections recorded in place |
 
 By the review's own rule, the maintainability FAIL and the business-value INSUFFICIENT EVIDENCE block acceptance as written.
 

@@ -34,7 +34,7 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "1588321218c7662b788f0d87eac1dccccab4c472dd3d9972a2999718044edb45",
+      "aggregate_sha256": "5fc8003899be92559c03a998f55cc302ec5efc364fd368d9af309e5e713a4ebe",
       "files": [
         {
           "path": "agents/AGENTS.md",
@@ -8108,8 +8108,8 @@
         },
         {
           "path": "agents/cilium/README.md",
-          "sha256": "b2d10f6089077b8e3e5d87f02755195a6783a72933a8c2ad32170cc6e92a066e",
-          "bytes": 2914
+          "sha256": "a8aa3e4ca63f447b595734756aef0288967777c7783a8b419b3144a994b89d10",
+          "bytes": 4825
         },
         {
           "path": "agents/cilium/cilium-dataplane-diagnostics-agent/AGENT.md",
@@ -37095,7 +37095,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "29b74230bc21d3a207c316bf2c661c5a9c347142c966e85d4d065c9e65b323ff",
+      "aggregate_sha256": "9dbac9ccb3d274dcdec049f061bbfae4644524cdd5b0a4756ca7dec49f5b42d2",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37299,8 +37299,8 @@
         },
         {
           "path": "scripts/generate-readme-counts.mjs",
-          "sha256": "2e5169315e9a287b6c78fe96e28478e32a029f5b714435a484d81889487cb5ce",
-          "bytes": 16490
+          "sha256": "6bac9bfd52c80cf4e1929ea6422bbbc54962e8ee5f1448d2e8bdff5e6de00e64",
+          "bytes": 16486
         },
         {
           "path": "scripts/generate-workflow-catalog.mjs",
@@ -52510,8 +52510,8 @@
   "root_files": [
     {
       "path": "README.md",
-      "sha256": "0933ab6c3f88819919b3dd2bcedde46dcc24cd97b47010e28c14b3ee49a1f412",
-      "bytes": 116097
+      "sha256": "c6e1cb6e1796ae17ba9c0d86c57153d069ce7df8642531eae0987a63531816c9",
+      "bytes": 116446
     },
     {
       "path": "SECURITY.md",
@@ -52559,5 +52559,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "428957a1c4e6542e4ab12fad34c531be6ebb45b709a5d06fd5138e083cd68654"
+  "aggregate_sha256": "7711e2d1226ce611cc1e9168553ceba2379715ecee7964c83f1d7e40d48e184f"
 }

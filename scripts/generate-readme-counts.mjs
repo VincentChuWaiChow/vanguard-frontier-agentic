@@ -84,7 +84,7 @@ const PROVIDER_LABELS = {
   kyverno: "🛡️ Kyverno (admission policy)",
   argocd: "🔄 Argo CD + Argo Rollouts (GitOps)",
   istio: "🕸️ Istio (service mesh)",
-  cilium: "🐝 Cilium (network policy)",
+  cilium: "🐝 Cilium (networking)",
   opentelemetry: "📡 OpenTelemetry (observability)",
   terraform: "🟩 Terraform (cross-cloud)",
   "multi-cloud": "💰 FinOps / multi-cloud",

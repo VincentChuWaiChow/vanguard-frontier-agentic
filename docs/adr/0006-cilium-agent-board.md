@@ -10,7 +10,7 @@ permalink: /docs/adr/0006-cilium-agent-board/
 
 Proposed (2026-11-25). Accepted only when the repository owner accepts it.
 
-The supporting design record (reconnaissance, capability matrix, pain register, opportunity scores, contracts, threat model, value model, red team) is [docs/architecture/cilium-board/](../architecture/cilium-board/README.md). It is a dated record and authorizes nothing.
+The supporting design record (reconnaissance, capability matrix, pain register, opportunity scores, contracts, threat model, value model, red team) is `docs/architecture/cilium-board/` in the repository (cited by path: the documentation site excludes `docs/architecture/`). It is a dated record and authorizes nothing.
 
 ## Context
 
@@ -59,4 +59,4 @@ Four findings decided the shape:
 
 ## Verdict
 
-The original self-assessment (CONDITIONALLY READY) is superseded by the independent pre-acceptance review in [docs/architecture/cilium-board/07-pre-acceptance-review.md](../architecture/cilium-board/07-pre-acceptance-review.md), which recommends acceptance only after the remediation and decisions listed there. The status stays **Proposed** until the repository owner decides.
+The original self-assessment (CONDITIONALLY READY) is superseded by the independent pre-acceptance review in `docs/architecture/cilium-board/07-pre-acceptance-review.md`, which recommends acceptance only after the remediation and decisions listed there. The status stays **Proposed** until the repository owner decides.

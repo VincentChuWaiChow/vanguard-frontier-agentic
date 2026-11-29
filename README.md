@@ -439,7 +439,7 @@ vfa-tui                                      # installed via cargo or prebuilt b
 | 🛡️ Kyverno          |     1 | ClusterPolicy/Policy, PolicyException, failureAction, background scan                             |
 | 🔄 Argo CD          |     2 | AppProject blast-radius, sync impersonation, RollingSync, sync-window                             |
 | 🕸️ Istio            | <!-- count:skill-directory:istio -->8<!-- /count --> | Ambient mesh, authorization, traffic resilience, Gateway API, upgrades, diagnostics, routing, guarded live policy changes |
-| 🐝 Cilium           |     1 | CiliumNetworkPolicy, ClusterMesh trust, 169.254.169.254 egress, WireGuard encryption              |
+| 🐝 Cilium           | <!-- count:skill-directory:cilium -->6<!-- /count --> | Policy semantics and encryption coverage, datapath diagnostics and capacity, BGP/LB-IPAM/L2/egress gateway/ClusterMesh review, upgrade and migration readiness, shared evidence boundary, routing |
 | 📡 OpenTelemetry    |     1 | Collector pipeline, memory_limiter, receiver exposure, exporter cardinality, credential handling  |
 | 🟩 Terraform        |    10 | Engine-shared Terraform/OpenTofu board: maestro routing, plan blast radius, state reliability, estate reconciliation, supply-chain integrity, engine compatibility, policy evidence, execution governance, module contract, verification strategy |
 | 📣 Marketing        |    14 | Consent, pixel-leakage, martech access, GPC, email auth, ads.txt, targeting fairness, EU AI Act, audience uploads, list retention, influencer, dark patterns, analytics, maestro |
@@ -505,7 +505,7 @@ Live-guard skills enforce approval gates and rollback posture for irreversible o
 - `kubernetes-live-rbac-mutation-guard` — escalate/bind/impersonate verb detection, wildcard blocking, pre-mutation state capture, rollback via YAML backup
 - `kubernetes-live-admission-policy-guard` — Kyverno/VAP mutation blast-radius, failureAction enforcement, PolicyException scope validation
 - `kubernetes-live-mesh-policy-guard` — Istio AuthorizationPolicy/PeerAuthentication traffic impact, PERMISSIVE→STRICT migration gating
-- `kubernetes-live-network-policy-guard` — CiliumNetworkPolicy/NetworkPolicy connectivity impact, metadata service egress blocking
+- `kubernetes-live-network-policy-guard` — CiliumNetworkPolicy/NetworkPolicy/CiliumEgressGatewayPolicy connectivity impact, metadata service egress blocking, Cilium board review checklists
 - `kubernetes-live-argocd-sync-guard` — AppProject blast-radius, sync impersonation identity review, sync-window change gating
 
 ### Sample skills
@@ -544,7 +544,7 @@ Rule of thumb: if the asset teaches **how to do a repeatable task**, it is a ski
 | 🛡️ Kyverno          |     1 | Admission policy review                                                             |
 | 🔄 Argo CD          |     2 | GitOps review, live sync guard                                                      |
 | 🕸️ Istio            | <!-- count:provider:istio -->7<!-- /count --> | Maestro plus ambient, authorization, traffic resilience, Gateway API, upgrade, and dataplane review |
-| 🐝 Cilium           |     1 | Network policy review                                                               |
+| 🐝 Cilium           | <!-- count:provider:cilium -->5<!-- /count --> | Plan-only maestro plus policy, dataplane, external-connectivity and lifecycle review |
 | 📡 OpenTelemetry    |     1 | Collector config review                                                             |
 | 💡 Backstage        |     1 | IDP scaffolder review                                                               |
 | 🔐 cert-manager     |     1 | PKI certificate lifecycle review                                                    |
@@ -642,7 +642,7 @@ agents/
 ├── azure/            (37 agents — advisory, live-guard operators)
 ├── backstage/        (1 agent — IDP scaffolder review)
 ├── cert-manager/     (1 agent — PKI certificate lifecycle review)
-├── cilium/           (5 agents — network policy review)
+├── cilium/           (5 agents — plan-only maestro plus policy, dataplane, external-connectivity and lifecycle review)
 ├── contabo/          (6 agents — advisory, live instance + storage guards, maestro)
 ├── cross-functional/ (3 agents — revenue-critical journey integrity review, spanning the checkout/billing path that no single provider board owns)
 ├── databricks/       (20 agents — cloud-neutral board: maestro + 16 static-review specialists across platform architecture, Unity Catalog governance, identity/network security, data protection & privacy, Lakeflow pipelines, streaming reliability, data quality, SQL performance, AI/BI Genie, MLOps, GenAI agent engineering, GenAI evaluation, developer platform, platform reliability, FinOps, value realization; + 2 Azure-specific static-review agents and 1 Unity Catalog schema-scoped grant guard — mutating-runtime live-guard, Phase B, -at-azure)
@@ -761,7 +761,7 @@ A role installs the curated set of agents a practitioner in that job function ne
 | `cloud-solutions-architect`                  | 🏛️ Cloud architects, migration leads, AI/generative engineers             |       48 | Solution architecture, migration cutover, resilience/BCDR, event-driven design, multi-cloud, AI/generative — AWS · Azure · OCI · GCP · Alibaba · Huawei               |
 | `cloud-devops-engineer`                      | 🚀 CI/CD engineers, release managers, SRE ops                             |       65 | CI/CD, pipeline approval gates, live rollout guards, deployment hotfix operators, serverless readiness, observability — AWS · Azure · OCI · GCP · Alibaba · Huawei    |
 | `kubernetes-admission-security-engineer`     | 🛡️ Platform security, policy engineers, admission control owners          |        6 | Kyverno policy review, K8s workload identity, PSA profiles, live admission-policy guard, live RBAC guard                                  |
-| `kubernetes-network-engineer`                | 🐝 Network engineers, platform SREs, zero-trust mesh owners               |        5 | Cilium/NetworkPolicy review, Istio ambient mesh review, live network-policy and mesh-policy guards                                        |
+| `kubernetes-network-engineer`                | 🐝 Network engineers, platform SREs, zero-trust mesh owners               |       17 | Cilium board (policy, dataplane, external connectivity, lifecycle, maestro), Istio board, network architecture review, live network-policy, network-architecture and mesh-policy guards |
 | `kubernetes-application-platform-engineer`   | 🔄 Platform engineers, GitOps owners, ArgoCD operators                    |        3 | Argo CD GitOps review, live ArgoCD sync guard, kubernetes-maestro router                                                                  |
 | `kubernetes-runtime-security-engineer`       | 🔍 Runtime security, observability, and threat detection engineers        |        6 | Falco threat rules, Sigstore supply chain, K8s workload identity, RBAC review, pod-spec review, live RBAC guard                          |
 | `kubernetes-pki-engineer`                    | 🔐 PKI/cert lifecycle engineers, secrets management owners                |        6 | cert-manager Issuer/ClusterIssuer, CertificateRequestPolicy gap, ESO scope, AWS Private CA, Azure KV cert, OCI Certificates              |
@@ -830,7 +830,7 @@ Use `--provider` with `--role` to narrow the install to one cloud.
 | `ovhcloud` | ☁️ OVHcloud | 6 |
 | `scaleway` | 🇫🇷 Scaleway | 6 |
 | `atlassian` | Atlassian | 5 |
-| `cilium` | 🐝 Cilium (network policy) | 5 |
+| `cilium` | 🐝 Cilium (networking) | 5 |
 | `php` | 🐘 PHP | 5 |
 | `multi-cloud` | 💰 FinOps / multi-cloud | 3 |
 | `argocd` | 🔄 Argo CD + Argo Rollouts (GitOps) | 2 |
