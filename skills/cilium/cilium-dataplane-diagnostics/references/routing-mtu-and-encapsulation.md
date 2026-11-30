@@ -28,12 +28,12 @@ WireGuard with encapsulation subtracts WireGuard plus tunnel overhead [CIL-DP-E2
 Budget pattern (supplied numbers only):
 
 ```text
-expected_pod_mtu = device_mtu - sum(overhead of each enabled layer)
+expected_route_mtu = device_mtu - sum(overhead of each enabled layer)
 example form:  device_mtu - 50 (tunnel IPv4) - 95 (WireGuard)   when both are enabled
-compare:       expected_pod_mtu  vs  observed pod MTU (supplied)
+compare:       expected_route_mtu  vs  observed route MTU for the failing destination (supplied)
 ```
 
-If the observed pod MTU exceeds the budget, the MTU hypothesis is supported; if it equals the budget, the hypothesis is weakened but not refuted (the underlay may still be smaller than the supplied device MTU).
+Compare against the route MTU, not the pod interface MTU. Cilium computes two values: the device MTU, used for the pod's link, stays at the base MTU, while the route MTU subtracts the tunnel and encryption overheads and is what the pod's routes carry [CIL-DP-E44]. A 1500-byte pod interface with a correctly configured 1355-byte route (IPv4 tunnel plus WireGuard) is healthy, so a larger interface MTU alone is not evidence of misconfiguration. If the observed route MTU exceeds the budget, the MTU hypothesis is supported; if it equals the budget, the hypothesis is weakened but not refuted (the underlay may still be smaller than the supplied device MTU).
 
 ## Path MTU discovery
 
@@ -46,7 +46,7 @@ Cilium enables Linux packetization-layer PMTUD (RFC 4821) by default for pod end
 
 | Check | Discriminates | Class |
 | --- | --- | --- |
-| Compare expected and observed pod MTU from supplied values | Overhead mis-budget | [C0] |
+| Compare expected and observed route MTU for the failing destination from supplied values | Overhead mis-budget | [C0] |
 | `cilium-dbg monitor --type drop` for reason codes 136 or 15 | Whether the listed signal codes appear; a signal to check against pod and device MTU, not proof | [C2] |
 | `cilium-dbg status --verbose` for routing, host routing and encryption | Which layers are active | [C2] |
 | Controlled DF-bit probes at increasing sizes | Path MTU ceiling | [C3], authorized operator |

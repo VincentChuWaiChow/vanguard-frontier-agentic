@@ -32,7 +32,7 @@ This skill never runs these. A plan that says "run preflight to see if we are re
 1. Current and target differ by at most one minor; otherwise `blocked` with a stepwise plan requested.
 2. Current version is the latest patch of its minor; otherwise the first change is the patch bump (a separate change).
 3. Values diff is produced from saved values, not `--reuse-values`; `upgradeCompatibility` is named in the plan.
-4. Every component (agent, operator, Envoy and others deployed) is at one target version.
+4. Every component runs the image the target chart specifies for it, and every replica of a component agrees. The agent and operator carry the Cilium release version; the standalone `cilium-envoy` DaemonSet has its own Envoy-based tag (in the 1.20.5 chart, `v1.39.6-…`, not `v1.20.5`) [CIL-LC-E32]. A plan that forces Envoy to the Cilium version, or flags the chart's Envoy tag as a mismatch, is a finding.
 5. Preflight is in the plan with an authorizer, a cleanup step and a named owner for the policy-validation findings.
 6. L7 disruption is stated: which Ingress, Gateway or L7-policy workloads, and what the business window is.
 7. Rollback section names the revision to return to and the point after which it is no longer valid.

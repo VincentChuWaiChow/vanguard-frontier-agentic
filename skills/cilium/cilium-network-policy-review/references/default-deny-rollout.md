@@ -82,9 +82,14 @@ troubleshooting form and is [C2] [CIL-NP-E20]. Policy-denied drops can be isolat
 - Order changes from smallest to largest blast radius: a single non-critical namespace, then
   namespaces by dependency depth (leaf services before shared ones), and last any
   `CiliumClusterwideNetworkPolicy`, which has cluster-wide scope.
-- Apply allow rules before the isolating policy within one change, as a precaution (derived/unverified; not
-  re-verified in this skill's ledger, confirm against the policy language page for the installed
-  version): eBPF program reload may be asynchronous, so a misordered apply could briefly break traffic.
+- There is no separate "isolating policy" to stage allows ahead of: in `default` mode the first policy
+  that selects an endpoint with an ingress (or egress) section puts it in default-deny for that
+  direction [CIL-NP-E25]. Staging a DNS-only egress allow before the database allow blocks the
+  database at once. The first enforcing policy for a direction must therefore carry the complete
+  required allow set, or the staging policies must be explicitly non-isolating
+  (`enableDefaultDeny` false for that direction), remembering that L7 rules still drop traffic
+  without an L7 allow-all [CIL-NP-E25]. A plan that relies on "allows first" ordering alone is a
+  finding.
 - Policy changes while an upgrade runs: a new policy implementation is postponed on a node until
   that node's upgrade completes and L7-proxy traffic is disrupted during upgrade; avoid
   combining both changes [CIL-NP-E21].

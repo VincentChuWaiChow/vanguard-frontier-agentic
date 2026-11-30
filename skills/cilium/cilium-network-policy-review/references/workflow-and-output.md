@@ -105,7 +105,7 @@ Reference: [Hubble Observability](https://docs.cilium.io/en/stable/observability
 - Prefer named `endpointSelector` labels over IP CIDRs for in-cluster traffic — IPs change, labels survive pod recreation.
 - Prefer `toFQDNs` over `toCIDRSet` for external services with stable hostnames — DNS rotation no longer breaks the policy.
 - Avoid `CiliumClusterwideNetworkPolicy` for namespace-scoped concerns — cluster-wide blast radius.
-- Test policy changes in a dev or staging cluster first. eBPF program reload may be asynchronous, so an apply could allow traffic before an isolating policy takes effect (derived/unverified; not re-verified in this skill's ledger, confirm against the policy language page for the installed version).
+- Test policy changes in a dev or staging cluster first. Remember that the first policy selecting an endpoint for a direction is itself isolating; staging order is covered in [default-deny-rollout.md](default-deny-rollout.md).
 
 ## Output
 
