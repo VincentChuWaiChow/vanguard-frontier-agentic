@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="{{ site.lang | default: 'en' }}" data-theme="dark">
+<head>
+{% include head.html %}
+</head>
+<body class="min-h-dvh bg-canvas text-fg">
+<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-black">Skip to content</a>
+<div class="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[34rem] bg-grid opacity-60"></div>
+<div class="pointer-events-none fixed left-1/2 top-[-18rem] -z-10 h-[36rem] w-[60rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,var(--glow),transparent)]"></div>
+{% include topbar.html %}
+
+{%- comment -%} Flatten navigation (built pages only) for breadcrumbs and prev/next. {%- endcomment -%}
+{%- assign flat = "" -%}
+{%- assign current_section = nil -%}
+{%- for section in site.data.navigation.sections -%}
+  {%- for item in section.items -%}
+    {%- assign target = site.pages | where: "url", item.url | first -%}
+    {%- if target -%}
+      {%- assign flat = flat | append: item.url | append: "|" | append: item.title | append: "|" | append: section.title | append: ";;" -%}
+      {%- if item.url == page.url -%}{%- assign current_section = section.title -%}{%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- assign entries = flat | split: ";;" -%}
+{%- assign prev = nil -%}{%- assign next = nil -%}
+{%- for e in entries -%}
+  {%- assign parts = e | split: "|" -%}
+  {%- if parts[0] == page.url -%}
+    {%- assign pi = forloop.index0 | minus: 1 -%}
+    {%- assign ni = forloop.index0 | plus: 1 -%}
+    {%- if pi >= 0 -%}{%- assign prev = entries[pi] | split: "|" -%}{%- endif -%}
+    {%- if entries[ni] -%}{%- assign next = entries[ni] | split: "|" -%}{%- endif -%}
+  {%- endif -%}
+{%- endfor -%}
+
+<div class="mx-auto max-w-[90rem] px-4 sm:px-6 lg:px-8">
+  <div class="lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:gap-12 xl:grid-cols-[15.5rem_minmax(0,1fr)_13.5rem]">
+    <aside class="sticky top-16 hidden h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain py-10 pr-2 lg:block [scrollbar-width:thin]">
+      {% include sidebar.html %}
+    </aside>
+
+    <main id="main" class="min-w-0 py-10 lg:py-12">
+      <nav aria-label="Breadcrumb" class="mb-6 flex items-center gap-1.5 text-xs text-subtle">
+        <a href="{{ '/docs/' | relative_url }}" class="hover:text-fg">Docs</a>
+        {%- if current_section and page.url != "/docs/" and current_section != page.title -%}
+          {% include icon.html name="chevron" class="size-3.5" %}<span>{{ current_section }}</span>
+        {%- endif -%}
+        {%- if page.url != "/docs/" -%}
+          {% include icon.html name="chevron" class="size-3.5" %}<span class="truncate text-muted" aria-current="page">{{ page.title }}</span>
+        {%- endif -%}
+      </nav>
+
+      <article class="prose-vfa animate-fade-up" data-content>
+{{ content }}
+      </article>
+
+      {%- if prev or next -%}
+      <nav aria-label="Pagination" class="mt-16 grid gap-4 border-t border-line pt-8 sm:grid-cols-2">
+        {%- if prev -%}
+        <a href="{{ prev[0] | relative_url }}" class="card-glow group rounded-2xl border border-line bg-elev/60 p-5 transition hover:-translate-y-0.5">
+          <span class="flex items-center gap-1.5 text-xs text-subtle">{% include icon.html name="arrow-left" class="size-3.5 transition group-hover:-translate-x-0.5" %} Previous · {{ prev[2] }}</span>
+          <span class="mt-1.5 block font-semibold text-fg">{{ prev[1] }}</span>
+        </a>
+        {%- else -%}<span class="hidden sm:block"></span>{%- endif -%}
+        {%- if next -%}
+        <a href="{{ next[0] | relative_url }}" class="card-glow group rounded-2xl border border-line bg-elev/60 p-5 text-right transition hover:-translate-y-0.5">
+          <span class="flex items-center justify-end gap-1.5 text-xs text-subtle">Next · {{ next[2] }} {% include icon.html name="arrow-right" class="size-3.5 transition group-hover:translate-x-0.5" %}</span>
+          <span class="mt-1.5 block font-semibold text-fg">{{ next[1] }}</span>
+        </a>
+        {%- endif -%}
+      </nav>
+      {%- endif -%}
+
+      <div class="mt-10 flex flex-wrap items-center justify-between gap-3 text-xs text-subtle">
+        <a href="https://github.com/{{ site.repository }}/edit/master/{{ page.path }}" class="inline-flex items-center gap-1.5 hover:text-fg" rel="noopener">{% include icon.html name="edit" class="size-3.5" %} Edit this page on GitHub</a>
+        <span class="font-mono">v{{ site.data.catalog.version }}</span>
+      </div>
+    </main>
+
+    <aside class="sticky top-16 hidden h-[calc(100dvh-4rem)] overflow-y-auto py-12 xl:block" aria-label="On this page">
+      <div id="toc-wrap" hidden>
+        <p class="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-subtle">On this page</p>
+        <ul id="toc" class="space-y-1 border-l border-line text-[0.8rem]"></ul>
+      </div>
+    </aside>
+  </div>
+</div>
+
+{% include footer.html %}
+{% include overlays.html %}
+</body>
+</html>

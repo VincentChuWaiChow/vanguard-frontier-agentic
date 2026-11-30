@@ -1,0 +1,23 @@
+{%- comment -%}
+  Documentation sidebar, driven by docs/_data/navigation.yml. Items whose URL is
+  not a built page are skipped so excluded/renamed pages never become dead links.
+{%- endcomment -%}
+<nav aria-label="Documentation" class="text-sm">
+  {%- for section in site.data.navigation.sections -%}
+  <div class="mb-7">
+    <p class="mb-2 flex items-center gap-2 px-3 text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-subtle">
+      {% include icon.html name=section.icon class="size-3.5" %}{{ section.title }}
+    </p>
+    <ul class="space-y-0.5">
+      {%- for item in section.items -%}
+        {%- assign target = site.pages | where: "url", item.url | first -%}
+        {%- if target -%}
+        <li>
+          <a href="{{ item.url | relative_url }}" class="nav-link block rounded-lg px-3 py-1.5 text-muted transition-colors hover:bg-sunk hover:text-fg"{% if page.url == item.url %} aria-current="page"{% endif %}>{{ item.title }}</a>
+        </li>
+        {%- endif -%}
+      {%- endfor -%}
+    </ul>
+  </div>
+  {%- endfor -%}
+</nav>

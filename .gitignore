@@ -166,3 +166,10 @@ target/
 # Local workspace — mess/scratch area, build notes, evidence matrices, scenario suites (not published)
 # Anchored to repo root so it does not match Rust source modules like tools/vfa-tui/src/workspace/
 /workspace/
+
+# Jekyll docs site: build outputs (npm run docs-site:build / jekyll build)
+/_site/
+/.jekyll-cache/
+/static/css/
+/static/js/
+/static/fonts/

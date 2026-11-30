@@ -1,0 +1,69 @@
+# Hand-curated site navigation for the Jekyll docs (sidebar, mobile drawer,
+# command palette). Entries whose `url` is not a built page are skipped by the
+# layout, so an excluded or renamed page never produces a dead link.
+# `url` is the page permalink WITHOUT the site baseurl.
+
+sections:
+  - title: "Get started"
+    icon: rocket
+    items:
+      - title: "Overview"
+        url: /docs/
+      - title: "Getting Started"
+        url: /docs/getting-started/
+      - title: "Usage Examples"
+        url: /docs/usage-examples/
+      - title: "Configuration"
+        url: /docs/configuration/
+      - title: "FAQ"
+        url: /docs/faq/
+
+  - title: "Architecture"
+    icon: layers
+    items:
+      - title: "Architecture"
+        url: /docs/architecture/
+      - title: "Agentic Delegation"
+        url: /docs/agentic-delegation/
+      - title: "Governance"
+        url: /docs/governance/
+      - title: "Roadmap"
+        url: /docs/roadmap/
+
+  - title: "Decision records"
+    icon: scroll
+    items:
+      - title: "0001 · Three-layer maestro"
+        url: /docs/adr/0001-initial-architecture/
+      - title: "0002 · Jekyll + GitHub Pages"
+        url: /docs/adr/0002-documentation-site-with-jekyll-github-pages/
+      - title: "0003 · Agentic AI board"
+        url: /docs/adr/0003-agentic-ai-board/
+      - title: "0004 · NoSQL evidence ledgers"
+        url: /docs/adr/0004-provider-specific-nosql-skills-with-evidence-ledgers/
+      - title: "0005 · Atlassian board"
+        url: /docs/adr/0005-atlassian-agent-board/
+      - title: "0006 · Cilium board"
+        url: /docs/adr/0006-cilium-agent-board/
+
+  - title: "Operations"
+    icon: shield
+    items:
+      - title: "Security"
+        url: /docs/security/
+      - title: "Deployment"
+        url: /docs/deployment/
+      - title: "Testing"
+        url: /docs/testing/
+      - title: "Operations Runbook"
+        url: /docs/operations-runbook/
+      - title: "Troubleshooting"
+        url: /docs/troubleshooting/
+      - title: "GitHub Pages"
+        url: /docs/github-pages/
+
+  - title: "Community"
+    icon: users
+    items:
+      - title: "Contributing"
+        url: /docs/contributing/

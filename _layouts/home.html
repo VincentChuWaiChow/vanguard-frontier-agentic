@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="{{ site.lang | default: 'en' }}" data-theme="dark">
+<head>
+{% include head.html %}
+<link rel="preload" as="image" href="{{ '/static/img/hero.webp' | relative_url }}" imagesrcset="{{ '/static/img/hero-small.webp' | relative_url }} 1120w, {{ '/static/img/hero.webp' | relative_url }} 2240w" imagesizes="100vw">
+<script type="module" src="{{ '/static/js/hero.js' | relative_url }}"></script>
+</head>
+<body class="min-h-dvh bg-canvas text-fg">
+<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-black">Skip to content</a>
+{% include topbar.html %}
+{%- assign cat = site.data.catalog -%}
+
+<main id="main">
+  <!-- Hero: always rendered on the dark stage, in either theme. -->
+  <section data-theme="dark" class="relative isolate overflow-hidden border-b border-line bg-canvas text-fg">
+    <picture class="hero-fallback" aria-hidden="true">
+      <source type="image/webp" srcset="{{ '/static/img/hero-small.webp' | relative_url }} 1120w, {{ '/static/img/hero.webp' | relative_url }} 2240w" sizes="100vw">
+      <img src="{{ '/static/img/hero.webp' | relative_url }}" alt="" class="size-full object-cover object-[70%_center]" fetchpriority="high" decoding="async">
+    </picture>
+    <canvas id="hero-canvas" aria-hidden="true" data-providers="{{ cat.providers }}" data-agents="{{ cat.agents }}"></canvas>
+    <div class="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#05070d_0%,rgb(5_7_13/0.86)_38%,rgb(5_7_13/0.2)_70%,transparent_100%)]"></div>
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-canvas to-transparent"></div>
+
+    <div class="relative mx-auto flex min-h-[min(46rem,92dvh)] max-w-[90rem] flex-col justify-center px-4 py-24 sm:px-6 lg:px-8">
+      <div class="max-w-2xl">
+        <a href="{{ '/docs/' | relative_url }}" class="animate-fade-up inline-flex items-center gap-2 rounded-full border border-line-strong bg-white/[0.04] py-1 pl-1 pr-3 text-xs text-muted backdrop-blur transition hover:border-accent/50 hover:text-fg">
+          <span class="rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 px-2 py-0.5 font-semibold text-black">v{{ cat.version }}</span>
+          Apache-2.0 · npm provenance · SLSA Build L3
+          {% include icon.html name="arrow-right" class="size-3.5" %}
+        </a>
+        <h1 class="animate-fade-up mt-7 text-[clamp(2.6rem,1.6rem+4.2vw,4.9rem)] font-[760] leading-[1.02] tracking-[-0.045em] [animation-delay:80ms]">
+          Agentic workflows<br>for the cloud frontier, <span class="text-gradient">governed by default.</span>
+        </h1>
+        <p class="animate-fade-up mt-6 max-w-xl text-lg leading-relaxed text-muted [animation-delay:160ms]">
+          A curated, validated marketplace of {{ cat.agents }} expert agents and {{ cat.skills }} skills across {{ cat.providers }} providers, built for zero-trust and compliance-aware engineering teams on every major AI coding harness.
+        </p>
+        <div class="animate-fade-up mt-9 flex flex-wrap items-center gap-3 [animation-delay:240ms]">
+          <a href="{{ '/docs/getting-started/' | relative_url }}" class="group inline-flex h-11 items-center gap-2 rounded-xl bg-fg px-5 text-sm font-semibold text-canvas shadow-[0_0_40px_-8px_var(--accent)] transition hover:shadow-[0_0_56px_-6px_var(--accent)]">
+            Get started {% include icon.html name="arrow-right" class="size-4 transition group-hover:translate-x-0.5" %}
+          </a>
+          <a href="{{ '/docs/' | relative_url }}" class="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong bg-white/[0.03] px-5 text-sm font-semibold text-fg backdrop-blur transition hover:border-accent/50">
+            Read the docs
+          </a>
+          <button type="button" data-cmdk-open class="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm text-subtle transition hover:text-fg">
+            {% include icon.html name="search" class="size-4" %} Search <span class="kbd" data-kbd-mod>⌘K</span>
+          </button>
+        </div>
+      </div>
+
+      <dl class="animate-fade-up mt-16 grid max-w-3xl grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-4 [animation-delay:320ms]">
+        {%- assign stats = "skills|Skills;agents|Agents;providers|Providers;validation_gates|Validation gates" | split: ";" -%}
+        {%- for s in stats -%}{%- assign kv = s | split: "|" -%}{%- assign key = kv[0] -%}
+        <div class="bg-canvas/80 px-5 py-4 backdrop-blur">
+          <dt class="text-xs text-subtle">{{ kv[1] }}</dt>
+          <dd class="mt-1 font-mono text-2xl font-semibold tabular-nums text-fg" data-count="{{ cat[key] }}">{{ cat[key] }}</dd>
+        </div>
+        {%- endfor -%}
+      </dl>
+    </div>
+  </section>
+
+  <!-- Harnesses -->
+  <section class="border-b border-line">
+    <div class="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-10 gap-y-4 px-4 py-8 sm:px-6 lg:px-8">
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] text-subtle">One catalog · every harness</p>
+      <ul class="flex flex-wrap items-center gap-x-8 gap-y-3 text-sm font-medium text-muted">
+        {%- for h in cat.harness_list -%}
+        <li class="flex items-center gap-2"><span class="size-1.5 rounded-full bg-gradient-to-r from-cyan-400 to-violet-500"></span>
+          {%- case h -%}{%- when "claude-code" -%}Claude Code{%- when "codex" -%}Codex{%- when "copilot" -%}GitHub Copilot{%- when "cursor" -%}Cursor{%- when "gemini" -%}Gemini CLI{%- when "kiro" -%}Kiro{%- else -%}{{ h }}{%- endcase -%}
+        </li>
+        {%- endfor -%}
+      </ul>
+    </div>
+  </section>
+
+  <!-- Pillars -->
+  <section class="relative mx-auto max-w-[90rem] px-4 py-24 sm:px-6 lg:px-8">
+    <div class="max-w-2xl">
+      <p class="text-sm font-semibold text-accent">Why it exists</p>
+      <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Expertise you can ship to production, not prompts you have to trust.</h2>
+      <p class="mt-4 text-muted">Every agent and skill is reviewed against schema, routing and asset-integrity gates before merge. The catalog defaults to least privilege and refuses what it cannot route.</p>
+    </div>
+    <div class="mt-14 grid gap-6 md:grid-cols-3">
+      {%- assign pillars = "pillar-cloud|Cloud-native by design|Provider-scoped specialists for hyperscalers, data platforms and Kubernetes ecosystems, mapped to real operator roles.|/docs/architecture/;pillar-zero-trust|Zero-trust by default|Least-privilege tool tiers, guarded live agents that never auto-dispatch, and refusal-by-default routing.|/docs/security/;pillar-compliance|Compliance-aware evidence|Every release ships npm provenance, SLSA Build L3 attestations and an SPDX SBOM. Claims cite their evidence.|/docs/deployment/" | split: ";" -%}
+      {%- for p in pillars -%}{%- assign f = p | split: "|" -%}
+      <a href="{{ f[3] | relative_url }}" class="card-glow group flex flex-col overflow-hidden rounded-3xl border border-line bg-elev transition duration-300 hover:-translate-y-1">
+        <div data-theme="dark" class="relative aspect-[4/3] overflow-hidden bg-[#05070d]">
+          <img src="{{ '/static/img/' | append: f[0] | append: '.webp' | relative_url }}" alt="" width="800" height="603" loading="lazy" decoding="async" class="size-full object-cover transition duration-700 group-hover:scale-[1.04]">
+          <div class="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#05070d] to-transparent"></div>
+        </div>
+        <div class="flex flex-1 flex-col p-6">
+          <h3 class="text-lg font-semibold tracking-tight">{{ f[1] }}</h3>
+          <p class="mt-2 flex-1 text-sm leading-relaxed text-muted">{{ f[2] }}</p>
+          <span class="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-accent">Learn more {% include icon.html name="arrow-right" class="size-4 transition group-hover:translate-x-1" %}</span>
+        </div>
+      </a>
+      {%- endfor -%}
+    </div>
+  </section>
+
+  <!-- Three layers -->
+  <section class="border-y border-line bg-sunk/50">
+    <div class="mx-auto grid max-w-[90rem] gap-14 px-4 py-24 sm:px-6 lg:grid-cols-[1fr_1.3fr] lg:px-8">
+      <div>
+        <p class="text-sm font-semibold text-accent">How it fits together</p>
+        <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Three layers. One routing contract.</h2>
+        <p class="mt-4 text-muted">Intent enters through a maestro router, lands on a provider-scoped specialist, and executes through skills and harness adapters. Routing is validated against {{ cat.maestro_scenarios }} scenarios, including the requests that must be refused.</p>
+        <a href="{{ '/docs/architecture/' | relative_url }}" class="mt-7 inline-flex items-center gap-1.5 text-sm font-semibold text-fg hover:text-accent">Explore the architecture {% include icon.html name="arrow-right" class="size-4" %}</a>
+      </div>
+      <ol class="relative space-y-4">
+        <span class="absolute bottom-8 left-[1.6rem] top-8 w-px bg-gradient-to-b from-cyan-400/60 via-violet-500/60 to-transparent" aria-hidden="true"></span>
+        {%- assign layers = "route|Layer 1|Maestro router|Receives intent and routes it to the right specialist. Unknown intent is refused, never guessed.;layers|Layer 2|Specialist agents|Provider-scoped experts that declare capabilities in metadata and reference the skills they can execute.;package|Layer 3|Skills, rules & adapters|Provider-scoped skills with structured frontmatter, translated into each harness's native format." | split: ";" -%}
+        {%- for l in layers -%}{%- assign f = l | split: "|" -%}
+        <li class="card-glow relative flex gap-5 rounded-2xl border border-line bg-elev p-5">
+          <span class="relative z-10 grid size-11 shrink-0 place-items-center rounded-xl border border-line-strong bg-canvas text-accent">{%- assign ic = f[0] -%}{% include icon.html name=ic class="size-5" %}</span>
+          <div>
+            <p class="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-subtle">{{ f[1] }}</p>
+            <h3 class="mt-1 font-semibold">{{ f[2] }}</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-muted">{{ f[3] }}</p>
+          </div>
+        </li>
+        {%- endfor -%}
+      </ol>
+    </div>
+  </section>
+
+  <!-- Install -->
+  <section class="mx-auto max-w-[90rem] px-4 py-24 sm:px-6 lg:px-8">
+    <div class="grid items-center gap-12 lg:grid-cols-2">
+      <div>
+        <p class="text-sm font-semibold text-accent">Install</p>
+        <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">From zero to governed agents in one command.</h2>
+        <p class="mt-4 text-muted">Consume the catalog as an npm package, add it as a Claude Code plugin marketplace, or export role bundles into any repository with companion skills included.</p>
+        <a href="{{ '/docs/getting-started/' | relative_url }}" class="mt-7 inline-flex items-center gap-1.5 text-sm font-semibold text-fg hover:text-accent">Full installation guide {% include icon.html name="arrow-right" class="size-4" %}</a>
+      </div>
+      <div data-tabs class="overflow-hidden rounded-2xl border border-line-strong bg-code shadow-2xl shadow-black/30">
+        <div class="flex items-center gap-1 border-b border-white/10 px-3 pt-3" role="tablist" aria-label="Install method">
+          {%- assign tabs = "npm|npm install @raishin/vanguard-frontier-agentic;Claude Code|/plugin marketplace add VincentChuWaiChow/vanguard-frontier-agentic;Export CLI|npx vfa-export-agents --platform claude-code --role cloud-security-engineer" | split: ";" -%}
+          {%- for t in tabs -%}{%- assign f = t | split: "|" -%}
+          <button type="button" role="tab" id="tab-{{ forloop.index }}" aria-controls="panel-{{ forloop.index }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}" tabindex="{% if forloop.first %}0{% else %}-1{% endif %}" class="rounded-t-lg border-b-2 border-transparent px-3 pb-2.5 pt-1 text-xs font-medium text-[#6b7891] transition hover:text-[#dbe4f3] aria-selected:border-cyan-400 aria-selected:text-[#e6edf7]">{{ f[0] }}</button>
+          {%- endfor -%}
+        </div>
+        {%- for t in tabs -%}{%- assign f = t | split: "|" -%}
+        <div role="tabpanel" id="panel-{{ forloop.index }}" aria-labelledby="tab-{{ forloop.index }}" class="relative" {% unless forloop.first %}hidden{% endunless %}>
+          <pre class="overflow-x-auto px-5 py-6 font-mono text-sm leading-relaxed text-[#dbe4f3]"><code><span class="select-none text-[#5d6b84]">$ </span>{{ f[1] }}</code></pre>
+          <button type="button" class="copy-btn !opacity-100" data-copy="{{ f[1] | escape }}">Copy</button>
+        </div>
+        {%- endfor -%}
+      </div>
+    </div>
+  </section>
+
+  <!-- Providers -->
+  <section class="border-t border-line">
+    <div class="mx-auto max-w-[90rem] px-4 py-24 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-end justify-between gap-6">
+        <div class="max-w-2xl">
+          <p class="text-sm font-semibold text-accent">Coverage</p>
+          <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{{ cat.providers }} providers, organised by domain.</h2>
+        </div>
+        <p class="text-sm text-subtle">Counts are agents per provider, generated from the catalog.</p>
+      </div>
+      <div class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {%- for group in cat.provider_taxonomy -%}
+        <div class="rounded-2xl border border-line bg-elev/70 p-5">
+          <h3 class="text-sm font-semibold">{{ group.category }}</h3>
+          <ul class="mt-4 flex flex-wrap gap-2">
+            {%- for p in group.providers -%}
+            <li class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2.5 py-1 font-mono text-xs text-muted">{{ p.name }}<span class="text-accent">{{ p.agents }}</span></li>
+            {%- endfor -%}
+          </ul>
+        </div>
+        {%- endfor -%}
+      </div>
+    </div>
+  </section>
+
+  <!-- Doc map -->
+  <section class="border-t border-line bg-sunk/50">
+    <div class="mx-auto max-w-[90rem] px-4 py-24 sm:px-6 lg:px-8">
+      <div class="prose-vfa home-intro mb-12 max-w-3xl">
+{{ content | replace: '<h1', '<h2' | replace: '</h1>', '</h2>' }}
+      </div>
+      <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+        {%- for section in site.data.navigation.sections -%}
+        <div class="card-glow rounded-2xl border border-line bg-elev p-5">
+          <p class="flex items-center gap-2 text-sm font-semibold">{% include icon.html name=section.icon class="size-4 text-accent" %}{{ section.title }}</p>
+          <ul class="mt-4 space-y-2 text-sm">
+            {%- for item in section.items limit: 6 -%}
+              {%- assign target = site.pages | where: "url", item.url | first -%}
+              {%- if target -%}<li><a class="text-muted transition hover:text-fg" href="{{ item.url | relative_url }}">{{ item.title }}</a></li>{%- endif -%}
+            {%- endfor -%}
+          </ul>
+        </div>
+        {%- endfor -%}
+      </div>
+    </div>
+  </section>
+</main>
+
+{% include footer.html %}
+{% include overlays.html %}
+</body>
+</html>

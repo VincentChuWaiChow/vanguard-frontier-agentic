@@ -33,3 +33,45 @@ jobs:
 
       - name: Run codespell
         uses: codespell-project/actions-codespell@8f01853be192eb0f849a5c7d721450e7a467c579 # v2.2
+
+  # Builds the Jekyll site exactly as the Pages deploy does, so a broken layout,
+  # Liquid error or failed Tailwind/esbuild step fails the PR instead of the
+  # post-merge deploy. Read-only: nothing is uploaded or deployed.
+  site-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Build site assets
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm run docs-site:build
+
+      - uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Build with Jekyll
+        run: bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"
+        env:
+          JEKYLL_ENV: production
+
+      - name: Smoke-check the built site
+        # Fails on the regressions this site has actually had: catalog Liquid
+        # rendering blank (data_dir), or a page/asset missing from the build.
+        run: |
+          set -euo pipefail
+          for f in index.html docs/index.html docs/architecture/index.html \
+                   static/css/site.css static/js/app.js static/js/hero.js \
+                   static/img/og-card.jpg; do
+            test -s "_site/$f" || { echo "::error::missing _site/$f"; exit 1; }
+          done
+          if grep -rlE '\*\* (skills|agents|providers)|\{\{ *site\.' _site --include='*.html'; then
+            echo "::error::unrendered or blank catalog values in built HTML"; exit 1
+          fi

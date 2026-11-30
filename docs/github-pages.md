@@ -45,8 +45,14 @@ on:
       - "docs/**"
       - "_config.yml"
       - "Gemfile"
+      - "Gemfile.lock"
       - "index.md"
-      - "*.md"
+      - "_layouts/**"
+      - "_includes/**"
+      - "_frontend/**"
+      - "static/**"
+      - "package.json"
+      - "package-lock.json"
   workflow_dispatch:
 ```
 
@@ -80,9 +86,12 @@ Only one deployment runs at a time. In-progress deployments are NOT cancelled to
 1. **Checkout** - `actions/checkout`
 2. **Configure Pages** - `actions/configure-pages`
 3. **Setup Ruby** - `ruby/setup-ruby` with `ruby-version: 3.3` and bundler caching
-4. **Build Jekyll** - `bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"`
-5. **Upload artifact** - `actions/upload-pages-artifact` with `path: ./_site`
-6. **Deploy** - `actions/deploy-pages`
+4. **Build site assets** - `actions/setup-node`, then `npm ci --ignore-scripts` and `npm run docs-site:build` (Tailwind CSS, JS bundles, fonts into `static/`)
+5. **Build Jekyll** - `bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"`
+6. **Upload artifact** - `actions/upload-pages-artifact` with `path: ./_site`
+7. **Deploy** - `actions/deploy-pages`
+
+Pull requests run the same asset and Jekyll build (without deploying) in the `site-build` job of `.github/workflows/docs-quality.yml`, followed by a smoke check that fails on missing pages/assets or blank catalog values.
 
 ### Environment
 
@@ -105,9 +114,21 @@ Key settings:
 | Setting | Value | Purpose |
 |---------|-------|---------|
 | `baseurl` | `/vanguard-frontier-agentic` | URL path prefix for project Pages |
-| `theme` | `minima` | Clean default theme |
-| `markdown` | `kramdown` | Markdown processor |
-| `plugins` | `jekyll-seo-tag` | SEO metadata |
+| `markdown` | `kramdown` (GFM input, rouge highlighting) | Markdown processor |
+| `data_dir` | `docs/_data` | Where the `site.data.catalog` counts and the navigation come from |
+| `plugins` | `jekyll-seo-tag` | SEO and social-card metadata |
+
+There is no gem theme. The site uses its own layouts:
+
+| Path | Purpose |
+|------|---------|
+| `_layouts/default.html` | Docs pages: sidebar, breadcrumbs, table of contents, prev/next |
+| `_layouts/home.html` | Landing page with the Three.js hero |
+| `_includes/` | Head, top bar, sidebar, footer, search palette, icons |
+| `docs/_data/navigation.yml` | Sidebar and search entries (entries for unbuilt pages are skipped) |
+| `_frontend/` | Tailwind CSS and JavaScript sources, plus `build.mjs` |
+| `static/img/` | Committed images (see `static/img/PROVENANCE.md`) |
+| `static/css`, `static/js`, `static/fonts` | Build output of `npm run docs-site:build` (git-ignored) |
 
 The `exclude` list prevents Jekyll from processing the npm package tree (agents, skills, node_modules, etc.).
 
@@ -119,15 +140,19 @@ The `exclude` list prevents Jekyll from processing the npm package tree (agents,
 
 - Ruby 3.3+ installed
 - Bundler installed (`gem install bundler`)
+- Node.js 22+ (for `npm run docs-site:build`)
+
+Re-run `npm run docs-site:build` after editing anything in `_frontend/` or adding Tailwind classes to `_layouts/`/`_includes/`.
 
 ### Steps
 
 ```bash
-# Install gems
+# Install gems and Node dependencies
 bundle install
+npm ci
 
-# Serve locally with live reload
-bundle exec jekyll serve --baseurl "" --livereload
+# Compile CSS/JS/fonts into static/, then serve with live reload
+npm run docs-site:serve
 
 # Site available at http://localhost:4000/
 ```
@@ -137,6 +162,8 @@ Use `--baseurl ""` locally to avoid the `/vanguard-frontier-agentic` prefix.
 ### Using Docker (alternative)
 
 ```bash
+# Build static/ assets on the host first: npm ci && npm run docs-site:build
+# Build static/ assets on the host first: npm ci && npm run docs-site:build
 docker run --rm -v "$PWD:/srv/jekyll" -p 4000:4000 \
   jekyll/jekyll:4.3 jekyll serve --baseurl ""
 ```

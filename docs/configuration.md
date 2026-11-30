@@ -224,11 +224,13 @@ GitHub Copilot-specific context and instructions.
 ```yaml
 title: "Vanguard Frontier Agentic"
 baseurl: "/vanguard-frontier-agentic"
-theme: minima
 markdown: kramdown
+data_dir: docs/_data
 plugins:
   - jekyll-seo-tag
 ```
+
+The site has no gem theme: layouts live in `_layouts/` and `_includes/`, and their Tailwind CSS and JavaScript are compiled from `_frontend/` by `npm run docs-site:build`. See [GitHub Pages Setup](../github-pages/) for the full layout.
 
 The `exclude` list prevents Jekyll from processing non-documentation directories (agents, skills, node_modules, etc.).
 

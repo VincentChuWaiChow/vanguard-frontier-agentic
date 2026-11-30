@@ -11,7 +11,14 @@ on:
       - "docs/**"
       - "_config.yml"
       - "Gemfile"
+      - "Gemfile.lock"
       - "index.md"
+      - "_layouts/**"
+      - "_includes/**"
+      - "_frontend/**"
+      - "static/**"
+      - "package.json"
+      - "package-lock.json"
   workflow_dispatch:
 
 # Top-level least-privilege baseline. Only the deploy job elevates to the
@@ -59,19 +66,33 @@ jobs:
           ruby-version: "3.3"
           bundler-cache: true
 
-      # 4. Build the Jekyll site with production settings
+      # 4. Compile the site's Tailwind CSS, JS bundles (Three.js hero, Mermaid)
+      #    and self-hosted fonts into static/. Lifecycle scripts stay disabled:
+      #    esbuild and Tailwind resolve their native binaries from optional deps.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Build site assets
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm run docs-site:build
+
+      # 5. Build the Jekyll site with production settings
       - name: Build with Jekyll
         run: bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"
         env:
           JEKYLL_ENV: production
 
-      # 5. Upload the built site as a Pages artifact
+      # 6. Upload the built site as a Pages artifact
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ./_site
 
-      # 6. Deploy the artifact to GitHub Pages via OIDC
+      # 7. Deploy the artifact to GitHub Pages via OIDC
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

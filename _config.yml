@@ -6,27 +6,40 @@ description: "Enterprise-grade documentation for the Vanguard Frontier Agentic e
 baseurl: "/vanguard-frontier-agentic"
 url: "https://vincentchuwaichow.github.io"
 
-# Theme and rendering
-theme: minima
+# Rendering. No gem theme: the site uses its own Tailwind + Three.js layouts in
+# _layouts/ and _includes/. Their CSS/JS is compiled from _frontend/ by
+# `npm run docs-site:build` (run before `jekyll build`, locally and in CI).
 markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+  syntax_highlighter: rouge
+
+# Catalog counts live in docs/_data/catalog.yml (written by
+# scripts/generate-docs-data.mjs). Jekyll only reads `_data/` at the site root
+# by default, which left every {{ site.data.catalog.* }} blank on the live site.
+data_dir: docs/_data
+
+# Social card and defaults (jekyll-seo-tag reads `image`).
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+      image: /static/img/og-card.jpg
 
 # Plugins
 plugins:
   - jekyll-seo-tag
 
-# Header navigation links pointing to key documentation pages
-header_pages:
-  - docs/index.md
-  - docs/getting-started.md
-  - docs/usage-examples.md
-  - docs/architecture.md
-  - docs/security.md
-  - docs/contributing.md
+# Site navigation lives in docs/_data/navigation.yml.
+repository: VincentChuWaiChow/vanguard-frontier-agentic
 
 # Exclude directories and files that are not documentation content.
 # This keeps Jekyll from processing the entire npm package tree.
 exclude:
   - node_modules
+  - static/img/PROVENANCE.md
   - tests
   - agents
   - skills
