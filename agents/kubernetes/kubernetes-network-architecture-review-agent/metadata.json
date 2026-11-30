@@ -11,7 +11,7 @@
     "gemini",
     "kiro"
   ],
-  "summary": "Agent for kubernetes-network-architecture-review. Review Kubernetes cluster network architecture: CNI and dataplane (kube-proxy mode, IPAM, MTU, encapsulation, dual-stack), Service surface (EndpointSlices, internalTrafficPolicy, externalTrafficPolicy, topology-aware routing), Ingress to Gateway API migration, CoreDNS and NodeLocal DNSCache, multi-cluster topology (ClusterMesh, Submariner, MCS-API), egress topology, and connectivity observability and troubleshooting. Read-only; delegates NetworkPolicy content and live mutations to companion agents.",
+  "summary": "Agent for kubernetes-network-architecture-review. Review Kubernetes cluster network architecture: CNI and dataplane (kube-proxy mode, IPAM, MTU, encapsulation, dual-stack), Service surface (EndpointSlices, internalTrafficPolicy, externalTrafficPolicy, topology-aware routing), Ingress to Gateway API migration, CoreDNS and NodeLocal DNSCache, multi-cluster topology (ClusterMesh, Submariner, MCS-API), ClusterMesh architecture and resilience (prerequisites, cluster identity, global services and affinity, failure modes that break disaster-recovery claims), egress topology, and connectivity observability and troubleshooting. Read-only; delegates NetworkPolicy content and live mutations to companion agents, and runtime ClusterMesh diagnosis to cilium-dataplane-diagnostics-agent.",
   "source_type": "original",
   "official_docs": [
     "https://kubernetes.io/docs/concepts/services-networking/",
@@ -24,6 +24,7 @@
     "https://gateway-api.sigs.k8s.io/",
     "https://docs.cilium.io/en/stable/network/concepts/",
     "https://docs.cilium.io/en/stable/network/kube-proxy-replacement/",
+    "https://docs.cilium.io/en/stable/network/clustermesh/",
     "https://coredns.io/plugins/kubernetes/"
   ],
   "security_notes": "Pod and Service CIDR sizing are one-way architectural doors on most stacks. kube-proxy mode swap and CNI replacement are connectivity-affecting rollouts requiring an explicit cutover plan. MTU mismatch between underlay and overlay is a silent payload-stall failure mode. externalTrafficPolicy: Local black-holes traffic when no local endpoint exists. NodeLocal DNSCache OOM produces a node-wide DNS outage via stale packet-filter redirect to an unhealthy pod. Multi-cluster pod CIDR collisions break any cross-cluster scheme regardless of policy correctness. Linux Foundation CKNE program curriculum is not yet published as of last_verified; this agent is grounded in upstream Kubernetes, Gateway API, Cilium, and CoreDNS documentation.",
@@ -39,6 +40,6 @@
     "kiro-cli": "agents/kubernetes/kubernetes-network-architecture-review-agent/harnesses/kiro-cli.agent.json"
   },
   "author": "github: VincentChuWaiChow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "companion_skills": ["kubernetes-network-architecture-review"]
 }

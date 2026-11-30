@@ -1,0 +1,8 @@
+{
+  "name": "cilium-10-clustermesh-dr",
+  "task": "Our ClusterMesh global service must fail over for disaster recovery when one cluster is lost.",
+  "tags": [
+    "direct-cilium",
+    "conflicting-ownership:clustermesh-to-architecture"
+  ]
+}

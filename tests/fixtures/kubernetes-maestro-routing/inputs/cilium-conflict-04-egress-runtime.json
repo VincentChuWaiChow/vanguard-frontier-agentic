@@ -1,0 +1,7 @@
+{
+  "name": "cilium-conflict-04-egress-runtime",
+  "task": "Egress gateway traffic leaves with the node IP instead of the egress IP; latency and drops started today.",
+  "tags": [
+    "conflicting-ownership:egress-runtime"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "cilium-review-03-helm-values",
+  "task": "Are these Helm values ready for the 1.20 upgrade?",
+  "tags": [
+    "no-false-gate"
+  ]
+}

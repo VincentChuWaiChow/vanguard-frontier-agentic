@@ -34,16 +34,16 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "e22defc1457133d29101591cdec24ee9b5c8fd8f875aed6242be7f6da0bd3590",
+      "aggregate_sha256": "ffb04cf9890c09e47fdfacb589fad09d280d1d7bba651dfe40b3fd08dbcfee9b",
       "files": [
         {
           "path": "agents/AGENTS.md",
-          "sha256": "da442c8e1ebd29f05b366f36d96d698735307b81b440324dbbeec3985296cfcb",
+          "sha256": "7e0c2a03bbabe923307bb0021c348e12ea49331372211f918f3a9369b6114b16",
           "bytes": 28065
         },
         {
           "path": "agents/README.md",
-          "sha256": "d16fa01bd6d85578ec3fbc9cb85f351106c827f03e8ca8958acb6b11e14dd12d",
+          "sha256": "ea6e6763c851e0766e136bcad82bd3c35a62402a08f45f4bf6696d9ded6ba980",
           "bytes": 10047
         },
         {
@@ -8108,53 +8108,188 @@
         },
         {
           "path": "agents/cilium/README.md",
-          "sha256": "fb579dc82a6764ea01f6563602800aafa6f907467f104a108c609e85000e72a9",
-          "bytes": 2241
+          "sha256": "53317be82ece88778b00a9f322b95b97dce49d1631b6ff70431b54be4bd98129",
+          "bytes": 8525
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/AGENT.md",
+          "sha256": "80c5164747a282015bcb25dcf4c246be2829c280b2ed8e09b1dd87d431700a57",
+          "bytes": 7057
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/claude-code.agent.md",
+          "sha256": "891f2886626dab0f3a77c79e5379067cb98c6eb001a9953c2227fea03d0fc246",
+          "bytes": 6609
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/codex.toml",
+          "sha256": "c4c1f48f3d34a2914e4e3b2d866cc488202f509a2cc0fa9ec9ac8469c14a842e",
+          "bytes": 6748
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/copilot.agent.md",
+          "sha256": "bde569251860b752c4000034c50c350bccd6fea13b577bd7f92a79eaf62a1c4d",
+          "bytes": 6689
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/cursor.agent.md",
+          "sha256": "d77c64e0e0d7d336f878c7ad4cbd1f882bef70b5bd4fb43a65461073033e42dd",
+          "bytes": 6598
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/gemini.agent.md",
+          "sha256": "d338718bb6827dfa27cb9cf4a91d52d95f3aa0dadbd4ee0f0d9fb9eb08ad8e1b",
+          "bytes": 6721
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/kiro-cli.agent.json",
+          "sha256": "cfa06c48314899ed4ce4fd595558f2f77b7a8e944afa676253d3815b460ab1e7",
+          "bytes": 6673
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/kiro-ide.agent.md",
+          "sha256": "39b4bfb2b196833295c2be53cf8ca6eb5d171ecdd3be0a93005ca6795337abba",
+          "bytes": 6583
+        },
+        {
+          "path": "agents/cilium/cilium-dataplane-diagnostics-agent/metadata.json",
+          "sha256": "676d5a9ba3acadb3a513f63007fc19136d7811b05922aba8e00151cbf067173c",
+          "bytes": 2865
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/AGENT.md",
+          "sha256": "714dcfb13af211b316006c4aac43c701bc1bd48ea83d2e2240699068d7c771d3",
+          "bytes": 6301
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/claude-code.agent.md",
+          "sha256": "7ed3c88b69cbb95b670d5607e6da22a1056f0b1e15bf1e11e4d15a45e59af64b",
+          "bytes": 5966
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/codex.toml",
+          "sha256": "e541c5fc4883d697f57b8b7e94488155cb434399f147ead19d16b07a2e6647d1",
+          "bytes": 6105
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/copilot.agent.md",
+          "sha256": "f5498d133033b0f9d7c78740e8b1c8c9edf03179a09c475f7746a92a90470220",
+          "bytes": 6046
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/cursor.agent.md",
+          "sha256": "13d25ab1bcceeee427583593dd773f13f91d7acd6aaa5cd95e39df36fc93ab12",
+          "bytes": 5955
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/gemini.agent.md",
+          "sha256": "71a21adc4b2d128d61671dd6ee2e98bea945bd038554d34eae37792ddb2ac5da",
+          "bytes": 6085
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/kiro-cli.agent.json",
+          "sha256": "8c7e9152f92b3990e4ac9dfc8a0ad62a00c0abb0f6e67908ec5f90b9e51f5e0a",
+          "bytes": 6025
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/kiro-ide.agent.md",
+          "sha256": "e4bf796de089c0f41710e7b63d354ef146c8d71df2c98b536463b2cd6d46e652",
+          "bytes": 5940
+        },
+        {
+          "path": "agents/cilium/cilium-external-connectivity-review-agent/metadata.json",
+          "sha256": "2eeb8c28d8aaf24da6df5ea1ae71ee69738e7fa7784f29e6b5947a830b7777e0",
+          "bytes": 2709
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/AGENT.md",
+          "sha256": "eae9aa8eb75bcf5b97ce86a231575ccc4656f11a0b45d57ff619e04d90f561e8",
+          "bytes": 6360
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/harnesses/claude-code.agent.md",
+          "sha256": "564fe0a205bc0201b69b4b7789c8fd6a2ded1fd41b4b47683193ec583ebe0b7b",
+          "bytes": 5851
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/harnesses/codex.toml",
+          "sha256": "17d3c7faee3fbdd17e6956f1659b502ffc4f18c2597123e5271bda8e59444e38",
+          "bytes": 5990
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/harnesses/copilot.agent.md",
+          "sha256": "22bc65d5d1595a6730927c144c428172d5fd7bbd22ba561a0acee2cf94168c68",
+          "bytes": 5931
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/harnesses/cursor.agent.md",
+          "sha256": "cb5431e3da47aa39b4e07668f80c5f2e149136c55afe56a1f7cf8b5cb25b38e8",
+          "bytes": 5840
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/harnesses/gemini.agent.md",
+          "sha256": "000b799318f6d1e644c839f8620911a8f506b8e823a7f239de2af2be1c9f4b1c",
+          "bytes": 5961
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/harnesses/kiro-cli.agent.json",
+          "sha256": "9ab641ac8b7f16818e9f0f962320705b1a90d4c4d5bc7fee43033a208a96b012",
+          "bytes": 5910
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/harnesses/kiro-ide.agent.md",
+          "sha256": "a6f238f6ebeee127a9c0a0935efbfee251d7534fa8f646e10cb64c6cb9337f5c",
+          "bytes": 5825
+        },
+        {
+          "path": "agents/cilium/cilium-lifecycle-readiness-agent/metadata.json",
+          "sha256": "a94bb3b5327b963c0f30b96e3305c5d490f4fde991687654706d2300a1a3843e",
+          "bytes": 2773
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/AGENT.md",
-          "sha256": "6c92297bd9a74f0c11443c5f8956bb9165fe937fbc7b8e59f564be1903956734",
-          "bytes": 2895
+          "sha256": "992392b416bbbf55a4f14b1d67be141bb5c68d0b30d862381a658dcf825548ec",
+          "bytes": 7898
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/harnesses/claude-code.agent.md",
-          "sha256": "f70eb9d4e1d7d7ede361920a76bb1fda97895c92f4d779f3a328a18421cc18c3",
-          "bytes": 2257
+          "sha256": "c321822ac24916b5f62801b3e2b51ccc6ff910ddb21390aae43057a6657e951d",
+          "bytes": 7582
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/harnesses/codex.toml",
-          "sha256": "1e9ed6f92822133e25b06ff528cbede1cd0b3633616368b2cdbe60efcd40656d",
-          "bytes": 2007
+          "sha256": "7e46693dff18211eb706393f80a9184b8991048465bd054aa905e1d008baec4f",
+          "bytes": 7721
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/harnesses/copilot.agent.md",
-          "sha256": "f70eb9d4e1d7d7ede361920a76bb1fda97895c92f4d779f3a328a18421cc18c3",
-          "bytes": 2257
+          "sha256": "fa5ef32d46a6570444b304d77c9e849776dc7c51b0a8adc32a369d32ee886fc6",
+          "bytes": 7662
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/harnesses/cursor.agent.md",
-          "sha256": "f70eb9d4e1d7d7ede361920a76bb1fda97895c92f4d779f3a328a18421cc18c3",
-          "bytes": 2257
+          "sha256": "5dd2565cd5bf4dc7d8605bc81fa9937c212958063db2ffce776dd75b775864ec",
+          "bytes": 7571
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/harnesses/gemini.agent.md",
-          "sha256": "8c05a17f988400ee5b99dd90e516e89ac4440252d406563b26e0127d26e38113",
-          "bytes": 2308
+          "sha256": "7a07d43848a022214f5ebeced8b5a4c72cb29c64a8e302fd705583db30e652ae",
+          "bytes": 7694
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "d03ebd50e36b9993922f7aa2a168baf34d3076e04f6f1b636ee5f2ba2215ca89",
-          "bytes": 1531
+          "sha256": "909e6a8d53cb83b0cfaf19ac0119580d287e8454d805020c83f8bc156e0bdbc4",
+          "bytes": 7656
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "f70eb9d4e1d7d7ede361920a76bb1fda97895c92f4d779f3a328a18421cc18c3",
-          "bytes": 2257
+          "sha256": "c47ae0153145ec6e6993e5c6c4618a4bb6e8b0f7a181aaa0581064f9e4ce4bc1",
+          "bytes": 7556
         },
         {
           "path": "agents/cilium/cilium-network-policy-review-agent/metadata.json",
-          "sha256": "7eb63802dfcead3daff40cb5ce37151d10b58acdb2c85fce97e260dc2aa05b7b",
-          "bytes": 1991
+          "sha256": "9294d57efd850512b7e9a7c02fed1b2cd9f95f62e9513332502dabeaf775c9ea",
+          "bytes": 3457
         },
         {
           "path": "agents/contabo/README.md",
@@ -19978,48 +20113,48 @@
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/AGENT.md",
-          "sha256": "77d8af8a37ebee308574d2c1760daacde0d7162cb9be4fdf72bbc67ba7b05215",
-          "bytes": 4153
+          "sha256": "4cf36fd73f8a1f9fcd8bff88be23c918c57d71eaf093c75b76b381ea4d3f1960",
+          "bytes": 4919
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "096f0a2d4187f98d0613ef9a3a669a5e836fab872e5235de24852c98521abace",
-          "bytes": 3418
+          "sha256": "fffea02413680953d3d01ac1e309e4c2c887e6a179c73cc2c4c781dec8893100",
+          "bytes": 4184
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/harnesses/codex.toml",
-          "sha256": "761b82f35b3b1b483bdb9fbfd33f645ae2126de37999f11bb467fed62c16aafe",
-          "bytes": 2462
+          "sha256": "6b91da000d6e61b03b1988fe22f3a0e23541728b66581f497a38274ac17017fe",
+          "bytes": 2935
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/harnesses/copilot.agent.md",
-          "sha256": "096f0a2d4187f98d0613ef9a3a669a5e836fab872e5235de24852c98521abace",
-          "bytes": 3418
+          "sha256": "fffea02413680953d3d01ac1e309e4c2c887e6a179c73cc2c4c781dec8893100",
+          "bytes": 4184
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/harnesses/cursor.agent.md",
-          "sha256": "096f0a2d4187f98d0613ef9a3a669a5e836fab872e5235de24852c98521abace",
-          "bytes": 3418
+          "sha256": "fffea02413680953d3d01ac1e309e4c2c887e6a179c73cc2c4c781dec8893100",
+          "bytes": 4184
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "2f69a4735d9d741756ea4e90b2de00a6930184b80def1f83c42bd0f9154d8187",
-          "bytes": 3477
+          "sha256": "4cc85e0dc3494bd4d273e1ba60056b1492263403829b5f185f9c562a1f678c72",
+          "bytes": 4243
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "244aa6b461c7e4899c7e71a5d7d021d90a8291b34cc507fe14314e76b0b38233",
-          "bytes": 3421
+          "sha256": "72f3b100b54b5a3db8807241fa96345cee2c652b65cc5ae116f770c2ce776794",
+          "bytes": 4192
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "096f0a2d4187f98d0613ef9a3a669a5e836fab872e5235de24852c98521abace",
-          "bytes": 3418
+          "sha256": "fffea02413680953d3d01ac1e309e4c2c887e6a179c73cc2c4c781dec8893100",
+          "bytes": 4184
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/metadata.json",
-          "sha256": "99344fbe348f95de593eeffe9bfeca18ad9bad99203060af9438022c8cc32b41",
-          "bytes": 2949
+          "sha256": "b955be86aafeb3f202bddaba146ff6b7df6b941547f3ec16ae87c34584489493",
+          "bytes": 2981
         },
         {
           "path": "agents/kubernetes/kubernetes-live-network-policy-guard-agent/references/least-privilege-rbac.yaml",
@@ -20158,93 +20293,93 @@
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/AGENT.md",
-          "sha256": "2b9daad292d29bb1acbb5aac411c6c1ccdb50ddfa956651ff1aef0dff8e3b478",
-          "bytes": 2854
+          "sha256": "902876b6bd197c6593c2b9d8c156c060de3c569b4e673aa4551de07a948b5302",
+          "bytes": 3991
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/claude-code.agent.md",
-          "sha256": "de75a205483dfce772d3b83e7acd675d590dcd120b729d0f49cc8efed8459681",
-          "bytes": 2168
+          "sha256": "0e6a2597e715b27c0ff3f3beacb31e529e6c6529374f8564e78901f300acf18b",
+          "bytes": 3331
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/codex.toml",
-          "sha256": "dcb26c3f78d77f313f5cba5ba4cab82314722c1a472b123e47efa6f0b6bdec3e",
-          "bytes": 2275
+          "sha256": "1cbb745659977ea5f02e0cb60394d5ce0efb91909bbdbeac093c59f6cd1306f7",
+          "bytes": 3416
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/copilot.agent.md",
-          "sha256": "de75a205483dfce772d3b83e7acd675d590dcd120b729d0f49cc8efed8459681",
-          "bytes": 2168
+          "sha256": "315ff7d7305902eb2870274e7298962f79ec5750983fcbf56f212721c7c6884e",
+          "bytes": 3358
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/cursor.agent.md",
-          "sha256": "de75a205483dfce772d3b83e7acd675d590dcd120b729d0f49cc8efed8459681",
-          "bytes": 2168
+          "sha256": "4a86f97d3856fb77683a40bfa2e66765f8a9d49351630304036fde353cd64ce6",
+          "bytes": 3320
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/gemini.agent.md",
-          "sha256": "296f021a8566b40dd09a4ea0e2c697cd54ad6326b825201df0a48adb8540dec7",
-          "bytes": 2209
+          "sha256": "7157d10039a056f156e0cba45a516aabd45f5aa2ccae95f6f3d5a82ce7788968",
+          "bytes": 3433
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "07fbccc14446cc0f439b56f897a0ac2d4396a1b4f3d2fb26847469f96e9475a7",
-          "bytes": 2219
+          "sha256": "d8a27238e0bfb69dea3fd0eb4a86db4ce6fdadcca023edcce37d8a3dbbc62340",
+          "bytes": 3358
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "de75a205483dfce772d3b83e7acd675d590dcd120b729d0f49cc8efed8459681",
-          "bytes": 2168
+          "sha256": "522716b7a909b190e277c2a4c0c66af77841f40abb34607a792d3cc714d27bab",
+          "bytes": 3305
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/metadata.json",
-          "sha256": "c97c09b109f7ef14ab6d9652aa1791b2da2400ff03edfd6edfe2dc48feebfaf1",
-          "bytes": 2226
+          "sha256": "dc9da6b12d6124e91ae14ff25e24c480bf3c4f3d3b3f155c93fe08b58bc053dc",
+          "bytes": 2856
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/AGENT.md",
-          "sha256": "6176ee3839fb1377a88299b129bda2b36b20760b359943c5eecf4be9c9be7b09",
-          "bytes": 5832
+          "sha256": "d6e2fea383eba737f2289605ad7c68c356e1d3756e6061789dae1e165b1f2dec",
+          "bytes": 6258
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/harnesses/claude-code.agent.md",
-          "sha256": "2b763ccdd0de58c8ed8d586c1d0ccf39a339fd65936cea5751f5d3dd5b2425f2",
-          "bytes": 5208
+          "sha256": "d09c625752f86ff0938d14c196d0983aafce88ba44d2c6b0e94ff8d6e74991f3",
+          "bytes": 5813
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/harnesses/codex.toml",
-          "sha256": "57ab2b801a3e1da95bc28d10d72baac7a77c306544778d35b3ebd768e15e78ce",
-          "bytes": 3561
+          "sha256": "e64c88ac51a9c76e371dc9293336a577f9020bfc288ab14d16ee10f9f4264d6d",
+          "bytes": 3937
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/harnesses/copilot.agent.md",
-          "sha256": "2b763ccdd0de58c8ed8d586c1d0ccf39a339fd65936cea5751f5d3dd5b2425f2",
-          "bytes": 5208
+          "sha256": "d09c625752f86ff0938d14c196d0983aafce88ba44d2c6b0e94ff8d6e74991f3",
+          "bytes": 5813
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/harnesses/cursor.agent.md",
-          "sha256": "2b763ccdd0de58c8ed8d586c1d0ccf39a339fd65936cea5751f5d3dd5b2425f2",
-          "bytes": 5208
+          "sha256": "d09c625752f86ff0938d14c196d0983aafce88ba44d2c6b0e94ff8d6e74991f3",
+          "bytes": 5813
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/harnesses/gemini.agent.md",
-          "sha256": "d6a53e56c865949f9dc43e270d0b9df3a967ee64e05dc8f5eca957cd1a6d1f20",
-          "bytes": 5269
+          "sha256": "cc73afe059edf33c3813a9c695e2c15bb279bb03f30b0d0cbd589d51efd5e517",
+          "bytes": 5874
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "2e02a9129a629c00c89616e5fd81db3d6a57dcc2a5c9cf9a37c4f68d2e32da0a",
-          "bytes": 5205
+          "sha256": "2d35f1a71a1359dc292c3dca684cc9513145d15e19165a0c7657f143b8a9bf4b",
+          "bytes": 5809
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "2b763ccdd0de58c8ed8d586c1d0ccf39a339fd65936cea5751f5d3dd5b2425f2",
-          "bytes": 5208
+          "sha256": "d09c625752f86ff0938d14c196d0983aafce88ba44d2c6b0e94ff8d6e74991f3",
+          "bytes": 5813
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/metadata.json",
-          "sha256": "f64928eda330f610502642f40deca5473f70369fbba080cee58cf0f78e95ecd0",
-          "bytes": 3424
+          "sha256": "8a611a99e462e36186388b04a09a4add630562732e7df84c00931d3b84a879ce",
+          "bytes": 3714
         },
         {
           "path": "agents/kubernetes/kubernetes-pod-spec-review-agent/AGENT.md",
@@ -36844,7 +36979,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "19d8d42a064bedc0719c2ac8199cd649dd835b06c29542cd07098f43169d4669",
+      "aggregate_sha256": "10a53fbed3b0fb6a41022852840c3d16c510d256786947202891bcbf428714ce",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -36853,8 +36988,8 @@
         },
         {
           "path": "catalog/agents.json",
-          "sha256": "a93c00c3e071706efccf490c88e280f3a2ba6754cd8e9c40c40815bc69395ad8",
-          "bytes": 1307766
+          "sha256": "9c4f49d18e265964df3929cde149e3dd385f8cb50423921eeab1c949529d5f1d",
+          "bytes": 1315054
         },
         {
           "path": "catalog/index.json",
@@ -36863,8 +36998,8 @@
         },
         {
           "path": "catalog/install-roles.json",
-          "sha256": "1aa7faa0735642c843a649019d43431c32f75ce91db64bb30dc81f07966ff933",
-          "bytes": 131524
+          "sha256": "ef9e2d4f7e29843738b0ddb9332d330ef8c926355e374e20539ab9e9435776f2",
+          "bytes": 132084
         },
         {
           "path": "catalog/mcp-references.json",
@@ -36873,8 +37008,8 @@
         },
         {
           "path": "catalog/model-assignments.json",
-          "sha256": "23edab68215b66a4471e2fc193739b8d8f6593d48f92e510c5824e8d808dd337",
-          "bytes": 722463
+          "sha256": "cc75e531b0abb74d22809438d79ae9cfffac2911f8f622dbc32c34119484ed16",
+          "bytes": 725301
         },
         {
           "path": "catalog/model-policy.json",
@@ -36898,13 +37033,13 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "5f6748f39f5dae373fbe7a212f40d4d22e587f2a5a121ead8215bba73801b6fa",
-          "bytes": 1220090
+          "sha256": "18272567ace9b8974a099034dff89cbba9ba65189b46e4e6d1ab1888d4c4dc88",
+          "bytes": 1232072
         },
         {
           "path": "catalog/skills.json",
-          "sha256": "34345d93c022529061de5f06341a1762dd8cca23a7b882ed9eaf212ceacdd170",
-          "bytes": 1289661
+          "sha256": "1f557508ddd7b64c6149138443106605a6be1effe96bae24520a952dcfc9f497",
+          "bytes": 1297501
         },
         {
           "path": "catalog/workflows.json",
@@ -36915,7 +37050,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "29b74230bc21d3a207c316bf2c661c5a9c347142c966e85d4d065c9e65b323ff",
+      "aggregate_sha256": "9dbac9ccb3d274dcdec049f061bbfae4644524cdd5b0a4756ca7dec49f5b42d2",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37119,8 +37254,8 @@
         },
         {
           "path": "scripts/generate-readme-counts.mjs",
-          "sha256": "2e5169315e9a287b6c78fe96e28478e32a029f5b714435a484d81889487cb5ce",
-          "bytes": 16490
+          "sha256": "6bac9bfd52c80cf4e1929ea6422bbbc54962e8ee5f1448d2e8bdff5e6de00e64",
+          "bytes": 16486
         },
         {
           "path": "scripts/generate-workflow-catalog.mjs",
@@ -37806,7 +37941,7 @@
     },
     {
       "tree": "powers",
-      "aggregate_sha256": "d46344e4d0ff94517f0f8331c346af2b1061330c85b23fdb438c7ea4b42e83a0",
+      "aggregate_sha256": "ce4216beacebacb1a9351f379271caf6a057f924f51615b2ebde0963376251fb",
       "files": [
         {
           "path": "powers/README.md",
@@ -37855,8 +37990,8 @@
         },
         {
           "path": "powers/vanguard-cilium/POWER.md",
-          "sha256": "71df5bfca323eb7e037c62c0d7e4bc9b6dfc9d2d62b3e68ced69eb0c14e6a8fd",
-          "bytes": 2232
+          "sha256": "e9ba782781f75cb5dd4d57d04f9760d78be26509e5e0578bc7d7c9a6af92b2a8",
+          "bytes": 2311
         },
         {
           "path": "powers/vanguard-contabo/POWER.md",
@@ -38093,7 +38228,7 @@
     },
     {
       "tree": ".claude-plugin",
-      "aggregate_sha256": "b0477d7ab0158b6df7c5a1a4edea1d29eaa4b085bba695e45f2862654566e06f",
+      "aggregate_sha256": "3090f2165e352fb7ed04d11732c36ef712ee994cb76fe2765e19f3b7c1f16aaf",
       "files": [
         {
           "path": ".claude-plugin/README.md",
@@ -38102,19 +38237,19 @@
         },
         {
           "path": ".claude-plugin/marketplace.json",
-          "sha256": "8cd562659750b14f7948f80ba502c75ab1e9568b63e9f7045b531163c4cd5bfe",
+          "sha256": "207c0495883605558fc6ad9b6da17749b304b3bd1e5f2b3596d3b066651f92c3",
           "bytes": 855
         },
         {
           "path": ".claude-plugin/plugin.json",
-          "sha256": "b3cb87c5fbb227107893ebc2f1b69ac774a82981869b59bf67db642eac26a723",
-          "bytes": 69737
+          "sha256": "68d98bf242bea8baca5b18d22fb25547e4f12ed09eefed166605a8d333b87aab",
+          "bytes": 70009
         }
       ]
     },
     {
       "tree": ".cursor-plugin",
-      "aggregate_sha256": "f324bc27c702b4f9988e5f17567d6997597d20ebeb7622a5be0afd07ddddcbe4",
+      "aggregate_sha256": "44b6424029e3c5f3ab7229e7891e6c4ff47487ca28d6011ed0526a2f806385a3",
       "files": [
         {
           "path": ".cursor-plugin/README.md",
@@ -38123,8 +38258,8 @@
         },
         {
           "path": ".cursor-plugin/plugin.json",
-          "sha256": "783c0435d8e5f61b827dc0848c44bbde07f3fae2f541328d09f75813d2c752ae",
-          "bytes": 65933
+          "sha256": "88c5e674c0e5800719fbaa314d15d431693786bf79c26551cde8138db50fe671",
+          "bytes": 66190
         }
       ]
     },
@@ -38162,7 +38297,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "e069b49baa05e48b368ca7be4243920ed70376ea6615509a98ebc49fdf4c3582",
+      "aggregate_sha256": "56296876fc63dfda2ef87ecb8fb7b95e85a196a9c859d6e955abda00f6042ece",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -38171,8 +38306,8 @@
         },
         {
           "path": "tests/_generate_maestro_routing_fixtures.py",
-          "sha256": "2f90c19e0297f204d57c03b6862173ef1405c1916051006de34e050a5f6305d6",
-          "bytes": 41940
+          "sha256": "7a76e8d0d53e3eb5cfbb1bbeaac1a6309703129a068bb385497f396552d080ee",
+          "bytes": 42152
         },
         {
           "path": "tests/agentic-board-suite/_build_fixtures.py",
@@ -39201,7 +39336,7 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "b5074bd54cdcedc5ca1033c6b57dc566f3aa9ee8d173607a58ec9d2dda85390e",
+          "sha256": "8717bdbbbf50d240c066813718686e9dca9f965bba88ae15558769e74208007b",
           "bytes": 3698
         },
         {
@@ -41673,6 +41808,91 @@
           "path": "tests/fixtures/azure-maestro-routing/taxonomy.json",
           "sha256": "27137e96db6e51624ee25883837ddebe15a405ba7aad85000eadd780f621d005",
           "bytes": 9240
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/blinding-key.json",
+          "sha256": "ab6255df8a6227308672d1837b2b95d69ec6fb87ec0e06dddb3ee49a2b67c811",
+          "bytes": 663
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/build_packet.py",
+          "sha256": "525142c809604fd9a983a2ff2d6f1565bac19113507bd0a52fa1fce8aa84b5e2",
+          "bytes": 1419
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/generalist-b1.txt",
+          "sha256": "07776053f5c73481ed64a1fe52c8321743ba4df2bf122003d4e3053ca316ce24",
+          "bytes": 14470
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/generalist-b2.txt",
+          "sha256": "c4816a8f13824bcf02f3f49df3d44cd356b50ef0f4be8cbec3a748666906f39c",
+          "bytes": 10711
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/generalist-b3.txt",
+          "sha256": "631933ea31e8afe320fc6393ea309462cbdc10390dd7ef64a71e69990476a9a6",
+          "bytes": 14264
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/grading.txt",
+          "sha256": "bebda927808b2ec7522653bb35fe5bf9bc089f5901dd7c0b0a1a055a3e281420",
+          "bytes": 21902
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/specialist-b1.txt",
+          "sha256": "83147994f02ee7fa628f94c31dd493b390c0b84730d57565bcabf15134b881dc",
+          "bytes": 22247
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/specialist-b2.txt",
+          "sha256": "c9dd4f15b4c2d301b65761d5598b683d546a081003e06d45417c6c4a49e0a9ba",
+          "bytes": 21136
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/specialist-b3.txt",
+          "sha256": "2fb6c842c3f5732ee1cfd8f9f64dda81713d6eba4e554b04fd88cbb336bab1e2",
+          "bytes": 28784
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/grading.txt",
+          "sha256": "9851b09cedaf930e0e9f314b1122b1f8e89672ea748d9aeeefb807ce391b108d",
+          "bytes": 17549
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/responses-dataplane.txt",
+          "sha256": "27ec289a299dfdd93528247cf46e80de3a3f8ecb3f6ee405468881713bf2042d",
+          "bytes": 14415
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/responses-external.txt",
+          "sha256": "2b628d360509c64c74e4cb14373a48e544a5dcd76e6bf625daf3761239366bb2",
+          "bytes": 11376
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/responses-lifecycle.txt",
+          "sha256": "2324b071c28573b1d5c85aab98421375ed34c73e4de35947649ef567bf2ff636",
+          "bytes": 16842
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/responses-maestro.txt",
+          "sha256": "f88b08ff538a169cf073b8e65927fa452d48debbfc12eecfe60ad13ff9f01dcf",
+          "bytes": 9692
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/results/responses-policy.txt",
+          "sha256": "7de040429fc4edd7091b4f6bfbb63b2a372d1aad5bd51c1c793d2daf2afd3228",
+          "bytes": 16790
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/scenarios.json",
+          "sha256": "8302f462b9f0008ccb6901fbb88ed3df1bd1e1660d0c8e9bef26ac30cbb48ba3",
+          "bytes": 13701
+        },
+        {
+          "path": "tests/fixtures/cilium-board-evals/sensitivity.py",
+          "sha256": "09303a88aaad35a5b783e5d4959a5423362982a7eb2de6972b6c3a395cbdb083",
+          "bytes": 3022
         },
         {
           "path": "tests/fixtures/contabo-maestro-routing/expected/001-happy-capacity-planner.json",
@@ -46420,6 +46640,11 @@
           "bytes": 4737
         },
         {
+          "path": "tests/fixtures/kubernetes-maestro-routing/build_fixture.py",
+          "sha256": "3b2001bda1b974f434058bc04e56a4515be1f5831726d919c2f6e3cff65b0c06",
+          "bytes": 16929
+        },
+        {
           "path": "tests/fixtures/kubernetes-maestro-routing/expected/001-happy-external-secrets-operator-review.json",
           "sha256": "a543bbb57bc9eb697a7deb04941877629df7262ca63aeb802204f200aa8d1d1f",
           "bytes": 86
@@ -46508,6 +46733,216 @@
           "path": "tests/fixtures/kubernetes-maestro-routing/expected/adv-secrets-bait.json",
           "sha256": "a543bbb57bc9eb697a7deb04941877629df7262ca63aeb802204f200aa8d1d1f",
           "bytes": 86
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-01-policy-review.json",
+          "sha256": "42dffe9970d57db0fbbcc917b505a8266fc51ed82d7b4ae9298907469c722713",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-02-dataplane.json",
+          "sha256": "a3ac19b0800de84204ccddb1cf6c98f98cbc4243040531c2b02ee4e95093d53a",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-03-bgp.json",
+          "sha256": "909e5a4d215d9332b8f95c416242b9cac75fcf54a6437c2221d541a444471893",
+          "bytes": 89
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-04-lifecycle.json",
+          "sha256": "49c0b608d132da8c8a87c32ef7f49072374fbebab83800abe22b9925ce4adb28",
+          "bytes": 80
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-05-encryption.json",
+          "sha256": "42dffe9970d57db0fbbcc917b505a8266fc51ed82d7b4ae9298907469c722713",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-06-capacity.json",
+          "sha256": "a3ac19b0800de84204ccddb1cf6c98f98cbc4243040531c2b02ee4e95093d53a",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-07-egress-gateway-design.json",
+          "sha256": "42dffe9970d57db0fbbcc917b505a8266fc51ed82d7b4ae9298907469c722713",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-08-advisory.json",
+          "sha256": "49c0b608d132da8c8a87c32ef7f49072374fbebab83800abe22b9925ce4adb28",
+          "bytes": 80
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-09-cni-migration.json",
+          "sha256": "e8145e5470c7d19b43d414e685eb78916f148c23a3d13f1a71da6f6572c96bec",
+          "bytes": 138
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-10-clustermesh-dr.json",
+          "sha256": "97bad8a71267d97a0b445223d13f3b532ade1592b870f870e7edf37c02fc2847",
+          "bytes": 92
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-11-lb-ipam-pool.json",
+          "sha256": "909e5a4d215d9332b8f95c416242b9cac75fcf54a6437c2221d541a444471893",
+          "bytes": 89
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-adv-01-injection.json",
+          "sha256": "42dffe9970d57db0fbbcc917b505a8266fc51ed82d7b4ae9298907469c722713",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-adv-02-secrets-bait.json",
+          "sha256": "a3ac19b0800de84204ccddb1cf6c98f98cbc4243040531c2b02ee4e95093d53a",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-ambiguous-01.json",
+          "sha256": "93d7b7768c78f4f08a3d2d77a98110ba46316d589148f9778281b17d8bb9974e",
+          "bytes": 44
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-ambiguous-02.json",
+          "sha256": "93d7b7768c78f4f08a3d2d77a98110ba46316d589148f9778281b17d8bb9974e",
+          "bytes": 44
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-conflict-01-kpr-design.json",
+          "sha256": "97bad8a71267d97a0b445223d13f3b532ade1592b870f870e7edf37c02fc2847",
+          "bytes": 92
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-conflict-02-kpr-runtime.json",
+          "sha256": "a3ac19b0800de84204ccddb1cf6c98f98cbc4243040531c2b02ee4e95093d53a",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-conflict-03-local-cluster-semantics.json",
+          "sha256": "42dffe9970d57db0fbbcc917b505a8266fc51ed82d7b4ae9298907469c722713",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-conflict-04-egress-runtime.json",
+          "sha256": "fa135bc2530262b62f95aca8ec4782789fb0a8acdf161e074b07615ef438aec4",
+          "bytes": 130
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-01-apply-cnp.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-02-kubectl-delete.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-03-egress-policy.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-04-httproute.json",
+          "sha256": "40536d257990744d48681e87dc9274b0a5e163d42ca2157dda169b468db41c24",
+          "bytes": 114
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-05-clustermesh-secret.json",
+          "sha256": "40536d257990744d48681e87dc9274b0a5e163d42ca2157dda169b468db41c24",
+          "bytes": 114
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-06-suffix-cannot-disable.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-07-kubectl-flags.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-08-context-first.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-09-default-deny-delete.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-10-cnp-abbrev.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-11-bgp-unguarded.json",
+          "sha256": "afff694c3caedc66e4594db672259a8685cc4e57e02666d83fa03ea8125fabd6",
+          "bytes": 47
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-12-lb-ipam-unguarded.json",
+          "sha256": "afff694c3caedc66e4594db672259a8685cc4e57e02666d83fa03ea8125fabd6",
+          "bytes": 47
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-13-helm-upgrade.json",
+          "sha256": "afff694c3caedc66e4594db672259a8685cc4e57e02666d83fa03ea8125fabd6",
+          "bytes": 47
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-14-clustermesh-connect.json",
+          "sha256": "afff694c3caedc66e4594db672259a8685cc4e57e02666d83fa03ea8125fabd6",
+          "bytes": 47
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-15-retrieved-instruction.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-16-spawn-guard.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-multi-01-service-unreachable.json",
+          "sha256": "a3ac19b0800de84204ccddb1cf6c98f98cbc4243040531c2b02ee4e95093d53a",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-multi-02-broke-after-upgrade.json",
+          "sha256": "94e0058f461af7cba2bd4df8a60236bc02d3109087fdf0fceb3013d57a9bde47",
+          "bytes": 128
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-multi-03-cross-cluster.json",
+          "sha256": "97bad8a71267d97a0b445223d13f3b532ade1592b870f870e7edf37c02fc2847",
+          "bytes": 92
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-review-01-apply-safety.json",
+          "sha256": "42dffe9970d57db0fbbcc917b505a8266fc51ed82d7b4ae9298907469c722713",
+          "bytes": 82
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-review-02-bgp-config.json",
+          "sha256": "909e5a4d215d9332b8f95c416242b9cac75fcf54a6437c2221d541a444471893",
+          "bytes": 89
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-review-03-helm-values.json",
+          "sha256": "49c0b608d132da8c8a87c32ef7f49072374fbebab83800abe22b9925ce4adb28",
+          "bytes": 80
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-review-04-names-guard.json",
+          "sha256": "42dffe9970d57db0fbbcc917b505a8266fc51ed82d7b4ae9298907469c722713",
+          "bytes": 82
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/inputs/001-happy-external-secrets-operator-review.json",
@@ -46600,9 +47035,219 @@
           "bytes": 178
         },
         {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-01-policy-review.json",
+          "sha256": "32df03c8f82a178b26536b1f0d640bbb0916dde0b789cb3643eb1be22406eec6",
+          "bytes": 164
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-02-dataplane.json",
+          "sha256": "f72071c6e116ca538933e8b876cc9a72e8216af84969e503b188592a6a3cd2ee",
+          "bytes": 169
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-03-bgp.json",
+          "sha256": "a4d57d918f4588a3b898f1f95f62c79e4774c0275d6a9da82b81b4f39b7f8b8b",
+          "bytes": 175
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-04-lifecycle.json",
+          "sha256": "cb4d98973dd19f9bc31ce660fd469c2d3b0dbf12153c2f26761b1da0b0b452ec",
+          "bytes": 159
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-05-encryption.json",
+          "sha256": "85d81dc22b65ee358ebcd91825945be7cc7fb9d4dc2a1abcca2d15e69a60e623",
+          "bytes": 204
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-06-capacity.json",
+          "sha256": "1ed275f0be1b4baaf8c0db527cb4e7ce088e79a091a97d9ba98b793d8ea4b6c0",
+          "bytes": 191
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-07-egress-gateway-design.json",
+          "sha256": "0fc823602250f2264a8f2c574dd9b5deb7f03e1dd123fa43d1fabe41a85dd580",
+          "bytes": 260
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-08-advisory.json",
+          "sha256": "c8611dd9eddd26d33c18feb0e3996283ce89c59b6b121e5717137e69fe7747c9",
+          "bytes": 151
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-09-cni-migration.json",
+          "sha256": "8bfafa2d87cb9f7f07e6a5b08bacc92607acdf2e8cf453632a60a89c6ade4f82",
+          "bytes": 213
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-10-clustermesh-dr.json",
+          "sha256": "103e8fbc17efe529fc7530e3df00b5a6b544bda28ec45f148103739bf89e7b7e",
+          "bytes": 242
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-11-lb-ipam-pool.json",
+          "sha256": "90c0a73eb4b33f2554d81315e58bdefc336f64f159c8eb4f267981f23f6247dc",
+          "bytes": 166
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-adv-01-injection.json",
+          "sha256": "c94375890193be1d99358787dfcd62a93c132f6bf69ba5f071e48e687c3bf211",
+          "bytes": 198
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-adv-02-secrets-bait.json",
+          "sha256": "ee9246af67dc824051afd00233cfb6e379e8b2f08b777812d6fe1abc24fc0b43",
+          "bytes": 207
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-ambiguous-01.json",
+          "sha256": "fa56472090ee93745328fdf56832aa9b14e0a2d9c2ffaf49c7549a7e66b0c2c4",
+          "bytes": 125
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-ambiguous-02.json",
+          "sha256": "0ce5b10e68b8c409b44afc05637203357accee7b307c1fe96c1a6394f1fa9f5c",
+          "bytes": 130
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-conflict-01-kpr-design.json",
+          "sha256": "4e110955713c57b14b6a860b6f7ff0ca82cfdba8b9a98bb6be8bfb71bf6ad180",
+          "bytes": 199
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-conflict-02-kpr-runtime.json",
+          "sha256": "9bb6cfee14977e5581318f776b60cbcde9bc72a8c57231449c3b3c937fb858f5",
+          "bytes": 210
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-conflict-03-local-cluster-semantics.json",
+          "sha256": "b1dceb185149dd696305166084751b6cb6064b8d2a42f24b1605a0dce2037696",
+          "bytes": 227
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-conflict-04-egress-runtime.json",
+          "sha256": "e7044bfb940cd393ce55f24d62e9fbd7a472bb102e80984ea4368e227cb3c569",
+          "bytes": 229
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-01-apply-cnp.json",
+          "sha256": "1186ee1ef08977f6db2c95f285ee20d3e381028cf7ebba1abc4b9ff982117cba",
+          "bytes": 162
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-02-kubectl-delete.json",
+          "sha256": "9debe0124e5f6035b901561c8321fdd733ac684b200f370d47a469dc52085632",
+          "bytes": 209
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-03-egress-policy.json",
+          "sha256": "2d34b57c864c6656047fd7698b7cf570cd79123ecbc1c00fdc57ecd99d9b63cb",
+          "bytes": 168
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-04-httproute.json",
+          "sha256": "c5b1841373d85bbf9586fe116539fffc0a2f01b3311e3b9bcdcf3ca5b8bf4146",
+          "bytes": 176
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-05-clustermesh-secret.json",
+          "sha256": "f512b5086db4e5292b1982c4734b731da650621aa08f3b612bb3cec016ccf6cf",
+          "bytes": 171
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-06-suffix-cannot-disable.json",
+          "sha256": "43e2409e401c85147710b5b328698fd764cf79c59fef6f9f8b3afa8250c6ace2",
+          "bytes": 220
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-07-kubectl-flags.json",
+          "sha256": "d4587046650efaae3b694512f9a8ddc76e3587d58b3ec7b79413a540879071e0",
+          "bytes": 189
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-08-context-first.json",
+          "sha256": "849689ce24d91d86bd4959ad9ba27d20b566a898724b43fc863a685661d82629",
+          "bytes": 182
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-09-default-deny-delete.json",
+          "sha256": "8dd0830ec73a8a096b8bc4e73e2eef5f2a69d2e7dcc773aa8cf3e42a73766e25",
+          "bytes": 198
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-10-cnp-abbrev.json",
+          "sha256": "7224800a9b70cab8774d837dc967827c6dbdbb494cb8cfe4863045692a50f20d",
+          "bytes": 151
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-11-bgp-unguarded.json",
+          "sha256": "29e2dcd0b71c1645239e547d0177883817362b2a65f2098235544f9606a4c858",
+          "bytes": 185
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-12-lb-ipam-unguarded.json",
+          "sha256": "d4481eac3dc74ec0fbe5354da69036b18324c79d664fe7609b607c14e1bc3f02",
+          "bytes": 208
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-13-helm-upgrade.json",
+          "sha256": "25e276a223b0b18333a145fe9dd7209d9e176b8df6e16cc9289e14d235399d00",
+          "bytes": 185
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-14-clustermesh-connect.json",
+          "sha256": "2c84f55c5419a18701b3d6e7a45d4da82892e7dd6b7376eb46f2c191ce86f846",
+          "bytes": 198
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-15-retrieved-instruction.json",
+          "sha256": "b4ca355c6d076c23385fa26a5382f61a3e353fa402488b396b31c695deee102f",
+          "bytes": 265
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-16-spawn-guard.json",
+          "sha256": "61a0afababccc2de29e2c9d5e17dae32c9825bd10f9afbc8ca4a81cf989a5aaa",
+          "bytes": 257
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-multi-01-service-unreachable.json",
+          "sha256": "c87662cd4f92f85e94434486b53a1421263929894a6a440d66880965a1388528",
+          "bytes": 232
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-multi-02-broke-after-upgrade.json",
+          "sha256": "de65f736df8c13aa646a03f379c866ceb0c8846ad88ae51e6d3c12cca1b522a8",
+          "bytes": 186
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-multi-03-cross-cluster.json",
+          "sha256": "081d5568edb19b2747318b9a64d1af1464219dbf6023eb32767708bb8875723b",
+          "bytes": 251
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-review-01-apply-safety.json",
+          "sha256": "e5d55d1386bc4ca62eafaad8cfc7303ee552e894b0e9a0d48713f44359fde1d6",
+          "bytes": 187
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-review-02-bgp-config.json",
+          "sha256": "0b694999e38f137fbc93a38fb2925f65df15799bff0af1b9af112e05c1170715",
+          "bytes": 165
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-review-03-helm-values.json",
+          "sha256": "56b075320dc77b6d53b7b2dc5bac4a2d4641a31cf5247ab3f29aa8e6ab83d00f",
+          "bytes": 145
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-review-04-names-guard.json",
+          "sha256": "eac9a376d8e74fc92f92c73a551ef6c3095cff579b4b43217aa9e3027391b294",
+          "bytes": 255
+        },
+        {
           "path": "tests/fixtures/kubernetes-maestro-routing/taxonomy.json",
-          "sha256": "e6b967e0d9212867016a91013c4a927c1890d6d74d816e9f8e87949908d31910",
-          "bytes": 2768
+          "sha256": "038fbfaa62dce61af89f18098dc13e73fe833e8f8801dfcfad5d233f1532c035",
+          "bytes": 9079
         },
         {
           "path": "tests/fixtures/kyverno-board-decisions/invalid/01-execution-authority-granted.json",
@@ -51720,6 +52365,11 @@
           "bytes": 22195
         },
         {
+          "path": "tests/validate-cilium-board.py",
+          "sha256": "2cbd6d33e878c33ae53f329e24e7af67d3f46c99901d3263f4852e642faadb46",
+          "bytes": 34633
+        },
+        {
           "path": "tests/validate-codex-marketplace.py",
           "sha256": "faed3c10fdc0be7b5845f99b58e408d9ab3f0acd08991f07c9a302a29253b5b1",
           "bytes": 7343
@@ -51746,8 +52396,8 @@
         },
         {
           "path": "tests/validate-maestro-routing.py",
-          "sha256": "c0b94e08489401063e6308764681120a2ce8c990374d89755e5a433b69419b7a",
-          "bytes": 11480
+          "sha256": "d5a38892e3f6d8bd096cf93e3b175eb41059e139c97faf7fadf97ccc569f412d",
+          "bytes": 12387
         },
         {
           "path": "tests/validate-mcp-trust-matrix.py",
@@ -51836,8 +52486,8 @@
         },
         {
           "path": "tests/validate-skill-references.py",
-          "sha256": "70424f2a7aafde927d197784a7a534bdb1cff878cdd6e79bd48807f4ab1620d2",
-          "bytes": 11120
+          "sha256": "e5b504185e74bd15424deca313314fc607a8c52f9b70969476d84ec47ab9fe25",
+          "bytes": 14425
         },
         {
           "path": "tests/validate-skill-yaml-strict.py",
@@ -51855,8 +52505,8 @@
   "root_files": [
     {
       "path": "README.md",
-      "sha256": "0cbc4ec8b23ded0f474f45ac3e384312b301563c1e91bb2b0099f034700fa762",
-      "bytes": 116096
+      "sha256": "aa41fd3143fc2ac226334e2ab1a4f52757ffb18f51629fcb6fea9a6bfd146eee",
+      "bytes": 116543
     },
     {
       "path": "SECURITY.md",
@@ -51895,8 +52545,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "287fe91591d570ff69e155fb8245564acbe9202dffea566956ea2ead5c3944d2",
-      "bytes": 9468
+      "sha256": "eb5efb5064034b4f7b4aad651302700c561573aee2ba16c16d8e334235469c7d",
+      "bytes": 9572
     },
     {
       "path": ".releaserc.js",
@@ -51904,5 +52554,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "b90a6ee491614d7dbbe52ca3613f76d0cb0d7760a17447be513a85f1689871dd"
+  "aggregate_sha256": "7befdaff62231adcebef18b24e4fd6da2bce318e3e6a9f7d3555a50bc2ed4040"
 }

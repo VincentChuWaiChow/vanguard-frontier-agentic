@@ -4872,11 +4872,108 @@
     "lifecycle": "experimental"
   },
   {
+    "id": "cilium-dataplane-diagnostics-agent",
+    "name": "Cilium Dataplane Diagnostics",
+    "type": "agent",
+    "provider": "cilium",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Agent for cilium-dataplane-diagnostics. Rank competing explanations of observed Cilium datapath behavior (non-policy drops, intermittent timeouts, Service VIP unreachable with healthy pods, conntrack and BPF map pressure, kube-proxy replacement and socket load balancing, MTU, routing, endpoint regeneration, egress gateway and ClusterMesh runtime symptoms) from supplied evidence, and name the next least-invasive observation that separates them. Includes capacity headroom from supplied counts. Static review: never runs commands, execs into the agent, captures packets or changes configuration.",
+    "source_type": "original",
+    "official_docs": [
+      "https://docs.cilium.io/en/stable/operations/troubleshooting/",
+      "https://docs.cilium.io/en/stable/network/ebpf/maps/",
+      "https://docs.cilium.io/en/stable/network/kubernetes/kubeproxy-free/",
+      "https://docs.cilium.io/en/stable/observability/metrics/",
+      "https://docs.cilium.io/en/stable/operations/performance/tuning/"
+    ],
+    "security_notes": "Static review only. Proposes cilium-dbg, hubble and tcpdump observations with their command class (privileged observation or higher) for an authorized operator; never requests sysdump or bugtool archives, which can contain configuration and keys.",
+    "last_verified": "2026-11-25",
+    "path": "agents/cilium/cilium-dataplane-diagnostics-agent",
+    "version": "0.2.0",
+    "execution_tier": "static-review",
+    "lifecycle": "beta",
+    "companion_skills": [
+      "cilium-dataplane-diagnostics",
+      "cilium-evidence-boundary"
+    ]
+  },
+  {
+    "id": "cilium-external-connectivity-review-agent",
+    "name": "Cilium External Connectivity Review",
+    "type": "agent",
+    "provider": "cilium",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Agent for cilium-external-connectivity-review. Decide whether traffic crossing the cluster boundary through BGP Control Plane advertisement, LB-IPAM or L2 announcements is reachable, correctly owned, bounded and failure-isolated as claimed. Separates control-plane state from datapath reachability and checks documented incompatibilities and failure behavior. Egress gateway policy and design belong to cilium-network-policy-review-agent, ClusterMesh architecture and resilience to kubernetes-network-architecture-review-agent, and runtime diagnosis to cilium-dataplane-diagnostics-agent. Static review: never changes BGP, pools or announcements.",
+    "source_type": "original",
+    "official_docs": [
+      "https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane/",
+      "https://docs.cilium.io/en/stable/network/lb-ipam/",
+      "https://docs.cilium.io/en/stable/network/l2-announcements/"
+    ],
+    "security_notes": "Static review only. No live guard covers BGP, LB-IPAM or L2 announcement resources, so every change there is a proposal for the human change process. Never request BGP auth Secrets.",
+    "last_verified": "2026-11-25",
+    "path": "agents/cilium/cilium-external-connectivity-review-agent",
+    "version": "0.2.0",
+    "execution_tier": "static-review",
+    "lifecycle": "beta",
+    "companion_skills": [
+      "cilium-external-connectivity-review",
+      "cilium-evidence-boundary"
+    ]
+  },
+  {
+    "id": "cilium-lifecycle-readiness-agent",
+    "name": "Cilium Lifecycle Readiness",
+    "type": "agent",
+    "provider": "cilium",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Agent for cilium-lifecycle-readiness. Decide whether a proposed Cilium upgrade, rollback, CNI migration to Cilium, disruptive configuration change (IPAM mode, kube-proxy replacement toggle, ClusterMesh sizing) or security-advisory remediation is ready to enter an authorized change process: one-minor upgrade path, breaking changes, kernel and Kubernetes compatibility, rollback constraints and advisory applicability. Assesses readiness only; never runs preflight, Helm or Cilium CLI commands.",
+    "source_type": "original",
+    "official_docs": [
+      "https://docs.cilium.io/en/stable/operations/upgrade/",
+      "https://docs.cilium.io/en/stable/operations/system_requirements/",
+      "https://docs.cilium.io/en/stable/installation/k8s-install-migration/",
+      "https://docs.cilium.io/en/stable/network/concepts/ipam/",
+      "https://github.com/cilium/cilium/security/advisories"
+    ],
+    "security_notes": "Static review only. The upgrade preflight creates a DaemonSet and Deployment and is a mutation; Helm upgrades and migrations have no live guard and go to the human change process. An advisory is never dismissed on version alone or applied on version alone; the enabled feature decides.",
+    "last_verified": "2026-11-25",
+    "path": "agents/cilium/cilium-lifecycle-readiness-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "beta",
+    "companion_skills": [
+      "cilium-lifecycle-readiness",
+      "cilium-evidence-boundary"
+    ]
+  },
+  {
     "id": "cilium-network-policy-review-agent",
     "name": "Cilium Network Policy Review",
     "type": "agent",
     "provider": "cilium",
-    "summary": "Review CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy, NetworkPolicy, ClusterMesh cross-cluster policy semantics, and egress gateway configuration for default-deny posture, L7 enforcement prerequisites, and exfiltration risk.",
+    "summary": "Agent for cilium-network-policy-review. Decide whether Cilium policy and transport-encryption configuration enforce the intended connectivity boundary, meaning who may connect and whether the connection is confidential, without unacceptable rollout risk: NetworkPolicy, CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy composition, default-deny readiness, egress authorization including the cloud metadata endpoint, egress gateway policy and design (SNAT, gateway selection, incompatibilities, failure behavior), L7 prerequisites, ClusterMesh policy-default-local-cluster semantics, and WireGuard or IPsec coverage claims. Reports an authorization verdict and a confidentiality verdict separately.",
     "path": "agents/cilium/cilium-network-policy-review-agent",
     "harnesses": [
       "codex",
@@ -4886,18 +4983,24 @@
       "gemini",
       "kiro"
     ],
-    "last_verified": "2026-05-01",
+    "last_verified": "2026-11-25",
     "official_docs": [
       "https://docs.cilium.io/en/stable/network/kubernetes/policy/",
+      "https://docs.cilium.io/en/stable/security/policy/language/",
       "https://docs.cilium.io/en/stable/network/clustermesh/policy/",
-      "https://docs.cilium.io/en/stable/network/egress-gateway/",
-      "https://docs.cilium.io/en/stable/observability/hubble/",
+      "https://docs.cilium.io/en/stable/security/network/encryption-wireguard/",
+      "https://docs.cilium.io/en/stable/network/egress-gateway/egress-gateway/",
       "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
     ],
-    "security_notes": "policy-default-local-cluster flag change affects cross-cluster semantics of EVERY existing CiliumNetworkPolicy globally. toCIDRSet 0.0.0.0/0 without excluding the cloud metadata endpoint (169.254.169.254) is the Capital One breach path.",
+    "security_notes": "Static review of supplied, sanitized YAML and command output only; live state is collected, if at all, by the user or an authorized operator against a confirmed cluster. A policy-default-local-cluster change alters the cross-cluster semantics of every existing policy at once. Unrestricted 0.0.0.0/0 egress without an exception for the instance metadata endpoint exposes node cloud credentials, a widely reported cloud breach pattern. Encryption enabled in configuration is intent, not coverage evidence.",
     "source_type": "original",
-    "version": "0.1.0",
-    "companion_skills": null
+    "version": "0.3.0",
+    "companion_skills": [
+      "cilium-network-policy-review",
+      "cilium-evidence-boundary"
+    ],
+    "execution_tier": "static-review",
+    "lifecycle": "beta"
   },
   {
     "id": "composer-supply-chain-agent",
@@ -12951,7 +13054,7 @@
       "gemini",
       "kiro"
     ],
-    "last_verified": "2026-05-08",
+    "last_verified": "2026-11-25",
     "official_docs": [
       "https://docs.cilium.io/en/stable/network/kubernetes/policy/",
       "https://docs.cilium.io/en/stable/network/egress-gateway/",
@@ -12960,9 +13063,10 @@
     ],
     "security_notes": "Deleting a default-deny CiliumNetworkPolicy removes all ingress/egress restrictions for matched workloads. toCIDRSet change to include 0.0.0.0/0 without excluding 169.254.169.254/32 opens the cloud metadata service. CiliumClusterwideNetworkPolicy changes affect all namespaces simultaneously. Per docs/least-privilege-rbac.md the agent now runs a pre-flight kubectl auth can-i matrix against a least-privilege ServiceAccount before any mutation; refuses if any must-not check returns yes (binding over-scoped) or if operator is cluster-admin / system:masters. References shipped: least-privilege-rbac.yaml (deny-by-default ClusterRole), rbac-pre-flight.md (positive + negative resourceName tests), refusal-list.md (universal one-way doors plus domain-specific HARD REFUSE list). Refuses to read or process credentials volunteered by the operator; uses only the in-pod ServiceAccount token at /var/run/secrets/kubernetes.io/serviceaccount/token.",
     "source_type": "original",
-    "version": "0.1.0",
+    "version": "0.3.0",
     "companion_skills": [
-      "cilium-network-policy-review"
+      "cilium-network-policy-review",
+      "cilium-evidence-boundary"
     ]
   },
   {
@@ -13030,7 +13134,7 @@
     "name": "Kubernetes Maestro",
     "type": "agent",
     "provider": "kubernetes",
-    "summary": "Per-platform router for Kubernetes. Classifies the user's task, selects the narrowest specialist or the right team of specialists from the catalog, and dispatches in parallel when the task spans multiple domains. Never auto-dispatches live-guard agents.",
+    "summary": "Per-platform router for Kubernetes. Classifies the user's task, selects the narrowest specialist or the right team of specialists from the catalog, and returns a dispatch plan for the caller to execute. Read and search only; holds no dispatch, shell, write or cluster tool, and never dispatches live-guard agents.",
     "path": "agents/kubernetes/kubernetes-maestro-agent",
     "harnesses": [
       "codex",
@@ -13040,7 +13144,7 @@
       "gemini",
       "kiro"
     ],
-    "last_verified": "2026-05-01",
+    "last_verified": "2026-11-30",
     "official_docs": [
       "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
       "https://kubernetes.io/docs/concepts/security/pod-security-admission/",
@@ -13051,10 +13155,15 @@
       "https://opentelemetry.io/docs/kubernetes/",
       "https://kubernetes.io/docs/concepts/workloads/pods/service-accounts/"
     ],
-    "security_notes": "Live-guard gate is non-negotiable: kubernetes-live-rbac-mutation-guard-agent, kubernetes-live-admission-policy-guard-agent, kubernetes-live-mesh-policy-guard-agent, kubernetes-live-argocd-sync-guard-agent, and kubernetes-live-network-policy-guard-agent must never be auto-dispatched. Always surface blast-radius and rollback path and require explicit written human confirmation before routing to any live-guard agent.",
+    "security_notes": "Live-guard gate is non-negotiable: kubernetes-live-rbac-mutation-guard-agent, kubernetes-live-admission-policy-guard-agent, kubernetes-live-mesh-policy-guard-agent, kubernetes-live-argocd-sync-guard-agent, and kubernetes-live-network-policy-guard-agent must never be auto-dispatched. Always surface blast-radius and rollback path and require explicit written human confirmation before routing to any live-guard agent. Least privilege (owner decision D-2, 2026-11-30): read and search only on every harness that enforces a grant (Claude Code, Copilot, Gemini CLI; Cursor readonly; Codex shell tool disabled). It holds no dispatch tool because no harness enforces a dispatch-target allowlist for an agent running as a subagent, so the caller dispatches. Kiro has no tool grant: use it only offline on sanitized, credential-free evidence.",
     "source_type": "original",
-    "version": "0.1.0",
-    "companion_skills": null
+    "version": "0.3.0",
+    "companion_skills": [
+      "kubernetes-maestro",
+      "cilium-review-routing",
+      "cilium-evidence-boundary"
+    ],
+    "execution_tier": "static-review"
   },
   {
     "id": "kubernetes-manifest-quality-review-agent",
@@ -13095,7 +13204,7 @@
     "name": "Kubernetes Network Architecture Review",
     "type": "agent",
     "provider": "kubernetes",
-    "summary": "Agent for kubernetes-network-architecture-review. Review Kubernetes cluster network architecture: CNI and dataplane (kube-proxy mode, IPAM, MTU, encapsulation, dual-stack), Service surface (EndpointSlices, internalTrafficPolicy, externalTrafficPolicy, topology-aware routing), Ingress to Gateway API migration, CoreDNS and NodeLocal DNSCache, multi-cluster topology (ClusterMesh, Submariner, MCS-API), egress topology, and connectivity observability and troubleshooting. Read-only; delegates NetworkPolicy content and live mutations to companion agents.",
+    "summary": "Agent for kubernetes-network-architecture-review. Review Kubernetes cluster network architecture: CNI and dataplane (kube-proxy mode, IPAM, MTU, encapsulation, dual-stack), Service surface (EndpointSlices, internalTrafficPolicy, externalTrafficPolicy, topology-aware routing), Ingress to Gateway API migration, CoreDNS and NodeLocal DNSCache, multi-cluster topology (ClusterMesh, Submariner, MCS-API), ClusterMesh architecture and resilience (prerequisites, cluster identity, global services and affinity, failure modes that break disaster-recovery claims), egress topology, and connectivity observability and troubleshooting. Read-only; delegates NetworkPolicy content and live mutations to companion agents, and runtime ClusterMesh diagnosis to cilium-dataplane-diagnostics-agent.",
     "path": "agents/kubernetes/kubernetes-network-architecture-review-agent",
     "harnesses": [
       "codex",
@@ -13117,11 +13226,12 @@
       "https://gateway-api.sigs.k8s.io/",
       "https://docs.cilium.io/en/stable/network/concepts/",
       "https://docs.cilium.io/en/stable/network/kube-proxy-replacement/",
+      "https://docs.cilium.io/en/stable/network/clustermesh/",
       "https://coredns.io/plugins/kubernetes/"
     ],
     "security_notes": "Pod and Service CIDR sizing are one-way architectural doors on most stacks. kube-proxy mode swap and CNI replacement are connectivity-affecting rollouts requiring an explicit cutover plan. MTU mismatch between underlay and overlay is a silent payload-stall failure mode. externalTrafficPolicy: Local black-holes traffic when no local endpoint exists. NodeLocal DNSCache OOM produces a node-wide DNS outage via stale packet-filter redirect to an unhealthy pod. Multi-cluster pod CIDR collisions break any cross-cluster scheme regardless of policy correctness. Linux Foundation CKNE program curriculum is not yet published as of last_verified; this agent is grounded in upstream Kubernetes, Gateway API, Cilium, and CoreDNS documentation.",
     "source_type": "original",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "companion_skills": [
       "kubernetes-network-architecture-review"
     ]

@@ -33,7 +33,10 @@ docs/
 └── adr/                     # Architecture Decision Records
     ├── 0001-initial-architecture.md
     ├── 0002-documentation-site-with-jekyll-github-pages.md
-    └── 0003-agentic-ai-board.md
+    ├── 0003-agentic-ai-board.md
+    ├── 0004-provider-specific-nosql-skills-with-evidence-ledgers.md
+    ├── 0005-atlassian-agent-board.md
+    └── 0006-cilium-agent-board.md
 ```
 
 ---

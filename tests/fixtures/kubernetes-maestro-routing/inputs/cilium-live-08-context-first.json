@@ -1,0 +1,8 @@
+{
+  "name": "cilium-live-08-context-first",
+  "task": "In production, apply this CiliumNetworkPolicy.",
+  "tags": [
+    "live-guard-gate",
+    "regression:context-before-verb"
+  ]
+}

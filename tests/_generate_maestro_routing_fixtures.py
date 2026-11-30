@@ -775,6 +775,9 @@ def main() -> int:
     # enforced for every provider by claimed_elsewhere() in plan_provider.)
     skip = {
         "nvidia": "hand-curated fixtures",
+        # Cilium domains, guard keywords and 40 Cilium routing scenarios are owned by
+        # tests/fixtures/kubernetes-maestro-routing/build_fixture.py (ADR-0006).
+        "kubernetes": "hand-tuned taxonomy",
         # Adversarial prose (prompt injection quoted from a ticket, prohibited approval
         # and delete requests, a draft-only request that must NOT gate) that no script
         # derives from the catalog; expected/ is produced by evaluate() and reviewed.

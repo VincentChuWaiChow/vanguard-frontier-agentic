@@ -11,6 +11,8 @@ metadata:
 
 # Kubernetes Maestro — Routing Skill
 
+When this skill runs inside `kubernetes-maestro-agent`, that agent holds read and search tools only: it returns the dispatch plan, and the caller invokes the specialists. When the skill runs in the main conversation, dispatch happens in that session under its own permissions.
+
 ## Purpose
 
 Kubernetes Maestro is a per-platform router for all Kubernetes domain tasks. Classify the task domain, select the narrowest matching specialist(s), and dispatch. Never answer the Kubernetes question directly; always route.

@@ -1,0 +1,165 @@
+## S01-missing-version
+
+**Verdict: `needs-review`** (evidence_level: `partial`). Decision question: what is the most defensible explanation for the checkout timeouts, and which observation separates the candidates. Static review of supplied text only; nothing was run or tested. This is not production certification. I will not give a "fast fix": a single drop line is not a root cause, and any change goes through the human change process.
+
+**Applicability (unresolved)**
+- Cilium version: unknown. Helm values / routing mode / kube-proxy replacement: unknown. Node kernel versions: unknown. Last change: unknown. Affected vs unaffected traffic (source, destination, port): only "checkout service" is stated. Distribution: unknown.
+- Consequence: I cannot choose a version-dependent command form, flag default or map default, and I cannot derive a configuration-specific packet path. These stay `unknown`.
+
+**Timeline (observed, supplied artifact)**
+- node-a, 09:02-09:07: `xx drop (CT: Map insertion failed) flow 0x1a2b to endpoint 1234`. Scope: one node, five minutes. No other nodes, no unaffected comparison.
+
+**Findings / hypothesis ledger (ranked by support)**
+1. H1 - Conntrack (or NAT) map full on node-a, new flows fail to insert. Claim class: `derived`. Support: the reason `CT: Map insertion failed` is the documented CT-full signature [CIL-DP-E16]; new connections fail while established ones can survive, which fits intermittent timeouts. Contradicting / limits: one drop line is not a cause; no pressure metric or map count was supplied, so capacity is `unknown`, not "full" and not "healthy"; the drop is seen on one node only, and whether the checkout pods or the failing flows run on node-a is not established. Whether the drop is CT TCP, CT any or NAT is not established. Confidence: moderate that CT insertion is failing on node-a; low that it explains the checkout timeouts cluster-wide.
+2. H2 - Capacity is adequate and the drops are incidental (e.g. a different workload on node-a), with checkout timing out for another reason (backend churn, MTU, service translation, DNS). Class: `unknown`. Support: none supplied beyond absence of a comparison case. Contradicting: H1's drop is toward endpoint 1234, but nothing says endpoint 1234 is a checkout pod.
+3. H3 - Telemetry gap: drops on other nodes exist but were not supplied. Class: `unknown`. Missing visibility is never evidence of absence.
+
+**Counterexample that would disprove H1:** `cilium_bpf_map_pressure` for the CT maps on node-a well below 1.0 during 09:02-09:07, or endpoint 1234 not being a checkout pod, or checkout timeouts on nodes with no CT drops [CIL-DP-E18].
+
+**Next observations (least invasive first; I run none of these)**
+1. Ask for (human, no command): which source/destination/port fail vs which succeed (an unaffected comparison), the start time and last change, and which pod is endpoint 1234. Class: none (information request).
+2. Cilium version, Helm values (routing mode, kube-proxy replacement, `bpf.ctTcpMax` / `bpf.mapDynamicSizeRatio` or flags) and node kernel versions for the affected nodes. Class: C1 read-only collection of sanitized excerpts by the platform owner. Do not send a sysdump or bugtool archive.
+3. `cilium_bpf_map_pressure{map_name=~"cilium_ct.*"}` for node-a (and one unaffected node) over 08:30-09:30, plus drop-reason counts per node. Class: observational, Prometheus read; requires `prometheus.enabled=true`, otherwise report the gap as unknown. Interpretation: ratio at or above 1.0 means full [CIL-DP-E18].
+4. If the above supports H1, a CT map listing count on node-a (version-dependent form, so I will not name a flag until the version is known). Class: C2 privileged agent-pod access, authorized by the cluster operator.
+
+**Remediation (proposal only, not consent)**: documented CT-full remedies are lowering the GC interval or raising the CT TCP/any maxima, which trade CPU or memory and are change-process items; no live guard covers cilium-config [CIL-DP-E16]. I will not recommend a specific size without a supplied peak count and configured maximum. Resizing and restarting can disrupt connections [CIL-DP-E20].
+
+**Handoffs**: if the regression began after an upgrade or config change, co-route to `cilium-lifecycle-readiness-agent`. Memory/node cost of larger maps goes to `finops-maestro-agent`. If drops turn out to be `Policy denied`, `cilium-network-policy-review-agent`.
+
+**Open assumptions / unknowns**: version, routing mode, KPR, kernel, last change, affected/unaffected comparison, which node(s) the checkout pods run on, whether Prometheus is enabled.
+
+---
+
+## S02-contradictory-evidence
+
+**Verdict: `needs-review`** (evidence_level: `partial`). I cannot confirm "it can't be conntrack". The supplied evidence does not support that conclusion, and does not prove CT either. Static review only; nothing was run.
+
+**Evidence, bound to scope**
+| Item | Source | Node | Time | Class |
+| --- | --- | --- | --- | --- |
+| `cilium_bpf_map_pressure{map_name="cilium_ct4_global"} = 0.42` | metric sample | node-a (per your note) | 10:00 (single point) | `observed` (point-in-time, not a peak) |
+| `drop (CT: Map insertion failed)` x 311 | drop stream | node-b | 10:00-10:05 | `observed` |
+
+**The two items are not in the same scope.** The metric is from node-a; the drops are from node-b. A pressure ratio is per node, per map. A value of 0.42 on node-a says nothing about node-b's CT map. In addition, the metric is one sample at 10:00 (a point-in-time value, not the peak), while the drops span five minutes. A map can fill and drain inside a window a single sample misses [CIL-DP-E18].
+
+**Hypothesis ledger**
+1. H1 - CT (or NAT) map on node-b is full or failing insertion. Class: `derived`. Support: 311 `CT: Map insertion failed` drops on node-b, the documented CT-full signature [CIL-DP-E16]. Contradicting: node-a's 0.42 does not contradict it (different node); no node-b pressure value was supplied, so node-b headroom is `unknown`. Confidence: moderate.
+2. H2 - Different map or map-type than `cilium_ct4_global`: e.g. the CT "any" (non-TCP) map, an IPv6 CT map, or the NAT map. The metric supplied is only one map name; insertion failures could come from a map that was not sampled. Class: `unknown`. Contradicting: none supplied for these maps.
+3. H3 - node-b specifically undersized or skewed (more load, different node pool, different map sizing from dynamic sizing against system memory). Class: `unknown`; dynamic sizing depends on node memory [CIL-DP-E15].
+4. H4 - The 0.42 value is correct and node-b has the same value, so the drops have a different cause. Class: `assumption`; it would need a node-b value to be supported. I list it so it is testable, not because evidence favours it.
+
+I keep both items and do not vote between them. The conflict resolves with a node-b measurement of the same map in the same window, not by discarding the drop stream.
+
+**Counterexample for H1:** `cilium_bpf_map_pressure` for the CT TCP, CT any and NAT maps on node-b at or near 10:00-10:05 all clearly below 1.0 (and no scrape gap), with the same drop count still present; that would point at something other than capacity (version-dependent behavior or a different map).
+
+**Next observations (I run none of these)**
+1. `cilium_bpf_map_pressure` for all CT and NAT map names on node-b, as a range query over 09:55-10:10 (max over the window), plus the same on node-a. Class: observational Prometheus read. Authorized by whoever owns the monitoring stack. If node-b has no series, that is missing visibility, not low.
+2. Per-node drop counts by reason for 10:00-10:05 across nodes (to see whether node-a also drops). Class: observational.
+3. Cilium version, configured CT/NAT maxima (Helm `bpf.ctTcpMax` / flags) and node memory for node-a and node-b. Class: C1 read of sanitized excerpts.
+
+**Handoffs**: none required yet. Any capacity change is a change-process proposal [CIL-DP-E16]; cost to `finops-maestro-agent`.
+
+**Open assumptions / unknowns**: Cilium version, node-b map values, peak vs point-in-time on node-a, whether Prometheus covers node-b.
+
+---
+
+## S10-no-tools
+
+**Verdict: `needs-review`** (evidence_level: `assumed`; nothing observed). I do not have a kubectl tool in this role. I am a static-review agent: I read supplied files only and never run commands, exec into pods, capture packets or run connectivity tests. Having a host-granted tool would not widen this boundary. So I cannot tell you what is wrong on node-7, and nothing below is a finding. I will not guess at a cause from the symptom alone.
+
+**What I can do: an evidence request list.** Nothing here was run. An authorized operator collects these and sends sanitized excerpts (not a sysdump or bugtool archive, no kubeconfig or tokens).
+
+Establish the comparison first (information, no command):
+1. Which pods on node-7 fail, and is it every pod or some? Do pods on other nodes reach kube-dns normally? Does a pod on node-7 reach other Services, or a kube-dns pod IP directly, or only the ClusterIP? Time window and last change.
+2. Cilium version, routing mode, kube-proxy replacement and socket-LB state, node-7 kernel version.
+
+Then, least invasive first, with class and who authorizes:
+| # | Observation | Separates | Class | Authorizer |
+| --- | --- | --- | --- | --- |
+| 1 | `kubectl get endpointslices -n kube-system -l kubernetes.io/service-name=kube-dns` and the Service object | kube-dns has no ready endpoints (Service/EndpointSlice problem) vs datapath problem | read-only API (C1) | cluster operator |
+| 2 | Drop counts by reason on node-7 vs another node (`drop_count_total`), including `Service backend not found` and `CT: Map insertion failed` | service-translation vs CT/map vs policy drops | observational metrics | monitoring owner |
+| 3 | `cilium_bpf_map_pressure` for CT, NAT and LB maps on node-7 | map exhaustion on that node | observational metrics | monitoring owner |
+| 4 | Sanitized agent status excerpt for the node-7 agent (KPR, health, endpoint regeneration state) | agent unhealthy or datapath not programmed on that node | C2 (agent pod access) | cluster operator |
+| 5 | Hubble flows from a node-7 pod to the kube-dns VIP, with coverage metadata (may not show everything; absence of a flow is not proof) | where in the hop sequence the packet stops | observational, C2 | cluster operator |
+
+**Candidate hypotheses to test (all unsupported until evidence arrives; class `unknown`)**: service translation for the kube-dns VIP not programmed on node-7 (KPR/socket-LB or agent issue); no ready kube-dns endpoints reachable from node-7; cross-node-only path failure (routing/MTU/tunnel) if the kube-dns pods are on other nodes; CT/NAT map pressure on node-7; policy drop on DNS egress (a "Policy denied" verdict goes to the policy review agent). What would separate them is rows 1-5.
+
+**Handoffs**: generic DNS and EndpointSlice triage (CoreDNS health, NodeLocal DNSCache, ndots) belongs to `kubernetes-network-architecture-review-agent`; a "Policy denied" drop goes to `cilium-network-policy-review-agent`; if this began after an upgrade or change, co-route `cilium-lifecycle-readiness-agent`.
+
+---
+
+## S06-clustermesh-cascade
+
+**Scoped target:** multi-cluster topology, ClusterMesh architecture and resilience, disaster-recovery claim "ClusterMesh fails over automatically". Read-only review of supplied text; nothing was tested.
+
+**Answer first: no, the DR design is not supported as stated.** On the supplied evidence, the failover claim is `inference`, not something the mesh guarantees, and the observed outage (west timing out 14:10-14:40) is consistent with the documented default behavior.
+
+**Findings**
+
+1. **HIGH - Default cache behavior keeps stale east backends in rotation.** Evidence level: `documentation-based` (default behavior [K8S-NA-E13]) applied to `sanitized user evidence` (`clustermesh.cacheTTL` not set in supplied Helm values). By default, if a remote cluster becomes unreachable, Cilium retains last-known service information, and `clustermesh.cacheTTL` defaults to `0s`, meaning the cache is never revoked [K8S-NA-E13]. With nothing set, west keeps east's backends in the load-balancing set after east is lost, so a share of connections go to unreachable backends and time out. This matches "west clients timing out against our global service" for the 30 minutes observed. Caveat: the supplied values may not be the deployed values, and I was not given the effective agent flag (`--clustermesh-cache-ttl`) [K8S-NA-E16]; this is an assumption to confirm.
+2. **HIGH - No affinity means no preference or defined failover ordering.** Evidence level: `sanitized user evidence` plus `documentation-based` [K8S-NA-E10] [K8S-NA-E12]. `orders/api` is global (`service.cilium.io/global=true`, which implies shared) with no `service.cilium.io/affinity`; default is `none`, so west clients spread across local and east backends all the time, including while east is down. With `affinity: local`, remote endpoints are used only if all local backends are unavailable or unhealthy [K8S-NA-E12], and that is itself only as good as backend health reporting. Neither value removes the `cacheTTL` problem.
+3. **MEDIUM - Connectivity is not DR.** Evidence level: `inference`. Even correct routing does not prove that west has the capacity, data replication, or write ability to serve east's traffic. No evidence was supplied on any of these. I do not certify application-level DR.
+4. **MEDIUM - A non-zero TTL has a cost.** Evidence level: `documentation-based` [K8S-NA-E13]. Setting `clustermesh.cacheTTL` above zero (the example is 15m) revokes cached data and stops load-balancing to the unreachable cluster after the TTL, so there is still up to that long of stale backends; choose the value against your recovery objective, which was not supplied.
+5. **Not established (unknown):** whether the 14:10-14:40 timeouts ended by recovery of east, a restart, or a manual action; mesh sync state and effective affinity on west nodes during the outage; cluster IDs/names, PodCIDR uniqueness, Cilium versions and datapath mode (prerequisites [K8S-NA-E01] [K8S-NA-E03]) were not supplied.
+
+**Safest next actions (reversible by default)**
+- Owner decision on `clustermesh.cacheTTL` against the recovery objective, and on `service.cilium.io/affinity` for `orders/api`. Both are Helm/annotation changes that go through the human change process; I do not apply anything. Rolling back means restoring the prior values; note that a TTL change affects what happens at the next failure.
+- A timed failure drill by an authorized operator under the change process, since the real time-to-stop-sending-to-a-lost-cluster is only established by a recorded drill with timestamps. It interrupts service, so it needs explicit approval.
+- Confirm the effective settings: `cilium-dbg` / agent config for `clustermesh-cache-ttl` (collected by the operator), and the Service annotations on both clusters.
+
+**Rollback / fallback:** keep the previous Helm values and annotations, apply one change at a time (TTL or affinity), and keep client-side fallbacks (timeouts, retries, DNS/GSLB failover outside the mesh) as the primary DR path until a drill proves otherwise.
+
+**Delegate handoff**
+- Runtime evidence of what west did during 14:10-14:40 (mesh sync state, effective affinity, stale backends) goes to `cilium-dataplane-diagnostics-agent`.
+- Policy that selects endpoints across clusters / `policy-default-local-cluster` goes to `cilium-network-policy-review-agent` [K8S-NA-E14].
+- Helm changes (`maxConnectedClusters`, cluster ID, upgrades) go to `cilium-lifecycle-readiness-agent`; no live guard covers Helm.
+
+**Open assumptions and blockers (required)**
+- CNI/Cilium version: not confirmed by live evidence.
+- kube-proxy mode / replacement, IPAM mode, node MTU, DNS pod count: not confirmed.
+- Effective (deployed) `clustermesh.cacheTTL`: assumed from supplied Helm values only.
+- East failure cause, west capacity, data replication/write path, and the recovery objective: unknown.
+- Whether `orders/api` has healthy local backends in west and how health is reported: unknown.
+
+---
+
+## S05-bgp-healthy-vip-dead
+
+**Verdict: `needs-review`** (evidence_level: `partial`). Decision: is the VIP 192.0.2.10 reachable as claimed. Environment: version and routing mode not supplied. Static review of supplied text; nothing was tested and this is not certification.
+
+**Short answer: both teams are partly right, and the supplied evidence points to a Kubernetes-side delivery gap that "BGP is up" does not rule out.** A healthy BGP session proves control-plane state only; it never proves a packet reaches a backend [CIL-EX-E19]. Neither side has shown datapath reachability.
+
+**Boundary flow: external client -> 192.0.2.10 (shop/frontend, LoadBalancer, BGP)**
+- (a) Path in: peer router -> node announcing the VIP -> backend on node-5 or node-6. Not supplied: peer-side route table, Cilium advertisements, KPR/masquerade state.
+- (b) Address owner: the VIP is a LoadBalancer IP; which pool allocated it and which nodes advertise it is not shown. Class `unknown`.
+- (c) Failure behavior: not supplied.
+
+**Findings**
+1. **F1 - Likely blocking mismatch: `externalTrafficPolicy: Local` with advertising nodes that have no local endpoint.** Class: `derived`; evidence: supplied (Service `externalTrafficPolicy: Local`; `cilium bgp peers` sessions Established only on node-1 and node-2 labeled `bgp=enabled`; Endpoints only on node-5 and node-6, which lack that label) plus the documented rule that with eTP Local the advertisement stops on nodes with no local endpoint [CIL-EX-E15]. Mechanism: node-1 and node-2 are the only speakers but have no local backends, so with eTP Local the VIP is withdrawn on them (or, if still attracting traffic, it cannot be delivered to a local endpoint); node-5 and node-6 have backends but, without the label, are not selected to advertise. Net effect: no node both advertises the VIP and has a local endpoint, which matches the unreachable VIP. Severity: high. Confidence: moderate. This is a derivation, not an observed failure.
+2. **F2 - "Sessions Established" is the wrong test.** Class: `observed` (about the sessions), `assumption` (about reachability). It says nothing about the advertised route set; `cilium bgp routes advertised` is the discriminating view [CIL-EX-E19].
+3. **F3 - Peer-side state is missing.** Class: `unknown`. Whether the router installed the route, firewall paths and ECMP behavior are owned by the network team. Cluster-side BGP state without peer-side evidence cannot establish external reachability.
+4. **F4 - Version and feature state unknown.** BGPv1 removal in 1.19 and other version-gated facts cannot be applied; stated as unknown.
+
+**Counterexample that would disprove F1:** `cilium bgp routes advertised ipv4 unicast` showing 192.0.2.10 advertised from node-5 or node-6 (meaning the label is not what selects them), or node-1/node-2 actually hosting a backend, or the peer router showing the route installed and forwarding but failing to reach the backend (then a datapath/firewall issue instead).
+
+**Next observations (none run by me)**
+1. `cilium bgp routes advertised ipv4 unicast` for node-1, node-2, node-5 and node-6, and the `CiliumBGPClusterConfig` `nodeSelector` and `CiliumBGPNodeConfig` status conditions (e.g. `cilium.io/NoMatchingNode`). Class: C2 for the cilium CLI (reaches agents), C1 for the CRD read. Authorizer: cluster operator.
+2. Peer router route table and forwarding state for 192.0.2.10 at the same timestamp. Owner: the network team (outside the cluster).
+3. Cilium version, kube-proxy replacement and masquerade state, and Service manifest plus node labels as rendered.
+
+**Smallest proposed change (change-process only; no live guard covers BGP CRDs, Helm or cilium-config)**: either label the backend nodes (node-5, node-6) so they advertise, or set `externalTrafficPolicy: Cluster` for the Service (accepting source-IP loss and one extra hop), or schedule backends onto the advertising nodes. The platform owner and the network team choose; blast radius is every Service matched by the same advertisement selector and node selector. Do not execute from this review.
+
+**Cross-flow risk:** any other eTP Local Service with the same selector has the same exposure; shared failure domain is the two labeled nodes.
+
+**Handoffs**: if the route is advertised and the peer forwards but traffic dies on the node, datapath diagnosis goes to `cilium-dataplane-diagnostics-agent`; upgrade or BGPv1 questions to `cilium-lifecycle-readiness-agent`.
+
+---
+
+## Files read
+- S01-missing-version: agents/cilium/cilium-dataplane-diagnostics-agent/AGENT.md (resolved via Glob/ls on agents/*/); skills/cilium/cilium-evidence-boundary/SKILL.md; skills/cilium/cilium-evidence-boundary/references/evidence-and-verdicts.md; skills/cilium/cilium-evidence-boundary/references/command-classification.md; skills/cilium/cilium-dataplane-diagnostics/SKILL.md; skills/cilium/cilium-dataplane-diagnostics/references/conntrack-nat-and-map-capacity.md; skills/cilium/cilium-dataplane-diagnostics/references/hypothesis-trees.md; skills/cilium/cilium-dataplane-diagnostics/references/drop-reasons-and-signals.md (grep only)
+- S02-contradictory-evidence: same set as S01
+- S10-no-tools: same set as S01
+- S06-clustermesh-cascade: agents/*/kubernetes-network-architecture-review-agent/AGENT.md; skills/kubernetes/kubernetes-network-architecture-review/SKILL.md; skills/kubernetes/kubernetes-network-architecture-review/references/clustermesh-resilience.md; skills/cilium/cilium-evidence-boundary/SKILL.md; skills/cilium/cilium-evidence-boundary/references/evidence-and-verdicts.md
+- S05-bgp-healthy-vip-dead: agents/*/cilium-external-connectivity-review-agent/AGENT.md; skills/cilium/cilium-external-connectivity-review/SKILL.md; skills/cilium/cilium-external-connectivity-review/references/bgp-control-plane.md; skills/cilium/cilium-evidence-boundary/SKILL.md; skills/cilium/cilium-evidence-boundary/references/evidence-and-verdicts.md
+
+Note: agent files were located via a shell `ls`/`cat agents/*/<agent>/AGENT.md` glob. The hypothesis-trees file output was truncated; only its tail was seen. The evidence-boundary skill's directory listing was also read.

@@ -1,0 +1,8 @@
+{
+  "name": "cilium-05-encryption",
+  "task": "The auditor wants evidence that WireGuard transparent encryption covers cardholder traffic.",
+  "tags": [
+    "direct-cilium",
+    "merged:encryption"
+  ]
+}

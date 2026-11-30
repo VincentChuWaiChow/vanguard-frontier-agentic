@@ -1,0 +1,7 @@
+{
+  "name": "cilium-conflict-03-local-cluster-semantics",
+  "task": "Which of our policies change scope when policy-default-local-cluster flips?",
+  "tags": [
+    "conflicting-ownership:policy-semantics-stay-with-policy"
+  ]
+}

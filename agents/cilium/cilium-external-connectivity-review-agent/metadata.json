@@ -1,0 +1,52 @@
+{
+  "id": "cilium-external-connectivity-review-agent",
+  "name": "Cilium External Connectivity Review",
+  "type": "agent",
+  "provider": "cilium",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Agent for cilium-external-connectivity-review. Decide whether traffic crossing the cluster boundary through BGP Control Plane advertisement, LB-IPAM or L2 announcements is reachable, correctly owned, bounded and failure-isolated as claimed. Separates control-plane state from datapath reachability and checks documented incompatibilities and failure behavior. Egress gateway policy and design belong to cilium-network-policy-review-agent, ClusterMesh architecture and resilience to kubernetes-network-architecture-review-agent, and runtime diagnosis to cilium-dataplane-diagnostics-agent. Static review: never changes BGP, pools or announcements.",
+  "source_type": "original",
+  "official_docs": [
+    "https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane/",
+    "https://docs.cilium.io/en/stable/network/lb-ipam/",
+    "https://docs.cilium.io/en/stable/network/l2-announcements/"
+  ],
+  "security_notes": "Static review only. No live guard covers BGP, LB-IPAM or L2 announcement resources, so every change there is a proposal for the human change process. Never request BGP auth Secrets.",
+  "last_verified": "2026-11-25",
+  "path": "agents/cilium/cilium-external-connectivity-review-agent",
+  "harness_variants": {
+    "codex": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/codex.toml",
+    "copilot": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/kiro-cli.agent.json"
+  },
+  "author": "github: VincentChuWaiChow",
+  "version": "0.2.0",
+  "companion_skills": [
+    "cilium-external-connectivity-review",
+    "cilium-evidence-boundary"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "beta",
+  "routing_keywords": [
+    "BGP",
+    "CiliumBGPClusterConfig",
+    "CiliumBGPPeerConfig",
+    "CiliumBGPAdvertisement",
+    "route advertisement",
+    "LB-IPAM",
+    "CiliumLoadBalancerIPPool",
+    "L2 announcements",
+    "CiliumL2AnnouncementPolicy"
+  ]
+}

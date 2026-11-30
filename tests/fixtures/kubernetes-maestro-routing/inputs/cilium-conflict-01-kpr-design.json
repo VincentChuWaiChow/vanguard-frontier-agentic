@@ -1,0 +1,7 @@
+{
+  "name": "cilium-conflict-01-kpr-design",
+  "task": "Should our new cluster design use kube-proxy replacement or keep kube-proxy?",
+  "tags": [
+    "conflicting-ownership:design-vs-runtime"
+  ]
+}

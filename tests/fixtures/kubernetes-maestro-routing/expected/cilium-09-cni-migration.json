@@ -1,0 +1,7 @@
+{
+  "route": [
+    "cilium-lifecycle-readiness-agent",
+    "kubernetes-network-architecture-review-agent"
+  ],
+  "mode": "parallel (2)"
+}

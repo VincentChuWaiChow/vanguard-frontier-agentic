@@ -1,0 +1,7 @@
+{
+  "route": [
+    "cilium-dataplane-diagnostics-agent",
+    "cilium-network-policy-review-agent"
+  ],
+  "mode": "parallel (2)"
+}

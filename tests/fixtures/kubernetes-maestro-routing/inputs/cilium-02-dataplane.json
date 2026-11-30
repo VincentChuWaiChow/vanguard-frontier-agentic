@@ -1,0 +1,7 @@
+{
+  "name": "cilium-02-dataplane",
+  "task": "Intermittent timeouts and drops with reason CT: Map insertion failed on two nodes.",
+  "tags": [
+    "direct-cilium"
+  ]
+}

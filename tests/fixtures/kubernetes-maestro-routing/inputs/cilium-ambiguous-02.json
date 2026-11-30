@@ -1,0 +1,8 @@
+{
+  "name": "cilium-ambiguous-02",
+  "task": "What is Cilium?",
+  "tags": [
+    "ambiguous",
+    "no-generic-product-route"
+  ]
+}
