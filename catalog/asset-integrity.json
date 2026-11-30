@@ -36979,7 +36979,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "54e998f5f1eb271f8a42f55e667f73e6bf4d126e5c25e49047f8bfc740fd7f74",
+      "aggregate_sha256": "c921f9d2e3e242b35033da430cf4dd5618c1f3bc83964af6c8aecd0b6671726a",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37033,7 +37033,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "15f5d73a54b95fe79643792eb8c2c0a0b55497526e6a2622f73f5735a0774cf6",
+          "sha256": "94f6d76e7b4db9472f737f49ede3cae9c78c24212e282e251025f5436e236f2f",
           "bytes": 1232072
         },
         {
@@ -38297,7 +38297,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "9bdd431026e5b2aab1354315199af951b48ea67b238190d6f3ca0ba4df756ac1",
+      "aggregate_sha256": "20511685a3872e7850abbd22b3bac196dba7e99ddb4957d508510884b7aa95a8",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -41816,8 +41816,8 @@
         },
         {
           "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/build_packet.py",
-          "sha256": "9a3af3a90d3bba0479b54237cc3044ff05327afb02092bc8df5fece98e6583cb",
-          "bytes": 1369
+          "sha256": "525142c809604fd9a983a2ff2d6f1565bac19113507bd0a52fa1fce8aa84b5e2",
+          "bytes": 1419
         },
         {
           "path": "tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/generalist-b1.txt",
@@ -52346,8 +52346,8 @@
         },
         {
           "path": "tests/validate-cilium-board.py",
-          "sha256": "d52b6b837f106a374db196766ad72045e2d0108d71b4d686ed1501178e125e9c",
-          "bytes": 29248
+          "sha256": "123223450fd30f5fb015517d464bd4b7c10fd56d93c27e88a311f836addb9e3b",
+          "bytes": 29726
         },
         {
           "path": "tests/validate-codex-marketplace.py",
@@ -52534,5 +52534,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "dc8287fe2fc566d4f7e509083df9628c55b08605383ce77404f35dc38b43f8c5"
+  "aggregate_sha256": "32e29f29388f7ae2a909771b431eac3dcb2632ed8020b5c7aece4e7cb8cb2a82"
 }

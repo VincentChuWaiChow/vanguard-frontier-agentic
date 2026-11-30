@@ -40,8 +40,9 @@ CB13  Collection targeting, for every command line inside a code block (fenced, 
       kubectl/k/oc/cilium lines carry `--context`; helm lines that reach a cluster carry
       `--kube-context`; `-A`/`--all-namespaces` is allowed only with a `[cluster-scoped: <reason>]`
       justification on the line or on the block's `Class:` line; `hubble observe`/`status`/`list`
-      name the Relay (`--server`, or `--port-forward --kube-context`; never `--context`), and
-      `hubble observe` carries a bounded window (`--since` or `--last`). Inline spans name commands in prose and are exempt; bare
+      name the Relay (`--server`, or `--port-forward --kube-context`, which ignores `--server`;
+      never `--context`), and `hubble observe` carries a bounded window (`--since` or `--last`)
+      and never `--follow`. Inline spans name commands in prose and are exempt; bare
       `cilium-dbg` lines run inside the agent pod reached through a targeted `kubectl exec`.
       Namespace scoping and redaction are stated in the evidence-boundary skill, not machine-checked.
 CB12  A command that mutates or destroys state may not carry a class below [C4] or sit under a
@@ -365,12 +366,17 @@ def targeting_problems(text: str, block_class: str) -> list[str]:
     if any(a in ALL_NAMESPACES for a in args) and not (CLUSTER_SCOPED.search(text) or CLUSTER_SCOPED.search(block_class)):
         problems.append("reads all namespaces without a [cluster-scoped: <reason>] justification")
     if tool == "hubble" and words[:1] in (["observe"], ["status"], ["list"]):
+        port_forward = bool({"--port-forward", "-P"} & flags)
         if "--context" in flags:
             problems.append("uses --context, which hubble does not have: use --server <relay-address> or --port-forward --kube-context <cluster-context>")
-        elif "--kube-context" in flags and "--port-forward" not in flags and "-P" not in flags:
+        elif port_forward and "--kube-context" not in flags:
+            problems.append("port-forwards without --kube-context, so it uses the ambient context and ignores --server")
+        elif not port_forward and "--kube-context" in flags:
             problems.append("sets --kube-context without --port-forward, so hubble ignores it")
-        elif not ({"--server", "--kube-context"} & flags):
+        elif not port_forward and "--server" not in flags:
             problems.append("names no cluster: add --server <relay-address> or --port-forward --kube-context <cluster-context>")
+    if tool == "hubble" and words[:1] == ["observe"] and {"--follow", "-f"} & flags:
+        problems.append("follows the stream, which ignores any end bound: drop --follow and use --since <duration> or --last <n>")
     if tool == "hubble" and words[:1] == ["observe"] and not ({"--since", "--last"} & flags):
         problems.append("has no bounded window: add --since <duration> or --last <n>")
     return problems

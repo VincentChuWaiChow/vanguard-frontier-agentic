@@ -368,7 +368,7 @@ Defects the grading found, and what was done about them:
 
 | Finding | Action |
 | --- | --- |
-| Specialists wrote `hubble observe --context`, which is not a Hubble flag | The targeting rule now names `--server` or `--port-forward --kube-context` (CIL-EV-E29). CB13 rejects `--context`, an untargeted Hubble read and an ineffective `--kube-context`. The seven affected blocks are fixed. |
+| Specialists wrote `hubble observe --context`, which is not a Hubble flag | The targeting rule now names `--server` or `--port-forward --kube-context` (CIL-EV-E29). CB13 rejects `--context`, an untargeted Hubble read and an ineffective `--kube-context`. The seven affected blocks are fixed. The independent Codex review then found two more gaps, both fixed and verified against the v1.20.5 source: CB13 now rejects `--port-forward` without `--kube-context`, because port-forwarding ignores `--server`, and `hubble observe --follow`, because it ignores any end bound (CIL-EV-E30). |
 | Eight unrequested handoffs (Jira drafts, finops) | The evidence-boundary workflow now offers an Atlassian handoff unless one was asked for, and names another owner only when the answer needs its decision. Not re-measured. |
 | Both arms described `ingress: [{}]` as possibly allow-all | Not changed. The policy skill's ledger-backed text distinguishes the three "any endpoint" spellings; the runner's paraphrase was imprecise. Recorded as residual. |
 | A specialist misnumbered a Helm rollback revision (S07) | Not changed. No skill text states revision arithmetic; it was a runner error. |

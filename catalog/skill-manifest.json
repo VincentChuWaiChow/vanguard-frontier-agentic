@@ -6406,7 +6406,7 @@
     {
       "id": "cilium-evidence-boundary",
       "path": "skills/cilium/cilium-evidence-boundary",
-      "aggregate_sha256": "7988da19a12017f657c63a10dc125c85a452e8b05e929d5f7c49d9354623c34f",
+      "aggregate_sha256": "896126a534b22c3f0c0f2fc71b4aed9540408be653053e53b595915bb4bc41eb",
       "files": [
         {
           "path": "skills/cilium/cilium-evidence-boundary/SKILL.md",
@@ -6425,8 +6425,8 @@
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/command-classification.md",
-          "sha256": "3ffadd0b574be43404b5cc3e41e8fd60750cb06b334f8a506740c41f7c59599e",
-          "bytes": 7684
+          "sha256": "6e0a30cce51bbcb0261638f6e8de5b5a140a9487729f20b4a4cd5dea9b5e99c7",
+          "bytes": 7805
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/evidence-and-verdicts.md",
@@ -6435,8 +6435,8 @@
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/evidence-ledger.md",
-          "sha256": "131e2b58c005b9f24dff4c6874cdbfc4e8402d47417daea1cd5d157e9d2961aa",
-          "bytes": 12982
+          "sha256": "c456f59494fa65081d5bbb84f193c59c7b14d192d99a3b8e2a4209bc7f51be1b",
+          "bytes": 13376
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/findings-to-atlassian-handoff.md",
