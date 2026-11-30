@@ -8,7 +8,7 @@ permalink: /docs/adr/0006-cilium-agent-board/
 
 ## Status
 
-Conditionally accepted (2026-11-30) by the repository owner as a measured beta (decision D-3). It becomes Accepted once the remaining condition is met: an independent review of the commit that implements D-1 and D-2 comes back clean. D-1 and D-2 are implemented in this pull request. Merge still needs the owner's final approval. Proposed 2026-11-25; revised 2026-11-30 under the owner's architecture direction.
+Accepted (2026-11-30) as a measured beta under owner decision D-3. Its conditions are met: D-1 and D-2 are implemented in commit 31af913d, the independent Codex review of that commit was clean, and all its CI checks passed. Merge still needs the owner's final approval. Proposed 2026-11-25; revised 2026-11-30 under the owner's architecture direction.
 
 The supporting design record (reconnaissance, capability matrix, pain register, opportunity scores, contracts, threat model, value model, red team, pre-acceptance review) is `docs/architecture/cilium-board/` in the repository (cited by path: the documentation site excludes `docs/architecture/`). It is a dated record and authorizes nothing. Where it conflicts with this ADR, this ADR wins; the owner direction and the decisions still open are in `07-pre-acceptance-review.md`.
 
@@ -65,4 +65,4 @@ Four findings decided the shape:
 
 ## Verdict
 
-The original self-assessment (CONDITIONALLY READY) is superseded by the independent pre-acceptance review, the owner direction and the owner decisions D-1 to D-3 in `docs/architecture/cilium-board/07-pre-acceptance-review.md`. The status is **conditionally accepted** as a measured beta.
+The original self-assessment (CONDITIONALLY READY) is superseded by the independent pre-acceptance review, the owner direction and the owner decisions D-1 to D-3 in `docs/architecture/cilium-board/07-pre-acceptance-review.md`. The status is **Accepted** as a measured beta.

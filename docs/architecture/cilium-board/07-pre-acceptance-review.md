@@ -396,7 +396,7 @@ Defects the grading found, and what was done about them:
 | --- | --- | --- | --- |
 | D-1 | Accept with amendments: the owner stays accountable and maintenance may be AI-assisted; at most 3 engineer-days per Cilium minor, within 30 days; advisories handled by risk, independently of releases; refresh affected references only; stale or unverified evidence yields `needs-review`; no new infrastructure | `skills/cilium/README.md` maintenance table. The stale rule in `evidence-and-verdicts.md` now also covers rows that are not `VERIFIED`. | Done |
 | D-2 | Least-privilege tool allowlists on `kubernetes-maestro-agent` wherever the harness enforces them: read, search and authorized dispatch only | See below | Done |
-| D-3 | Conditional acceptance as a measured beta once D-1 and D-2 are satisfied and independent review is clean | ADR-0006 status set to conditionally accepted, with that condition | Waiting on the independent review of the implementing commit and on the owner's final approval |
+| D-3 | Conditional acceptance as a measured beta once D-1 and D-2 are satisfied and independent review is clean | The independent Codex review of 31af913d was clean and all 16 CI checks passed; ADR-0006 is set to Accepted (measured beta) | Done; merge awaits the owner's final approval |
 
 ### D-2: how dispatch was made least-privilege
 

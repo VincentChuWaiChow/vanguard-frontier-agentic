@@ -34,7 +34,7 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "ec6724f2796f1213de1ec01684b2c6e14fa4080ff26753abc423d36f95ad342f",
+      "aggregate_sha256": "ffb04cf9890c09e47fdfacb589fad09d280d1d7bba651dfe40b3fd08dbcfee9b",
       "files": [
         {
           "path": "agents/AGENTS.md",
@@ -8108,8 +8108,8 @@
         },
         {
           "path": "agents/cilium/README.md",
-          "sha256": "942b8c8eb7507f02892d943c160ba693650e62cb49c5b54f1b59fe4457c6667c",
-          "bytes": 8560
+          "sha256": "53317be82ece88778b00a9f322b95b97dce49d1631b6ff70431b54be4bd98129",
+          "bytes": 8525
         },
         {
           "path": "agents/cilium/cilium-dataplane-diagnostics-agent/AGENT.md",
@@ -52554,5 +52554,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "d86a210ef7fb6372d9c34ea0ba0ebf8a90a8e7306e0fafb50268faf40ae17fc5"
+  "aggregate_sha256": "7befdaff62231adcebef18b24e4fd6da2bce318e3e6a9f7d3555a50bc2ed4040"
 }

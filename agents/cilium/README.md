@@ -6,7 +6,7 @@
 
 The Cilium board: four review specialists, each owning one consequential decision, and one shared evidence-boundary skill. Cross-domain Cilium requests are routed by the existing `kubernetes-maestro-agent`, which loads the `cilium-review-routing` skill; the board adds no router of its own. Candidates that duplicated an existing agent, needed an unguarded live mutation, or owned no distinct decision were merged, delegated or rejected; the scoring and the rejected alternatives are in [ADR-0006](../../docs/adr/0006-cilium-agent-board.md).
 
-> **Status: beta, conditionally accepted.** The owner accepted ADR-0006 as a measured beta on the condition that an independent review of the implementing commit is clean (decision D-3). The owner's direction, decisions and acceptance matrix are in [the review record](../../docs/architecture/cilium-board/07-pre-acceptance-review.md).
+> **Status: beta, accepted.** ADR-0006 is accepted as a measured beta (decision D-3); its conditions, D-1, D-2 and a clean independent review, are met. The owner's direction, decisions and acceptance matrix are in [the review record](../../docs/architecture/cilium-board/07-pre-acceptance-review.md).
 
 ## Board
 
