@@ -19,19 +19,3 @@
     <span class="ml-auto">Headings on this page are searchable too</span>
   </div>
 </dialog>
-
-<script type="application/json" id="nav-data">
-[
-{%- assign first = true -%}
-{%- for section in site.data.navigation.sections -%}
-  {%- for item in section.items -%}
-    {%- assign target = site.pages | where: "url", item.url | first -%}
-    {%- if target -%}
-      {%- unless first %},{% endunless -%}
-      {"title":{{ item.title | jsonify }},"section":{{ section.title | jsonify }},"url":{{ item.url | relative_url | jsonify }},"desc":{{ target.description | default: "" | jsonify }}}
-      {%- assign first = false -%}
-    {%- endif -%}
-  {%- endfor -%}
-{%- endfor -%}
-]
-</script>

@@ -16,22 +16,6 @@ function saveTheme(value) {
   }
 }
 
-// Search entries come from build-time JSON in the page, but a link must never
-// become script: accept only in-page anchors and same-origin http(s) URLs.
-function safeHref(raw) {
-  const value = String(raw ?? "");
-  if (/^#[\w.:-]*$/.test(value)) return value;
-  try {
-    const url = new URL(value, location.href);
-    if ((url.protocol === "https:" || url.protocol === "http:") && url.origin === location.origin) {
-      return url.pathname + url.search + url.hash;
-    }
-  } catch {
-    // Malformed URL: fall through.
-  }
-  return null;
-}
-
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -190,26 +174,26 @@ function initPalette(headings) {
   const list = $("#cmdk-list");
   if (!dialog || !input || !list) return;
 
-  let pages = [];
-  try {
-    pages = JSON.parse($("#nav-data")?.textContent || "[]");
-  } catch {
-    pages = [];
-  }
+  // Pages come from the sidebar links the server already rendered (the drawer
+  // copy is on every page). Jekyll only emits a sidebar link for a page that
+  // was actually built, and no URL is ever read back out of page text.
+  const pages = $$("#nav-drawer a.nav-link").map((link) => ({
+    title: link.textContent.trim(),
+    section: link.closest("[data-nav-section]")?.dataset.navSection ?? "",
+    link,
+  }));
   const sections = headings.map((h) => ({
     title: headingText(h),
     section: "On this page",
-    url: `#${h.id}`,
+    id: h.id,
   }));
-  const all = [...pages, ...sections]
-    .map((item) => ({ ...item, url: safeHref(item.url) }))
-    .filter((item) => item.url !== null);
+  const all = [...pages, ...sections];
   let results = [];
   let active = 0;
 
   const score = (item, q) => {
     if (!q) return 1;
-    const hay = `${item.title} ${item.section} ${item.desc || ""}`.toLowerCase();
+    const hay = `${item.title} ${item.section}`.toLowerCase();
     const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
     if (!tokens.every((t) => hay.includes(t))) return 0;
     const t = item.title.toLowerCase();
@@ -238,8 +222,9 @@ function initPalette(headings) {
       li.setAttribute("role", "option");
       li.id = `cmdk-opt-${i}`;
       li.setAttribute("aria-selected", String(i === active));
-      const a = document.createElement("a");
-      a.href = item.url;
+      const a = item.link ? item.link.cloneNode(false) : document.createElement("a");
+      if (!item.link) a.href = `#${item.id}`;
+      a.removeAttribute("aria-current");
       a.className = "flex items-center justify-between gap-4 rounded-xl px-3 py-2.5 text-sm text-muted aria-selected:bg-sunk";
       if (i === active) a.className += " bg-sunk text-fg";
       const title = document.createElement("span");
@@ -288,8 +273,7 @@ function initPalette(headings) {
       render();
     } else if (e.key === "Enter" && results[active]) {
       e.preventDefault();
-      dialog.close();
-      location.href = results[active].url;
+      list.querySelector(`#cmdk-opt-${active} a`)?.click();
     }
   });
   dialog.addEventListener("click", (e) => {

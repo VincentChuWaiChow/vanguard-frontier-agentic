@@ -4,7 +4,7 @@
 {%- endcomment -%}
 <nav aria-label="Documentation" class="text-sm">
   {%- for section in site.data.navigation.sections -%}
-  <div class="mb-7">
+  <div class="mb-7" data-nav-section="{{ section.title | escape }}">
     <p class="mb-2 flex items-center gap-2 px-3 text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-subtle">
       {% include icon.html name=section.icon class="size-3.5" %}{{ section.title }}
     </p>
