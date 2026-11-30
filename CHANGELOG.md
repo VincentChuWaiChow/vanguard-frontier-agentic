@@ -1,3 +1,196 @@
+## 🛡️ v3.24.0 — *Provenance · Policy · Portability*
+_Released 2026-11-30_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **cilium:** add evidence-bounded Cilium specialist board ([`bd4ecfa`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/bd4ecfa2b6a6fbf21872af969901f973c7faaa54))
+  Turn the single Cilium policy agent into a small board: a static router
+  (cilium-maestro-agent) and four specialists, each owning one decision.
+
+  - cilium-network-policy-review-agent (retained, id stable): extended to
+    default-deny rollout readiness and WireGuard/IPsec coverage claims;
+    egress gateway SNAT/failover moved to the boundary specialist.
+  - cilium-dataplane-diagnostics-agent: competing datapath hypotheses,
+    conntrack/NAT/BPF map capacity and headroom, KPR, MTU.
+  - cilium-external-connectivity-review-agent: BGP Control Plane, LB-IPAM,
+    L2 announcements, egress gateway, ClusterMesh failure behavior.
+  - cilium-lifecycle-readiness-agent: one-minor upgrade path, 1.19/1.20
+    breaking changes, kernel compatibility, CNI migration, advisory
+    applicability.
+  - cilium-evidence-boundary: shared skill owning command classes (C0-C5,
+    by real behavior), Hubble telemetry limits, verdicts, and the handoff
+    to jira-ticket-authoring / confluence-document-authoring.
+
+  Every upstream claim cites a dated evidence-ledger row (docs.cilium.io
+  and github.com/cilium added to the ledger allowlist). New gate
+  validate:cilium-board enforces command classification, harness adapter
+  freshness (rendered by the agentic-board renderer), companion skills,
+  no mutating tier, and routing coverage. Routing fixture with 28
+  scenarios including live-guard, unguarded-mutation and injection cases.
+  Kubernetes maestro now routes non-policy Cilium work to the board.
+* **cilium:** apply owner architecture direction to the Cilium board ([`72bcf9f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/72bcf9f16483fd9776e6d9249a590117f31f9508))
+  Revise ADR-0006 (still Proposed) and the board per the owner's direction:
+
+  - O-2: remove cilium-maestro-agent; kubernetes-maestro-agent loads the
+    reusable cilium-review-routing skill (bounded dispatch, evidence
+    minimization, verdict precedence, no live-guard dispatch).
+  - O-1: narrow external connectivity to BGP, LB-IPAM and L2. Egress gateway
+    policy and design move to the policy skill, ClusterMesh architecture and
+    resilience to kubernetes-network-architecture-review, runtime trees to
+    dataplane; each reference lives in one skill.
+  - O-3: the policy specialist reports separate authorization and
+    confidentiality verdicts.
+  - O-4: managed-distribution reference for GKE Dataplane V2, AKS Azure CNI
+    powered by Cilium and EKS, cited to provider pages.
+  - O-7: extend the Kubernetes maestro routing fixture in place with direct,
+    ambiguous, cross-domain, conflicting-ownership and unauthorized-mutation
+    cases; optional live_guard_require_keyword gates unowned mutations.
+  - O-10: CB13 collection targeting (cluster context, namespace or
+    cluster-scoped justification, Hubble Relay target, bounded window).
+  - O-9: maintenance owner, budget and stale behavior proposed for owner
+    confirmation; per-harness enforcement table.
+  - Blinded specialist-vs-generalist rerun of the behavioral corpus.
+* **kubernetes-maestro:** enforce least-privilege tools and record owner decisions D-1 to D-3 ([`31af913`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/31af913d5bee9a90a3a61c75a39509af1a2ba0ea))
+
+### 🐛 Bug Fixes
+
+* **cilium-board:** close Hubble targeting gaps found by Codex review ([`3cfdb99`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3cfdb995310b6f5941c961c17a3893c8dee1375a))
+  - CB13 rejects `hubble observe --follow`/`-f`: follow mode drops any
+    end bound (CIL-EV-E30, v1.20.5 flows.go).
+  - CB13 requires --kube-context whenever --port-forward/-P is set, since
+    port-forwarding ignores --server (v1.20.5 flags.go).
+  - Close file handles in the recorded eval packet builder (CodeQL); it
+    still reproduces the committed blinding key byte for byte.
+* **cilium-policy:** apply deny-policy isolation in the default-deny scenario ([`e7ac71e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e7ac71ea6efeb044c8c4a22edff686f261113e82))
+  The worked example concluded egress was "open except internet" although
+  the platform CCNP's egressDeny selects every endpoint and a selecting
+  deny rule also enables default-deny (CIL-NP-E22). With no egress allow
+  supplied, every egress flow, DNS included, is a predicted outage.
+* **cilium:** apply independent refuter corrections to board references ([`41fc421`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/41fc421b928ed983d98ce58acccd76fa14904e60))
+  Reclassify commands by real behavior (resource deletion and failure
+  drills C5, in-pod hubble C2, helm values C2), caveat the 1.20
+  deprecation of cilium-dbg bgp, mark four over-stated ledger rows
+  UNVERIFIED, relabel derived claims, close two ownership loops and
+  remove duplicated paragraphs so each rule has one owner.
+* **cilium:** close code-review gaps in routing, guard contract, roles and gates ([`08bf1a2`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/08bf1a25e2292a367c0726217345bd16a4e5b095))
+  - Routing: anchor the live-guard intent so a context word before the verb
+    counts; allow words between the determiner and the kind; add the cnp/ccnp
+    abbreviations and the BGP, LB-IPAM, L2, Helm and cilium CLI mutation
+    surfaces. A mutation no guard owns now gates with an empty route through a
+    new optional grader key, live_guard_require_keyword (other maestros
+    unchanged). Eight regression scenarios added (42 total).
+  - Live policy guard: contract and all seven adapters list the three Cilium
+    skills, read them as checklists rather than activating them, and state that
+    the guard's own contract governs execution; the evidence-boundary skill
+    says the same.
+  - Install roles: cloud-platform-engineer gains cilium-evidence-boundary, and
+    CB11 now checks install roles.
+  - validate-cilium-board: token-based subcommand matching for CB12, more
+    mutating verbs and flag-style mutations, per-span tag pairing, prefix and
+    wrapper stripping, indented and multi-line HTML block scanning. Five content
+    lines the old gate let through now carry their own class tags.
+  - validate-skill-references: reject mixed-case user-content segments,
+    refs/pull refs, commit pages and SHA refs; report malformed ports instead
+    of crashing.
+  - Harness renderer: name the agent's own companion skill when the id-derived
+    name is not one.
+* **cilium:** encode host policies, deny response and Gateway API controller; correct empty-selector claim ([`41a2435`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/41a243552d32da6e21d17ab7e5e1bb911b4b606e))
+  Remediate the non-owner findings of the pre-acceptance review, each against
+  primary sources pinned to the v1.20.5 tag or the 1.20.5 docs:
+
+  - Policy skill: host policies (CCNP with nodeSelector, host firewall,
+    audit mode lost on agent restart), policy-deny-response and what a
+    denied client sees, matchPattern wildcard semantics, and the toFQDNs
+    DNS-proxy prerequisite (CIL-NP-E28..E34).
+  - Correct the record: the replaced text claimed `toEndpoints: []` matches
+    everything. The policy engine's tests show an explicitly empty list
+    allows nothing; `[{}]` selects all endpoints in the namespace.
+  - Dataplane skill: a policy drop presents as a timeout (CIL-DP-E43).
+  - Lifecycle skill: Gateway API v1.6.1 floor versus the v1.6.3 the docs
+    build against, and the io.cilium/gateway-controller GatewayClass
+    (CIL-LC-E30, E31).
+  - Evidence boundary: responses cite the ledger ID for every upstream fact.
+  - Review record updated; P4-1 rename declined (repo-wide file convention);
+    P3-6 investigated with no change.
+
+  No owner decision (O-1 to O-10) is taken; ADR-0006 stays Proposed.
+* **cilium:** Envoy chart tag, first-policy isolation, and route MTU per Codex review ([`51b27da`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/51b27da049ab2fab4ec564f190a92697e58c3db9))
+  - Lifecycle: components must match the image the target chart pins; the
+    standalone cilium-envoy has its own tag (CIL-LC-E32), not the Cilium version.
+  - Policy: there is no separate isolating policy; the first selecting policy
+    for a direction isolates it, so the first enforcing policy needs the full
+    allow set or explicitly non-isolating staging (CIL-NP-E25).
+  - Dataplane: compare the overhead budget with the route MTU, not the pod
+    interface MTU; Cilium sets the link with DeviceMTU and routes with RouteMTU
+    (CIL-DP-E44).
+* **cilium:** remediate pre-acceptance review findings ([`923b770`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/923b7700e87e6c848615e91600668e114487d753))
+* **vfa-tui:** replace unmaintained chrono with the time crate ([`492fa52`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/492fa52fb131aea04133f5f6f39a9a4477b09f71))
+  RUSTSEC-2026-0543 marks chrono unmaintained with no safe upgrade, which made the
+  cargo-deny advisories step of the Gate job fail on every branch, master included.
+  chrono was a direct dependency only; time 0.3.47 is already in the tree through
+  ratatui-widgets and tracing-subscriber, so the swap adds no crate.
+
+  A new clock module formats UTC timestamps by hand from time's components (no
+  optional time features), with deterministic unit tests on fixed instants. Audit
+  records, gate results and headless reports keep the existing
+  YYYY-MM-DDTHH:MM:SS.mmmZ format; policy first_detected moves from chrono's
+  +00:00 RFC 3339 form to the same Z form, still RFC 3339.
+
+  Verified locally: cargo fmt --check, cargo clippy --all-targets -D warnings,
+  cargo test (1,129 passed), and cargo-deny 0.19.4 check (advisories ok; the
+  pre-change lockfile still fails on RUSTSEC-2026-0543).
+
+### 📚 Documentation
+
+* **adr:** accept ADR-0006 as a measured beta (owner decision D-3) ([`ae9239c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ae9239cb919aff3c62e7dc16325255dc19d63e70))
+  D-3's conditions are met: D-1 and D-2 implemented in 31af913d, the
+  independent Codex review of that commit is clean, and all 16 CI checks
+  passed. Status updated consistently in the ADR, governance index, docs
+  index, board README and review record. Merge still awaits the owner's
+  final approval.
+* **cilium:** add board design record, ADR-0006 and static-review correction ([`72e7ca1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/72e7ca1b41c5abd6fb5430a9c2e07fa03c4fae4c))
+  Design record under .claude/workflow/cilium-board (recon, capability
+  matrix, pain register, scoring, contracts, threat model, value model,
+  red team) and ADR-0006. Correct the retained policy agent to
+* **cilium:** record independent pre-acceptance review of ADR-0006 ([`baae9de`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/baae9de8ed8b55adb6c7335b738e80cf293d4236))
+  Move the design record to docs/architecture/cilium-board (published,
+  harness-neutral, ADR-0005 precedent) and add 07-pre-acceptance-review:
+  P0-P4 findings with status, seeded sensitivity analysis, technical
+  revalidation, AgentCore benchmark, Jira/Confluence scenarios, corrected
+  threat-control matrix, per-agent value path, 13-gate acceptance matrix,
+  owner decisions and the recommendation. Commit the 15-scenario
+  behavioral corpus, runner responses and independent grading. ADR-0006
+  stays Proposed; earlier claims are corrected in place.
+* **cilium:** update project README, board README and Jekyll indexes for the Cilium board ([`5fd36bb`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5fd36bbb5314337cff3f55e12d8d1d97a383efb0))
+  - README: Cilium skill and agent rows use generated count markers (6 skills,
+    5 agents) with current descriptions; directory tree, network-engineer role
+    (17 agents) and live-guard line updated; provider label now 'networking'.
+  - agents/cilium/README.md: status (ADR-0006 proposed), plan-only maestro,
+    fail-closed companion, unguarded-mutation gating, guard checklist use, and
+    a verification table.
+  - Jekyll: ADR-0005 and ADR-0006 added to the docs index and governance ADR
+    tables; contributing tree lists every ADR.
+  - Correct the record: docs/architecture/ is excluded from the Jekyll site,
+    so the design record is not published. ADR-0006 now cites it by path and
+    the review record no longer calls it published.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.24.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.23.0...v3.24.0
+
 ## 🛡️ v3.23.0 — *Provenance · Policy · Portability*
 _Released 2026-11-28_
 
@@ -13216,7 +13409,7 @@ Collateral: regenerate asset-integrity.json, plugin manifests
 
 ## 🔴 v2.0.0 — *Zero-Trust Scope Enforcement* &mdash; 2026-05-16
 
-> _Provider-scoped exports are now strict and auditable. 756 agents · 791 skills · 46 providers · 77 roles_
+> _Provider-scoped exports are now strict and auditable. 759 agents · 796 skills · 46 providers · 77 roles_
 >
 > This release closes a class of privilege-escalation bugs in the export CLI and hardens the
 > entire provider-scope boundary from user input through to CI attestation.
