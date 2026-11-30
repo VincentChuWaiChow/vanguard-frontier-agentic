@@ -86,12 +86,12 @@ Only one deployment runs at a time. In-progress deployments are NOT cancelled to
 1. **Checkout** - `actions/checkout`
 2. **Configure Pages** - `actions/configure-pages`
 3. **Setup Ruby** - `ruby/setup-ruby` with `ruby-version: 3.3` and bundler caching
-4. **Build site assets** - `actions/setup-node`, then `npm ci --ignore-scripts` and `npm run docs-site:build` (Tailwind CSS, JS bundles, fonts into `static/`)
+4. **Build site assets** - `actions/setup-node`, then `npm ci --ignore-scripts`, `npm run docs-data:write` (regenerates `docs/_data/catalog.yml` from the same on-disk count contract as the README, `scripts/lib/catalog-counts.mjs`) and `npm run docs-site:build` (Tailwind CSS, JS bundles, fonts into `static/`)
 5. **Build Jekyll** - `bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"`
 6. **Upload artifact** - `actions/upload-pages-artifact` with `path: ./_site`
 7. **Deploy** - `actions/deploy-pages`
 
-Pull requests run the same asset and Jekyll build (without deploying) in the `site-build` job of `.github/workflows/docs-quality.yml`, followed by a smoke check that fails on missing pages/assets or blank catalog values.
+Pull requests run the same asset and Jekyll build (without deploying) in the `site-build` job of `.github/workflows/docs-quality.yml`, followed by a smoke check that fails on missing pages/assets, blank catalog values, or a site agent count that differs from the README's.
 
 ### Environment
 

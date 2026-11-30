@@ -66,8 +66,9 @@ jobs:
           ruby-version: "3.3"
           bundler-cache: true
 
-      # 4. Compile the site's Tailwind CSS, JS bundles (Three.js hero, Mermaid)
-      #    and self-hosted fonts into static/. Lifecycle scripts stay disabled:
+      # 4. Regenerate docs/_data/catalog.yml from the README count contract
+      #    (scripts/lib/catalog-counts.mjs), then compile the site's Tailwind
+      #    CSS, JS bundles (Three.js hero, Mermaid) and fonts into static/. Lifecycle scripts stay disabled:
       #    esbuild and Tailwind resolve their native binaries from optional deps.
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -78,6 +79,7 @@ jobs:
       - name: Build site assets
         run: |
           npm ci --no-audit --no-fund --ignore-scripts
+          npm run docs-data:write
           npm run docs-site:build
 
       # 5. Build the Jekyll site with production settings

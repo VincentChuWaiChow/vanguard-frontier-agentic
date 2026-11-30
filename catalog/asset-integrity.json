@@ -37050,7 +37050,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "9dbac9ccb3d274dcdec049f061bbfae4644524cdd5b0a4756ca7dec49f5b42d2",
+      "aggregate_sha256": "5e562eaf3226f4d9560ccb98d47bad0f2a0c2245698e5dadc01f80b16dadaa13",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37234,8 +37234,8 @@
         },
         {
           "path": "scripts/generate-docs-data.mjs",
-          "sha256": "2513ecee72c0319e2c0f0d5faa93511798175bea95fc434575b704ea868ef137",
-          "bytes": 5438
+          "sha256": "08ee0f359cd40f1ef8485df668d63d250d66a24db35e57c46e907ff11c8b1e3c",
+          "bytes": 5276
         },
         {
           "path": "scripts/generate-kiro-powers.mjs",
@@ -37254,8 +37254,8 @@
         },
         {
           "path": "scripts/generate-readme-counts.mjs",
-          "sha256": "6bac9bfd52c80cf4e1929ea6422bbbc54962e8ee5f1448d2e8bdff5e6de00e64",
-          "bytes": 16486
+          "sha256": "1e177d4263fdbeb5922cfd2ca8d0ae570c62fb428d6771247af8dc42c59e16d4",
+          "bytes": 14983
         },
         {
           "path": "scripts/generate-workflow-catalog.mjs",
@@ -37366,6 +37366,11 @@
           "path": "scripts/kyverno_data/sources.json",
           "sha256": "a838ca8f4eaa58054b39726287e71efd175283331a457ad5f45257d2b6b7d148",
           "bytes": 26096
+        },
+        {
+          "path": "scripts/lib/catalog-counts.mjs",
+          "sha256": "78b44781dd52689d30e6e0532805f9f4e75c88c3f0179631c22ffc464772b772",
+          "bytes": 2900
         },
         {
           "path": "scripts/model-policy.mjs",
@@ -52530,8 +52535,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "3e85edf8394014c7a2a3ad48f4464b64a7f8cedc4d6cc93423433fbcfce2d160",
-      "bytes": 25022
+      "sha256": "80441ebea8320adb386a26dd21ddc9d71dbeec20b9c346ed2464716188694e80",
+      "bytes": 25229
     },
     {
       "path": "AGENTS.md",
@@ -52554,5 +52559,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "dec948b8a5665011236f56eee37574a13961fab361b2ddf2804a3d372b54695b"
+  "aggregate_sha256": "2771de52df4e0322ffd30a82479b233db38271b88359ae33af5950cce93e8e79"
 }

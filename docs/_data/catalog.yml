@@ -2,7 +2,7 @@
 # Do NOT edit manually — run: node scripts/generate-docs-data.mjs
 # This file is the single source of truth for all catalog counts in Jekyll docs.
 
-agents: 760
+agents: 759
 skills: 796
 providers: 46
 mcp_references: 3
@@ -13,7 +13,7 @@ validation_gates: 40
 agent_directories: 50
 skill_directories: 50
 maestro_scenarios: 357
-version: "3.21.0"
+version: "3.24.0"
 
 # Provider list (flat)
 provider_list:
@@ -103,7 +103,7 @@ provider_taxonomy:
       - name: "istio"
         agents: 7
       - name: "cilium"
-        agents: 5
+        agents: 4
   - category: "Security & Supply Chain"
     providers:
       - name: "falco"
