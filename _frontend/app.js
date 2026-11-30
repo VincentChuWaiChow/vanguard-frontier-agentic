@@ -6,12 +6,28 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-function store(key, value) {
+// The saved theme is read by the inline script in _includes/head.html (before
+// first paint); this module only ever writes it.
+function saveTheme(value) {
   try {
-    if (value === undefined) return localStorage.getItem(key);
-    localStorage.setItem(key, value);
+    localStorage.setItem("vfa-theme", value);
   } catch {
     // Storage blocked (private mode / strict settings): theme still works per page.
+  }
+}
+
+// Search entries come from build-time JSON in the page, but a link must never
+// become script: accept only in-page anchors and same-origin http(s) URLs.
+function safeHref(raw) {
+  const value = String(raw ?? "");
+  if (/^#[\w.:-]*$/.test(value)) return value;
+  try {
+    const url = new URL(value, location.href);
+    if ((url.protocol === "https:" || url.protocol === "http:") && url.origin === location.origin) {
+      return url.pathname + url.search + url.hash;
+    }
+  } catch {
+    // Malformed URL: fall through.
   }
   return null;
 }
@@ -50,7 +66,7 @@ function initTheme() {
     btn.addEventListener("click", () => {
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
-      store("vfa-theme", next);
+      saveTheme(next);
     }),
   );
   if (!isMac) $$("[data-kbd-mod]").forEach((el) => (el.textContent = "Ctrl K"));
@@ -185,7 +201,9 @@ function initPalette(headings) {
     section: "On this page",
     url: `#${h.id}`,
   }));
-  const all = [...pages, ...sections];
+  const all = [...pages, ...sections]
+    .map((item) => ({ ...item, url: safeHref(item.url) }))
+    .filter((item) => item.url !== null);
   let results = [];
   let active = 0;
 
@@ -259,7 +277,11 @@ function initPalette(headings) {
     render();
   });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (e.key === "Escape") {
+      // type="search" would otherwise spend the first Esc clearing the field.
+      e.preventDefault();
+      dialog.close();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const n = results.length || 1;
       active = (active + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
