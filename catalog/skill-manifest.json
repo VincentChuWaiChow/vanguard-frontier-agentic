@@ -6547,7 +6547,7 @@
     {
       "id": "cilium-network-policy-review",
       "path": "skills/cilium/cilium-network-policy-review",
-      "aggregate_sha256": "32c528bdec2ffaea51643d7ff1afee28856041b5c3cece2082e82b96481fcdef",
+      "aggregate_sha256": "5995bc5e6cf0a46143f8ef895b082c2e06c2b8f83d44859607851acda24880d4",
       "files": [
         {
           "path": "skills/cilium/cilium-network-policy-review/SKILL.md",
@@ -6596,8 +6596,8 @@
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/policy-semantics.md",
-          "sha256": "03c33a8b879d907e38cf479f88d34ba6ad38865ba352046ab29fe9958204cc86",
-          "bytes": 8035
+          "sha256": "2c60a90bb1c5684f2adff66661c11793eed3bbadc95e2c1362faeb5b639d2084",
+          "bytes": 8394
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/workflow-and-output.md",
