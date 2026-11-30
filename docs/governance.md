@@ -30,7 +30,7 @@ Significant technical decisions are documented as ADRs in `docs/adr/`.
 | 0003 | [Vendor-Neutral Agentic AI Board](adr/0003-agentic-ai-board/) | Proposed |
 | 0004 | [Provider-Specific NoSQL Skills With Evidence Ledgers](adr/0004-provider-specific-nosql-skills-with-evidence-ledgers/) | Proposed |
 | 0005 | [A Small, Read-Only Atlassian Board Behind a Deterministic Handoff Gate](adr/0005-atlassian-agent-board/) | Proposed |
-| 0006 | [A Four-Specialist Cilium Board With Classified Commands and Ledger-Backed Claims](adr/0006-cilium-agent-board/) | Proposed |
+| 0006 | [A Four-Specialist Cilium Board With Classified Commands and Ledger-Backed Claims](adr/0006-cilium-agent-board/) | Conditionally accepted (beta) |
 
 ### When to Write an ADR
 

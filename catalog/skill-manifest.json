@@ -6406,7 +6406,7 @@
     {
       "id": "cilium-evidence-boundary",
       "path": "skills/cilium/cilium-evidence-boundary",
-      "aggregate_sha256": "896126a534b22c3f0c0f2fc71b4aed9540408be653053e53b595915bb4bc41eb",
+      "aggregate_sha256": "14596926e855741d055cf1ca312faaa91cc1f84978c6b96980ee92df58a25af7",
       "files": [
         {
           "path": "skills/cilium/cilium-evidence-boundary/SKILL.md",
@@ -6430,8 +6430,8 @@
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/evidence-and-verdicts.md",
-          "sha256": "ea1d180a1694ac20514588ea4fe9a6b34e6794707a1042c4f087d51a811be56e",
-          "bytes": 6804
+          "sha256": "002e8baf8358b4ef5436db6bdc9ba801ecf8fee9e8624ec0edaaedb98fac928c",
+          "bytes": 6864
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/evidence-ledger.md",
@@ -15346,12 +15346,12 @@
     {
       "id": "kubernetes-maestro",
       "path": "skills/kubernetes/kubernetes-maestro",
-      "aggregate_sha256": "b6af9135c1a91284f10c11748ef7457285b48761ee075edc114bca5b00439af7",
+      "aggregate_sha256": "f8562a53dc4fe7b2a9bdddc43671957f7c7b5973e5b833ae7a08e4a255d2a662",
       "files": [
         {
           "path": "skills/kubernetes/kubernetes-maestro/SKILL.md",
-          "sha256": "983648d22c407b39e898024eba59035cacb0a3157f2637af9b5d0984058ddce0",
-          "bytes": 2668
+          "sha256": "37560c304419bf3762bbfd54ad5ad568adefbc73a690f7a7bfdb683248f6d361",
+          "bytes": 2946
         },
         {
           "path": "skills/kubernetes/kubernetes-maestro/metadata.json",

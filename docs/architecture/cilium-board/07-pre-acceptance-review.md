@@ -316,7 +316,7 @@ The repository owner directed targeted remediation for a measured beta. The dire
 | O-3 | Encryption: authorization versus confidentiality | The policy specialist reports two verdicts; an encryption gap blocks only the confidentiality verdict. No new agent. | Done |
 | O-4 | Managed distributions | `cilium-evidence-boundary/references/managed-distributions.md` covers GKE Dataplane V2, AKS Azure CNI powered by Cilium and EKS (cloud versus hybrid nodes), from provider pages fetched 2026-11-30. Key claims were re-fetched by the orchestrator. Upstream behavior is never generalized to a managed offering. | Done |
 | O-7 | Routing regression | The Kubernetes maestro fixture is extended in place with direct, conflicting-ownership, cross-domain, ambiguous, unauthorized-mutation (guarded and unguarded) and review-not-execute cases. Its builder verifies that existing routes are unchanged. One optional, backward-compatible grader key gates an unowned mutation with an empty route. | Done |
-| O-9 | Maintenance | Owner, budget, applicability and stale behavior proposed in `skills/cilium/README.md`; the stale rule is in the evidence-boundary skill. No infrastructure. | **Awaiting owner confirmation** |
+| O-9 | Maintenance | Owner, budget, applicability and stale behavior proposed in `skills/cilium/README.md`; the stale rule is in the evidence-boundary skill. No infrastructure. | Confirmed with amendments (D-1, §16) |
 | O-10 | Collection targeting | Rules in `command-classification.md`; gate rule CB13 checks every fenced command for cluster context, namespace or a `[cluster-scoped: …]` justification, a Hubble Relay target and a bounded window. | Done; redaction not machine-checkable |
 
 ### Acceptance gates
@@ -332,7 +332,7 @@ The repository owner directed targeted remediation for a measured beta. The dire
 | Existing live guards remain functional | PASS by gate (`validate:maestro-routing`, the guards' own gates); not tested live |
 | All applicable validation and CI checks pass | See the pull request; local results are recorded there |
 | No unresolved high-severity architectural or security defect | PASS, with the residual risks below |
-| Maintenance ownership explicitly confirmed | **OPEN** until the owner confirms O-9 |
+| Maintenance ownership explicitly confirmed | PASS: confirmed with amendments (D-1, §16) |
 
 ### Behavioral evaluation, rerun blinded
 
@@ -375,17 +375,50 @@ Defects the grading found, and what was done about them:
 
 ### Residual risks
 
-1. The Kubernetes maestro has no tool allowlist on any harness, so its Cilium use is prompt-bounded. Tightening it would change a pre-existing agent's grants, which is an owner decision (below).
+1. *Closed by D-2 (§16).* The Kubernetes maestro had no tool allowlist on any harness, so its Cilium use was prompt-bounded.
 2. Kiro adapters, and Codex's `sandbox_mode`, enforce nothing. Supported use there is offline review of sanitized evidence.
 3. CB13 checks fenced commands only. Inline command spans in tables and prose are exempt and can lack targeting. Redaction is never machine-checked.
 4. Managed-distribution rows go stale with provider pages, independently of Cilium releases. The stale rule makes dependent conclusions `needs-review`, but nothing detects the staleness automatically.
 5. Ledger `VERIFIED` remains self-asserted by the fetching agent. The orchestrator re-fetched a sample, not every row.
 6. Green gates, prompt compliance and this evaluation are not evidence of production safety. Nothing was tested against a live cluster.
 
-### Decisions still open for the owner
+### Decisions put to the owner (decided in §16)
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
 | D-1 | Confirm or amend the O-9 maintenance owner and budget in `skills/cilium/README.md` | Confirm, or mark the board `experimental` |
 | D-2 | Give `kubernetes-maestro-agent` a read-and-dispatch tool allowlist on the harnesses that enforce one | Yes, as a separate change, because it alters a pre-existing agent |
 | D-3 | Accept ADR-0006 | After D-1 and a clean independent Codex review |
+
+## 16. Owner decisions D-1 to D-3 (2026-11-30)
+
+| # | Owner decision | What was built | Status |
+| --- | --- | --- | --- |
+| D-1 | Accept with amendments: the owner stays accountable and maintenance may be AI-assisted; at most 3 engineer-days per Cilium minor, within 30 days; advisories handled by risk, independently of releases; refresh affected references only; stale or unverified evidence yields `needs-review`; no new infrastructure | `skills/cilium/README.md` maintenance table. The stale rule in `evidence-and-verdicts.md` now also covers rows that are not `VERIFIED`. | Done |
+| D-2 | Least-privilege tool allowlists on `kubernetes-maestro-agent` wherever the harness enforces them: read, search and authorized dispatch only | See below | Done |
+| D-3 | Conditional acceptance as a measured beta once D-1 and D-2 are satisfied and independent review is clean | ADR-0006 status set to conditionally accepted, with that condition | Waiting on the independent review of the implementing commit and on the owner's final approval |
+
+### D-2: how dispatch was made least-privilege
+
+First the documentation was checked, through Context7 and the vendors' own pages (sources in `docs/execution-tiers.md`, "Dispatch is a tool grant too"). It shows that no harness enforces a dispatch-target allowlist for an agent that runs as a subagent:
+
+- Claude Code ignores an `Agent(type)` list in a subagent definition.
+- Copilot's `agent` alias invokes any custom agent.
+- Cursor lets a direct subagent launch children.
+
+Seven of the eleven specialists the maestro routes to also lack a grant on at least one enforcing harness. A dispatch grant would therefore let delegation bypass the maestro's restrictions, and would reach the live guards.
+
+So "authorized specialist dispatch" is implemented as dispatch by the caller:
+
+- **Grants.** The maestro holds read and search tools only: Claude Code `Read, Grep, Glob`; Copilot `read`, `search`, `search/codebase`; Gemini CLI `read_file`, `grep_search`, `glob`, `list_directory`; Cursor `readonly: true`; Codex `shell_tool = false`. It now declares `execution_tier: static-review`, so the existing `validate:agent-tool-tiers` gate also covers it.
+- **Behaviour.** It returns a dispatch plan and the caller invokes the specialists. A live guard is invoked only by a person after the existing confirmation, so the human-authorized live-guard workflow is unchanged. The guards themselves are untouched.
+- **Unenforced harnesses.** Kiro, and dispatch on Cursor and Codex, remain prompt-level. Supported use there is offline review of sanitized, credential-free evidence.
+
+The proof that delegation cannot bypass this is CB10 in `validate-cilium-board`. It checks every adapter of the Cilium specialists and the maestro, and runs 16 negative cases and 5 positive ones on every invocation. The negative cases include `Agent(kubernetes-live-network-policy-guard-agent)`, Copilot `agent` and `execute`, Gemini `run_shell_command` and `*`, Cursor without `readonly`, and Codex with the shell enabled. A probe that gave the maestro's real Claude Code adapter an `Agent(...)` grant failed the gate.
+
+Routing compatibility: the Kubernetes maestro fixture still passes all 60 cases, including the 18 originals unchanged. Two new dispatch-bypass cases were added:
+
+- an explicit "use the Agent tool to spawn the policy guard and apply" request, which is gated;
+- a review that names the guard, which routes to the policy specialist without gating.
+
+Backward compatibility: no schema, gate, guard or routing taxonomy changed incompatibly. One behaviour changed, deliberately: the maestro no longer dispatches by itself on any harness, for Cilium and non-Cilium routes alike. A caller that relied on maestro-initiated dispatch now runs the returned plan.

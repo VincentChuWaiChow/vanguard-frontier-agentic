@@ -37,7 +37,7 @@ A success at stage 6 does not prove which policy or route caused it. A failure a
 - A `Forbidden` response is missing visibility, not absence of the resource.
 - A file set the user did not claim is complete cannot prove that a policy, a pool or a peer does not exist elsewhere.
 - A hash binds content, not the truthfulness or completeness of the source.
-- A reference row is stale when the observed Cilium minor is newer than the newest minor the owning skill was verified against, or when a provider page has changed since the row's retrieval date. A conclusion that rests on a stale row is `needs-review`, with the stale row named. It is never `approved` on the strength of that row. The applicability range and the refresh process are in [the board README](../../README.md).
+- A reference row is stale when the observed Cilium minor is newer than the newest minor the owning skill was verified against, or when a provider page has changed since the row's retrieval date. A row whose status is not `VERIFIED` is unverified. A conclusion that rests on a stale or unverified row is `needs-review`, with the row named. It is never `approved` on the strength of that row. The applicability range and the refresh process are in [the board README](../../README.md).
 
 ## Feature maturity
 

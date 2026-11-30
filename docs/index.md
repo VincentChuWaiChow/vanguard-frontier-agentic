@@ -45,7 +45,7 @@ Supported harnesses: Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI, Kir
 | [ADR-0003: Agentic AI Board](adr/0003-agentic-ai-board/) | Vendor-neutral agentic board (proposed) |
 | [ADR-0004: Provider-Specific NoSQL Skills](adr/0004-provider-specific-nosql-skills-with-evidence-ledgers/) | NoSQL skills with evidence ledgers (proposed) |
 | [ADR-0005: Atlassian Agent Board](adr/0005-atlassian-agent-board/) | Read-only Atlassian board behind a deterministic handoff gate (proposed) |
-| [ADR-0006: Cilium Agent Board](adr/0006-cilium-agent-board/) | Four static-review Cilium specialists routed by the Kubernetes maestro, classified and targeted commands, ledger-backed claims (proposed) |
+| [ADR-0006: Cilium Agent Board](adr/0006-cilium-agent-board/) | Four static-review Cilium specialists routed by the Kubernetes maestro, classified and targeted commands, ledger-backed claims (conditionally accepted, beta) |
 
 ### 📋 Operations
 

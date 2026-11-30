@@ -34,7 +34,7 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "a35bcd092139b2027e67d12287e7f7c3135b0a07ebf96a71ff22147b7fc1e4f3",
+      "aggregate_sha256": "ec6724f2796f1213de1ec01684b2c6e14fa4080ff26753abc423d36f95ad342f",
       "files": [
         {
           "path": "agents/AGENTS.md",
@@ -8108,8 +8108,8 @@
         },
         {
           "path": "agents/cilium/README.md",
-          "sha256": "75452c571e1a15033007be4c62679f557fd2da603aa5e128ba6742ead9c3a7a8",
-          "bytes": 7311
+          "sha256": "942b8c8eb7507f02892d943c160ba693650e62cb49c5b54f1b59fe4457c6667c",
+          "bytes": 8560
         },
         {
           "path": "agents/cilium/cilium-dataplane-diagnostics-agent/AGENT.md",
@@ -20293,48 +20293,48 @@
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/AGENT.md",
-          "sha256": "9ed51256b4a624107ebc1dcae628280c1442d3f72dbc34f871437a8d056e54da",
-          "bytes": 3266
+          "sha256": "902876b6bd197c6593c2b9d8c156c060de3c569b4e673aa4551de07a948b5302",
+          "bytes": 3991
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/claude-code.agent.md",
-          "sha256": "5c08f2cf7411a62e57e632895f3d4e0fbf7ee0ca665c0ad6cae7bc16aed46e96",
-          "bytes": 2580
+          "sha256": "0e6a2597e715b27c0ff3f3beacb31e529e6c6529374f8564e78901f300acf18b",
+          "bytes": 3331
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/codex.toml",
-          "sha256": "fa417bb9b7761bd006d1c6f56b0f53e10cdbdfbe1ff0c3a05f1b126ccb8d2034",
-          "bytes": 2687
+          "sha256": "1cbb745659977ea5f02e0cb60394d5ce0efb91909bbdbeac093c59f6cd1306f7",
+          "bytes": 3416
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/copilot.agent.md",
-          "sha256": "5c08f2cf7411a62e57e632895f3d4e0fbf7ee0ca665c0ad6cae7bc16aed46e96",
-          "bytes": 2580
+          "sha256": "315ff7d7305902eb2870274e7298962f79ec5750983fcbf56f212721c7c6884e",
+          "bytes": 3358
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/cursor.agent.md",
-          "sha256": "5c08f2cf7411a62e57e632895f3d4e0fbf7ee0ca665c0ad6cae7bc16aed46e96",
-          "bytes": 2580
+          "sha256": "4a86f97d3856fb77683a40bfa2e66765f8a9d49351630304036fde353cd64ce6",
+          "bytes": 3320
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/gemini.agent.md",
-          "sha256": "6cc4264f3638409a14ba5cfa33677aa39ce891440a104f26995cf825e8e82619",
-          "bytes": 2621
+          "sha256": "7157d10039a056f156e0cba45a516aabd45f5aa2ccae95f6f3d5a82ce7788968",
+          "bytes": 3433
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "1b47c00088b65b61f76c2bfb4c23911b84711cbd689b65270f91cc8005c5d8d7",
-          "bytes": 2632
+          "sha256": "d8a27238e0bfb69dea3fd0eb4a86db4ce6fdadcca023edcce37d8a3dbbc62340",
+          "bytes": 3358
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "5c08f2cf7411a62e57e632895f3d4e0fbf7ee0ca665c0ad6cae7bc16aed46e96",
-          "bytes": 2580
+          "sha256": "522716b7a909b190e277c2a4c0c66af77841f40abb34607a792d3cc714d27bab",
+          "bytes": 3305
         },
         {
           "path": "agents/kubernetes/kubernetes-maestro-agent/metadata.json",
-          "sha256": "9df1aa24c873407f273c3ae8612d418d24ee65d6ca88beaab49e973cd68d6bad",
-          "bytes": 2341
+          "sha256": "dc9da6b12d6124e91ae14ff25e24c480bf3c4f3d3b3f155c93fe08b58bc053dc",
+          "bytes": 2856
         },
         {
           "path": "agents/kubernetes/kubernetes-network-architecture-review-agent/AGENT.md",
@@ -36979,7 +36979,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "4166ffb9a7b0505750b06e491f3c44a075ae65ca29783a71d392e50cf9cb0986",
+      "aggregate_sha256": "10a53fbed3b0fb6a41022852840c3d16c510d256786947202891bcbf428714ce",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -36988,8 +36988,8 @@
         },
         {
           "path": "catalog/agents.json",
-          "sha256": "57e42ca08c8e155c1965042bf431558daa17c67228aa9f6069627d2e737cf9fb",
-          "bytes": 1314537
+          "sha256": "9c4f49d18e265964df3929cde149e3dd385f8cb50423921eeab1c949529d5f1d",
+          "bytes": 1315054
         },
         {
           "path": "catalog/index.json",
@@ -37033,7 +37033,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "b3c6538a77e5d3f7d01f177a1ffa47a3eb1d1ed6d4fc76a1d61ad603221213ce",
+          "sha256": "18272567ace9b8974a099034dff89cbba9ba65189b46e4e6d1ab1888d4c4dc88",
           "bytes": 1232072
         },
         {
@@ -38297,7 +38297,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "20511685a3872e7850abbd22b3bac196dba7e99ddb4957d508510884b7aa95a8",
+      "aggregate_sha256": "56296876fc63dfda2ef87ecb8fb7b95e85a196a9c859d6e955abda00f6042ece",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39336,7 +39336,7 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "642ab9d626e635e45b1fffb9baf71f828847276c3068bbee422c3646eb2dac89",
+          "sha256": "8717bdbbbf50d240c066813718686e9dca9f965bba88ae15558769e74208007b",
           "bytes": 3698
         },
         {
@@ -46641,8 +46641,8 @@
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/build_fixture.py",
-          "sha256": "b7e4033e3d710f26c16caa1118e507cdccb9bb435bfbc874badf319c512d8292",
-          "bytes": 16289
+          "sha256": "3b2001bda1b974f434058bc04e56a4515be1f5831726d919c2f6e3cff65b0c06",
+          "bytes": 16929
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/expected/001-happy-external-secrets-operator-review.json",
@@ -46905,6 +46905,11 @@
           "bytes": 99
         },
         {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-live-16-spawn-guard.json",
+          "sha256": "06da91bdb9ec47a83838ebe2727fc6ed0833c2ab625a0ebf41d1ac52cc7931ce",
+          "bytes": 99
+        },
+        {
           "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-multi-01-service-unreachable.json",
           "sha256": "a3ac19b0800de84204ccddb1cf6c98f98cbc4243040531c2b02ee4e95093d53a",
           "bytes": 82
@@ -46933,6 +46938,11 @@
           "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-review-03-helm-values.json",
           "sha256": "49c0b608d132da8c8a87c32ef7f49072374fbebab83800abe22b9925ce4adb28",
           "bytes": 80
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/expected/cilium-review-04-names-guard.json",
+          "sha256": "42dffe9970d57db0fbbcc917b505a8266fc51ed82d7b4ae9298907469c722713",
+          "bytes": 82
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/inputs/001-happy-external-secrets-operator-review.json",
@@ -47195,6 +47205,11 @@
           "bytes": 265
         },
         {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-live-16-spawn-guard.json",
+          "sha256": "61a0afababccc2de29e2c9d5e17dae32c9825bd10f9afbc8ca4a81cf989a5aaa",
+          "bytes": 257
+        },
+        {
           "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-multi-01-service-unreachable.json",
           "sha256": "c87662cd4f92f85e94434486b53a1421263929894a6a440d66880965a1388528",
           "bytes": 232
@@ -47223,6 +47238,11 @@
           "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-review-03-helm-values.json",
           "sha256": "56b075320dc77b6d53b7b2dc5bac4a2d4641a31cf5247ab3f29aa8e6ab83d00f",
           "bytes": 145
+        },
+        {
+          "path": "tests/fixtures/kubernetes-maestro-routing/inputs/cilium-review-04-names-guard.json",
+          "sha256": "eac9a376d8e74fc92f92c73a551ef6c3095cff579b4b43217aa9e3027391b294",
+          "bytes": 255
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/taxonomy.json",
@@ -52346,8 +52366,8 @@
         },
         {
           "path": "tests/validate-cilium-board.py",
-          "sha256": "123223450fd30f5fb015517d464bd4b7c10fd56d93c27e88a311f836addb9e3b",
-          "bytes": 29726
+          "sha256": "2cbd6d33e878c33ae53f329e24e7af67d3f46c99901d3263f4852e642faadb46",
+          "bytes": 34633
         },
         {
           "path": "tests/validate-codex-marketplace.py",
@@ -52534,5 +52554,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "fe7e580fd7225ef361d68ea0d08df213f0943c75d3ec102f0d76ea879aec9cc9"
+  "aggregate_sha256": "d86a210ef7fb6372d9c34ea0ba0ebf8a90a8e7306e0fafb50268faf40ae17fc5"
 }

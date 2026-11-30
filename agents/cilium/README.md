@@ -6,7 +6,7 @@
 
 The Cilium board: four review specialists, each owning one consequential decision, and one shared evidence-boundary skill. Cross-domain Cilium requests are routed by the existing `kubernetes-maestro-agent`, which loads the `cilium-review-routing` skill; the board adds no router of its own. Candidates that duplicated an existing agent, needed an unguarded live mutation, or owned no distinct decision were merged, delegated or rejected; the scoring and the rejected alternatives are in [ADR-0006](../../docs/adr/0006-cilium-agent-board.md).
 
-> **Status: proposed, beta.** ADR-0006 is not accepted. The owner's architecture direction, the decisions still open and the acceptance matrix are in [the review record](../../docs/architecture/cilium-board/07-pre-acceptance-review.md).
+> **Status: beta, conditionally accepted.** The owner accepted ADR-0006 as a measured beta on the condition that an independent review of the implementing commit is clean (decision D-3). The owner's direction, decisions and acceptance matrix are in [the review record](../../docs/architecture/cilium-board/07-pre-acceptance-review.md).
 
 ## Board
 
@@ -47,18 +47,20 @@ All verdicts use the structured response in [`docs/evidence-output-spec.md`](../
 
 ## What each harness enforces
 
-Read-only is enforced at runtime only where the harness removes tools. Everywhere else it is a prompt-level instruction that a model can ignore. Per-harness sources are in [`docs/execution-tiers.md`](../../docs/execution-tiers.md#harness-tool-grants-must-match-the-declared-tier).
+Read-only is enforced at runtime only where the harness removes tools. Everywhere else it is a prompt-level instruction that a model can ignore. Per-harness sources are in [`docs/execution-tiers.md`](../../docs/execution-tiers.md#harness-tool-grants-must-match-the-declared-tier). The Cilium specialists and `kubernetes-maestro-agent` carry the same grants (owner decision D-2), and `npm run validate:cilium-board` (rule CB10) fails on any wider grant.
 
-| Harness | Cilium specialists | `kubernetes-maestro-agent` (routing consumer) |
-| --- | --- | --- |
-| Claude Code | Runtime: `tools: "Read, Grep, Glob"` | Prompt only: no `tools` field, so it inherits every tool |
-| GitHub Copilot | Runtime: read and search tools only | Prompt only: no `tools` field |
-| Gemini CLI | Runtime per vendor docs (not tested here): `read_file`, `grep_search`, `glob`, `list_directory` | Prompt only: no `tools` field |
-| Cursor | Partial: `readonly: true` restricts file edits and state-changing shell commands | Prompt only |
-| Codex | Partial: `features.shell_tool = false` removes the shell; `sandbox_mode` is not enforced for a custom agent | Prompt only: `sandbox_mode = "read-only"` is not enforced |
-| Kiro IDE, Kiro CLI | Prompt only: no tool grant exists | Prompt only |
+| Harness | Grant on the specialists and the maestro | Enforced? | Can the agent dispatch another agent? |
+| --- | --- | --- | --- |
+| Claude Code | `tools: "Read, Grep, Glob"` | Runtime | No: without `Agent` in `tools` it cannot spawn subagents. An `Agent(type)` list would be ignored when the agent runs as a subagent, so none is granted. |
+| GitHub Copilot | `read`, `search`, `search/codebase` | Runtime | No: the `agent` alias, which invokes any custom agent, is not granted. |
+| Gemini CLI | `read_file`, `grep_search`, `glob`, `list_directory` | Runtime per vendor docs; not tested here | No: Gemini subagents cannot call other subagents. |
+| Cursor | `readonly: true` | Partial: blocks file edits and state-changing shell commands | Not enforced: a direct subagent can launch child subagents, which inherit all tools. Prompt-level only. |
+| Codex | `features.shell_tool = false` | Partial: the shell is removed; `sandbox_mode` is not enforced for a custom agent | Not enforced by the adapter: nested spawning depends on the session's `agents.max_depth`. Its source default is 1, which we read as one level of spawned agents below the main session, so a spawned custom agent cannot spawn further. That reading is an inference from source; it was not tested. |
+| Kiro IDE, Kiro CLI | none exists | Prompt only | Prompt only |
 
-Where a row says "prompt only", the supported use is offline review of sanitized evidence the user supplies. Do not run that agent in a session that holds cluster credentials. A skill's `disallowed-tools` removes tools in Claude Code while the skill is active; no other harness is known to honor it.
+The maestro returns a dispatch plan, and the caller (the main conversation or a person) invokes the specialists. A live guard is invoked only by a person after the human confirmation in the maestro's contract. This avoids the bypass a dispatch grant would open: seven of the eleven specialists the maestro routes to lack a grant on at least one enforcing harness (six have none anywhere), so a dispatched one could inherit every tool.
+
+Where a row is partial or prompt-only, supported use is offline review of sanitized, credential-free evidence the user supplies. Do not run that agent in a session that holds cluster credentials. A skill's `disallowed-tools` removes tools in Claude Code while the skill is active; no other harness is known to honor it.
 
 ## Verification
 

@@ -30,7 +30,13 @@ CB08  Harness adapters equal what tests/agentic-board-suite/_build_harnesses.py 
 CB09  The Kubernetes maestro's routing fixture tests/fixtures/kubernetes-maestro-routing/taxonomy.json
       routes to every Cilium agent, and its live_guards include LIVE_GUARDS. (There is no Cilium
       maestro: the Kubernetes maestro routes Cilium work and loads the cilium-review-routing skill.)
-CB10  No Cilium agent contract grants a write-capable tool in its Claude Code adapter.
+CB10  Least privilege on every harness that enforces a grant, for each Cilium agent and for
+      kubernetes-maestro-agent, which routes them: Claude Code `tools: "Read, Grep, Glob"`;
+      Copilot and Gemini CLI `tools` lists of read and search tools only; Cursor
+      `readonly: true`; Codex `[features] shell_tool = false`. No adapter may hold a dispatch
+      tool: Claude Code ignores an `Agent(type)` list in a subagent, and Copilot's `agent`
+      alias names no target, so a dispatch grant would reach the live guards. Kiro has no
+      grant and is documented as offline-only. Built-in negative cases run on every check.
 CB11  Any agent anywhere in agents/ whose companion_skills name a Cilium skill, and any role in
       catalog/install-roles.json whose skills name a Cilium skill other than the shared one,
       also declares cilium-evidence-boundary, so the rules that skill depends on are bundled
@@ -84,6 +90,7 @@ import importlib.util
 import json
 import re
 import shlex
+import tomllib
 import sys
 import unicodedata
 from pathlib import Path
@@ -94,6 +101,89 @@ SKILLS = ROOT / "skills" / "cilium"
 INSTALL_ROLES = ROOT / "catalog" / "install-roles.json"
 SHARED_SKILL = "cilium-evidence-boundary"
 TAXONOMY = ROOT / "tests" / "fixtures" / "kubernetes-maestro-routing" / "taxonomy.json"
+ROUTING_CONSUMER = ROOT / "agents" / "kubernetes" / "kubernetes-maestro-agent"
+COPILOT_READ_TOOLS = frozenset({"read", "search", "search/codebase"})
+GEMINI_READ_TOOLS = frozenset({"read_file", "grep_search", "glob", "list_directory"})
+
+
+def _frontmatter(text: str) -> str:
+    parts = text.split("---", 2)
+    return parts[1] if text.startswith("---") and len(parts) == 3 else ""
+
+
+def _tool_list(frontmatter: str) -> list[str] | None:
+    """The `tools:` entries of a YAML frontmatter, or None when there is no `tools:` key."""
+    m = re.search(r"^tools:[ \t]*(.*)$", frontmatter, re.MULTILINE)
+    if not m:
+        return None
+    inline = m.group(1).strip()
+    if inline:
+        return [t for t in re.split(r"[\s,\[\]]+", inline.replace('"', "").replace("'", "")) if t]
+    items = []
+    for line in frontmatter[m.end():].splitlines()[1:]:
+        item = re.match(r"""^\s+-\s*["']?([^"']+?)["']?\s*$""", line)
+        if not item:
+            break
+        items.append(item.group(1))
+    return items
+
+
+def adapter_grant_problems(fname: str, text: str) -> list[str]:
+    """CB10: why an adapter's tool grant is wider than read and search, if it is."""
+    fm = _frontmatter(text)
+    if fname == "claude-code.agent.md":
+        return [] if re.search(r'^tools: "Read, Grep, Glob"$', fm, re.MULTILINE) else ['must grant exactly tools: "Read, Grep, Glob"']
+    if fname in ("copilot.agent.md", "gemini.agent.md"):
+        allowed = COPILOT_READ_TOOLS if fname == "copilot.agent.md" else GEMINI_READ_TOOLS
+        tools = _tool_list(fm)
+        if not tools:
+            return ["has no tools list, so it inherits every tool"]
+        extra = sorted(set(tools) - allowed)
+        return [f"grants {extra}; only {sorted(allowed)} are allowed"] if extra else []
+    if fname == "cursor.agent.md":
+        return [] if re.search(r"^readonly: true$", fm, re.MULTILINE) else ["must set readonly: true"]
+    if fname == "codex.toml":
+        try:
+            features = tomllib.loads(text).get("features", {})
+        except tomllib.TOMLDecodeError as exc:
+            return [f"does not parse as TOML ({exc})"]
+        return [] if features.get("shell_tool") is False else ["must set [features] shell_tool = false"]
+    return []
+
+
+_FM = '---\nname: "x"\n{}\n---\nbody\n'
+CB10_NEGATIVE = [
+    ("claude-code.agent.md", _FM.format('tools: "Read, Grep, Glob, Agent"')),
+    ("claude-code.agent.md", _FM.format('tools: "Read, Grep, Glob, Agent(kubernetes-live-network-policy-guard-agent)"')),
+    ("claude-code.agent.md", _FM.format('tools: "Read, Grep, Glob, Bash"')),
+    ("claude-code.agent.md", _FM.format('description: "no tools key"')),
+    ("copilot.agent.md", _FM.format('tools:\n  - "read"\n  - "agent"')),
+    ("copilot.agent.md", _FM.format('tools:\n  - "read"\n  - "execute"')),
+    ("copilot.agent.md", _FM.format('tools:\n  - "edit"')),
+    ("copilot.agent.md", _FM.format('tools: ["*"]')),
+    ("copilot.agent.md", _FM.format('description: "no tools key"')),
+    ("gemini.agent.md", _FM.format('tools:\n  - "read_file"\n  - "run_shell_command"')),
+    ("gemini.agent.md", _FM.format('tools:\n  - "*"')),
+    ("gemini.agent.md", _FM.format('tools:\n  - "write_file"')),
+    ("cursor.agent.md", _FM.format('readonly: false')),
+    ("cursor.agent.md", _FM.format('description: "no readonly"')),
+    ("codex.toml", 'name = "x"\n'),
+    ("codex.toml", 'name = "x"\n[features]\nshell_tool = true\n'),
+]
+CB10_POSITIVE = [
+    ("claude-code.agent.md", _FM.format('tools: "Read, Grep, Glob"')),
+    ("copilot.agent.md", _FM.format('tools:\n  - "read"\n  - "search"\n  - "search/codebase"')),
+    ("gemini.agent.md", _FM.format('kind: "local"\ntools:\n  - "read_file"\n  - "grep_search"\n  - "glob"\n  - "list_directory"')),
+    ("cursor.agent.md", _FM.format('readonly: true')),
+    ("codex.toml", 'name = "x"\n[features]\nshell_tool = false\n'),
+]
+
+
+def cb10_self_test() -> list[str]:
+    """Negative tests for CB10: an unauthorized tool or dispatch grant must be caught."""
+    errors = [f"CB10 self-test: {f} grant not rejected: {t.splitlines()[2]!r}" for f, t in CB10_NEGATIVE if not adapter_grant_problems(f, t)]
+    errors += [f"CB10 self-test: {f} read-only grant rejected: {adapter_grant_problems(f, t)}" for f, t in CB10_POSITIVE if adapter_grant_problems(f, t)]
+    return errors
 LIVE_GUARDS = {
     "kubernetes-live-network-policy-guard-agent",
     "kubernetes-live-network-architecture-mutation-guard-agent",
@@ -554,9 +644,12 @@ def main(argv: list[str]) -> int:
             path = agent_dir / "harnesses" / fname
             if not path.is_file() or path.read_text(encoding="utf-8") != text:
                 errors.append(f"CB08 {path.relative_to(ROOT)}: stale or missing; run python3 tests/validate-cilium-board.py --write")
-        claude = agent_dir / "harnesses" / "claude-code.agent.md"
-        if claude.is_file() and 'tools: "Read, Grep, Glob"' not in claude.read_text(encoding="utf-8"):
-            errors.append(f"CB10 {claude.relative_to(ROOT)}: Claude Code adapter must grant only Read, Grep, Glob")
+
+    errors.extend(cb10_self_test())
+    for agent_dir in [*agent_dirs, ROUTING_CONSUMER]:
+        for adapter in sorted((agent_dir / "harnesses").glob("*")):
+            for problem in adapter_grant_problems(adapter.name, adapter.read_text(encoding="utf-8")):
+                errors.append(f"CB10 {adapter.relative_to(ROOT)}: {problem}")
 
     cilium_skills = {p.name for p in SKILLS.iterdir() if (p / "SKILL.md").is_file()}
     for meta_path in sorted((ROOT / "agents").glob("*/*/metadata.json")):

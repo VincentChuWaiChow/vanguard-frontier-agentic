@@ -290,6 +290,20 @@ appearing as a side effect of running the fixer.
 > it; assigning those tiers is a per-agent judgement call and a separate change. The gate
 > deliberately does not guess a tier in order to police one.
 
+### Dispatch is a tool grant too
+
+An agent that can invoke another agent holds the union of both agents' tools, so a read-only router with a dispatch tool is only as restricted as the widest agent it can reach. What each harness documents (verified 2026-11-30):
+
+| Harness | Dispatch tool | Can the dispatch target be restricted? |
+|---|---|---|
+| Claude Code | `Agent` in `tools` | Only for an agent running as the main thread (`claude --agent`). In a subagent definition an `Agent(type)` list is ignored, and a subagent can spawn up to three layers deep. Omitting `Agent` means it "can't spawn any subagents" ([sub-agents docs](https://code.claude.com/docs/en/sub-agents)) |
+| GitHub Copilot | the `agent` alias (`custom-agent`, `Task`) | No restriction documented; the alias "allows a different custom agent to be invoked" ([custom agents configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration)) |
+| Gemini CLI | none for a subagent | Subagents "cannot call other subagents", even with the `*` wildcard ([Gemini CLI subagents](https://geminicli.com/docs/core/subagents/)) |
+| Cursor | Task tool, where the mode grants it | No: a direct subagent can launch children, which inherit all tools ([subagents docs](https://cursor.com/docs/subagents)) |
+| Codex | `spawn_agent` | Session-level `agents.max_depth`, source default 1 ([codex-rs config](https://github.com/openai/codex/blob/main/codex-rs/core/src/config/mod.rs)) |
+
+`kubernetes-maestro-agent` is therefore granted read and search only: it returns a dispatch plan and the caller dispatches. `tests/validate-cilium-board.py` (CB10) enforces this for it and for the Cilium specialists, with built-in negative cases.
+
 ## Enforcement Roadmap
 
 Wave 4 ships the **declaration model**. Wave 5+ will ship harness-side

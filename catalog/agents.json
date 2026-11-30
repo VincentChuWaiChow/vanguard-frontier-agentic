@@ -13134,7 +13134,7 @@
     "name": "Kubernetes Maestro",
     "type": "agent",
     "provider": "kubernetes",
-    "summary": "Per-platform router for Kubernetes. Classifies the user's task, selects the narrowest specialist or the right team of specialists from the catalog, and dispatches in parallel when the task spans multiple domains. Never auto-dispatches live-guard agents.",
+    "summary": "Per-platform router for Kubernetes. Classifies the user's task, selects the narrowest specialist or the right team of specialists from the catalog, and returns a dispatch plan for the caller to execute. Read and search only; holds no dispatch, shell, write or cluster tool, and never dispatches live-guard agents.",
     "path": "agents/kubernetes/kubernetes-maestro-agent",
     "harnesses": [
       "codex",
@@ -13144,7 +13144,7 @@
       "gemini",
       "kiro"
     ],
-    "last_verified": "2026-05-01",
+    "last_verified": "2026-11-30",
     "official_docs": [
       "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
       "https://kubernetes.io/docs/concepts/security/pod-security-admission/",
@@ -13155,14 +13155,15 @@
       "https://opentelemetry.io/docs/kubernetes/",
       "https://kubernetes.io/docs/concepts/workloads/pods/service-accounts/"
     ],
-    "security_notes": "Live-guard gate is non-negotiable: kubernetes-live-rbac-mutation-guard-agent, kubernetes-live-admission-policy-guard-agent, kubernetes-live-mesh-policy-guard-agent, kubernetes-live-argocd-sync-guard-agent, and kubernetes-live-network-policy-guard-agent must never be auto-dispatched. Always surface blast-radius and rollback path and require explicit written human confirmation before routing to any live-guard agent.",
+    "security_notes": "Live-guard gate is non-negotiable: kubernetes-live-rbac-mutation-guard-agent, kubernetes-live-admission-policy-guard-agent, kubernetes-live-mesh-policy-guard-agent, kubernetes-live-argocd-sync-guard-agent, and kubernetes-live-network-policy-guard-agent must never be auto-dispatched. Always surface blast-radius and rollback path and require explicit written human confirmation before routing to any live-guard agent. Least privilege (owner decision D-2, 2026-11-30): read and search only on every harness that enforces a grant (Claude Code, Copilot, Gemini CLI; Cursor readonly; Codex shell tool disabled). It holds no dispatch tool because no harness enforces a dispatch-target allowlist for an agent running as a subagent, so the caller dispatches. Kiro has no tool grant: use it only offline on sanitized, credential-free evidence.",
     "source_type": "original",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "companion_skills": [
       "kubernetes-maestro",
       "cilium-review-routing",
       "cilium-evidence-boundary"
-    ]
+    ],
+    "execution_tier": "static-review"
   },
   {
     "id": "kubernetes-manifest-quality-review-agent",

@@ -31,14 +31,14 @@ ClusterMesh architecture and resilience belong to `kubernetes-network-architectu
 
 ## Maintenance
 
-> **Proposed, awaiting owner confirmation.** Nothing below is in force until the repository owner confirms it.
+> **Confirmed by the repository owner on 2026-11-30 (decision D-1), with amendments.**
 
 | Item | Proposal |
 | --- | --- |
-| Accountable owner | The repository owner (`VincentChuWaiChow`), one person, accountable for every Cilium skill and ledger. |
-| Refresh trigger | A new Cilium minor release, or a changed provider page found during a refresh. There is no automation: the owner watches upstream releases. |
-| Refresh budget | At most 3 engineer-days per Cilium minor, finished within 30 days of that minor's release. Re-fetch the lifecycle skill's breaking-changes and advisory rows first, then the managed-distribution rows, then the rest. Work beyond the budget becomes a recorded backlog item, not an unbounded refresh. |
+| Accountable owner | The repository owner (`VincentChuWaiChow`), accountable for every Cilium skill and ledger. Maintenance may be AI-assisted; accountability stays with the owner. |
+| Refresh trigger | A new Cilium minor release, or a changed provider page found during a refresh. A security advisory is handled by its risk, as soon as that risk warrants, independently of the release cycle. There is no new automation: the existing gates and ledgers are the tooling. |
+| Refresh budget | At most 3 engineer-days per Cilium minor, finished within 30 days of that minor's release. Refresh only the references the release affects: the lifecycle skill's breaking-changes and advisory rows first, then affected managed-distribution rows. Work beyond the budget becomes a recorded backlog item, not an unbounded refresh. |
 | Version applicability | Upstream rows were verified against Cilium 1.20.5 documentation, retrieved 2026-11-25. Statements about older minors hold only where a row names them. Managed-distribution rows were retrieved 2026-11-30 and apply only to the provider and mode they name. |
-| When a reference goes stale | A conclusion resting on a stale row (the observed minor is newer than 1.20, or the provider page changed) is `needs-review` with the row named, never `approved` ([evidence-and-verdicts.md](cilium-evidence-boundary/references/evidence-and-verdicts.md)). If the budget lapses, the skills keep working under that rule; they become more conservative, not wrong. |
+| When a reference goes stale | A conclusion resting on a stale or unverified row (the observed minor is newer than 1.20, the provider page changed, or the row is not `VERIFIED`) is `needs-review` with the row named, never `approved` ([evidence-and-verdicts.md](cilium-evidence-boundary/references/evidence-and-verdicts.md)). If the budget lapses, the skills keep working under that rule; they become more conservative, not wrong. |
 
 Run `npm run validate` after changing any Cilium skill.
