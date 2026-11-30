@@ -11,7 +11,7 @@
     "kiro",
     "other"
   ],
-  "summary": "Route a multi-domain or ambiguous Cilium request to the minimum set of board specialists, order them by evidence dependency, combine verdicts without voting, preserve disagreements, and return handoffs for every live change and out-of-board request.",
+  "summary": "Routing rules the Kubernetes maestro loads for a multi-domain or ambiguous Cilium request: the minimum set of Cilium specialists, ordered by evidence dependency, with minimized evidence per owner, verdict precedence without voting, preserved disagreements, and handoffs for every live change and out-of-board request.",
   "source_type": "original",
   "official_docs": [
     "https://docs.cilium.io/en/stable/"
@@ -20,7 +20,7 @@
   "last_verified": "2026-11-25",
   "path": "skills/cilium/cilium-review-routing",
   "author": "github: VincentChuWaiChow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "lifecycle": "beta",
   "execution_tier": "static-review",
   "companion_skills": [

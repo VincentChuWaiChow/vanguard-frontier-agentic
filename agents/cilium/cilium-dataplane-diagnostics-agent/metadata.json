@@ -11,7 +11,7 @@
     "gemini",
     "kiro"
   ],
-  "summary": "Agent for cilium-dataplane-diagnostics. Rank competing explanations of observed Cilium datapath behavior (non-policy drops, intermittent timeouts, Service VIP unreachable with healthy pods, conntrack and BPF map pressure, kube-proxy replacement and socket load balancing, MTU, routing, endpoint regeneration) from supplied evidence, and name the next least-invasive observation that separates them. Includes capacity headroom from supplied counts. Static review: never runs commands, execs into the agent, captures packets or changes configuration.",
+  "summary": "Agent for cilium-dataplane-diagnostics. Rank competing explanations of observed Cilium datapath behavior (non-policy drops, intermittent timeouts, Service VIP unreachable with healthy pods, conntrack and BPF map pressure, kube-proxy replacement and socket load balancing, MTU, routing, endpoint regeneration, egress gateway and ClusterMesh runtime symptoms) from supplied evidence, and name the next least-invasive observation that separates them. Includes capacity headroom from supplied counts. Static review: never runs commands, execs into the agent, captures packets or changes configuration.",
   "source_type": "original",
   "official_docs": [
     "https://docs.cilium.io/en/stable/operations/troubleshooting/",
@@ -33,7 +33,7 @@
     "kiro-cli": "agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/kiro-cli.agent.json"
   },
   "author": "github: VincentChuWaiChow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "companion_skills": [
     "cilium-dataplane-diagnostics",
     "cilium-evidence-boundary"

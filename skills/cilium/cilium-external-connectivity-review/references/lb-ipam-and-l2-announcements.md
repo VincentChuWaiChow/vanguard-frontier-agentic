@@ -51,9 +51,9 @@ The last row is derived from the two selector mechanisms; confirm against the re
 
 | Observation | Class | Separates |
 | --- | --- | --- |
-| `kubectl get <CiliumLoadBalancerIPPool kind> -o yaml` and read status conditions | [C1] | Conflicting pools, disabled pools |
-| `kubectl get svc -A -o wide` | [C1] | Which services hold which IPs and traffic policies |
-| `kubectl get lease -n <cilium namespace>` filtered for `cilium-l2announce-` names | [C1] | Current lease holder per service |
+| `kubectl --context <cluster-context> get <CiliumLoadBalancerIPPool kind> -o yaml` and read status conditions | [C1] | Conflicting pools, disabled pools |
+| `kubectl --context <cluster-context> get svc -A -o wide` | [C1] [cluster-scoped: a pool without serviceSelector allocates to Services in every namespace] | Which services hold which IPs and traffic policies |
+| `kubectl --context <cluster-context> get lease -n <cilium-namespace>` filtered for `cilium-l2announce-` names | [C1] | Current lease holder per service |
 | ARP table on a client or switch | outside the cluster; ask the network owner | Whether the client followed the gratuitous ARP |
 
 Command classes and sensitive-output rules follow the companion skill `cilium-evidence-boundary`.
@@ -70,4 +70,4 @@ Pool or L2 policy changes have no live guard; hand off to the human change proce
 
 ## Scenario
 
-A retailer runs on-premises clusters with a flat VLAN and 120 LoadBalancer services across business units. A single catch-all pool has no `serviceSelector`, and the platform team adds a second pool for the finance unit with a CIDR that overlaps the first. The newer pool becomes `Conflicting`, so no further allocation happens from it (derived: new finance Services drawing on it may get no address), and the team routes finance workloads to the catch-all pool. Review verdict: `blocked` for the pool design (selector-less pool plus overlap), `needs-review` for L2 failover, because the owner claims sub-5-second failover while the documented default is 10 to 20 seconds, plus unknown client ARP behavior. The next observation is the pool conditions via `kubectl get <CiliumLoadBalancerIPPool kind> -o yaml` [C1].
+A retailer runs on-premises clusters with a flat VLAN and 120 LoadBalancer services across business units. A single catch-all pool has no `serviceSelector`, and the platform team adds a second pool for the finance unit with a CIDR that overlaps the first. The newer pool becomes `Conflicting`, so no further allocation happens from it (derived: new finance Services drawing on it may get no address), and the team routes finance workloads to the catch-all pool. Review verdict: `blocked` for the pool design (selector-less pool plus overlap), `needs-review` for L2 failover, because the owner claims sub-5-second failover while the documented default is 10 to 20 seconds, plus unknown client ARP behavior. The next observation is the pool conditions via `kubectl --context <cluster-context> get <CiliumLoadBalancerIPPool kind> -o yaml` [C1].

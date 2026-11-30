@@ -6349,12 +6349,12 @@
     {
       "id": "cilium-dataplane-diagnostics",
       "path": "skills/cilium/cilium-dataplane-diagnostics",
-      "aggregate_sha256": "7bd6c26f2ab7e2e71ab64a48a987d6f873c2a0eaa6b6dc9a613b827ea9c6e9e5",
+      "aggregate_sha256": "41c86200f3de02bfdfd192318c84039464310c50777094c8a7a46e1d8f4dcd7f",
       "files": [
         {
           "path": "skills/cilium/cilium-dataplane-diagnostics/SKILL.md",
-          "sha256": "219e7dff1b6ffcd4f0cfd092c9c8857a0d9107e331b1061cc692427a2dc62d2a",
-          "bytes": 6013
+          "sha256": "7e18cbcaf93c6069b2662a346ac48743974e2ffea2a883d84594b63df53e61c3",
+          "bytes": 6487
         },
         {
           "path": "skills/cilium/cilium-dataplane-diagnostics/agents/openai.yaml",
@@ -6378,18 +6378,18 @@
         },
         {
           "path": "skills/cilium/cilium-dataplane-diagnostics/references/evidence-ledger.md",
-          "sha256": "f2d8c46ce8fb8330fe9be5e8e9c1626cda0ab4f3b93225dc42b9be31e0612b5e",
-          "bytes": 14805
+          "sha256": "2aaa04ec7766b9c5c9aa2871f432e67cae044a2c3e0046546201394596f7a7a4",
+          "bytes": 17922
         },
         {
           "path": "skills/cilium/cilium-dataplane-diagnostics/references/hypothesis-trees.md",
-          "sha256": "8b007bcf3778065a431aa3e90a3c91814496eebf6056776ec405122f32675a05",
-          "bytes": 6512
+          "sha256": "dc2beb2b4d6e5fc79573aa93a5c65dd9d9e8a96f69e782be9cdfe6080c559224",
+          "bytes": 11945
         },
         {
           "path": "skills/cilium/cilium-dataplane-diagnostics/references/packet-path-model.md",
-          "sha256": "1ea4a43a0f3bb79c97e50b12cc3eec7b1efb1ab1c8d7c18d5d40a56c84cb58d6",
-          "bytes": 5306
+          "sha256": "d03e3ea222023747e532688fb6686a1f12246ac335f3084531e700b64d9f7c91",
+          "bytes": 5381
         },
         {
           "path": "skills/cilium/cilium-dataplane-diagnostics/references/routing-mtu-and-encapsulation.md",
@@ -6406,12 +6406,12 @@
     {
       "id": "cilium-evidence-boundary",
       "path": "skills/cilium/cilium-evidence-boundary",
-      "aggregate_sha256": "140b1a6a998d1160bc83a031b2e1f66753f656a1cbe1dae927fe30777b7a43be",
+      "aggregate_sha256": "7988da19a12017f657c63a10dc125c85a452e8b05e929d5f7c49d9354623c34f",
       "files": [
         {
           "path": "skills/cilium/cilium-evidence-boundary/SKILL.md",
-          "sha256": "ef320dd025294be159f83dc694ae8239bceb9c76563962a7539e7ade68400a2a",
-          "bytes": 5194
+          "sha256": "b532153455fc7408f4e0d21b731a371fba4897d8587c74bba82d05ac69417751",
+          "bytes": 5771
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/agents/openai.yaml",
@@ -6420,23 +6420,23 @@
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/metadata.json",
-          "sha256": "5e70881f036ac0dd48b892026ee662389c848d6d7bbedcf0ef88b0d4cc13709a",
-          "bytes": 1325
+          "sha256": "4b189fe65faa4eff25f7ac86a6c82618ce2deb2ac7165711a3b66244267dc504",
+          "bytes": 1377
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/command-classification.md",
-          "sha256": "0c1376d3254a80351bdf361961bedc13a11fbf5bb2489022c5ef8aa872e04305",
-          "bytes": 6074
+          "sha256": "3ffadd0b574be43404b5cc3e41e8fd60750cb06b334f8a506740c41f7c59599e",
+          "bytes": 7684
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/evidence-and-verdicts.md",
-          "sha256": "119b1823cb82fb9f758783cf9881262b2891a57141c01b4c957f3163c3018874",
-          "bytes": 6380
+          "sha256": "ea1d180a1694ac20514588ea4fe9a6b34e6794707a1042c4f087d51a811be56e",
+          "bytes": 6804
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/evidence-ledger.md",
-          "sha256": "5fbb909553783954b64a686adffec548f0322910b6164168ffdb4cb2c3ed8e00",
-          "bytes": 4275
+          "sha256": "131e2b58c005b9f24dff4c6874cdbfc4e8402d47417daea1cd5d157e9d2961aa",
+          "bytes": 12982
         },
         {
           "path": "skills/cilium/cilium-evidence-boundary/references/findings-to-atlassian-handoff.md",
@@ -6447,60 +6447,55 @@
           "path": "skills/cilium/cilium-evidence-boundary/references/flow-telemetry.md",
           "sha256": "4015f98f15231bb4abb3081db65191d9420788c5ba43e5e3927c3971ec41c732",
           "bytes": 5987
+        },
+        {
+          "path": "skills/cilium/cilium-evidence-boundary/references/managed-distributions.md",
+          "sha256": "616747e34fa6507eb0a9503d330efc4116be251d41bb537fc7d10987ce1aecba",
+          "bytes": 11937
         }
       ]
     },
     {
       "id": "cilium-external-connectivity-review",
       "path": "skills/cilium/cilium-external-connectivity-review",
-      "aggregate_sha256": "b46db730cb1bb67e834ce98fbafb076f7f16e25ff4b63ac22de7854c4ce9f5d0",
+      "aggregate_sha256": "effb16ca3d969f729aaee752d0853ad3e69d5ae28bebaad9891c0cb3216d0400",
       "files": [
         {
           "path": "skills/cilium/cilium-external-connectivity-review/SKILL.md",
-          "sha256": "2e959ebea5708a71bb51dba3fd31f2a85cd36808d169687c2e7454584fe70fb1",
-          "bytes": 6461
+          "sha256": "7d6a4eb795a59b2f98e65292f063ead0d2e1d1599cb06cd9ab6f2d32f3704afe",
+          "bytes": 6458
         },
         {
           "path": "skills/cilium/cilium-external-connectivity-review/agents/openai.yaml",
-          "sha256": "305d7f64425c26536c4ed35e5be9e1911c45c2a9e6effb7188640af731fa9b76",
-          "bytes": 331
+          "sha256": "7aeec4da1c1054c784f7bf93329d713835529d80afed864f3df97bc64e6a8132",
+          "bytes": 344
         },
         {
           "path": "skills/cilium/cilium-external-connectivity-review/metadata.json",
-          "sha256": "40a9847c12a106939749800438c719cd89a2ccd75c97fe84c1dc0111cff5c7b6",
-          "bytes": 1661
+          "sha256": "1c16fc23a2e6cb3ad1c1dade9b981da5a725927b2936f89971d9270c05596e91",
+          "bytes": 1610
         },
         {
           "path": "skills/cilium/cilium-external-connectivity-review/references/bgp-control-plane.md",
-          "sha256": "6fe63a036f1c19df84a247e4891de2f2432d6c93fd1749f9ba2c729cb5a1e05f",
-          "bytes": 7623
-        },
-        {
-          "path": "skills/cilium/cilium-external-connectivity-review/references/clustermesh-resilience.md",
-          "sha256": "69441c4eff44985b5aabfadda39cca7a77959a26f9f726bb23813143d02b7fa5",
-          "bytes": 8164
-        },
-        {
-          "path": "skills/cilium/cilium-external-connectivity-review/references/egress-gateway.md",
-          "sha256": "ab0824436cb1ed453b917dcaaa1c5bbf13603679c4655a1fe6c4b36a85af8b18",
-          "bytes": 7211
+          "sha256": "79bd82757e8d3d8ee1f3d9664f30d5ad515bd2f1d1d16c001b3138cb7cc2953f",
+          "bytes": 7939
         },
         {
           "path": "skills/cilium/cilium-external-connectivity-review/references/evidence-ledger.md",
-          "sha256": "e441edf4c5b9691ea22a44562bae0e346c9143707ec1dc7061d28a0fbdc346f5",
-          "bytes": 12904
+          "sha256": "02faeb8abd1eb842d777cbb1dd666a016fc2d25081e05f7088aa3644973d66d9",
+          "bytes": 6320
         },
         {
           "path": "skills/cilium/cilium-external-connectivity-review/references/lb-ipam-and-l2-announcements.md",
-          "sha256": "afd23651d94ab4588803a1a0328ae6a01a8c9f6ebb7c8e77f92b641607544c7f",
-          "bytes": 7340
+          "sha256": "d8c2dc2d408b5b1d9f84d5e301ef62f8e4981837baefce7d3c3ab967aaf63dc4",
+          "bytes": 7542
         }
       ]
     },
     {
       "id": "cilium-lifecycle-readiness",
       "path": "skills/cilium/cilium-lifecycle-readiness",
-      "aggregate_sha256": "7ee49130d1a7edc74737c4b2ef4a511135406dcb3247bd09c688568e64708c87",
+      "aggregate_sha256": "27b91e8984c460856d61a958bf0ebce8758ae364fbcad5ae47c47544bcc68911",
       "files": [
         {
           "path": "skills/cilium/cilium-lifecycle-readiness/SKILL.md",
@@ -6544,20 +6539,20 @@
         },
         {
           "path": "skills/cilium/cilium-lifecycle-readiness/references/version-and-kernel-compatibility.md",
-          "sha256": "e7b8860a78f78fe98294ca98d83b3f194ca8588b278f1b82b96bea449cdaf003",
-          "bytes": 5775
+          "sha256": "00392129a12dc4e6e8408b6174fab77c4fea2eb1ee232939129468b5215d2371",
+          "bytes": 5800
         }
       ]
     },
     {
       "id": "cilium-network-policy-review",
       "path": "skills/cilium/cilium-network-policy-review",
-      "aggregate_sha256": "72e2cdc5543966a788486bb1c5cfe5d3b680f34b25c414cde1415aebeb1a8bfb",
+      "aggregate_sha256": "32c528bdec2ffaea51643d7ff1afee28856041b5c3cece2082e82b96481fcdef",
       "files": [
         {
           "path": "skills/cilium/cilium-network-policy-review/SKILL.md",
-          "sha256": "afbd593f84f15f65b9d6c80791e22d0af164d23ef0cb452d9a9c34d7bef84868",
-          "bytes": 7292
+          "sha256": "863ee6ba90d3d109ce51a729cbff5718967ef56c6a7488cdc2b845b347902682",
+          "bytes": 8352
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/agents/openai.yaml",
@@ -6566,33 +6561,38 @@
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/metadata.json",
-          "sha256": "424ad2dfef6eef4aa30920e981855b5a61b8986b0773ff592d3ee2ee2fa0cccd",
-          "bytes": 1817
+          "sha256": "3e9f2606c67876aa56f4310a1b4056dbb2d9337b1f09288f94f77049b92038f7",
+          "bytes": 2005
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/default-deny-rollout.md",
-          "sha256": "529351ca53efb935624aaa833c49101c57773570e2eb1a61b0f88f93cbba6c37",
-          "bytes": 8725
+          "sha256": "e2130ea15ecc2eb6ce7312d4963ff4bdcb1c742beb869b2d8f5afd7ec390db0c",
+          "bytes": 8920
+        },
+        {
+          "path": "skills/cilium/cilium-network-policy-review/references/egress-gateway.md",
+          "sha256": "9a6dfb8fd6194931a03633d8e3d7d5e49264f3653194cc979e1c6cb31e6638d6",
+          "bytes": 6396
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/encryption-coverage.md",
-          "sha256": "5c7d876848f6fee34473eff912b171d5aec6dd161dd9415ee196586971a5d3ee",
-          "bytes": 8856
+          "sha256": "04c640585c7518a2e08060e9ed0e6958f4a853722e72dc1ec658304ea35c76e9",
+          "bytes": 9015
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/evidence-ledger.md",
-          "sha256": "f32426995b173c3199d6403f88e1705a5b14d838dab2f12964fb509ca7a0442d",
-          "bytes": 13731
+          "sha256": "73ea982841be075baaa2244a3aaafc7178804e33cd30a714df1c5a145b095c25",
+          "bytes": 16271
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/mcp-and-evidence.md",
-          "sha256": "d5407a0d854e39fac39306661cfd77ce61fb30b0ca3a7fb531621c75845d0d2a",
-          "bytes": 3523
+          "sha256": "64b9ac913a178e7ed6ba875ef1018c95ab417f7027fcde7f690519b988dc9048",
+          "bytes": 3914
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/official-sources.md",
-          "sha256": "68b0922e4887832810f4124bdd3a5883b621507037eb3bac7b2cbf2ff20396ce",
-          "bytes": 3083
+          "sha256": "af93654e74606435a4fd87ff4a8c65e612884745dffd3d66156af823667b5545",
+          "bytes": 3075
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/policy-semantics.md",
@@ -6601,45 +6601,45 @@
         },
         {
           "path": "skills/cilium/cilium-network-policy-review/references/workflow-and-output.md",
-          "sha256": "98d0581bdfa97cdf2d7e07a2cc8b3af5454a7aef37cb98e085e5d7d0e0b91267",
-          "bytes": 10960
+          "sha256": "02a99c5ab88c136bddc0e94ce22efd83b74b0773e1e525a65c72208566545713",
+          "bytes": 11725
         }
       ]
     },
     {
       "id": "cilium-review-routing",
       "path": "skills/cilium/cilium-review-routing",
-      "aggregate_sha256": "98a8d81f0fd57760da5f2d62eac70fa6603bb69b80e027505530cfa3af973814",
+      "aggregate_sha256": "2d912bba9b7d1cea3bf52f0194249b6cece34d8830116d98b8118017cbb9f3ab",
       "files": [
         {
           "path": "skills/cilium/cilium-review-routing/SKILL.md",
-          "sha256": "5c3287920f9972da2407f9a8d05e3e330b8ecd1adc353a7c744cc53018be8302",
-          "bytes": 4398
+          "sha256": "844a49d16ea785fa58fa3fac0a9094cd7f44a23a0ab91d23d27da990588acf14",
+          "bytes": 4666
         },
         {
           "path": "skills/cilium/cilium-review-routing/agents/openai.yaml",
-          "sha256": "7f64bc1ceae561b4ca2872a1af4fbf040881f23a70f1f25a6ec1d2a68087dadc",
-          "bytes": 303
+          "sha256": "4b318397bfa51c4865c43594a70871af92965951c17dbd9a7a58b018f81d7308",
+          "bytes": 346
         },
         {
           "path": "skills/cilium/cilium-review-routing/metadata.json",
-          "sha256": "b54478e1692db3bee823fa1f3b32027804a9122dc00a6700b802281b86295e74",
-          "bytes": 962
+          "sha256": "a69b4615cbec5bde7852c97c60c619f61b153abc8a40bcac0becac9e9f648d58",
+          "bytes": 1030
         },
         {
           "path": "skills/cilium/cilium-review-routing/references/conflicts-and-aggregation.md",
-          "sha256": "5184c6cb3770d0a3e4ddbe71b68c614725edb1b99752c698dacc9edba99b4dc0",
-          "bytes": 2829
+          "sha256": "ee6163ab49924ea7476c2c0edfcbc0aede399f7e7503f59cd98dcf45cc0d6518",
+          "bytes": 2830
         },
         {
           "path": "skills/cilium/cilium-review-routing/references/live-and-out-of-board-handoff.md",
-          "sha256": "649aa65db1b2bca042aa3928bd29f16b441629163d7fe8ef68e1fe02ac8f387c",
-          "bytes": 3431
+          "sha256": "aac907db1935345237d8812e851a92940870096840cc258ddb30cff52b9619c8",
+          "bytes": 3616
         },
         {
           "path": "skills/cilium/cilium-review-routing/references/routing-table.md",
-          "sha256": "4bb4f9254a9b4ca70f5a4bccdfef51a3743551885c5687d77bd2a94d1514ed3f",
-          "bytes": 4076
+          "sha256": "2ee6972adac2f80720f1f908f93e385d356bec7e9472955a0e89fe692784b27c",
+          "bytes": 4433
         }
       ]
     },
@@ -15346,7 +15346,7 @@
     {
       "id": "kubernetes-maestro",
       "path": "skills/kubernetes/kubernetes-maestro",
-      "aggregate_sha256": "2987cbfec8d45701de421ff6f548bf096cabcc7a5c86cc25554046e8b457e1e8",
+      "aggregate_sha256": "b6af9135c1a91284f10c11748ef7457285b48761ee075edc114bca5b00439af7",
       "files": [
         {
           "path": "skills/kubernetes/kubernetes-maestro/SKILL.md",
@@ -15365,8 +15365,8 @@
         },
         {
           "path": "skills/kubernetes/kubernetes-maestro/references/workflow-and-output.md",
-          "sha256": "1665434ed7588a6df8c9e546314f17992e6472993da9a49a13c2933ef62ba81b",
-          "bytes": 23687
+          "sha256": "8862798fb6bb3e0f8e9edb4a70a48f4c27f035986c1cbe16d2319578eb59dc9c",
+          "bytes": 23933
         }
       ]
     },
@@ -15395,17 +15395,22 @@
     {
       "id": "kubernetes-network-architecture-review",
       "path": "skills/kubernetes/kubernetes-network-architecture-review",
-      "aggregate_sha256": "9dc6a2453154bcc5e198d2b4a30db5fc630fd2b31b7f73977a1563e8c01fefb0",
+      "aggregate_sha256": "a13aedd24a89266733b2ce17712b73bd71b9e25e714a3dda535784a95c699b69",
       "files": [
         {
           "path": "skills/kubernetes/kubernetes-network-architecture-review/SKILL.md",
-          "sha256": "2d5766dc307bb62f28a56c7ab9d75ed7c0152700fdaab2ded5e7952564411f13",
-          "bytes": 9929
+          "sha256": "5274217af33abef6630b5ca2cd58caf8a2c13109c7e79bc0c44894c6fff055d7",
+          "bytes": 10643
         },
         {
           "path": "skills/kubernetes/kubernetes-network-architecture-review/metadata.json",
           "sha256": "6aa79fe914b3684ddcc8efeb7073babbae39d445b0eceff04338ac724d3a0bef",
           "bytes": 2438
+        },
+        {
+          "path": "skills/kubernetes/kubernetes-network-architecture-review/references/clustermesh-resilience.md",
+          "sha256": "3dd6b84dcdf2d384b6b00436835482f8883b9f6d768bcfb7d082fbdfe461b242",
+          "bytes": 7509
         },
         {
           "path": "skills/kubernetes/kubernetes-network-architecture-review/references/dataplane-and-cni.md",
@@ -15418,14 +15423,19 @@
           "bytes": 8686
         },
         {
+          "path": "skills/kubernetes/kubernetes-network-architecture-review/references/evidence-ledger.md",
+          "sha256": "789f9537e239f337dc09a5839a7f98a090e04667e65bab12f5b806f2732641dd",
+          "bytes": 5433
+        },
+        {
           "path": "skills/kubernetes/kubernetes-network-architecture-review/references/mcp-and-evidence.md",
           "sha256": "1ddc5d55da13db19b0c42afb174d7b9e2fe258dfca9f82c69a0dc77d8f55edfa",
           "bytes": 3871
         },
         {
           "path": "skills/kubernetes/kubernetes-network-architecture-review/references/multi-cluster-and-egress.md",
-          "sha256": "eee58ff69bf4746c2a2c4b736a7a67fea1d809fcaff65c8f36ea8bf9bdb5c10a",
-          "bytes": 7444
+          "sha256": "32a99c4ee475be365e350b0913fcb26ffe77c12142629f290269380e47cee89f",
+          "bytes": 6870
         },
         {
           "path": "skills/kubernetes/kubernetes-network-architecture-review/references/official-sources.md",

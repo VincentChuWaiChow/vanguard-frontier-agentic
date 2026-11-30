@@ -2,7 +2,7 @@
 
 ## Rule
 
-One status code or one drop line is not a root cause. For each symptom, hold at least two competing hypotheses, record supporting and contradicting evidence, and pick the least-invasive check that separates them. Generic DNS, EndpointSlice and traffic-policy triage is owned by `kubernetes-network-architecture-review-agent` (hand off; that skill is not bundled with this one); this reference goes deeper into the Cilium datapath only. Command classes follow the companion skill `cilium-evidence-boundary`. Every command below is evidence an authorized operator may collect, never a step this skill takes.
+One status code or one drop line is not a root cause. For each symptom, hold at least two competing hypotheses, record supporting and contradicting evidence, and pick the least-invasive check that separates them. Generic DNS, EndpointSlice and traffic-policy triage is owned by `kubernetes-network-architecture-review-agent` (hand off; that skill is not bundled with this one); this reference goes deeper into the Cilium datapath only. Command classes follow the companion skill `cilium-evidence-boundary`. Every command below is evidence an authorized operator may collect, never a step this skill takes. Bare `cilium-dbg` commands run in the Cilium agent pod of the named affected node, reached with `kubectl --context <cluster-context> -n <cilium-namespace> exec` [C2]; `kubectl` and `cilium` commands name the cluster with `--context <cluster-context>`.
 
 ## 1. Intermittent connection timeouts
 
@@ -32,7 +32,7 @@ Refs: [CIL-DP-E21] [CIL-DP-E23] [CIL-DP-E26] [CIL-DP-E27] [CIL-DP-E07].
 
 | Hypothesis | Supports | Contradicts | Next check |
 | --- | --- | --- | --- |
-| Encapsulation or underlay path fault | Same-node works; tunnel mode; underlay UDP filtered | Native routing with working underlay | `hubble observe` flows by node via Hubble Relay [C2] (or [C2] when run inside the agent pod); per-node evidence |
+| Encapsulation or underlay path fault | Same-node works; tunnel mode; underlay UDP filtered | Native routing with working underlay | `hubble observe --since <duration>` flows by node via Hubble Relay [C2] (or [C2] when run inside the agent pod); per-node evidence |
 | Encryption peer or key problem | WireGuard peer count differs from nodes minus one; port 51871 blocked | Peer count matches | `cilium-dbg status` [C2] encryption line |
 | Asymmetric routing | Request seen at destination, reply not seen at source | Both directions captured | Paired captures; see the routing and MTU reference |
 | Stale or unroutable IP | `Stale or unroutable IP` drops | Absent | `cilium-dbg monitor --type drop` [C2] |
@@ -70,6 +70,34 @@ Do not treat the reason alone as the cause. Use the table in the drop reasons re
 - `Policy denied` -> hand off to `cilium-network-policy-review-agent`.
 
 Refs: [CIL-DP-E09] [CIL-DP-E10].
+
+## 7. Egress gateway traffic not leaving through the expected gateway or IP
+
+| Hypothesis | Supports | Contradicts | Next check |
+| --- | --- | --- | --- |
+| Startup window: the pod sent traffic before the policy applied to it | Wrong source IP only on early connections of newly started pods | Long-running pods also leave with node IPs | Pod start times against destination-side access log source IPs (outside the cluster; ask the partner) [CIL-DP-E45] |
+| Destination not covered, or excluded | Destination outside `destinationCIDRs` or inside `excludedCIDRs` | Destination inside `destinationCIDRs` and not excluded | `kubectl --context <cluster-context> get <CiliumEgressGatewayPolicy kind> -o yaml` [C1] (cluster-scoped resource): selectors, destination and excluded CIDRs, chosen gateway selector [CIL-DP-E46] |
+| Datapath requirement unmet | BPF masquerade or kube-proxy replacement off | Both on | Helm values review [C0] [CIL-DP-E37]; check requirements before suspecting the datapath |
+| Node does not hold the egress entries for the policy | No entry for the policy on the node | Entry present | `cilium-dbg bpf egress list` [C2] on the node [CIL-DP-E46] |
+| Active gateway is not the expected node, or no node matches | Matching nodes and their lexical order point at another node; with no match, traffic to the destination CIDRs is dropped | The expected node is the lexically first match | `kubectl --context <cluster-context> get nodes --show-labels` [C1] (nodes are cluster-scoped) [CIL-DP-E47] |
+| Egress IP or interface missing on the chosen gateway | Drops with reason `No Egress IP configured` | No such drops | `cilium-dbg monitor --type drop` [C2] on the gateway node; then confirm the selected interface or `egressIP` exists on that node [CIL-DP-E47] |
+
+Contradictory result: the gateway moved cleanly in a test but "HA works" is claimed. A single successful switch, with connection resets, is consistent with the documented rule that changing the gateway node breaks existing egress connections [CIL-DP-E48] and does not show seamless failover. Ground truth for which source IP the destination saw is the destination-side access log.
+
+Refs: [CIL-DP-E37] [CIL-DP-E45] [CIL-DP-E46] [CIL-DP-E47] [CIL-DP-E48]. Handoffs: egress gateway policy and design, HA claims and egress authorization to `cilium-network-policy-review-agent`; selected pods in a ClusterMesh peer cluster are a documented incompatibility [CIL-DP-E45], a design question for `kubernetes-network-architecture-review-agent`.
+
+## 8. Cross-cluster (ClusterMesh) service unreachable or stale
+
+| Hypothesis | Supports | Contradicts | Next check |
+| --- | --- | --- | --- |
+| Stale remote cache after a cluster loss | Mesh connectivity status healthy yet requests fail after a cluster loss; `clustermesh.cacheTTL` unset or `0s`, so the cache is never revoked | Non-zero TTL already elapsed and the lost cluster's backends withdrawn | Helm values for `clustermesh.*` [C2] if from sysdump or Helm values (sensitive); prefer a supplied excerpt: configured cacheTTL, maxConnectedClusters, KVStoreMesh [CIL-DP-E49] |
+| Remote cluster not connected or not synced | Mesh status shows a remote cluster disconnected or out of sync | Status shows every remote cluster connected and synced | Owner-supplied mesh status, per cluster: `cilium --context <cluster-context> clustermesh status` [C2] [CIL-DP-E52]; from inside an agent pod, `cilium-dbg troubleshoot clustermesh` [C2] [CIL-DP-E53]; in KVStoreMesh mode, `kubectl --context <cluster-context> -n <cilium-namespace> exec deploy/clustermesh-apiserver -c kvstoremesh -- clustermesh-apiserver kvstoremesh-dbg troubleshoot` [C2] [CIL-DP-E53]. The container name `kvstoremesh` is `derived`; confirm it against the deployment |
+| Affinity `local` set but local backends unhealthy or absent | Traffic crosses clusters; local backends not ready | Local backends ready and traffic still crosses | `cilium-dbg service list --clustermesh-affinity` [C2] on the node for local versus remote backend selection; then local backend readiness, not the annotation [CIL-DP-E50] |
+| Service is not global across the mesh | Global annotation present in one cluster only, or name or namespace differs | Same name, namespace and annotation in every cluster | `kubectl --context <cluster-context> get service <name> -n <namespace> -o yaml` [C1], once per cluster context: global, shared and affinity annotations and name/namespace parity [CIL-DP-E51] |
+
+Time to stop sending to a lost cluster is measured only by a recorded failure drill with timestamps [C5]: it interrupts service, so it runs only through the human change process with an authorized operator. Cross-cluster Hubble flow interpretation and sensitive collection follow the companion skill `cilium-evidence-boundary`.
+
+Refs: [CIL-DP-E49] [CIL-DP-E50] [CIL-DP-E51]. Handoffs: ClusterMesh architecture and resilience design (prerequisites, cluster identity, global services and affinity, `cacheTTL` choice against the recovery objective) to `kubernetes-network-architecture-review-agent`; cross-cluster policy selection and `policy-default-local-cluster` to `cilium-network-policy-review-agent`.
 
 ## Contradictory results
 

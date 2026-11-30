@@ -1,0 +1,7 @@
+{
+  "name": "cilium-04-lifecycle",
+  "task": "Is our Cilium upgrade from 1.18 to 1.20 ready? Here are the Helm values.",
+  "tags": [
+    "direct-cilium"
+  ]
+}

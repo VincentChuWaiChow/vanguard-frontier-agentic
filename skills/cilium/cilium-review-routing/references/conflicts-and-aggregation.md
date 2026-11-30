@@ -4,7 +4,7 @@ Reference for the `cilium-review-routing` skill. Load it when specialists disagr
 
 ## Why agreement is not evidence
 
-Two specialists that read the same manifest and agree have produced one observation, not two. Agreement between agents is independent evidence only when the agents used independent evidence. So the router never treats a count of agreeing verdicts as a reason, and never averages severities or confidences into a combined score.
+Two specialists that read the same manifest and agree have produced one observation, not two. Agreement between agents is independent evidence only when the agents used independent evidence. So the maestro never treats a count of agreeing verdicts as a reason, and never averages severities or confidences into a combined score.
 
 ## Combining verdicts
 

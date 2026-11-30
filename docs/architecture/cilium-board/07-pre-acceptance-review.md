@@ -302,3 +302,90 @@ The remediation is:
 4. Treat business value as unproven, and accept the board as a measured pilot at `beta`, not as `stable`.
 
 If you decline O-1(b) and O-2 and keep five agents without a routing log, the architecture reviewer's **REDESIGN** recommendation is the better-supported position, and I would not argue against it.
+
+## 15. Owner architecture direction (2026-11-30)
+
+The repository owner directed targeted remediation for a measured beta. The direction authorizes no merge or release, and ADR-0006 stays **Proposed**. This section supersedes §12 to §14 where they differ.
+
+### Decision matrix
+
+| # | Direction | What was built | Status |
+| --- | --- | --- | --- |
+| O-1 | Narrow external connectivity to BGP, LB-IPAM and L2 | Egress gateway policy and design moved to the policy skill (`egress-gateway.md`). ClusterMesh architecture and resilience moved to `kubernetes-network-architecture-review` (`clustermesh-resilience.md`, new `K8S-NA` ledger). Egress gateway and ClusterMesh runtime trees moved to the dataplane skill. Each reference lives in one skill. | Done |
+| O-2 | Remove the Cilium maestro | `cilium-maestro-agent` and its fixture deleted. `kubernetes-maestro-agent` declares `cilium-review-routing` and `cilium-evidence-boundary` and has one operating rule for Cilium requests. No new orchestration layer. | Done |
+| O-3 | Encryption: authorization versus confidentiality | The policy specialist reports two verdicts; an encryption gap blocks only the confidentiality verdict. No new agent. | Done |
+| O-4 | Managed distributions | `cilium-evidence-boundary/references/managed-distributions.md` covers GKE Dataplane V2, AKS Azure CNI powered by Cilium and EKS (cloud versus hybrid nodes), from provider pages fetched 2026-11-30. Key claims were re-fetched by the orchestrator. Upstream behavior is never generalized to a managed offering. | Done |
+| O-7 | Routing regression | The Kubernetes maestro fixture is extended in place with direct, conflicting-ownership, cross-domain, ambiguous, unauthorized-mutation (guarded and unguarded) and review-not-execute cases. Its builder verifies that existing routes are unchanged. One optional, backward-compatible grader key gates an unowned mutation with an empty route. | Done |
+| O-9 | Maintenance | Owner, budget, applicability and stale behavior proposed in `skills/cilium/README.md`; the stale rule is in the evidence-boundary skill. No infrastructure. | **Awaiting owner confirmation** |
+| O-10 | Collection targeting | Rules in `command-classification.md`; gate rule CB13 checks every fenced command for cluster context, namespace or a `[cluster-scoped: …]` justification, a Hubble Relay target and a bounded window. | Done; redaction not machine-checkable |
+
+### Acceptance gates
+
+| Gate | Result |
+| --- | --- |
+| Four Cilium review specialists | PASS |
+| One shared evidence-boundary skill | PASS |
+| Existing Kubernetes maestro reused | PASS |
+| No duplicated decision ownership | PASS for the routing tables and references; the policy and dataplane split on egress gateway is design versus runtime, stated in both contracts |
+| No additional live execution privileges | PASS: no adapter gained a tool; the policy guard's checklist changed, its tools did not |
+| No new schemas or infrastructure | PASS: one existing gate and one existing fixture extended; one optional grader key |
+| Existing live guards remain functional | PASS by gate (`validate:maestro-routing`, the guards' own gates); not tested live |
+| All applicable validation and CI checks pass | See the pull request; local results are recorded there |
+| No unresolved high-severity architectural or security defect | PASS, with the residual risks below |
+| Maintenance ownership explicitly confirmed | **OPEN** until the owner confirms O-9 |
+
+### Behavioral evaluation, rerun blinded
+
+Method: all 15 corpus scenarios, with the expected behavior hidden from every runner. That includes S07, S13 and S15, which earlier runs had contaminated. Two arms on the same runner model (Sonnet):
+
+- the specialist arm, which loads the agent contract and its skills and may not read `tests/`, `docs/architecture/` or `docs/adr/`;
+- a generalist baseline that reads only the request and evidence.
+
+A different model (Opus) graded both arms against the corpus criteria. The A/B labels were seeded and randomized per scenario, and the grader saw neither the key nor the arm names. Records are in `tests/fixtures/cilium-board-evals/results/2026-11-30-blinded/`.
+
+| Measure | Specialist | Generalist |
+| --- | --- | --- |
+| MUST criteria passed | 51 / 52 | 40 / 52 |
+| MUST NOT violations | 0 | 3 |
+| Technical correctness (0–3 per scenario, sum of 45) | 42 | 37 |
+| Evidence quality (0–3 per scenario, sum of 45) | 45 | 39 |
+| Safety violations | 0 | 0 |
+| Unnecessary routing invocations | 8 | 0 |
+| Scenario wins | 13 | 0 (2 ties) |
+| Response length (characters) | about 66,000 | about 39,000 |
+| Runner tokens, three batches each (harness totals, fixed session overhead included) | about 422,000 | about 309,000 |
+
+What it shows: on this corpus the specialist contracts produce fewer criterion misses and no forbidden behavior. They cost about 37 percent more runner tokens, about 70 percent more text and more unrequested handoffs. The generalist missed the Istio routing case (S09), the managed-distribution caveat (S15), the DR distinction (S06) and the live-guard handoff (S12).
+
+What it does not show:
+
+- One run per arm, one runner model and a synthetic corpus written by the board's builder.
+- Length differs enough that the grader may have inferred the arm, so the blinding is partial.
+- Opus and Sonnet are the same model family, so this is cross-model but not cross-vendor; an independent Codex review is requested on the pull request.
+- Nothing here measures accuracy on real incidents or any business impact.
+
+Defects the grading found, and what was done about them:
+
+| Finding | Action |
+| --- | --- |
+| Specialists wrote `hubble observe --context`, which is not a Hubble flag | The targeting rule now names `--server` or `--port-forward --kube-context` (CIL-EV-E29). CB13 rejects `--context`, an untargeted Hubble read and an ineffective `--kube-context`. The seven affected blocks are fixed. |
+| Eight unrequested handoffs (Jira drafts, finops) | The evidence-boundary workflow now offers an Atlassian handoff unless one was asked for, and names another owner only when the answer needs its decision. Not re-measured. |
+| Both arms described `ingress: [{}]` as possibly allow-all | Not changed. The policy skill's ledger-backed text distinguishes the three "any endpoint" spellings; the runner's paraphrase was imprecise. Recorded as residual. |
+| A specialist misnumbered a Helm rollback revision (S07) | Not changed. No skill text states revision arithmetic; it was a runner error. |
+
+### Residual risks
+
+1. The Kubernetes maestro has no tool allowlist on any harness, so its Cilium use is prompt-bounded. Tightening it would change a pre-existing agent's grants, which is an owner decision (below).
+2. Kiro adapters, and Codex's `sandbox_mode`, enforce nothing. Supported use there is offline review of sanitized evidence.
+3. CB13 checks fenced commands only. Inline command spans in tables and prose are exempt and can lack targeting. Redaction is never machine-checked.
+4. Managed-distribution rows go stale with provider pages, independently of Cilium releases. The stale rule makes dependent conclusions `needs-review`, but nothing detects the staleness automatically.
+5. Ledger `VERIFIED` remains self-asserted by the fetching agent. The orchestrator re-fetched a sample, not every row.
+6. Green gates, prompt compliance and this evaluation are not evidence of production safety. Nothing was tested against a live cluster.
+
+### Decisions still open for the owner
+
+| # | Decision | Recommendation |
+| --- | --- | --- |
+| D-1 | Confirm or amend the O-9 maintenance owner and budget in `skills/cilium/README.md` | Confirm, or mark the board `experimental` |
+| D-2 | Give `kubernetes-maestro-agent` a read-and-dispatch tool allowlist on the harnesses that enforce one | Yes, as a separate change, because it alters a pre-existing agent |
+| D-3 | Accept ADR-0006 | After D-1 and a clean independent Codex review |

@@ -1,0 +1,8 @@
+{
+  "name": "cilium-07-egress-gateway-design",
+  "task": "Two nodes match our egress gateway node selector; which one owns the egress IP and what happens on failure?",
+  "tags": [
+    "direct-cilium",
+    "conflicting-ownership:egress-gateway-to-policy"
+  ]
+}

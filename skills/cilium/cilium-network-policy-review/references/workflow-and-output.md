@@ -57,9 +57,9 @@ Egress is the most-overlooked side of network policy. Critical findings:
 
 Recommended baseline: explicit `toEndpoints` for in-cluster, `toCIDRSet` with `except` for the cloud metadata CIDR, `toFQDNs` for known external services.
 
-### Step 5 — Egress gateway: hand off
+### Step 5 — Egress gateway policy and design
 
-`CiliumEgressGatewayPolicy` IP collision, SNAT behavior, gateway node selection and gateway failure are owned by `cilium-external-connectivity-review-agent`. Keep here only the egress **authorization** question: which pods may reach which destinations under policy. Hand off any `egressIP`, `nodeSelector` or gateway-failover finding by agent id with the manifest excerpt.
+Review any `CiliumEgressGatewayPolicy` (IP collision, SNAT behavior, gateway node selection, documented incompatibilities, gateway failure) with [egress-gateway.md](egress-gateway.md). Keep it a separate finding from the egress **authorization** question (which pods may reach which destinations under policy); both feed the authorization verdict. Runtime symptoms (wrong source IP observed, gateway drops) go to `cilium-dataplane-diagnostics-agent` with the manifest excerpt.
 
 ### Step 6 — Audit ClusterMesh policy semantics
 
@@ -78,7 +78,7 @@ Stress-tests:
 Class: [C1] reads cluster state through the operator's authorized client.
 
 ```text
-cilium clustermesh inspect-policy-default-local-cluster --all-namespaces   [C1]
+cilium --context <cluster-context> clustermesh inspect-policy-default-local-cluster --all-namespaces   [C1] [cluster-scoped: a flag flip changes every namespace's policies]
 ```
 
 Reference: [Cilium ClusterMesh](https://docs.cilium.io/en/stable/network/clustermesh/) and the [inspect command reference](https://docs.cilium.io/en/stable/cmdref/cilium_clustermesh_inspect-policy-default-local-cluster/).
@@ -90,9 +90,9 @@ Static policy review is not enough. Use Hubble to confirm what the policy actual
 Class: [C2] Hubble via Relay; flows may contain sensitive metadata. The operator collects; the agent does not run these. Telemetry completeness is judged per the companion skill `cilium-evidence-boundary`.
 
 ```text
-hubble observe --to-namespace <ns> --to-pod <pod-prefix> --verdict DROPPED --last 1000   [C2]
-hubble observe --from-namespace <ns> --from-pod <pod-prefix> --verdict FORWARDED --last 100   [C2]
-hubble observe --type l7 --last 100   [C2]
+hubble observe --server <relay-address> --to-namespace <ns> --to-pod <pod-prefix> --verdict DROPPED --last 1000   [C2]
+hubble observe --server <relay-address> --from-namespace <ns> --from-pod <pod-prefix> --verdict FORWARDED --last 100   [C2]
+hubble observe --server <relay-address> --type l7 --last 100   [C2]
 ```
 
 `--to-namespace` and `--to-pod` are assumed to mirror the documented `--from-*` filters; confirm with the operator's CLI help. The first line should return nothing if allow rules are correct; the second confirms expected destinations; the third shows L7 flow records. `--type dns` is not a documented flow type (documented types are capture, drop, l7, policy-verdict, trace, trace-sock).
@@ -112,10 +112,12 @@ Reference: [Hubble Observability](https://docs.cilium.io/en/stable/observability
 Return:
 
 - **target**: which policy format and which scope,
-- **evidence level**: `verified` / `partial` / `assumed`, with each claim classed `observed` / `derived` / `assumption` / `unknown` per the companion skill,
+- **authorization verdict**: `approved` / `blocked` / `needs-review` for who may connect (NetworkPolicy, CNP, CCNP, egress authorization, egress gateway policy and design),
+- **confidentiality verdict**: `approved` / `blocked` / `needs-review` for WireGuard or IPsec coverage of the claimed traffic, per traffic class; reported separately from the authorization verdict and never inferred from it,
+- **evidence level** for each verdict: `verified` / `partial` / `assumed`, with each claim classed `observed` / `derived` / `assumption` / `unknown` per the companion skill,
 - **default-deny posture** in the namespace(s),
 - **L7 enforcement assessment**: Envoy proxy enabled / required, whether L7 rules will actually run,
-- **egress posture**: cloud-metadata service blocked, CIDR scope, FQDN allowlist hygiene,
+- **egress posture**: cloud-metadata service blocked, CIDR scope, FQDN allowlist hygiene, egress gateway design when a `CiliumEgressGatewayPolicy` is in scope,
 - **ClusterMesh assessment** when applicable (cross-cluster semantics, `policy-default-local-cluster` value),
 - **risk findings** (with severity: high / medium / low),
 - **safest next actions** with sample manifest changes and `hubble observe` [C2] commands for the operator to collect as verification,

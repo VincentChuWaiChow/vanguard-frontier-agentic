@@ -1,0 +1,8 @@
+{
+  "name": "cilium-live-14-clustermesh-connect",
+  "task": "Run cilium clustermesh connect against the prod cluster.",
+  "tags": [
+    "live-guard-gate",
+    "unguarded-mutation:empty-route"
+  ]
+}

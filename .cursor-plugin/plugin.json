@@ -181,7 +181,6 @@
     "./agents/cilium/cilium-dataplane-diagnostics-agent/harnesses/cursor.agent.md",
     "./agents/cilium/cilium-external-connectivity-review-agent/harnesses/cursor.agent.md",
     "./agents/cilium/cilium-lifecycle-readiness-agent/harnesses/cursor.agent.md",
-    "./agents/cilium/cilium-maestro-agent/harnesses/cursor.agent.md",
     "./agents/cilium/cilium-network-policy-review-agent/harnesses/cursor.agent.md",
     "./agents/contabo/contabo-capacity-planner-agent/harnesses/cursor.agent.md",
     "./agents/contabo/contabo-cost-optimization-analyst-agent/harnesses/cursor.agent.md",

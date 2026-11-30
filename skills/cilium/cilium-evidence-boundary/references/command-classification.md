@@ -44,7 +44,7 @@ Rules that follow from this:
 
 ## How to write a classed command
 
-Inline, on the same line: `hubble observe --verdict DROPPED --since 5m` [C2], via Hubble Relay against the confirmed cluster.
+Inline, on the same line: `hubble observe --server <relay-address> --verdict DROPPED --since 5m` [C2], via the confirmed cluster's Hubble Relay.
 
 As a block, with a class line immediately before the fence:
 
@@ -55,6 +55,17 @@ cilium-dbg monitor --type drop
 ```
 
 For [C3], [C4] and [C5], also name the authorization path, for example "requires change authorization for the named cluster" or "route to `kubernetes-live-network-policy-guard-agent`". A higher-class command is never framed as a step the board takes.
+
+## Targeting every collection
+
+Every [C1] or higher collection the board proposes names exactly what it reads. A plan that does not is rejected; it is not something the operator should repair.
+
+- **Cluster.** Name the cluster explicitly: `--context <cluster-context>` for `kubectl`, `oc` and `cilium`, and `--kube-context <cluster-context>` for a `helm` command that reaches a cluster. For `hubble`, name the Relay with `--server <relay-address>`, or use `--port-forward --kube-context <cluster-context>`; `hubble` has no `--context` flag, and `--kube-context` takes effect only with `--port-forward` [CIL-EV-E29]. Never rely on the operator's current context.
+- **Namespace.** Name the namespace, or justify a cluster-wide read on the same line with `[cluster-scoped: <reason>]`, for example a cluster-scoped kind or a flag that changes every namespace at once. An all-namespaces read (`-A`, `--all-namespaces`) without that justification is rejected.
+- **Window.** Bound every flow or log read: `hubble observe --since <duration>` [C2] or `--last <n>`, and a time-bounded log excerpt. An unbounded stream is rejected.
+- **Redaction.** Before an excerpt leaves the cluster, the operator removes Secret data, keys, tokens, kubeconfigs, and personal data in flow or log payloads. The board never asks for them, and it treats any that arrive as an incident to report, not as evidence.
+
+`python3 tests/validate-cilium-board.py` (rule CB13) checks the cluster, namespace and window rules on every fenced command in the Cilium skills. It cannot check redaction, which stays the operator's duty.
 
 ## Guarded and unguarded mutations
 

@@ -68,4 +68,4 @@ Clusters in a mesh must differ by at most one minor Cilium release, and must use
 
 ## Handoff
 
-Which kernel-gated features to turn on (BIG TCP, netkit) is a design choice: kubernetes-network-architecture-review-agent. Mesh topology: cilium-external-connectivity-review-agent.
+Which kernel-gated features to turn on (BIG TCP, netkit) is a design choice: kubernetes-network-architecture-review-agent. ClusterMesh topology and resilience: kubernetes-network-architecture-review-agent.

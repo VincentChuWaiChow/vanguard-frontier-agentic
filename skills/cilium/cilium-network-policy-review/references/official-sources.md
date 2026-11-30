@@ -33,5 +33,5 @@ Prefer a versioned URL (`/en/v1.20/`, `/en/v1.19/`, `/en/v1.18/`) that matches t
 
 ## Out of scope for this skill
 
-- Egress gateway SNAT, gateway selection and failure: `cilium-external-connectivity-review-agent`.
+- ClusterMesh architecture and resilience: `kubernetes-network-architecture-review-agent`.
 - Tetragon runtime policies: a separate project with no owner in this catalog.

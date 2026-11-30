@@ -11,7 +11,7 @@
     "kiro",
     "other"
   ],
-  "summary": "Review whether Cilium policy and transport-encryption configuration enforce the intended connectivity boundary: NetworkPolicy, CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy composition, default-deny readiness and rollout, egress authorization, L7 prerequisites, ClusterMesh policy-default-local-cluster semantics, and WireGuard or IPsec coverage evidence.",
+  "summary": "Review whether Cilium policy and transport-encryption configuration enforce the intended connectivity boundary: NetworkPolicy, CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy composition, default-deny readiness and rollout, egress authorization, egress gateway policy and design, L7 prerequisites, ClusterMesh policy-default-local-cluster semantics, and WireGuard or IPsec coverage evidence. Reports an authorization verdict and a confidentiality verdict separately.",
   "source_type": "original",
   "official_docs": [
     "https://docs.cilium.io/en/stable/network/kubernetes/policy/",
@@ -20,6 +20,7 @@
     "https://docs.cilium.io/en/stable/security/network/encryption/",
     "https://docs.cilium.io/en/stable/security/network/encryption-wireguard/",
     "https://docs.cilium.io/en/stable/security/network/encryption-ipsec/",
+    "https://docs.cilium.io/en/stable/network/egress-gateway/egress-gateway/",
     "https://docs.cilium.io/en/stable/cmdref/cilium_clustermesh_inspect-policy-default-local-cluster/"
   ],
   "security_notes": "Removal of a default-deny policy collapses namespace isolation. Unrestricted 0.0.0.0/0 egress is an exfiltration path. A policy-default-local-cluster change flips cross-cluster semantics for every existing policy. Encryption enabled in configuration is not coverage evidence; same-node traffic is never encrypted by WireGuard.",

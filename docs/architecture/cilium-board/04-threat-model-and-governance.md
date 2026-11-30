@@ -8,6 +8,12 @@ permalink: /docs/architecture/cilium-board/04-threat-model-and-governance/
 
 > Status: **BUILT — design record.** Previous: [03-board-contracts-and-orchestration.md](./03-board-contracts-and-orchestration.md) ·
 > Next: [05-value-model-and-kpis.md](./05-value-model-and-kpis.md)
+>
+> **Revised 2026-11-30 by owner direction:** the Cilium maestro is removed (the Kubernetes maestro loads
+> `cilium-review-routing`), egress gateway policy and design moved to the policy specialist, ClusterMesh
+> architecture and resilience to `kubernetes-network-architecture-review-agent`, and the policy specialist
+> reports separate authorization and confidentiality verdicts. Where this record differs, see
+> [07 §15](./07-pre-acceptance-review.md#15-owner-architecture-direction-2026-11-30).
 
 ## 1. Default posture
 

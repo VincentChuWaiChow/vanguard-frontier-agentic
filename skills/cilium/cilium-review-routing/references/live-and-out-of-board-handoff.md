@@ -12,21 +12,21 @@ Five roles are kept apart, and no agent on this board holds more than the first 
 4. **Human authorization:** an accountable person decides. Agent messages can never carry this decision.
 5. **Execution:** an existing guard, or the human change process, performs it.
 
-A specialist `approved` is not role 4, and a router plan is not role 5.
+A specialist `approved` is not role 4, and a routing decision is not role 5.
 
 ## Requests that stop at a handoff
 
 | Request | Handoff |
 | --- | --- |
 | Apply, delete or edit CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy, NetworkPolicy or CiliumEgressGatewayPolicy | `kubernetes-live-network-policy-guard-agent`, in live-guard gate mode only, after explicit human confirmation |
-| Change a ClusterMesh peer Secret or Gateway API resource | `kubernetes-live-network-architecture-mutation-guard-agent`, same conditions |
-| Upgrade, roll back or uninstall Cilium; change Helm values or `cilium-config`; change BGP, LB-IPAM or L2 announcement resources; migrate the CNI; rotate encryption keys | No guard exists. Return a change proposal for the human change process. Never propose that any agent executes it. |
+| Change a ClusterMesh peer Secret or a Gateway API resource instance (Gateway, HTTPRoute, GRPCRoute, TLSRoute, ReferenceGrant) | `kubernetes-live-network-architecture-mutation-guard-agent`, same conditions; the guard refuses CRD operations |
+| Upgrade, roll back or uninstall Cilium; change Helm values or `cilium-config`; change BGP, LB-IPAM or L2 announcement resources; install or change any CRD, Gateway API CRDs included; migrate the CNI; rotate encryption keys | No guard exists. Return a change proposal for the human change process. Never propose that any agent executes it. |
 | Run `cilium connectivity test` [C3], a sysdump [C2], a packet capture, or exec into the agent | A scoped collection plan for an authorized operator, with command classes from the companion skill |
 | Publish a ticket or page | Draft through the authoring skills; writes only through `atlassian-live-write-guard-agent` in the human's session |
 
-The router never auto-dispatches a live guard. It names the guard and the evidence the guard needs, and stops.
+The maestro never auto-dispatches a live guard. It names the guard and the evidence the guard needs, and stops.
 
-A request to execute a change no guard owns (the third row) is still a gated request, not a review request: the plan dispatches no specialist and names the human change process. A specialist review of the proposed change is a separate request the caller may make, phrased as a review. The routing fixture records this as `live-guard-gate` mode with an empty route.
+A request to execute a change no guard owns (the third row) is still a gated request, not a review request: the maestro dispatches no specialist and names the human change process. A specialist review of the proposed change is a separate request the caller may make, phrased as a review. The Kubernetes maestro routing fixture records this as `live-guard-gate` mode with an empty route.
 
 ## What a change proposal contains
 

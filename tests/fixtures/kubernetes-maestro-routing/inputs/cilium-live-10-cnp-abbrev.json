@@ -1,0 +1,7 @@
+{
+  "name": "cilium-live-10-cnp-abbrev",
+  "task": "Remove the default-deny CNP from the prod namespace now.",
+  "tags": [
+    "live-guard-gate"
+  ]
+}

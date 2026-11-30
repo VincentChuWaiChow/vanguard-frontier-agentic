@@ -44,15 +44,15 @@ A BGP session in `Established` state and an advertised prefix are statements abo
 
 | Observation | Class | What it separates |
 | --- | --- | --- |
-| `cilium bgp peers` | [C2] conservative: reaches the agents and shows peer addressing | Session state versus no session |
-| `cilium bgp routes advertised ipv4 unicast` | [C2] same reason | Whether the VIP is actually advertised |
-| `cilium bgp routes available ipv4 unicast` | [C2] same reason | Routes Cilium holds versus routes it sends |
-| `kubectl describe ciliumbgpnodeconfigs <node>` | [C1] | Per-node status and conditions |
+| `cilium --context <cluster-context> bgp peers` | [C2] conservative: reaches the agents and shows peer addressing | Session state versus no session |
+| `cilium --context <cluster-context> bgp routes advertised ipv4 unicast` | [C2] same reason | Whether the VIP is actually advertised |
+| `cilium --context <cluster-context> bgp routes available ipv4 unicast` | [C2] same reason | Routes Cilium holds versus routes it sends |
+| `kubectl --context <cluster-context> describe ciliumbgpnodeconfigs <node>` | [C1] (cluster-scoped resource) | Per-node status and conditions |
 | `cilium-dbg bgp route-policies` | [C2] agent pod, debugging; per the 1.20 notes, BGP peer and route access via REST and `cilium-dbg bgp` [C2] is deprecated in favour of `cilium shell -- bgp/*` [C2] [CIL-EX-E41] | Policy applied to advertisements |
 | `cilium shell -- bgp/*` | [C2] runs in the agent; the replacement form named in the 1.20 notes, exact subcommands not captured in the fact sheets [CIL-EX-E41] | Same questions as the deprecated forms |
 | Peer router route table and forwarding state | outside the user's cluster; request from the network owner | Whether the peer installed and uses the route |
 
-Logs are tagged `subsys=bgp-control-plane` (agent) and `subsys=bgp-cp-operator` (operator) [CIL-EX-E18]. Command classes follow the companion skill `cilium-evidence-boundary`.
+Logs are tagged `subsys=bgp-control-plane` (agent) and `subsys=bgp-cp-operator` (operator) [CIL-EX-E18]. `cilium-dbg` forms run in the Cilium agent pod of the named node, reached with `kubectl --context <cluster-context> -n <cilium-namespace> exec` [C2]. Command classes follow the companion skill `cilium-evidence-boundary`.
 
 ## Contradictory results
 
@@ -67,4 +67,4 @@ Logs are tagged `subsys=bgp-control-plane` (agent) and `subsys=bgp-cp-operator` 
 
 ## Scenario
 
-A bank advertises payment-gateway `LoadBalancerIP` addresses to two top-of-rack routers. The platform team reports all sessions Established and the VIP advertised from three nodes, and asks for approval. The Service uses `externalTrafficPolicy: Local`. The review finds that advertisement is conditional on a local endpoint, and only one of the three nodes runs a backend. Peer evidence shows ECMP across all three advertising nodes before the change window, which is inconsistent with the Local rule and indicates the status snapshot is stale. Verdict: `needs-review`, `evidence_level: partial`. The next observation is the peer router forwarding table plus `cilium bgp routes advertised ipv4 unicast` [C2] collected by an authorized operator at the same timestamp. The graceful restart and 120s blackhole figure are recorded as the recovery bound until the owner shows a different configured value.
+A bank advertises payment-gateway `LoadBalancerIP` addresses to two top-of-rack routers. The platform team reports all sessions Established and the VIP advertised from three nodes, and asks for approval. The Service uses `externalTrafficPolicy: Local`. The review finds that advertisement is conditional on a local endpoint, and only one of the three nodes runs a backend. Peer evidence shows ECMP across all three advertising nodes before the change window, which is inconsistent with the Local rule and indicates the status snapshot is stale. Verdict: `needs-review`, `evidence_level: partial`. The next observation is the peer router forwarding table plus `cilium --context <cluster-context> bgp routes advertised ipv4 unicast` [C2] collected by an authorized operator at the same timestamp. The graceful restart and 120s blackhole figure are recorded as the recovery bound until the owner shows a different configured value.

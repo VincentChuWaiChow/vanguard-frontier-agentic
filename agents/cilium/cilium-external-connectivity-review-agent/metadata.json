@@ -11,16 +11,14 @@
     "gemini",
     "kiro"
   ],
-  "summary": "Agent for cilium-external-connectivity-review. Decide whether traffic crossing the cluster boundary through BGP Control Plane advertisement, LB-IPAM, L2 announcements, the egress gateway or ClusterMesh is reachable, correctly owned, bounded and failure-isolated as claimed. Separates control-plane state from datapath reachability and checks documented incompatibilities and failure behavior. Static review: never changes BGP, pools, announcements, gateways or mesh configuration.",
+  "summary": "Agent for cilium-external-connectivity-review. Decide whether traffic crossing the cluster boundary through BGP Control Plane advertisement, LB-IPAM or L2 announcements is reachable, correctly owned, bounded and failure-isolated as claimed. Separates control-plane state from datapath reachability and checks documented incompatibilities and failure behavior. Egress gateway policy and design belong to cilium-network-policy-review-agent, ClusterMesh architecture and resilience to kubernetes-network-architecture-review-agent, and runtime diagnosis to cilium-dataplane-diagnostics-agent. Static review: never changes BGP, pools or announcements.",
   "source_type": "original",
   "official_docs": [
     "https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane/",
     "https://docs.cilium.io/en/stable/network/lb-ipam/",
-    "https://docs.cilium.io/en/stable/network/l2-announcements/",
-    "https://docs.cilium.io/en/stable/network/egress-gateway/egress-gateway/",
-    "https://docs.cilium.io/en/stable/network/clustermesh/"
+    "https://docs.cilium.io/en/stable/network/l2-announcements/"
   ],
-  "security_notes": "Static review only. No live guard covers BGP, LB-IPAM or L2 announcement resources, so every change there is a proposal for the human change process. A ClusterMesh is one trust domain; never request BGP auth Secrets, mesh certificates or kvstore credentials.",
+  "security_notes": "Static review only. No live guard covers BGP, LB-IPAM or L2 announcement resources, so every change there is a proposal for the human change process. Never request BGP auth Secrets.",
   "last_verified": "2026-11-25",
   "path": "agents/cilium/cilium-external-connectivity-review-agent",
   "harness_variants": {
@@ -33,7 +31,7 @@
     "kiro-cli": "agents/cilium/cilium-external-connectivity-review-agent/harnesses/kiro-cli.agent.json"
   },
   "author": "github: VincentChuWaiChow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "companion_skills": [
     "cilium-external-connectivity-review",
     "cilium-evidence-boundary"
@@ -49,14 +47,6 @@
     "LB-IPAM",
     "CiliumLoadBalancerIPPool",
     "L2 announcements",
-    "egress gateway",
-    "CiliumEgressGatewayPolicy",
-    "egress IP",
-    "SNAT",
-    "ClusterMesh",
-    "global service",
-    "service affinity",
-    "KVStoreMesh",
-    "cluster ID"
+    "CiliumL2AnnouncementPolicy"
   ]
 }

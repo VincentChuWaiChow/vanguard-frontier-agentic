@@ -8,55 +8,61 @@ permalink: /docs/adr/0006-cilium-agent-board/
 
 ## Status
 
-Proposed (2026-11-25). Accepted only when the repository owner accepts it.
+Proposed (2026-11-25; revised 2026-11-30 under the repository owner's architecture direction). Accepted only when the repository owner accepts it. The direction authorizes targeted remediation for a measured beta, not merge or release.
 
-The supporting design record (reconnaissance, capability matrix, pain register, opportunity scores, contracts, threat model, value model, red team) is `docs/architecture/cilium-board/` in the repository (cited by path: the documentation site excludes `docs/architecture/`). It is a dated record and authorizes nothing.
+The supporting design record (reconnaissance, capability matrix, pain register, opportunity scores, contracts, threat model, value model, red team, pre-acceptance review) is `docs/architecture/cilium-board/` in the repository (cited by path: the documentation site excludes `docs/architecture/`). It is a dated record and authorizes nothing. Where it conflicts with this ADR, this ADR wins; the owner direction and the decisions still open are in `07-pre-acceptance-review.md`.
 
 ## Context
 
-A brief asked for an enterprise Cilium board of specialist agents and proposed thirteen role hypotheses plus twelve non-obvious opportunities. The repository already had one Cilium policy agent and skill, a Kubernetes network architecture agent covering CNI choice and topology, Istio and agentic boards with a static-maestro pattern, Kubernetes live guards for policy and some architecture resources, and Atlassian authoring skills behind a live-write guard (ADR-0005).
+A brief asked for an enterprise Cilium board of specialist agents and proposed thirteen role hypotheses plus twelve non-obvious opportunities. The repository already had one Cilium policy agent and skill, a Kubernetes network architecture agent covering CNI choice and topology, a Kubernetes maestro, Istio and agentic boards, Kubernetes live guards for policy and some architecture resources, and Atlassian authoring skills behind a live-write guard (ADR-0005).
 
 Four findings decided the shape:
 
-1. **CNI modernization and Gateway API design are already owned** by `kubernetes-network-architecture-review-agent`. A Cilium copy would split one decision between two owners.
+1. **CNI modernization, Gateway API design and multi-cluster architecture are already owned** by `kubernetes-network-architecture-review-agent`. A Cilium copy would split one decision between two owners.
 2. **BGP Control Plane, LB-IPAM, L2 announcements, Helm upgrades and CNI migration have no reviewer and no live guard.** The gap is real, and it also means the board must not propose executing any of them.
-3. **Every Cilium specialist needs the same evidence rules**: what Hubble flows can prove, how a command's risk is judged, what a verdict means. Restating them per skill would create four drifting copies.
-4. **Cilium behavior is version-sensitive at the minor level**: 1.19 removed BGP v1 and changed the ClusterMesh policy default; 1.20 removed Kafka-aware policy and raised the Gateway API floor. Claims without a version and a source go stale silently.
+3. **Every Cilium specialist needs the same evidence rules**: what Hubble flows can prove, how a command's risk is judged, how a collection is targeted, what a verdict means. Restating them per skill would create four drifting copies.
+4. **Cilium behavior is version-sensitive at the minor level, and managed offerings diverge from upstream**: 1.19 removed BGP v1 and changed the ClusterMesh policy default; 1.20 removed Kafka-aware policy and raised the Gateway API floor; GKE, AKS and EKS each restrict which Cilium APIs and settings are supported. Claims without a version, a distribution and a source go stale or wrong silently.
 
 ## Decision
 
-1. **Board:** `cilium-maestro-agent` (static router; corrected to plan-only by the pre-acceptance review: it returns a dispatch plan and never spawns agents) and four specialists, each owning one decision:
-   - `cilium-network-policy-review-agent` (retained, id unchanged, version 0.2.0): does policy and transport encryption enforce the intended connectivity boundary? Its scope is deliberately widened from authorization to authorization plus confidentiality (WireGuard and IPsec coverage), and narrowed by moving egress gateway SNAT and failover to the boundary specialist.
-   - `cilium-dataplane-diagnostics-agent`: what explains the observed datapath behavior, including capacity.
-   - `cilium-external-connectivity-review-agent`: is traffic crossing the cluster boundary reachable, owned, bounded and failure-isolated?
+1. **Board: four review specialists and no Cilium router.** Each specialist owns one decision, and no decision has two owners:
+   - `cilium-network-policy-review-agent`: who may connect, covering NetworkPolicy, CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy, egress authorization and egress gateway policy and design (the **authorization verdict**); and, reported separately and never inferred from it, which of the claimed traffic WireGuard or IPsec actually encrypts (the **confidentiality verdict**). Encryption stays here; no encryption agent is created.
+   - `cilium-dataplane-diagnostics-agent`: what explains the observed datapath behavior, including capacity and the runtime failures of egress gateway and ClusterMesh.
+   - `cilium-external-connectivity-review-agent`: are BGP, LB-IPAM and L2 announcements reachable, owned, bounded and failure-isolated as claimed?
    - `cilium-lifecycle-readiness-agent`: is an upgrade, migration, disruptive change or advisory remediation ready for an authorized change process?
-2. **Shared skill `cilium-evidence-boundary`** is the single owner of claim classes, command classification, flow-telemetry limits, verdicts and the Jira and Confluence handoff. Every Cilium agent declares it in `companion_skills`, so export bundles it.
-3. **Commands are classified by behavior** into six classes, from offline analysis to destructive, and the class is written wherever a command appears. `cilium connectivity test` is an active diagnostic because it creates workloads; the upgrade preflight is a mutation because it creates a DaemonSet and Deployment; `cilium sysdump` is privileged and sensitive collection.
-4. **Every material upstream claim cites a dated ledger row** in the skill's `references/evidence-ledger.md`, using the repository's existing ledger gate. The allowlist is extended to the Cilium project's own hosts, Kubernetes and Gateway API.
-5. **No live operator.** Policy changes are named for `kubernetes-live-network-policy-guard-agent`, ClusterMesh peer Secret and Gateway API changes for `kubernetes-live-network-architecture-mutation-guard-agent`, never auto-dispatched; everything else goes to the human change process.
-6. **A new gate, `validate:cilium-board`**, enforces command classification, `text`-only fences, the shared companion, no mutating tier, the canonical `AGENT.md` sections, harness freshness through the existing agentic-board renderer, read-only Claude Code grants, and routing coverage. A routing fixture of 28 scenarios is graded by the existing `evaluate()`.
-7. **Reuse over invention** *(corrected by the pre-acceptance review: no Cilium contract adopts the `agentic-board-protocol` envelope; the human is the bridge to Atlassian)*: the `agentic-board-protocol` envelope, the evidence-output verdict vocabulary, the ledger gate, the harness renderer and the routing grader are reused unchanged; no schema is added.
+
+   ClusterMesh architecture and resilience belong to the existing `kubernetes-network-architecture-review-agent`, whose skill holds that reference. Each moved reference lives in exactly one skill; no reference is duplicated.
+2. **Routing reuses the Kubernetes maestro.** `kubernetes-maestro-agent` routes single-owner Cilium work straight to the specialist and, when the owner is unclear or several Cilium decisions are involved, loads the reusable `cilium-review-routing` skill. That skill keeps bounded dispatch (at most four owners), evidence minimization, verdict precedence (a confirmed `blocked` stands; otherwise a `needs-review` stands; `approved` only when every required decision is approved) and the live-guard restriction. It adds no orchestration layer, and the board has no maestro of its own.
+3. **Shared skill `cilium-evidence-boundary`** is the single owner of claim classes, command classification and collection targeting, flow-telemetry limits, managed-distribution applicability, verdicts and the Jira and Confluence handoff. Every Cilium agent, the Kubernetes maestro and the policy live guard declare it in `companion_skills`, so export bundles it.
+4. **Commands are classified by behavior and targeted explicitly.** Six classes, from offline analysis to destructive, are written wherever a command appears. `cilium connectivity test` is an active diagnostic because it creates workloads; the upgrade preflight is a mutation because it creates a DaemonSet and Deployment; `cilium sysdump` is privileged and sensitive collection. Every collection names its cluster context, its namespace or a `[cluster-scoped: <reason>]` justification, and a bounded telemetry window, and the operator redacts secrets and personal data before an excerpt leaves the cluster. An all-namespaces read without a justification is rejected.
+5. **No live operator, no new guard and no automatic dispatch to a guard.** CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy, NetworkPolicy and CiliumEgressGatewayPolicy changes are named for `kubernetes-live-network-policy-guard-agent`. ClusterMesh peer Secret changes and changes to Gateway API **resource instances** (Gateway, HTTPRoute, GRPCRoute, TLSRoute, ReferenceGrant) are named for `kubernetes-live-network-architecture-mutation-guard-agent`; that guard refuses CRD operations, so installing or changing any CustomResourceDefinition, the Gateway API CRDs included, has no guard. Guards are reached only in live-guard-gate mode after explicit human confirmation. BGP, LB-IPAM, L2 announcement, Helm, `cilium-config`, CRD, upgrade, migration and key-rotation changes go to the human change process, and no agent proposes executing them.
+6. **Every material upstream or provider claim cites a dated ledger row** in the owning skill's `references/evidence-ledger.md`, through the repository's existing ledger gate. Managed-distribution rows cite the provider's own documentation for GKE Dataplane V2, AKS Azure CNI powered by Cilium and EKS. Upstream behavior is never generalized to a managed offering; where the provider is silent, the claim is `unknown` and the conclusion `needs-review`.
+7. **Existing infrastructure is reused; nothing new is added.** Reused unchanged: the evidence-output verdict vocabulary, the ledger gate, the agentic-board harness renderer, the Kubernetes maestro and its routing grader, and the existing live guards. The `agentic-board-protocol` envelope is **not** adopted by any Cilium contract: specialists return the evidence-output response, and the human is the bridge to Atlassian. No schema is added. The existing gate `validate:cilium-board` is extended. It enforces command classification and targeting, `text`-only fences, the shared companion, no mutating tier, the canonical `AGENT.md` sections, adapter freshness, read-only grants, and that the Kubernetes maestro's routing taxonomy covers every Cilium specialist and lists every applicable live guard. The Kubernetes maestro routing fixture is extended in place with direct, ambiguous, cross-domain, conflicting-ownership and unauthorized-mutation cases, graded by the existing `evaluate()`. One optional, backward-compatible taxonomy key gates a mutation that no guard owns with an empty route.
+8. **Read-only is stated per harness, not assumed.** It is runtime-enforced only where the harness removes tools (Claude Code, Copilot and, per vendor documentation, Gemini CLI for the specialists), partially enforced on Cursor and Codex, and prompt-only on Kiro and for the Kubernetes maestro on every harness. Where it is prompt-only, the supported use is offline review of sanitized evidence. The table is in `agents/cilium/README.md`.
+9. **Freshness is explicit.** Upstream rows apply to the Cilium minor they were verified against (1.20). A newer observed minor, or a provider page that has changed, makes dependent conclusions `needs-review`. The proposed accountable owner and per-minor refresh budget are in `skills/cilium/README.md`, pending owner confirmation.
 
 ## Rejected alternatives
 
 | Alternative | Why rejected |
 | --- | --- |
 | One agent per Cilium feature area (the brief's thirteen roles) | Five had no distinct decision once existing owners were counted; distinctness is a hard gate, not a weight |
-| A Cilium network-architecture agent | Duplicates `kubernetes-network-architecture-review-agent` |
+| A Cilium maestro agent | A second orchestration layer over the Kubernetes maestro; the routing rules are a skill the existing maestro loads (owner direction O-2) |
+| A Cilium network-architecture agent, or ClusterMesh design in a Cilium skill | Duplicates `kubernetes-network-architecture-review-agent` (owner direction O-1) |
+| Egress gateway design in the external-connectivity specialist | Splits egress between two owners; policy owns who may leave and through which gateway (owner direction O-1) |
 | A Hubble observability agent | Every specialist must judge its own telemetry; a separate agent adds a mandatory hop. Kept as the shared skill's flow-telemetry rules |
-| Separate encryption and performance agents | Same users and evidence as policy and dataplane respectively; merged |
+| Separate encryption and performance agents | Same users and evidence as policy and dataplane respectively; merged. Encryption keeps its own verdict instead (owner direction O-3) |
 | A Tetragon runtime-correlation agent | Separate project with no reference, fixture or guard here; deferred to a runtime-security board |
 | A Cilium live operator for BGP, Helm or upgrades | No guard exists; convenience does not justify an unguarded mutation path |
-| A Cilium-specific handoff schema | The existing envelope expresses everything found so far |
-| Naming the maestro skill `cilium-maestro` | The fixture generator would discover and overwrite the hand-curated adversarial fixtures |
+| A Cilium-specific handoff schema or adopting the `agentic-board-protocol` envelope | The evidence-output response expresses everything found so far; an envelope would add a protocol no consumer reads |
+| Naming the routing skill `cilium-maestro` | The fixture seed generator discovers `*-maestro` skills and would overwrite the hand-curated fixtures |
 
 ## Consequences
 
-- The board answers more often with `needs-review` than a generalist would, by design: missing versions, peer-router state and telemetry coverage are named instead of assumed.
-- Maintenance is concentrated and periodic: the ledgers must be refreshed at each Cilium minor release, starting with the lifecycle skill.
-- The Kubernetes maestro now routes non-policy Cilium work to the board. Its generated routing fixture still has no Cilium domain (residual risk R-03 in the design record).
-- On Kiro harnesses the read-only limit is prompt-level only, because no verified tool-restricting field exists there.
+- The board answers more often with `needs-review` than a generalist would, by design: missing versions, distributions, peer-router state and telemetry coverage are named instead of assumed.
+- Maintenance is concentrated and periodic: ledgers must be refreshed at each Cilium minor release, starting with the lifecycle skill, and managed-distribution rows whenever a provider page changes. Until an owner and budget are confirmed, the stale rule is the only safeguard.
+- The Kubernetes maestro now carries Cilium routing, so its routing fixture covers the board; its adapters carry no tool allowlist, which keeps its Cilium use prompt-bounded.
+- Green gates and prompt compliance prove file consistency, not production safety. Nothing has been tested against a live cluster.
 
 ## Verdict
 
-The original self-assessment (CONDITIONALLY READY) is superseded by the independent pre-acceptance review in `docs/architecture/cilium-board/07-pre-acceptance-review.md`, which recommends acceptance only after the remediation and decisions listed there. The status stays **Proposed** until the repository owner decides.
+The original self-assessment (CONDITIONALLY READY) is superseded by the independent pre-acceptance review and the owner direction in `docs/architecture/cilium-board/07-pre-acceptance-review.md`. The status stays **Proposed** until the repository owner accepts it.

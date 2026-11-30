@@ -27,14 +27,23 @@ CB06  Every Cilium agent declares execution_tier `static-review`: its rendered a
 CB07  Every Cilium AGENT.md carries the canonical contract headings in REQUIRED_HEADINGS.
 CB08  Harness adapters equal what tests/agentic-board-suite/_build_harnesses.py renders from
       AGENT.md (same renderer as the agentic board, so tool grants stay vendor-verified).
-CB09  The routing fixture tests/fixtures/cilium-maestro-routing/taxonomy.json routes to every
-      non-maestro Cilium agent, and its live_guards are exactly LIVE_GUARDS.
+CB09  The Kubernetes maestro's routing fixture tests/fixtures/kubernetes-maestro-routing/taxonomy.json
+      routes to every Cilium agent, and its live_guards include LIVE_GUARDS. (There is no Cilium
+      maestro: the Kubernetes maestro routes Cilium work and loads the cilium-review-routing skill.)
 CB10  No Cilium agent contract grants a write-capable tool in its Claude Code adapter.
 CB11  Any agent anywhere in agents/ whose companion_skills name a Cilium skill, and any role in
       catalog/install-roles.json whose skills name a Cilium skill other than the shared one,
       also declares cilium-evidence-boundary, so the rules that skill depends on are bundled
       with it. (A live guard that reused a Cilium skill without its companion lost checks
       silently once; a role install is the same bundle by another path.)
+CB13  Collection targeting, for every command line inside a code block (fenced, indented or <pre>):
+      kubectl/k/oc/cilium lines carry `--context`; helm lines that reach a cluster carry
+      `--kube-context`; `-A`/`--all-namespaces` is allowed only with a `[cluster-scoped: <reason>]`
+      justification on the line or on the block's `Class:` line; `hubble observe`/`status`/`list`
+      name the Relay (`--server`, or `--port-forward --kube-context`; never `--context`), and
+      `hubble observe` carries a bounded window (`--since` or `--last`). Inline spans name commands in prose and are exempt; bare
+      `cilium-dbg` lines run inside the agent pod reached through a targeted `kubectl exec`.
+      Namespace scoping and redaction are stated in the evidence-boundary skill, not machine-checked.
 CB12  A command that mutates or destroys state may not carry a class below [C4] or sit under a
       `Class:` line below [C4]. Inline, a span is judged by its own paired tag (CB01). This checks
       that the class is plausible, not merely present; a wrong but plausible class still needs
@@ -83,8 +92,7 @@ AGENTS = ROOT / "agents" / "cilium"
 SKILLS = ROOT / "skills" / "cilium"
 INSTALL_ROLES = ROOT / "catalog" / "install-roles.json"
 SHARED_SKILL = "cilium-evidence-boundary"
-MAESTRO = "cilium-maestro-agent"
-TAXONOMY = ROOT / "tests" / "fixtures" / "cilium-maestro-routing" / "taxonomy.json"
+TAXONOMY = ROOT / "tests" / "fixtures" / "kubernetes-maestro-routing" / "taxonomy.json"
 LIVE_GUARDS = {
     "kubernetes-live-network-policy-guard-agent",
     "kubernetes-live-network-architecture-mutation-guard-agent",
@@ -331,6 +339,41 @@ def check_block_line(rel: Path, lineno: int, text: str, block_class: str | None,
     effective = tag.group(0) if tag else (CLASS_TAG.search(block_class).group(0) if block_class else "")
     if effective and mutating(stripped) and LOW_CLASS.search(effective):
         errors.append(f"CB12 {rel}:{lineno}: mutating command `{stripped[:60]}` classed {effective}; needs [C4] or [C5]")
+    for problem in targeting_problems(stripped, block_class or ""):
+        errors.append(f"CB13 {rel}:{lineno}: `{stripped[:60]}` {problem}")
+
+
+HELM_OFFLINE = frozenset({"template", "show", "lint", "version", "repo", "search", "dependency", "package",
+                          "create", "env", "completion", "plugin", "help"})
+ALL_NAMESPACES = frozenset({"-A", "--all-namespaces", "--all-namespaces=true"})
+CLUSTER_SCOPED = re.compile(r"\[cluster-scoped:\s*\S[^\]]*\]", re.IGNORECASE)
+
+
+def targeting_problems(text: str, block_class: str) -> list[str]:
+    """CB13: what a copyable collection command lacks to be targeted and bounded."""
+    tokens = command_tokens(text)
+    if tokens is None:
+        return []
+    tool, args = tokens[0].lower(), tokens[1:]
+    flags = {a.split("=", 1)[0] for a in args if a.startswith("-")}
+    words = [w for _, w in subcommand_words(args)]
+    problems = []
+    if tool in ("kubectl", "k", "oc", "cilium") and "--context" not in flags:
+        problems.append("names no cluster: add --context <cluster-context>")
+    if tool == "helm" and words[:1] and words[0] not in HELM_OFFLINE and "--kube-context" not in flags:
+        problems.append("names no cluster: add --kube-context <cluster-context>")
+    if any(a in ALL_NAMESPACES for a in args) and not (CLUSTER_SCOPED.search(text) or CLUSTER_SCOPED.search(block_class)):
+        problems.append("reads all namespaces without a [cluster-scoped: <reason>] justification")
+    if tool == "hubble" and words[:1] in (["observe"], ["status"], ["list"]):
+        if "--context" in flags:
+            problems.append("uses --context, which hubble does not have: use --server <relay-address> or --port-forward --kube-context <cluster-context>")
+        elif "--kube-context" in flags and "--port-forward" not in flags and "-P" not in flags:
+            problems.append("sets --kube-context without --port-forward, so hubble ignores it")
+        elif not ({"--server", "--kube-context"} & flags):
+            problems.append("names no cluster: add --server <relay-address> or --port-forward --kube-context <cluster-context>")
+    if tool == "hubble" and words[:1] == ["observe"] and not ({"--since", "--last"} & flags):
+        problems.append("has no bounded window: add --since <duration> or --last <n>")
+    return problems
 
 
 def html_text(fragment: str) -> str:
@@ -480,8 +523,7 @@ def main(argv: list[str]) -> int:
         rel = agent_dir.relative_to(ROOT)
         meta = json.loads((agent_dir / "metadata.json").read_text(encoding="utf-8"))
         aid = meta["id"]
-        if aid != MAESTRO:
-            specialists.add(aid)
+        specialists.add(aid)
         companions = meta.get("companion_skills") or []
         if SHARED_SKILL not in companions:
             errors.append(f"CB04 {rel}/metadata.json: companion_skills lacks {SHARED_SKILL}")
@@ -533,8 +575,8 @@ def main(argv: list[str]) -> int:
         routed = {d["agent"] for d in tax.get("domains", {}).values()}
         for missing in sorted(specialists - routed):
             errors.append(f"CB09 {TAXONOMY.relative_to(ROOT)}: no domain routes to {missing}")
-        if set(tax.get("live_guards", [])) != LIVE_GUARDS:
-            errors.append(f"CB09 {TAXONOMY.relative_to(ROOT)}: live_guards must be exactly {sorted(LIVE_GUARDS)}")
+        if not LIVE_GUARDS <= set(tax.get("live_guards", [])):
+            errors.append(f"CB09 {TAXONOMY.relative_to(ROOT)}: live_guards must include {sorted(LIVE_GUARDS)}")
 
     for err in errors:
         print(err)

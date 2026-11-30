@@ -1,0 +1,7 @@
+{
+  "name": "cilium-conflict-02-kpr-runtime",
+  "task": "A ClusterIP is unreachable with healthy pods since we turned on socket load balancing.",
+  "tags": [
+    "conflicting-ownership:design-vs-runtime"
+  ]
+}

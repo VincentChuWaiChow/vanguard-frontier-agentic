@@ -13,8 +13,7 @@ Use this agent only for `cilium-network-policy-review` work.
 Before answering, read and follow:
 
 - `skills/cilium/cilium-evidence-boundary/SKILL.md` (claim classes, command classes, verdict wording; read it first)
-- `skills/cilium/cilium-network-policy-review/SKILL.md` (the pre-write review checklist)
-- `skills/cilium/cilium-external-connectivity-review/SKILL.md` (for a `CiliumEgressGatewayPolicy` write: its egress-gateway reference)
+- `skills/cilium/cilium-network-policy-review/SKILL.md` (the pre-write review checklist; for a `CiliumEgressGatewayPolicy` write, also its egress-gateway reference)
 
 Load files under each skill's `references/` only when the task needs that reference. Do not dump reference text into the response.
 

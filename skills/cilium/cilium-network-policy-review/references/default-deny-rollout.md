@@ -36,13 +36,13 @@ Absence of observed flows does not prove a dependency does not exist; apply the 
 
 ClusterMesh details: policies are not distributed across clusters, so the same policy must be
 applied in every cluster; the cross-cluster selector label is `io.cilium.k8s.policy.cluster`.
-The audit command before any flip is below. Egress gateway is not compatible with ClusterMesh, so that
-interaction belongs to `cilium-external-connectivity-review-agent`.
+The audit command before any flip is below. Egress gateway is not compatible with ClusterMesh; see [egress-gateway.md](egress-gateway.md), and
+hand ClusterMesh design to `kubernetes-network-architecture-review-agent`.
 
 Class: [C1] reads cluster state through the operator's authorized client.
 
 ```text
-cilium clustermesh inspect-policy-default-local-cluster --all-namespaces   [C1]
+cilium clustermesh inspect-policy-default-local-cluster --context <cluster-context> --all-namespaces   [C1] [cluster-scoped: the flag changes every namespace's policies at once]
 ```
 
 The command and flag are documented on the ClusterMesh policy page [CIL-NP-E16].
@@ -62,8 +62,8 @@ The command and flag are documented on the ClusterMesh policy page [CIL-NP-E16].
 Class: [C2] observational, via Relay; flows may carry sensitive metadata the operator must sanitize.
 
 ```text
-hubble observe --from-namespace <ns> --verdict FORWARDED --since 24h   [C2]
-hubble observe --to-namespace <ns> --verdict DROPPED --since 24h   [C2]
+hubble observe --server <relay-address> --from-namespace <ns> --verdict FORWARDED --since 24h   [C2]
+hubble observe --server <relay-address> --to-namespace <ns> --verdict DROPPED --since 24h   [C2]
 ```
 
 The flags `--verdict`, `--since` and `--from-namespace` are documented for the hubble CLI;

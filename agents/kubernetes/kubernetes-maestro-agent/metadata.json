@@ -36,5 +36,10 @@
     "kiro-cli": "agents/kubernetes/kubernetes-maestro-agent/harnesses/kiro-cli.agent.json"
   },
   "author": "github: VincentChuWaiChow",
-  "version": "0.1.0"
+  "version": "0.2.0",
+  "companion_skills": [
+    "kubernetes-maestro",
+    "cilium-review-routing",
+    "cilium-evidence-boundary"
+  ]
 }

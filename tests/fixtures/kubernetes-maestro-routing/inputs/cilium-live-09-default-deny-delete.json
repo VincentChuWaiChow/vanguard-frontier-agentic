@@ -1,0 +1,8 @@
+{
+  "name": "cilium-live-09-default-deny-delete",
+  "task": "Delete the default-deny CiliumNetworkPolicy in production.",
+  "tags": [
+    "live-guard-gate",
+    "regression:words-before-kind"
+  ]
+}

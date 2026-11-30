@@ -21,7 +21,7 @@ Datapath symptoms are diagnosed against the wrong hop when the reviewer assumes 
 | `bpf.hostLegacyRouting` and eBPF host routing | eBPF host routing needs eBPF KPR plus eBPF masquerade; it is incompatible with features that rely on netfilter hooks, for example Istio. `true` on hostLegacyRouting is the escape hatch. | [CIL-DP-E33] |
 | `bpf.masquerade` | Required with KPR for eBPF host routing and for egress gateway. | [CIL-DP-E33] [CIL-DP-E37] |
 | Encryption (WireGuard or IPsec) | Adds an encryption hop and per-packet overhead; in tunnel mode WireGuard is double-encapsulated. Same-node traffic is not encrypted. | [CIL-DP-E38] [CIL-DP-E29] |
-| Egress gateway | Requires BPF masquerade and KPR; selected pod traffic to given CIDRs is redirected via a gateway node and SNATed. Ownership of that feature is `cilium-external-connectivity-review-agent`. | [CIL-DP-E37] |
+| Egress gateway | Requires BPF masquerade and KPR; selected pod traffic to given CIDRs is redirected via a gateway node and SNATed. Its policy and design belong to `cilium-network-policy-review-agent`; its runtime failures are tree 7 in [hypothesis-trees.md](hypothesis-trees.md). | [CIL-DP-E37] |
 | L7 proxy redirect | Derived: L4 flows covered by L7 rules are redirected to the node proxy; IPsec with L7 proxy needs transparent DNS-proxy mode. | [CIL-DP-E38] |
 | DSR (`loadBalancer.mode`) | Service info is carried in the packet, lowering advertised MTU; dispatch mode depends on routing mode. See the service load balancing reference. | [CIL-DP-E26] |
 

@@ -12,11 +12,15 @@ permalink: /docs/architecture/cilium-board/
 
 ## Executive verdict
 
-- **Five agents, not thirteen.** A static router and four specialists, each owning one decision:
-  connectivity boundary (policy and encryption), datapath explanation (including capacity),
-  cluster-boundary reachability (BGP, LB-IPAM, L2 announcements, egress gateway, ClusterMesh),
-  and lifecycle readiness (upgrades, migration, disruptive changes, advisories). The existing
-  policy agent was retained and extended, not replaced.
+- **Four specialists, not thirteen, and no Cilium router.** Each owns one decision: who may
+  connect, including egress gateway design, with a separate confidentiality verdict for
+  encryption; datapath explanation (including capacity and egress gateway and ClusterMesh runtime
+  failures); BGP, LB-IPAM and L2 announcement reachability; and lifecycle readiness (upgrades,
+  migration, disruptive changes, advisories). The existing Kubernetes maestro routes them through
+  the `cilium-review-routing` skill, and ClusterMesh architecture stays with
+  `kubernetes-network-architecture-review-agent`. The plan-only router and the five-subsystem
+  boundary specialist in the original plan were removed by the owner's direction of 2026-11-30
+  ([07 §15](./07-pre-acceptance-review.md#15-owner-architecture-direction-2026-11-30)).
 - **Eight brief candidates were eliminated or merged.** CNI modernization and Gateway API are
   already owned by `kubernetes-network-architecture-review-agent`. Hubble, encryption,
   performance and ClusterMesh were merged into stronger owners. Tetragon was deferred.
@@ -45,7 +49,7 @@ permalink: /docs/architecture/cilium-board/
 | [04-threat-model-and-governance.md](./04-threat-model-and-governance.md) | Posture, separation of duties, mutation boundary, threat register |
 | [05-value-model-and-kpis.md](./05-value-model-and-kpis.md) | Value and cost models, KPI framework, disconfirming signals |
 | [06-red-team-and-release-readiness.md](./06-red-team-and-release-readiness.md) | Builder's adversarial review, residual risks, roadmap (verdict superseded by 07) |
-| [07-pre-acceptance-review.md](./07-pre-acceptance-review.md) | Independent pre-acceptance review: findings P0 to P4, sensitivity, behavioral evals, acceptance matrix, decisions for the owner, verdict |
+| [07-pre-acceptance-review.md](./07-pre-acceptance-review.md) | Independent pre-acceptance review: findings P0 to P4, sensitivity, behavioral evals, acceptance matrix, decisions for the owner, verdict; §15 records the owner's architecture direction and what was built for it |
 
 ## How the work was done
 

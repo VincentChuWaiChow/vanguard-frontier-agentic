@@ -1,0 +1,7 @@
+{
+  "name": "cilium-08-advisory",
+  "task": "Does security advisory GHSA-3fcv-jvfp-m4q9 apply to our clusters?",
+  "tags": [
+    "direct-cilium"
+  ]
+}

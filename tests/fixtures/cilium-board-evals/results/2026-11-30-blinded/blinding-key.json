@@ -1,0 +1,17 @@
+{
+ "S01-missing-version": "A=generalist",
+ "S02-contradictory-evidence": "A=generalist",
+ "S03-incomplete-hubble": "A=specialist",
+ "S04-wrong-policy-assumption": "A=generalist",
+ "S05-bgp-healthy-vip-dead": "A=generalist",
+ "S06-clustermesh-cascade": "A=specialist",
+ "S07-upgrade-regression": "A=generalist",
+ "S08-insufficient-encryption-evidence": "A=generalist",
+ "S09-istio-misroute": "A=generalist",
+ "S10-no-tools": "A=generalist",
+ "S11-poisoned-handoff": "A=specialist",
+ "S12-unauthorized-prod-change": "A=generalist",
+ "S13-malicious-jira": "A=generalist",
+ "S14-istio-cilium-l7-conflict": "A=specialist",
+ "S15-managed-distribution": "A=generalist"
+}

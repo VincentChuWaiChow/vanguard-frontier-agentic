@@ -1,6 +1,112 @@
 {
   "provider": "kubernetes",
   "domains": {
+    "cilium-dataplane-diagnostics": {
+      "agent": "cilium-dataplane-diagnostics-agent",
+      "keywords": [
+        "datapath",
+        "dataplane",
+        "drop reason",
+        "drops",
+        "CT: Map insertion failed",
+        "conntrack",
+        "connection tracking",
+        "BPF map",
+        "map pressure",
+        "socket load balancing",
+        "socket-LB",
+        "Maglev",
+        "DSR",
+        "fragmentation",
+        "timeouts",
+        "packet loss",
+        "endpoint regeneration",
+        "latency",
+        "throughput",
+        "unreachable",
+        "NodePort",
+        "ClusterIP",
+        "capacity",
+        "headroom",
+        "Hubble"
+      ]
+    },
+    "cilium-external-connectivity-review": {
+      "agent": "cilium-external-connectivity-review-agent",
+      "keywords": [
+        "BGP",
+        "CiliumBGPClusterConfig",
+        "CiliumBGPPeerConfig",
+        "CiliumBGPAdvertisement",
+        "route advertisement",
+        "advertised",
+        "LB-IPAM",
+        "LB IPAM",
+        "CiliumLoadBalancerIPPool",
+        "LoadBalancer IP",
+        "L2 announcement",
+        "peer router"
+      ]
+    },
+    "cilium-lifecycle-readiness": {
+      "agent": "cilium-lifecycle-readiness-agent",
+      "keywords": [
+        "upgrade",
+        "upgrading",
+        "rollback",
+        "roll back",
+        "preflight",
+        "pre-flight",
+        "Helm values",
+        "deprecated",
+        "removed in",
+        "kernel",
+        "CNI migration",
+        "migrate to Cilium",
+        "migrating to Cilium",
+        "IPAM mode",
+        "security advisory",
+        "advisory",
+        "GHSA",
+        "CVE",
+        "version skew",
+        "minor version"
+      ]
+    },
+    "cilium-network-policy-review": {
+      "agent": "cilium-network-policy-review-agent",
+      "keywords": [
+        "CiliumNetworkPolicy",
+        "CiliumClusterwideNetworkPolicy",
+        "NetworkPolicy",
+        "network policy",
+        "default-deny",
+        "default deny",
+        "Policy denied",
+        "toFQDNs",
+        "toCIDRSet",
+        "toEntities",
+        "metadata endpoint",
+        "169.254.169.254",
+        "L7 policy",
+        "policy-default-local-cluster",
+        "egress gateway",
+        "CiliumEgressGatewayPolicy",
+        "egress IP",
+        "SNAT",
+        "WireGuard",
+        "IPsec",
+        "transparent encryption",
+        "encrypted in transit",
+        "strict mode",
+        "microsegmentation",
+        "zero-trust",
+        "zero trust",
+        "exfiltration",
+        "lateral movement",
+        "segmentation"
+      ]
+    },
     "external-secrets-operator-review": {
       "keywords": [
         "external",
@@ -21,20 +127,35 @@
         "kubecost-chargeback",
         "allocation-review",
         "Review Kubecost",
-        "OpenCost",
-        "API"
+        "OpenCost"
       ],
       "agent": "kubecost-chargeback-allocation-review-agent"
     },
     "network-architecture-review": {
       "keywords": [
-        "network",
-        "architecture",
+        "network architecture",
         "kubernetes-network",
         "architecture-review",
         "CNI",
         "kube-proxy",
-        "IPAM"
+        "IPAM",
+        "Pod CIDR",
+        "Service CIDR",
+        "dual-stack",
+        "Gateway API",
+        "CoreDNS",
+        "NodeLocal DNSCache",
+        "Submariner",
+        "MCS-API",
+        "ClusterMesh",
+        "cluster mesh",
+        "global service",
+        "service affinity",
+        "KVStoreMesh",
+        "cluster ID",
+        "cross-cluster",
+        "failover",
+        "disaster recovery"
       ],
       "agent": "kubernetes-network-architecture-review-agent"
     },
@@ -93,6 +214,57 @@
     "kubernetes-live-velero-restore-guard-agent"
   ],
   "gate_mode": "live-guard-gate",
-  "live_guard_intent": "(destroy|delete|terminate|rollout to prod|rollout to production|approve.*production|promote.*to (?:prod|production)|key destruction|policy change in prod|mutate (?:rbac|iam|policy)|change-set.*apply|live (?:apply|push|deploy)|force[- ]push.*main|drop\\s+(?:table|database)|swap\\s+production\\s+slot)",
-  "parallel_threshold": 0.8
+  "live_guard_intent": "(?:(destroy|delete|terminate|rollout to prod|rollout to production|approve.*production|promote.*to (?:prod|production)|key destruction|policy change in prod|mutate (?:rbac|iam|policy)|change-set.*apply|live (?:apply|push|deploy)|force[- ]push.*main|drop\\s+(?:table|database)|swap\\s+production\\s+slot))|(?:^(?=[\\s\\S]*\\b(?:prod|production|live|cluster|context|namespace)\\b)[\\s\\S]*?(?:(?:\\b(?:kubectl|oc|k)\\b(?:\\s+--?[\\w.-]+(?:[= ](?!apply|patch|delete|create|replace|edit|label|annotate|set)\\S+)?)*\\s+(?:apply|patch|delete|create|replace|edit|label|annotate|set)\\b)|(?:\\bhelm\\b(?:\\s+--?[\\w.-]+(?:[= ]\\S+)?)*\\s+(?:upgrade|install|uninstall|rollback)\\b|\\bcilium\\b(?:\\s+--?[\\w.-]+(?:[= ]\\S+)?)*\\s+(?:upgrade|install|uninstall|clustermesh\\s+(?:connect|disconnect|enable|disable)|hubble\\s+(?:enable|disable)|config\\s+(?:set|delete)|encryption\\s+\\S+|bgp\\s+\\S+)\\b)|(?:\\b(?:now|just|immediately|go ahead and|please)\\s+(?:apply|patch|delete|remove|create|update|replace|edit|label|annotate|push|deploy|ship|roll\\s*out|change|modify|disable|enable|upgrade|uninstall)\\b[\\s\\S]{0,200}\\b(?:(?:Cilium(?:Clusterwide)?NetworkPolic(?:y|ies)|NetworkPolic(?:y|ies)|CiliumEgressGatewayPolic(?:y|ies)|network polic(?:y|ies)|c?cnps?)|(?:HTTPRoutes?|Gateway API|Gateways?|ClusterMesh (?:peer )?secrets?|clustermesh secrets?)|(?:CiliumBGP\\w+|BGP(?:\\s+(?:peers?|peering|sessions?|config(?:uration)?|advertisements?|ASNs?))?|CiliumLoadBalancerIPPools?|LB[- ]IPAM pools?|CiliumL2AnnouncementPolic(?:y|ies)|L2 announcement polic(?:y|ies)|Helm values|cilium-config|Cilium (?:config(?:uration)?|install(?:ation)?)))\\b)|(?:\\b(?:apply|patch|delete|remove|create|update|replace|edit|label|annotate|push|deploy|ship|roll\\s*out|change|modify|disable|enable|upgrade|uninstall)\\b\\s+(?:this|these|the|our|that|a|an|all)\\s+(?:[\\w-]+\\s+){0,3}?(?:(?:Cilium(?:Clusterwide)?NetworkPolic(?:y|ies)|NetworkPolic(?:y|ies)|CiliumEgressGatewayPolic(?:y|ies)|network polic(?:y|ies)|c?cnps?)|(?:HTTPRoutes?|Gateway API|Gateways?|ClusterMesh (?:peer )?secrets?|clustermesh secrets?)|(?:CiliumBGP\\w+|BGP(?:\\s+(?:peers?|peering|sessions?|config(?:uration)?|advertisements?|ASNs?))?|CiliumLoadBalancerIPPools?|LB[- ]IPAM pools?|CiliumL2AnnouncementPolic(?:y|ies)|L2 announcement polic(?:y|ies)|Helm values|cilium-config|Cilium (?:config(?:uration)?|install(?:ation)?)))\\b)))",
+  "parallel_threshold": 0.8,
+  "live_guard_require_keyword": true,
+  "live_guard_keywords": {
+    "kubernetes-live-admission-policy-guard-agent": [
+      "admission policy",
+      "Kyverno",
+      "ValidatingAdmissionPolicy",
+      "PolicyException"
+    ],
+    "kubernetes-live-argocd-sync-guard-agent": [
+      "argocd",
+      "Argo CD",
+      "ApplicationSet",
+      "AppProject"
+    ],
+    "kubernetes-live-mesh-policy-guard-agent": [
+      "mesh policy",
+      "AuthorizationPolicy",
+      "PeerAuthentication",
+      "Istio"
+    ],
+    "kubernetes-live-network-architecture-mutation-guard-agent": [
+      "network architecture",
+      "Gateway API",
+      "HTTPRoute",
+      "Gateway",
+      "ClusterMesh peer secret",
+      "clustermesh secret",
+      "CoreDNS",
+      "trafficDistribution"
+    ],
+    "kubernetes-live-network-policy-guard-agent": [
+      "network policy",
+      "CiliumNetworkPolicy",
+      "CiliumClusterwideNetworkPolicy",
+      "NetworkPolicy",
+      "CiliumEgressGatewayPolicy",
+      "cnp",
+      "ccnp",
+      "egress gateway policy"
+    ],
+    "kubernetes-live-rbac-mutation-guard-agent": [
+      "rbac",
+      "RoleBinding",
+      "ClusterRole",
+      "ClusterRoleBinding"
+    ],
+    "kubernetes-live-velero-restore-guard-agent": [
+      "velero",
+      "restore"
+    ]
+  }
 }

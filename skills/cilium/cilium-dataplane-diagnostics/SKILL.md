@@ -1,6 +1,6 @@
 ---
 name: cilium-dataplane-diagnostics
-description: Explain observed Cilium datapath behavior (intermittent timeouts, Service VIP or NodePort failures, cross-node-only loss, large-payload failures, latency regressions, non-policy drop reasons) and assess conntrack, NAT and BPF map capacity from supplied status, drop lines, metrics and Helm values. Use to rank competing hypotheses and name the next least-invasive discriminating observation, including forward-looking map headroom computed only from supplied counts. Do not use for policy verdict review, BGP, LB-IPAM, egress gateway or ClusterMesh design, upgrade readiness or target architecture. Static review only; never collects live evidence.
+description: Explain observed Cilium datapath behavior (intermittent timeouts, Service VIP or NodePort failures, cross-node-only loss, large-payload failures, latency regressions, non-policy drop reasons, egress gateway traffic leaving with the wrong source IP, stale or unreachable ClusterMesh services) and assess conntrack, NAT and BPF map capacity from supplied status, drop lines, metrics and Helm values. Use to rank competing hypotheses and name the next least-invasive discriminating observation, including forward-looking map headroom computed only from supplied counts. Do not use for policy verdict review, BGP, LB-IPAM, egress gateway or ClusterMesh design, upgrade readiness or target architecture. Static review only; never collects live evidence.
 allowed-tools: Read Grep Glob
 disallowed-tools: Write Edit NotebookEdit Bash
 metadata:
@@ -21,12 +21,13 @@ What is the most defensible explanation of the observed Cilium datapath behavior
 
 ## When to use / when not to use
 
-Use for: symptom triage on a Cilium datapath, packet-path derivation from supplied configuration, CT/NAT/policy map exhaustion and headroom, kube-proxy-replacement and socket-LB behavior, MTU and encapsulation faults, non-policy drop reasons.
+Use for: symptom triage on a Cilium datapath, packet-path derivation from supplied configuration, CT/NAT/policy map exhaustion and headroom, kube-proxy-replacement and socket-LB behavior, MTU and encapsulation faults, non-policy drop reasons, and runtime symptoms of the egress gateway and ClusterMesh.
 
 Hand off instead:
 
 - Policy verdict drops ("Policy denied") to `cilium-network-policy-review-agent`.
-- BGP, LB-IPAM, L2 announcements, egress gateway, ClusterMesh to `cilium-external-connectivity-review-agent`.
+- BGP, LB-IPAM and L2 announcements to `cilium-external-connectivity-review-agent`.
+- Egress gateway policy and design to `cilium-network-policy-review-agent`; ClusterMesh architecture and resilience design to `kubernetes-network-architecture-review-agent`. Their runtime symptoms stay here (hypothesis trees 7 and 8).
 - A regression that started after an upgrade or config change: keep diagnosing, and co-route with `cilium-lifecycle-readiness-agent`.
 - Target architecture or CNI choice to `kubernetes-network-architecture-review-agent`; generic DNS and EndpointSlice triage owned by `kubernetes-network-architecture-review-agent` (hand off; that skill is not bundled with this one).
 - Cost of larger maps or nodes to `finops-maestro-agent`.
@@ -43,7 +44,7 @@ Cilium version and Helm values or agent config (routing mode, kube-proxy replace
 4. Build competing hypotheses per symptom with supporting and contradicting evidence; one status code or one drop line is not a root cause.
 5. For capacity questions, compute headroom only from supplied counts and configured maxima; a missing metric is unknown, never healthy.
 6. Pick the least-invasive next observation that discriminates the leading hypotheses; state which result would refute each.
-7. Route non-owned findings (policy, external connectivity, lifecycle) with the evidence gathered so far.
+7. Route non-owned findings (policy and egress gateway design, external connectivity, ClusterMesh design, lifecycle) with the evidence gathered so far.
 8. Return ranked hypotheses, headroom arithmetic and handoffs; separate observed, derived, assumed and unknown.
 
 ## Reference loading
@@ -53,7 +54,7 @@ Load companion skill `cilium-evidence-boundary` first. Then load only the active
 | Reference | Load when |
 | --- | --- |
 | [packet-path-model.md](references/packet-path-model.md) | Deriving the hop sequence for a given routing, KPR, host-routing, encryption or proxy configuration. |
-| [hypothesis-trees.md](references/hypothesis-trees.md) | A symptom needs competing hypotheses and a discriminating check. |
+| [hypothesis-trees.md](references/hypothesis-trees.md) | A symptom needs competing hypotheses and a discriminating check, including egress gateway and ClusterMesh runtime symptoms. |
 | [conntrack-nat-and-map-capacity.md](references/conntrack-nat-and-map-capacity.md) | CT, NAT or policy map pressure, `CT: Map insertion failed`, headroom questions. |
 | [service-load-balancing.md](references/service-load-balancing.md) | Service VIP, NodePort, socket-LB, Maglev, DSR or KPR toggling. |
 | [routing-mtu-and-encapsulation.md](references/routing-mtu-and-encapsulation.md) | Large-payload failures, tunnel or encryption overhead, asymmetric routing. |

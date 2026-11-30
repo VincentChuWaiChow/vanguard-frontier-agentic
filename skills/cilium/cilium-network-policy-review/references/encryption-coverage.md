@@ -87,8 +87,8 @@ either path is covered [CIL-NP-E05].
 Class: [C2] runs inside the Cilium agent pod; the operator must authorize and collect.
 
 ```text
-kubectl -n kube-system exec <cilium-pod> -- cilium-dbg status   [C2]
-kubectl -n kube-system exec <cilium-pod> -- cilium-dbg encrypt status   [C2]
+kubectl --context <cluster-context> -n <cilium-namespace> exec <cilium-pod> -- cilium-dbg status   [C2]
+kubectl --context <cluster-context> -n <cilium-namespace> exec <cilium-pod> -- cilium-dbg encrypt status   [C2]
 ```
 
 - A WireGuard node reports `Encryption: Wireguard [cilium_wg0 (Pubkey..., Port: 51871, Peers:
@@ -135,7 +135,8 @@ tcpdump -n -i <iface> esp   [C2] shows ESP on the underlay for IPsec
 - Enabling, rotating or disabling encryption, Helm changes or cilium-config changes: no guard
   exists; hand to the human change process, and to `cilium-lifecycle-readiness-agent` for
   readiness.
-- Egress gateway gateway selection and failover, ClusterMesh peering and BGP: to
+- Egress gateway selection and failover: [egress-gateway.md](egress-gateway.md) in this skill.
+  ClusterMesh design: `kubernetes-network-architecture-review-agent`. BGP:
   `cilium-external-connectivity-review-agent`. Reply encryption under XDP stays a coverage
   question owned here [CIL-NP-E04].
 - Why a packet drops or where it is dropped: to `cilium-dataplane-diagnostics-agent`.

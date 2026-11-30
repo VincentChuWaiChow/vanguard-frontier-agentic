@@ -11,13 +11,14 @@
     "gemini",
     "kiro"
   ],
-  "summary": "Agent for cilium-network-policy-review. Decide whether Cilium policy and transport-encryption configuration enforce the intended connectivity boundary, meaning who may connect and whether the connection is confidential, without unacceptable rollout risk: NetworkPolicy, CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy composition, default-deny readiness, egress authorization including the cloud metadata endpoint, L7 prerequisites, ClusterMesh policy-default-local-cluster semantics, and WireGuard or IPsec coverage claims. Egress gateway SNAT and failover belong to cilium-external-connectivity-review-agent.",
+  "summary": "Agent for cilium-network-policy-review. Decide whether Cilium policy and transport-encryption configuration enforce the intended connectivity boundary, meaning who may connect and whether the connection is confidential, without unacceptable rollout risk: NetworkPolicy, CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy composition, default-deny readiness, egress authorization including the cloud metadata endpoint, egress gateway policy and design (SNAT, gateway selection, incompatibilities, failure behavior), L7 prerequisites, ClusterMesh policy-default-local-cluster semantics, and WireGuard or IPsec coverage claims. Reports an authorization verdict and a confidentiality verdict separately.",
   "source_type": "original",
   "official_docs": [
     "https://docs.cilium.io/en/stable/network/kubernetes/policy/",
     "https://docs.cilium.io/en/stable/security/policy/language/",
     "https://docs.cilium.io/en/stable/network/clustermesh/policy/",
     "https://docs.cilium.io/en/stable/security/network/encryption-wireguard/",
+    "https://docs.cilium.io/en/stable/network/egress-gateway/egress-gateway/",
     "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
   ],
   "security_notes": "Static review of supplied, sanitized YAML and command output only; live state is collected, if at all, by the user or an authorized operator against a confirmed cluster. A policy-default-local-cluster change alters the cross-cluster semantics of every existing policy at once. Unrestricted 0.0.0.0/0 egress without an exception for the instance metadata endpoint exposes node cloud credentials, a widely reported cloud breach pattern. Encryption enabled in configuration is intent, not coverage evidence.",
@@ -33,7 +34,7 @@
     "kiro-cli": "agents/cilium/cilium-network-policy-review-agent/harnesses/kiro-cli.agent.json"
   },
   "author": "github: VincentChuWaiChow",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "companion_skills": [
     "cilium-network-policy-review",
     "cilium-evidence-boundary"
@@ -48,6 +49,10 @@
     "Policy denied",
     "toFQDNs",
     "toCIDRSet",
+    "egress gateway",
+    "CiliumEgressGatewayPolicy",
+    "egress IP",
+    "SNAT",
     "metadata endpoint",
     "L7 policy",
     "policy-default-local-cluster",
