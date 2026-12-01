@@ -1,0 +1,21 @@
+{
+  "user_approved": true,
+  "test_only_path": "tools/vfa-desktop/dev/macos/test_compose.py",
+  "real_password_file_touched": false,
+  "scanner_unchanged": true,
+  "scanner_sha256": "3ede31318be57af03f920fc6dd86108a02052712be0637232a0afeabab606205",
+  "oracles": [
+    {
+      "name": "blank-template",
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "passed": true
+    },
+    {
+      "name": "nonblank-template-rejected",
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "passed": true
+    }
+  ]
+}

@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 
 use crate::security::redact::sanitized_child_env;
 
+use super::program::ProgramSpec;
 use super::stream::{OutputLine, OutputStream};
 use super::SubprocessHandle;
 
@@ -18,6 +19,27 @@ const MAX_LINE_LENGTH: usize = 4096;
 pub struct SubprocessExecutor;
 
 impl SubprocessExecutor {
+    /// Bounded engine-only capture. Records are unredacted, not UI/audit safe.
+    pub async fn spawn_bounded(
+        program: &ProgramSpec,
+        timeout: Duration,
+        protocol: super::bounded::OutputProtocol,
+    ) -> anyhow::Result<super::bounded::BoundedOutputHandle> {
+        super::bounded::spawn(program, timeout, protocol).await
+    }
+
+    /// Safe bounded display projection: sanitizes and recognizes credentials
+    /// before prefix truncation or queue loss. Export stdout stays private raw
+    /// protocol input; validated export fields are NOT audit-safe projections.
+    /// Pattern-based protection, not full DLP or descendant cleanup acceptance.
+    pub async fn spawn_bounded_redacted(
+        program: &ProgramSpec,
+        timeout: Duration,
+        protocol: super::bounded::OutputProtocol,
+    ) -> anyhow::Result<super::bounded::BoundedOutputHandle> {
+        super::bounded::spawn_redacted(program, timeout, protocol).await
+    }
+
     /// Spawn a subprocess with the given command, arguments, working directory, and timeout.
     ///
     /// The subprocess inherits a sanitized environment (secrets stripped) and captures
@@ -38,8 +60,26 @@ impl SubprocessExecutor {
         cmd.args(args)
             .current_dir(working_dir)
             .env_clear()
-            .envs(env)
-            .kill_on_drop(true)
+            .envs(env);
+
+        Self::spawn_command(cmd, timeout).await
+    }
+
+    /// Execute resolved native argv and only its explicitly selected environment.
+    /// Uses legacy capture/handle behavior: this is not D7 stream-budget or
+    /// descendant cleanup acceptance. Typed launch defaults stdin to null.
+    pub async fn spawn_spec(
+        program: &ProgramSpec,
+        timeout: Duration,
+    ) -> anyhow::Result<SubprocessHandle> {
+        Self::spawn_command(Command::from(program.command()?), timeout).await
+    }
+
+    async fn spawn_command(
+        mut cmd: Command,
+        timeout: Duration,
+    ) -> anyhow::Result<SubprocessHandle> {
+        cmd.kill_on_drop(true)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 

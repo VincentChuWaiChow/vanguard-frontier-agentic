@@ -1,0 +1,191 @@
+[
+  {
+    "name": "Original TUI process baseline",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --test process_contracts -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-baseline.log",
+    "log_sha256": "0b8681cf4ba652c8428823489f7e05c627606b16906109cc515704ea00d67012",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Desktop support absence RED",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline --test process_contracts -j 4",
+    "exit_code": 101,
+    "expected_exit_code": 101,
+    "status": "PASS_negative",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/desktop-red.log",
+    "log_sha256": "99d2040a0d690e7a80c0a46bf87569ab14ba2ce1e6bfd9604161037ab15daa1b",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Desktop shared contracts",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline --test process_contracts -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/desktop-green.log",
+    "log_sha256": "03445d661c6dc5274d21e343404bc0f8af18374f439671b1bfcac1028458a47d",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Initial full default environment miss",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-fail-fast -j 4",
+    "exit_code": 101,
+    "expected_exit_code": 0,
+    "status": "MISS_environment_preserved",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-full-default.log",
+    "log_sha256": "25b1e123119ffe806e1db113286c57841abfe5ee31781dbaeab6eea0c1e323e3",
+    "historical_miss": true,
+    "required_final": false,
+    "superseded_by": "Full default with existing Node PATH"
+  },
+  {
+    "name": "Full default with existing Node PATH",
+    "command": "rtk proxy env PATH=\"/home/raishin/.nvm/versions/node/v24.22.1/bin:$PATH\" cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-fail-fast -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS_after_environment_correction",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-full-default-node-path.log",
+    "log_sha256": "8ca256d798c01aa74d838e9314eb992b73c7a2ecfffa19bddc11bbdeaa94c547",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Full no-default with existing Node PATH",
+    "command": "rtk proxy env PATH=\"/home/raishin/.nvm/versions/node/v24.22.1/bin:$PATH\" cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-default-features --no-fail-fast -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-full-no-default-node-path.log",
+    "log_sha256": "a8ddb3dffb07b94e1871a800bd86d5bff40e27b8f26888066efccd7545544558",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Full Desktop regression",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/desktop-full.log",
+    "log_sha256": "12cab5104311018baeeca7b7a319b8dd15d2ce93dd2dd8a02b7a406fc3f5db70",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Desktop strict explicit-native lint",
+    "command": "rtk proxy cargo +stable clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline --all-targets --test native_smoke -j 4 -- -D warnings",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/desktop-clippy-final.log",
+    "log_sha256": "36f9ba36934d9cd030b59b738c04c1e817954799aa5055e7bf40ca1b2139b104",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Initial repository secret-shaped false positive",
+    "command": "rtk proxy env PATH=\"/home/raishin/.nvm/versions/node/v24.22.1/bin:$PATH\" /home/raishin/.nvm/versions/node/v24.22.1/bin/node /home/raishin/.nvm/versions/node/v24.22.1/lib/node_modules/npm/bin/npm-cli.js run validate",
+    "exit_code": 1,
+    "expected_exit_code": 0,
+    "status": "MISS_approved_repair_followed",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/repository-validate.log",
+    "log_sha256": "7ca008ac77f79dcc4a251e4aca043696726006cc77fa5afae10952e7b75e47a4",
+    "historical_miss": true,
+    "required_final": false,
+    "superseded_by": "Final repository validation"
+  },
+  {
+    "name": "Final repository validation",
+    "command": "rtk proxy env PATH=\"/home/raishin/.nvm/versions/node/v24.22.1/bin:$PATH\" /home/raishin/.nvm/versions/node/v24.22.1/bin/node /home/raishin/.nvm/versions/node/v24.22.1/lib/node_modules/npm/bin/npm-cli.js run validate",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/repository-validate-final.log",
+    "log_sha256": "2b230a7e39059664972ea1e605c1bf1cdb9fb616625f585a05846f741211f833",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "TUI normal graph",
+    "command": "rtk proxy python3 tools/vfa-tui/tests/check_feature_boundary.py --manifest-path tools/vfa-tui/Cargo.toml --self-test",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-boundary.log",
+    "log_sha256": "be3b5eb90f136d251e75cb3db4d4475a034c219d7431f4ebdebcd53ea67f611c",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Desktop normal graph",
+    "command": "rtk proxy python3 tools/vfa-tui/tests/check_feature_boundary.py --manifest-path tools/vfa-tui/Cargo.toml --consumer-manifest tools/vfa-desktop/Cargo.toml --self-test",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/desktop-boundary.log",
+    "log_sha256": "be3b5eb90f136d251e75cb3db4d4475a034c219d7431f4ebdebcd53ea67f611c",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "Structural spec and DAG",
+    "command": "rtk proxy python3 .kiro/specs/gpui-desktop/verify.py --tasks --self-test",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/spec-check.log",
+    "log_sha256": "0a40523a6623cba52f75e60ab8751b598d399f371edfb81f563c168852c9b2d3",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "TUI process default",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --test process_contracts -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-default.log",
+    "log_sha256": "cae605217e1e338524926ad67e45366052b7a8f250828d1df6688ded074abda4",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "TUI strict lint default",
+    "command": "rtk proxy cargo +stable clippy --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --all-targets -j 4 -- -D warnings",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-clippy-final-default.log",
+    "log_sha256": "38215a54fbfafe674655401617e9a294e0aaed75e7832b8934cbb47c209ed543",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "TUI process no-default",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-default-features --test process_contracts -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-no-default.log",
+    "log_sha256": "89bc0476bd46592cf405070dc4545a964cd43abed132f2a9bf5aa4499b829999",
+    "historical_miss": false,
+    "required_final": true
+  },
+  {
+    "name": "TUI strict lint no-default",
+    "command": "rtk proxy cargo +stable clippy --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-default-features --all-targets -j 4 -- -D warnings",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-process-dual-lock/results/tui-clippy-final-no-default.log",
+    "log_sha256": "062324933239479c9e8b946f92f7e5fc0072976a2492ca03154a96c43052dc02",
+    "historical_miss": false,
+    "required_final": true
+  }
+]

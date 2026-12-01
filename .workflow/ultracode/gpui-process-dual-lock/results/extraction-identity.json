@@ -1,0 +1,6 @@
+{
+  "existing_four_synchronous_oracles_token_identical": true,
+  "oracle_tokens_sha256": "11abb4e71ee251590f0b3c2947d283bf2770a27cb31aaca3fc7af404c25626a6",
+  "protected_production_helper_manifests_locks_unchanged": true,
+  "canonical_shared_formatter": "TUI edition 2021; Desktop skip attribute only prevents reformatting this foreign module; both formatter checks pass"
+}

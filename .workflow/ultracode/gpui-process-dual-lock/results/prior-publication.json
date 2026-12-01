@@ -1,0 +1,12 @@
+{
+  "branch": "feature/gpui-desktop-alpha",
+  "compose_commit": "4b90c5d341a39a4a40f060c258619c462a909d63",
+  "bridge_commit": "75bc8a1c679876801bd1f5a129bbd6efe9288ace",
+  "push_exit_code": 0,
+  "remote_readback_expected": "75bc8a1c679876801bd1f5a129bbd6efe9288ace",
+  "staged_real_password_matches": 0,
+  "note": "Publication lint first missed Node on PATH; rerun via existing absolute Node v24.22.1 passed without install. New evidence EOF whitespace fixed before commit.",
+  "remote_readback_observed": "75bc8a1c679876801bd1f5a129bbd6efe9288ace",
+  "remote_matches_prior_published_commit": true,
+  "approved_compose_repair_local_commit": "3229ba59cec8371bd9f7fd3ab50d435902b3bb5a"
+}

@@ -1,0 +1,90 @@
+[
+  {
+    "name": "relocated-positive",
+    "command_argv": [
+      "cargo",
+      "+stable",
+      "test",
+      "--manifest-path",
+      "/tmp/vfa process \u03a9 space 0cb7wffj/tools/vfa-desktop/Cargo.toml",
+      "--locked",
+      "--offline",
+      "--test",
+      "process_contracts",
+      "-j",
+      "4"
+    ],
+    "working_directory": "/tmp",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "expected_signal": "4 passed; 0 failed; 0 ignored",
+    "passed": true,
+    "log_sha256": "3ac00f9475367e907630d4675860768c6721c78e4f1ebe14a524a0f09ed1fcc5"
+  },
+  {
+    "name": "wrong-helper-argv",
+    "command_argv": [
+      "cargo",
+      "+stable",
+      "test",
+      "--manifest-path",
+      "/tmp/vfa process \u03a9 space 0cb7wffj/tools/vfa-desktop/Cargo.toml",
+      "--locked",
+      "--offline",
+      "--test",
+      "process_contracts",
+      "-j",
+      "4"
+    ],
+    "working_directory": "/tmp",
+    "exit_code": 101,
+    "expected_exit_code": 101,
+    "expected_signal": "assertion `left == right` failed",
+    "passed": true,
+    "log_sha256": "74bbdb47b86abad6c6e5ab35b8152fc2f4bca42d255cd3c7edb20ff05985c8a4"
+  },
+  {
+    "name": "missing-helper",
+    "command_argv": [
+      "cargo",
+      "+stable",
+      "test",
+      "--manifest-path",
+      "/tmp/vfa process \u03a9 space 0cb7wffj/tools/vfa-desktop/Cargo.toml",
+      "--locked",
+      "--offline",
+      "--test",
+      "process_contracts",
+      "-j",
+      "4"
+    ],
+    "working_directory": "/tmp",
+    "exit_code": 101,
+    "expected_exit_code": 101,
+    "expected_signal": "selected helper source is missing",
+    "passed": true,
+    "log_sha256": "3254c7a9bd42fe3024e27e6ea5bb85c94e2823df2df39f26bfafa747f20e9fc9"
+  },
+  {
+    "name": "finite-oversized-capture",
+    "command_argv": [
+      "cargo",
+      "+stable",
+      "test",
+      "--manifest-path",
+      "/tmp/vfa process \u03a9 space 0cb7wffj/tools/vfa-desktop/Cargo.toml",
+      "--locked",
+      "--offline",
+      "--test",
+      "process_contracts",
+      "-j",
+      "4"
+    ],
+    "working_directory": "/tmp",
+    "exit_code": 101,
+    "expected_exit_code": 101,
+    "expected_signal": "finite fixture capture exceeded its bound",
+    "passed": true,
+    "log_sha256": "3676248fb2aa8c2e5d0466fa86e3fd3722c6f5cbb086f5908cd0f24febccaf71"
+  }
+]

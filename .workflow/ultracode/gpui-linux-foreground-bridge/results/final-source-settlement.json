@@ -1,0 +1,60 @@
+{
+  "native_artifacts": [
+    {
+      "scenario": "bootstrap",
+      "backend": "x11",
+      "record": ".workflow/ultracode/gpui-linux-foreground-bridge/results/final-bootstrap-x11/bootstrap-x11-98539-1795958042326305449.json",
+      "record_sha256": "32e8178c18b5b6e87594a719a54a256fc06afe56dc543b90254674880087ee29",
+      "settled_source_and_binary_match": true,
+      "child_exit_code": 0,
+      "painted_quads": 6
+    },
+    {
+      "scenario": "bootstrap",
+      "backend": "wayland",
+      "record": ".workflow/ultracode/gpui-linux-foreground-bridge/results/final-bootstrap-wayland/bootstrap-wayland-98699-1795958047472230126.json",
+      "record_sha256": "29aab6ee68bbfda178b3656a047df143170ef1dd33a22ba96009256f27a1e7fa",
+      "settled_source_and_binary_match": true,
+      "child_exit_code": 0,
+      "painted_quads": 10
+    },
+    {
+      "scenario": "bridge",
+      "backend": "x11",
+      "record": ".workflow/ultracode/gpui-linux-foreground-bridge/results/final-bridge-x11/bridge-x11-98861-1795958052457136398.json",
+      "record_sha256": "b4d65ef13d78c0e3d90945fd943d6df985de66755a37bd2f80d6ac94a017809c",
+      "settled_source_and_binary_match": true,
+      "child_exit_code": 0,
+      "painted_quads": 6
+    },
+    {
+      "scenario": "bridge",
+      "backend": "wayland",
+      "record": ".workflow/ultracode/gpui-linux-foreground-bridge/results/final-bridge-wayland/bridge-wayland-98959-1795958057388660162.json",
+      "record_sha256": "d23c8af57e9e96978f5e2c439cbccc11dc09d5deac9ee2020b0267888f6e88a9",
+      "settled_source_and_binary_match": true,
+      "child_exit_code": 0,
+      "painted_quads": 10
+    }
+  ],
+  "native_bound_hashes": {
+    "binary_sha256": "1e60e0a9d42e296d44abfbe51b93b5e121f21237e347c779c0dfb76c51f25063",
+    "lockfile_sha256": "e3cf2952b825307b739c17a5abb88571e565a5b83af65e3b892719dd25b31aa5",
+    "bootstrap_source_sha256": "850e758b96fedd325ad1906e45323a8009d8ce89ed6922fa35ba10acfa225964",
+    "bridge_source_sha256": "913e3f5ae818a1902b3a18325a16a2023dbd380c8a562bcb0b88c24d129905b2",
+    "toolkit_provenance_sha256": "6ecf254c071533eaed810b5e7353a3391051f617055cbe5b22b52a4af13665ed"
+  },
+  "source_hashes": {
+    "tools/vfa-desktop/src/engine_bridge.rs": "913e3f5ae818a1902b3a18325a16a2023dbd380c8a562bcb0b88c24d129905b2",
+    "tools/vfa-desktop/src/lib.rs": "850e758b96fedd325ad1906e45323a8009d8ce89ed6922fa35ba10acfa225964",
+    "tools/vfa-desktop/tests/bridge.rs": "9826396c58af9807546245f61e7fb01321ec681a13d3cdf2fea3fd2de02afc60",
+    "tools/vfa-desktop/tests/native_smoke.rs": "c9709a830094aece686df15771deb0a76258f543c9d810133c1201569b76a22b",
+    "tools/vfa-desktop/Cargo.toml": "911db4f0cb3d9392ffae8701bc9808ff2115f15ff6e77cdc65f87e37ad823135",
+    "tools/vfa-desktop/Cargo.lock": "e3cf2952b825307b739c17a5abb88571e565a5b83af65e3b892719dd25b31aa5",
+    "tools/vfa-tui/Cargo.toml": "4d6465d57528f96c878b3036381df2336ae3988c384d3107ce65bc508d59b256",
+    "tools/vfa-tui/Cargo.lock": "a64b4b039631d720e18399746c0294ad1640c22364185c0edfd7a3a24fffabcb",
+    ".kiro/specs/gpui-desktop/requirements.md": "490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160",
+    ".kiro/specs/gpui-desktop/design.md": "33a22ec84e2c376dd1e6aa627b72bf1a209a1773832c7fc3e417e2aa583699d0"
+  },
+  "full_native_tasks_complete": false
+}
