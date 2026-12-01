@@ -275,6 +275,7 @@ function start() {
   const nearest = Array.from({ length: providers }, () => new Vector3());
   const nodeWorld = Array.from({ length: providers }, () => new Vector3());
   let running = false;
+  let rafId = 0;
   let last = performance.now();
   let time = 0;
 
@@ -339,17 +340,22 @@ function start() {
     scene.getObjectByName("dust").rotation.y = time * 0.01;
 
     renderer.render(scene, camera);
-    requestAnimationFrame(frame);
+    rafId = requestAnimationFrame(frame);
   };
 
+  // Exactly one loop may exist. pause() cancels the queued frame: a browser
+  // holds rAF callbacks while the tab is hidden and fires them on return, so
+  // a flag alone let each hide/show cycle start one more concurrent loop.
   const play = () => {
     if (running) return;
     running = true;
     last = performance.now();
-    requestAnimationFrame(frame);
+    rafId = requestAnimationFrame(frame);
   };
   const pause = () => {
     running = false;
+    if (rafId !== 0) cancelAnimationFrame(rafId);
+    rafId = 0;
   };
 
   let onScreen = true;

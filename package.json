@@ -41,8 +41,9 @@
     "install:codex-home": "node scripts/install-codex-home.mjs",
     "manifest:write": "python3 tests/validate-skill-manifest.py --write",
     "docs-data:write": "node scripts/generate-docs-data.mjs",
-    "docs-site:build": "node _frontend/build.mjs",
-    "docs-site:serve": "node _frontend/build.mjs && bundle exec jekyll serve --baseurl \"\" --livereload",
+    "docs-site:install": "npm ci --prefix _frontend --ignore-scripts --no-audit --no-fund",
+    "docs-site:build": "node scripts/generate-docs-data.mjs && node _frontend/build.mjs",
+    "docs-site:serve": "npm run docs-site:build && bundle exec jekyll serve --baseurl \"\" --livereload",
     "manifest:check": "python3 tests/validate-skill-manifest.py",
     "validate:aws": "python3 tests/validate-aws-skill-quality.py && python3 tests/validate-aws-progressive-disclosure.py",
     "validate:catalog": "python3 tests/validate-catalog.py",
@@ -113,8 +114,6 @@
     "validate:tracked-secrets": "python3 tests/validate-tracked-secrets.py"
   },
   "devDependencies": {
-    "@fontsource-variable/inter": "5.3.0",
-    "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@semantic-release/changelog": "7.0.0",
     "@semantic-release/commit-analyzer": "13.0.1",
     "@semantic-release/exec": "7.1.0",
@@ -122,14 +121,9 @@
     "@semantic-release/github": "12.0.11",
     "@semantic-release/npm": "^13.1.5",
     "@semantic-release/release-notes-generator": "14.1.1",
-    "@tailwindcss/cli": "4.3.5",
     "conventional-changelog-conventionalcommits": "10.4.1",
-    "esbuild": "0.28.2",
     "fast-check": "^4.7.0",
-    "mermaid": "12.3.0",
-    "semantic-release": "26.0.1",
-    "tailwindcss": "4.3.5",
-    "three": "0.187.0"
+    "semantic-release": "26.0.1"
   },
   "overrides": {
     "@semantic-release/commit-analyzer": {

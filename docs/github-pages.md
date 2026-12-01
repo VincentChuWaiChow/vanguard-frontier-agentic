@@ -51,8 +51,15 @@ on:
       - "_includes/**"
       - "_frontend/**"
       - "static/**"
+      - "agents/**"
+      - "skills/**"
+      - "catalog/install-roles.json"
+      # ...plus the other inputs of docs/_data/catalog.yml
       - "package.json"
-      - "package-lock.json"
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [master]
   workflow_dispatch:
 ```
 
@@ -83,13 +90,23 @@ Only one deployment runs at a time. In-progress deployments are NOT cancelled to
 
 ### Build Steps
 
-1. **Checkout** - `actions/checkout`
-2. **Configure Pages** - `actions/configure-pages`
-3. **Setup Ruby** - `ruby/setup-ruby` with `ruby-version: 3.3` and bundler caching
-4. **Build site assets** - `actions/setup-node`, then `npm ci --ignore-scripts`, `npm run docs-data:write` (regenerates `docs/_data/catalog.yml` from the same on-disk count contract as the README, `scripts/lib/catalog-counts.mjs`) and `npm run docs-site:build` (Tailwind CSS, JS bundles, fonts into `static/`)
-5. **Build Jekyll** - `bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"`
-6. **Upload artifact** - `actions/upload-pages-artifact` with `path: ./_site`
-7. **Deploy** - `actions/deploy-pages`
+The workflow has two jobs so that third-party build code never runs next to a deploy token:
+
+**`build`** (`contents: read` only)
+
+1. **Checkout** - `actions/checkout` (no persisted credentials)
+2. **Setup Ruby** - `ruby/setup-ruby` with `ruby-version: 3.3` and bundler caching
+3. **Build site assets** - `actions/setup-node`, then `npm run docs-site:install` (`npm ci --prefix _frontend --ignore-scripts`) and `npm run docs-site:build`, which regenerates `docs/_data/catalog.yml` from the README count contract (`scripts/lib/catalog-counts.mjs`) and compiles Tailwind CSS, JS bundles and fonts into `static/`
+4. **Build Jekyll** - `bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"`
+5. **Upload artifact** - `actions/upload-pages-artifact` with `path: ./_site`
+
+**`deploy`** (`pages: write`, `id-token: write`)
+
+1. **Deploy** - `actions/deploy-pages` only; no repository code and no npm packages run here
+
+The site's build dependencies (Tailwind, esbuild, three, Mermaid, fonts) live in `_frontend/package.json` with their own lockfile. The root package, CI and the release job never install them.
+
+Besides doc changes, the push trigger covers the inputs of `docs/_data/catalog.yml` (agents, skills, catalog indexes), so a catalog-only change refreshes the published counts. Release commits carry `[skip ci]`, so the workflow also runs via `workflow_run` after each successful `Release` run on `master`, keeping the published version current.
 
 Pull requests run the same asset and Jekyll build (without deploying) in the `site-build` job of `.github/workflows/docs-quality.yml`, followed by a smoke check that fails on missing pages/assets, blank catalog values, or a site agent count that differs from the README's.
 
@@ -128,7 +145,8 @@ There is no gem theme. The site uses its own layouts:
 | `docs/_data/navigation.yml` | Sidebar and search entries (entries for unbuilt pages are skipped) |
 | `_frontend/` | Tailwind CSS and JavaScript sources, plus `build.mjs` |
 | `static/img/` | Committed images (see `static/img/PROVENANCE.md`) |
-| `static/css`, `static/js`, `static/fonts` | Build output of `npm run docs-site:build` (git-ignored) |
+| `_frontend/package.json` | Isolated build-only dependencies (own lockfile; install with `npm run docs-site:install`) |
+| `static/css`, `static/js`, `static/fonts`, `docs/_data/catalog.yml` | Build output of `npm run docs-site:build` (git-ignored) |
 
 The `exclude` list prevents Jekyll from processing the npm package tree (agents, skills, node_modules, etc.).
 
@@ -142,14 +160,14 @@ The `exclude` list prevents Jekyll from processing the npm package tree (agents,
 - Bundler installed (`gem install bundler`)
 - Node.js 22+ (for `npm run docs-site:build`)
 
-Re-run `npm run docs-site:build` after editing anything in `_frontend/` or adding Tailwind classes to `_layouts/`/`_includes/`.
+Re-run `npm run docs-site:build` after editing anything in `_frontend/`, adding Tailwind classes to `_layouts/`/`_includes/`, or changing the catalog (it regenerates `docs/_data/catalog.yml`, which is not committed).
 
 ### Steps
 
 ```bash
-# Install gems and Node dependencies
+# Install gems and the site's isolated Node build dependencies
 bundle install
-npm ci
+npm run docs-site:install
 
 # Compile CSS/JS/fonts into static/, then serve with live reload
 npm run docs-site:serve
@@ -162,8 +180,7 @@ Use `--baseurl ""` locally to avoid the `/vanguard-frontier-agentic` prefix.
 ### Using Docker (alternative)
 
 ```bash
-# Build static/ assets on the host first: npm ci && npm run docs-site:build
-# Build static/ assets on the host first: npm ci && npm run docs-site:build
+# Build static/ assets on the host first: npm run docs-site:install && npm run docs-site:build
 docker run --rm -v "$PWD:/srv/jekyll" -p 4000:4000 \
   jekyll/jekyll:4.3 jekyll serve --baseurl ""
 ```

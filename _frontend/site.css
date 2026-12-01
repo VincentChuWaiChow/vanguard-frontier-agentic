@@ -7,7 +7,10 @@
 @import "tailwindcss" source(none);
 @source "../_layouts";
 @source "../_includes";
-@source "./";
+/* Named files, not "./": _frontend/node_modules must never be scanned. */
+@source "./app.js";
+@source "./hero.js";
+@source "./diagrams.js";
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 

@@ -167,7 +167,10 @@ target/
 # Anchored to repo root so it does not match Rust source modules like tools/vfa-tui/src/workspace/
 /workspace/
 
-# Jekyll docs site: build outputs (npm run docs-site:build / jekyll build)
+# Jekyll docs site: build outputs (npm run docs-site:build / jekyll build).
+# docs/_data/catalog.yml is regenerated from the README count contract before
+# every site build, so it is never committed and can never be stale.
+/docs/_data/catalog.yml
 /_site/
 /.jekyll-cache/
 /static/css/

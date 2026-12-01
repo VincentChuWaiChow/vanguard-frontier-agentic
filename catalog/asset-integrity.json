@@ -52535,8 +52535,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "80441ebea8320adb386a26dd21ddc9d71dbeec20b9c346ed2464716188694e80",
-      "bytes": 25229
+      "sha256": "60975b2b48a4eb93a1e2513a418c396e618b45f4090f6f94bc73cacf5562f8f3",
+      "bytes": 25524
     },
     {
       "path": "AGENTS.md",
@@ -52550,8 +52550,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "533b14aa3680faa2eaebefe09424a91eab69d252155b1bf94cf72a97e7213e48",
-      "bytes": 9960
+      "sha256": "45f7c1fad4c613b0aa6127004a4f3c900e1b1e9ec8da5609c07a0c9b2e19d7ed",
+      "bytes": 9860
     },
     {
       "path": ".releaserc.js",
@@ -52559,5 +52559,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "2771de52df4e0322ffd30a82479b233db38271b88359ae33af5950cce93e8e79"
+  "aggregate_sha256": "3a1ce94596fef8a5f15904b974814c6e68539a41669fce5871817f9c751e34f0"
 }

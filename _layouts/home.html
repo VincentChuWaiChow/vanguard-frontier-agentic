@@ -135,7 +135,7 @@
       </div>
       <div data-tabs class="overflow-hidden rounded-2xl border border-line-strong bg-code shadow-2xl shadow-black/30">
         <div class="flex items-center gap-1 border-b border-white/10 px-3 pt-3" role="tablist" aria-label="Install method">
-          {%- assign tabs = "npm|npm install @raishin/vanguard-frontier-agentic;Claude Code|/plugin marketplace add VincentChuWaiChow/vanguard-frontier-agentic;Export CLI|npx vfa-export-agents --platform claude-code --role cloud-security-engineer" | split: ";" -%}
+          {%- assign tabs = "npm|npm install @raishin/vanguard-frontier-agentic;Claude Code|/plugin marketplace add VincentChuWaiChow/vanguard-frontier-agentic;Export CLI|npx -p @raishin/vanguard-frontier-agentic vfa-export-agents --platform claude-code --role cloud-security-engineer" | split: ";" -%}
           {%- for t in tabs -%}{%- assign f = t | split: "|" -%}
           <button type="button" role="tab" id="tab-{{ forloop.index }}" aria-controls="panel-{{ forloop.index }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}" tabindex="{% if forloop.first %}0{% else %}-1{% endif %}" class="rounded-t-lg border-b-2 border-transparent px-3 pb-2.5 pt-1 text-xs font-medium text-[#6b7891] transition hover:text-[#dbe4f3] aria-selected:border-cyan-400 aria-selected:text-[#e6edf7]">{{ f[0] }}</button>
           {%- endfor -%}
