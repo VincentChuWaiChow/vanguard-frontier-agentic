@@ -82,7 +82,7 @@ These are the behaviors that make the difference between passable and trustworth
 Work is finished only when ALL of these hold — in this order, since the integrity manifest must hash the settled tree:
 
 1. Generated files regenerated (`manifest:write:all` / `docs-data:write` / `model-policy:apply` / `mods:write` as applicable to what you touched).
-2. `npm run asset-integrity:write` run **last, on its own** if anything it hashes changed (agents/, plugins/, root files, package.json — see the canonical section below).
+2. `npm run asset-integrity:write` run **last, on its own** if anything it hashes changed (agents/, scripts/, tests/, catalog/, plugins/, the named root files incl. package.json — full list in the canonical section below; workflows are not hashed).
 3. `npm run validate` — zero failures.
 4. `npm run lint:spell` and `npx --yes markdownlint-cli2 "**/*.md" "#node_modules"` — zero failures.
 5. `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in `tools/vfa-tui` — required whenever `tools/vfa-tui/**` changed.
@@ -222,7 +222,7 @@ This repo supports multiple harnesses without pretending they are identical.
 
 ## Asset integrity (canonical reference)
 
-`catalog/asset-integrity.json` holds SHA256 hashes of all tracked assets. If any file in `agents/`, `plugins/`, `.github/plugin/`, `mods/`, `package.json`, or a root file changes and the manifest is not refreshed, the `validate:asset-integrity` gate fails and blocks release automation. Regenerate it whenever you add/move/remove agents, plugins, skills or mods; change `catalog/mods.json`; edit `.github/workflows/release.yml`; or change any root-level file (README.md, AGENTS.md, CLAUDE.md, package.json, …):
+`catalog/asset-integrity.json` holds SHA256 hashes of the trust surface defined by `TREES` and `ROOT_FILES` in `tests/validate-asset-integrity.py` (that list is canonical, this is a summary): the trees `agents/`, `rules/`, `mcp/`, `mods/`, `schemas/`, `catalog/`, `scripts/`, `tests/`, `powers/`, `plugins/`, `.claude-plugin/`, `.cursor-plugin/`, `.github/plugin/`, `.agents/plugins/`, and the named root files README.md, SECURITY.md, LICENSE, CONTRIBUTING.md, CODE_OF_CONDUCT.md, CLAUDE.md, AGENTS.md, GEMINI.md, package.json and .releaserc.js. If any of those changes and the manifest is not refreshed, the `validate:asset-integrity` gate fails and blocks release automation. Skill changes reach it through `catalog/skill-manifest.json`. Other root files (`_config.yml`, `index.md`, `Gemfile`) and `.github/workflows/` are **not** hashed — editing a workflow needs no refresh. Regenerate after any change to a covered path:
 
 ```bash
 python3 tests/validate-asset-integrity.py --write   # or: npm run asset-integrity:write
