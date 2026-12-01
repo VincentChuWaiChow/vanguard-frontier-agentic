@@ -7,6 +7,7 @@
 </head>
 <body class="min-h-dvh bg-canvas text-fg">
 <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-black">Skip to content</a>
+{%- assign built_urls = site.pages | map: "url" -%}
 {% include topbar.html %}
 {%- assign cat = site.data.catalog -%}
 
@@ -187,8 +188,7 @@
           <p class="flex items-center gap-2 text-sm font-semibold">{% include icon.html name=section.icon class="size-4 text-accent" %}{{ section.title }}</p>
           <ul class="mt-4 space-y-2 text-sm">
             {%- for item in section.items limit: 6 -%}
-              {%- assign target = site.pages | where: "url", item.url | first -%}
-              {%- if target -%}<li><a class="text-muted transition hover:text-fg" href="{{ item.url | relative_url }}">{{ item.title }}</a></li>{%- endif -%}
+              {%- if built_urls contains item.url -%}<li><a class="text-muted transition hover:text-fg" href="{{ item.url | relative_url }}">{{ item.title }}</a></li>{%- endif -%}
             {%- endfor -%}
           </ul>
         </div>

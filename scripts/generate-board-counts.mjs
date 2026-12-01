@@ -60,6 +60,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { computeGateCounts } from "./lib/catalog-counts.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const check = process.argv.includes("--check");
@@ -176,33 +177,10 @@ function jsonLen(rel, pick) {
   return Array.isArray(v) ? v.length : Object.keys(v).length;
 }
 
-const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
-// Gates = the distinct validate:* scripts the `validate` chain actually runs.
-// Counting the chain rather than every validate:* key means a script that
-// exists but was never wired in is not advertised as an enforced gate.
-const gateCount = new Set(
-  (pkg.scripts?.validate ?? "").match(/validate:[a-z0-9-]+/g) ?? [],
-).size;
-
-const fixturesDir = path.join(repoRoot, "tests", "fixtures");
-const maestroCount = fs.existsSync(fixturesDir)
-  ? fs.readdirSync(fixturesDir).filter((d) => d.endsWith("-maestro-routing")).length
-  : 0;
-
-// Scenarios = what validate-maestro-routing.py counts: every inputs/*.json in a
-// *-maestro-routing directory that has a taxonomy.json (it skips the rest).
-const scenarioCount = fs.existsSync(fixturesDir)
-  ? fs
-      .readdirSync(fixturesDir)
-      .filter((d) => d.endsWith("-maestro-routing"))
-      .filter((d) => fs.existsSync(path.join(fixturesDir, d, "taxonomy.json")))
-      .map((d) => path.join(fixturesDir, d, "inputs"))
-      .filter((dir) => fs.existsSync(dir))
-      .reduce(
-        (sum, dir) => sum + fs.readdirSync(dir).filter((f) => f.endsWith(".json")).length,
-        0,
-      )
-  : 0;
+// Gates, maestros and scenarios: shared definitions in scripts/lib/catalog-counts.mjs
+// (also used by generate-docs-data.mjs for the Jekyll site).
+const { gates: gateCount, maestros: maestroCount, scenarios: scenarioCount } =
+  computeGateCounts(repoRoot);
 
 const globals = {
   agents: agentMeta.length,

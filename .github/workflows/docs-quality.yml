@@ -80,7 +80,6 @@ jobs:
           if grep -rlE '\*\* (skills|agents|providers)|\{\{ *site\.' _site --include='*.html'; then
             echo "::error::unrendered or blank catalog values in built HTML"; exit 1
           fi
-          # The site must show the same agent count as the gated README.
-          readme_agents=$(grep -oE '<!-- count:agents -->[0-9]+' README.md | head -1 | grep -oE '[0-9]+$')
-          grep -q "data-count=\"${readme_agents}\"" _site/index.html \
-            || { echo "::error::site agent count differs from README (${readme_agents})"; exit 1; }
+          # No README cross-check needed: catalog.yml and the README counts both
+          # come from scripts/lib/catalog-counts.mjs, and validate:readme-counts
+          # already gates the README against it.

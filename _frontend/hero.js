@@ -17,6 +17,7 @@ import {
   LineSegments,
   PerspectiveCamera,
   Points,
+  Quaternion,
   Scene,
   ShaderMaterial,
   Vector3,
@@ -179,7 +180,7 @@ function start() {
     g.setAttribute("position", new BufferAttribute(pts, 3));
     const line = gradientLines(g, 0.28);
     line.rotation.set(...ring.tilt);
-    ring.object = line;
+    ring.quat = new Quaternion().setFromEuler(line.rotation);
     rig.add(line);
   });
 
@@ -200,6 +201,7 @@ function start() {
   rig.add(packetPoints);
 
   // Deep field of dust.
+  let dust;
   {
     const n = 1400;
     const p = new Float32Array(n * 3);
@@ -214,8 +216,7 @@ function start() {
       col.copy(CYAN).lerp(VIOLET, rand()).multiplyScalar(0.5 + rand() * 0.5).toArray(c, i * 3);
       s[i] = 0.8 + rand() * 1.6;
     }
-    const dust = pointCloud(p, c, s, 0.55);
-    dust.name = "dust";
+    dust = pointCloud(p, c, s, 0.55);
     scene.add(dust);
   }
 
@@ -273,6 +274,10 @@ function start() {
 
   const tmp = new Vector3();
   const nearest = Array.from({ length: providers }, () => new Vector3());
+  // Every third unique shell vertex is a candidate routing endpoint.
+  const sampledVerts = coreVerts.filter((_, k) => k % 3 === 0);
+  const rotatedVerts = sampledVerts.map(() => new Vector3());
+  const shellQuat = new Quaternion();
   const nodeWorld = Array.from({ length: providers }, () => new Vector3());
   let running = false;
   let rafId = 0;
@@ -298,35 +303,43 @@ function start() {
     const pulse = 1 + Math.sin(time * 1.6) * 0.025;
     shell.scale.setScalar(pulse);
 
-    // Orbit node positions (rig space).
-    orbitNodes.forEach((n, i) => {
+    // Orbit node positions (rig space). Ring tilts are constant: quaternions
+    // are built once at setup (ringQuat), not from Euler angles per node.
+    for (let i = 0; i < providers; i++) {
+      const n = orbitNodes[i];
       const a = n.phase + time * n.ring.speed;
       tmp.set(Math.cos(a) * (n.ring.r + n.jitter), 0, Math.sin(a) * (n.ring.r + n.jitter));
-      tmp.applyEuler(n.ring.object.rotation);
+      tmp.applyQuaternion(n.ring.quat);
       tmp.toArray(orbitPos, i * 3);
       nodeWorld[i].copy(tmp);
-    });
+    }
     orbitPoints.geometry.attributes.position.needsUpdate = true;
+
+    // Rotate the sampled core vertices once per frame (not once per node).
+    shellQuat.setFromEuler(shell.rotation);
+    for (let j = 0; j < sampledVerts.length; j++) {
+      rotatedVerts[j].copy(sampledVerts[j]).applyQuaternion(shellQuat).multiplyScalar(pulse);
+    }
 
     // Nearest rotated core vertex per node -> routing link.
     for (let i = 0; i < providers; i++) {
       let best = 0;
       let bestD = Infinity;
-      for (let k = 0; k < coreVerts.length; k += 3) {
-        tmp.copy(coreVerts[k]).applyEuler(shell.rotation).multiplyScalar(pulse);
-        const d = tmp.distanceToSquared(nodeWorld[i]);
+      for (let j = 0; j < rotatedVerts.length; j++) {
+        const d = rotatedVerts[j].distanceToSquared(nodeWorld[i]);
         if (d < bestD) {
           bestD = d;
-          best = k;
+          best = j;
         }
       }
-      nearest[i].copy(coreVerts[best]).applyEuler(shell.rotation).multiplyScalar(pulse);
+      nearest[i].copy(rotatedVerts[best]);
       nodeWorld[i].toArray(linkPos, i * 6);
       nearest[i].toArray(linkPos, i * 6 + 3);
     }
     links.geometry.attributes.position.needsUpdate = true;
 
-    packets.forEach((pk, i) => {
+    for (let i = 0; i < packetCount; i++) {
+      const pk = packets[i];
       pk.t += pk.v * dt;
       if (pk.t >= 1) {
         pk.t = 0;
@@ -334,10 +347,10 @@ function start() {
       }
       tmp.copy(nodeWorld[pk.node]).lerp(nearest[pk.node], pk.t * pk.t);
       tmp.toArray(packetPos, i * 3);
-    });
+    }
     packetPoints.geometry.attributes.position.needsUpdate = true;
 
-    scene.getObjectByName("dust").rotation.y = time * 0.01;
+    dust.rotation.y = time * 0.01;
 
     renderer.render(scene, camera);
     rafId = requestAnimationFrame(frame);

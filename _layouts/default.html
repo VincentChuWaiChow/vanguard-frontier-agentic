@@ -9,13 +9,14 @@
 <div class="pointer-events-none fixed left-1/2 top-[-18rem] -z-10 h-[36rem] w-[60rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,var(--glow),transparent)]"></div>
 {% include topbar.html %}
 
+{%- comment -%} URLs of built pages: nav entries for anything else are skipped (sidebar, footer, prev/next). {%- endcomment -%}
+{%- assign built_urls = site.pages | map: "url" -%}
 {%- comment -%} Flatten navigation (built pages only) for breadcrumbs and prev/next. {%- endcomment -%}
 {%- assign flat = "" -%}
 {%- assign current_section = nil -%}
 {%- for section in site.data.navigation.sections -%}
   {%- for item in section.items -%}
-    {%- assign target = site.pages | where: "url", item.url | first -%}
-    {%- if target -%}
+    {%- if built_urls contains item.url -%}
       {%- assign flat = flat | append: item.url | append: "|" | append: item.title | append: "|" | append: section.title | append: ";;" -%}
       {%- if item.url == page.url -%}{%- assign current_section = section.title -%}{%- endif -%}
     {%- endif -%}

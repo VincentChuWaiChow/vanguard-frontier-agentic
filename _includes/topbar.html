@@ -8,9 +8,11 @@
       {%- assign primary = "Docs|/docs/;Getting started|/docs/getting-started/;Architecture|/docs/architecture/;Security|/docs/security/" | split: ";" -%}
       {%- for p in primary -%}
         {%- assign pp = p | split: "|" -%}
-        {%- assign active = false -%}
-        {%- if page.url == pp[1] -%}{%- assign active = true -%}{%- endif -%}
-        <a href="{{ pp[1] | relative_url }}" class="rounded-lg px-3 py-1.5 transition-colors {% if active %}text-fg bg-sunk{% else %}text-muted hover:text-fg{% endif %}"{% if active %} aria-current="page"{% endif %}>{{ pp[0] }}</a>
+        {%- if page.url == pp[1] -%}
+        <a href="{{ pp[1] | relative_url }}" class="rounded-lg bg-sunk px-3 py-1.5 text-fg transition-colors" aria-current="page">{{ pp[0] }}</a>
+        {%- else -%}
+        <a href="{{ pp[1] | relative_url }}" class="rounded-lg px-3 py-1.5 text-muted transition-colors hover:text-fg">{{ pp[0] }}</a>
+        {%- endif -%}
       {%- endfor -%}
     </nav>
     <div class="ml-auto flex items-center gap-2">

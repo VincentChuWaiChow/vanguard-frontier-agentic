@@ -8,7 +8,7 @@
 //
 // Run before `jekyll build` / `jekyll serve`:  npm run docs-site:build
 // Deterministic: output depends only on committed sources and the lockfile.
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
@@ -23,22 +23,24 @@ const OUT = join(ROOT, "static");
 for (const dir of ["css", "js", "fonts"]) mkdirSync(join(OUT, dir), { recursive: true });
 
 // 1. Tailwind CSS via the pinned @tailwindcss/cli (no network, no global install).
+//    Runs concurrently with the independent esbuild step below.
 const cliPkgPath = require.resolve("@tailwindcss/cli/package.json");
 const cliPkg = JSON.parse(readFileSync(cliPkgPath, "utf8"));
 const cliBin = typeof cliPkg.bin === "string" ? cliPkg.bin : Object.values(cliPkg.bin)[0];
-const css = spawnSync(
-  process.execPath,
-  [join(dirname(cliPkgPath), cliBin), "-i", join(SRC, "site.css"), "-o", join(OUT, "css", "site.css"), "--minify"],
-  { cwd: ROOT, stdio: ["ignore", "inherit", "pipe"], encoding: "utf8" },
-);
-if (css.status !== 0) {
-  process.stderr.write(css.stderr || "");
-  console.error("docs-site:build: Tailwind CSS compilation failed");
-  process.exit(1);
-}
+const tailwind = new Promise((resolveCss, rejectCss) => {
+  const child = spawn(
+    process.execPath,
+    [join(dirname(cliPkgPath), cliBin), "-i", join(SRC, "site.css"), "-o", join(OUT, "css", "site.css"), "--minify"],
+    { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"] },
+  );
+  child.on("error", rejectCss);
+  child.on("close", (code) =>
+    code === 0 ? resolveCss() : rejectCss(new Error("Tailwind CSS compilation failed")),
+  );
+});
 
 // 2. JavaScript bundles (ES modules, minified, tree-shaken three.js).
-await build({
+const scripts = build({
   entryPoints: { app: join(SRC, "app.js"), hero: join(SRC, "hero.js") },
   outdir: join(OUT, "js"),
   bundle: true,
@@ -50,6 +52,13 @@ await build({
   legalComments: "eof",
   logLevel: "warning",
 });
+
+try {
+  await Promise.all([tailwind, scripts]);
+} catch (err) {
+  console.error(`docs-site:build: ${err.message}`);
+  process.exit(1);
+}
 
 // 3. Fonts.
 const fonts = [

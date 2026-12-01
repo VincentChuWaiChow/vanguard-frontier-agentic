@@ -10,8 +10,7 @@
       <p class="text-xs font-semibold uppercase tracking-[0.12em] text-subtle">{{ section.title }}</p>
       <ul class="mt-4 space-y-2.5 text-sm">
         {%- for item in section.items limit: 5 -%}
-          {%- assign target = site.pages | where: "url", item.url | first -%}
-          {%- if target -%}<li><a class="text-muted transition hover:text-fg" href="{{ item.url | relative_url }}">{{ item.title }}</a></li>{%- endif -%}
+          {%- if built_urls contains item.url -%}<li><a class="text-muted transition hover:text-fg" href="{{ item.url | relative_url }}">{{ item.title }}</a></li>{%- endif -%}
         {%- endfor -%}
       </ul>
     </div>

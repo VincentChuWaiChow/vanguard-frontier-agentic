@@ -71,9 +71,38 @@ export function computeCatalogCounts(repoRoot) {
     roles: roleIds.length,
     rules: Array.isArray(rulesData) ? rulesData.length : 0,
     mcp: Array.isArray(mcpData) ? mcpData.length : 0,
+    ...computeGateCounts(repoRoot),
     providerList: providers,
     roleIds,
     agentsPerProvider,
     skillsPerDirectory,
   };
+}
+
+/**
+ * Validation-gate and maestro-routing counts (shared by generate-board-counts.mjs
+ * and generate-docs-data.mjs):
+ *   gates     = distinct validate:* scripts the `validate` chain actually runs
+ *               (a script that exists but is not wired in is not an enforced gate)
+ *   maestros  = tests/fixtures/*-maestro-routing directories
+ *   scenarios = what validate-maestro-routing.py counts: inputs/*.json in each
+ *               *-maestro-routing directory that has a taxonomy.json
+ *
+ * @param {string} repoRoot absolute path to the repository root
+ */
+export function computeGateCounts(repoRoot) {
+  const pkg = readJson(repoRoot, "package.json");
+  const gates = new Set((pkg.scripts?.validate ?? "").match(/validate:[a-z0-9-]+/g) ?? []).size;
+
+  const fixturesDir = path.join(repoRoot, "tests", "fixtures");
+  const routingDirs = fs.existsSync(fixturesDir)
+    ? fs.readdirSync(fixturesDir).filter((d) => d.endsWith("-maestro-routing"))
+    : [];
+  let scenarios = 0;
+  for (const d of routingDirs) {
+    const inputs = path.join(fixturesDir, d, "inputs");
+    if (!fs.existsSync(path.join(fixturesDir, d, "taxonomy.json")) || !fs.existsSync(inputs)) continue;
+    scenarios += fs.readdirSync(inputs).filter((f) => f.endsWith(".json")).length;
+  }
+  return { gates, maestros: routingDirs.length, scenarios };
 }

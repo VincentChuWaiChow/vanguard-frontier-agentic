@@ -37050,7 +37050,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "5e562eaf3226f4d9560ccb98d47bad0f2a0c2245698e5dadc01f80b16dadaa13",
+      "aggregate_sha256": "6ab5984faa0e16391434741d68d93dbd5d822a4249477b08f8f0c324a00069ca",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37219,13 +37219,13 @@
         },
         {
           "path": "scripts/generate-board-counts.mjs",
-          "sha256": "ee632f94d40af4aa18f93523730e3c83954dede918d3deb437123fda69021d86",
-          "bytes": 13338
+          "sha256": "208f1c59bea2e34c8c534c0c48a7fded90cb8bee7ca36c89ccd3facfb0c4bb42",
+          "bytes": 12430
         },
         {
           "path": "scripts/generate-changelog-counts.mjs",
-          "sha256": "3d31b02bf758fca65dd3ecefefc00e1242d160d3885931d396f912a136b4a2d0",
-          "bytes": 1404
+          "sha256": "e90331ecd10cfb5e7cae7c5cd1320d40eb7f6b8342cf1cc1641802430dcc1022",
+          "bytes": 642
         },
         {
           "path": "scripts/generate-cursor-plugin.mjs",
@@ -37234,8 +37234,8 @@
         },
         {
           "path": "scripts/generate-docs-data.mjs",
-          "sha256": "08ee0f359cd40f1ef8485df668d63d250d66a24db35e57c46e907ff11c8b1e3c",
-          "bytes": 5276
+          "sha256": "e47647196c73b5863b72b2b322fa6f82777934d6fcb6f78ae043fbf42bb157aa",
+          "bytes": 4846
         },
         {
           "path": "scripts/generate-kiro-powers.mjs",
@@ -37254,8 +37254,8 @@
         },
         {
           "path": "scripts/generate-readme-counts.mjs",
-          "sha256": "1e177d4263fdbeb5922cfd2ca8d0ae570c62fb428d6771247af8dc42c59e16d4",
-          "bytes": 14983
+          "sha256": "83f37174707895ff87ab853d93f925e262a436cbef2e5475a7c655b9123bafeb",
+          "bytes": 14755
         },
         {
           "path": "scripts/generate-workflow-catalog.mjs",
@@ -37369,8 +37369,8 @@
         },
         {
           "path": "scripts/lib/catalog-counts.mjs",
-          "sha256": "78b44781dd52689d30e6e0532805f9f4e75c88c3f0179631c22ffc464772b772",
-          "bytes": 2900
+          "sha256": "cf931dc911bae6d4dcdb35c84439f90b35e78db38ae75bb9977cf15db0c05c94",
+          "bytes": 4265
         },
         {
           "path": "scripts/model-policy.mjs",
@@ -52559,5 +52559,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "3a1ce94596fef8a5f15904b974814c6e68539a41669fce5871817f9c751e34f0"
+  "aggregate_sha256": "d06b823131014b7f43d3f9025ba11f53a8aa9cb0ab8c8bd26da74d819f659093"
 }

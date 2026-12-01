@@ -32,22 +32,10 @@ try {
   workflows = [];
 }
 
-// Compute counts
-const providers = counts.providerList;
-const validateScripts = Object.keys(pkg.scripts || {}).filter(k => k.startsWith('validate:'));
+// Directory counts are a different metric from the agent/skill counts above:
+// top-level folders under agents/ and skills/.
 const agentDirs = readdirSync(join(root, 'agents'));
 const skillDirs = readdirSync(join(root, 'skills'));
-const roleIds = counts.roleIds;
-
-// Count maestro routing scenarios from the test output or fixture
-let maestroScenarios = 357; // default
-try {
-  const maestroFixture = readFileSync(join(root, 'tests/fixtures/maestro-routing-scenarios.json'), 'utf8');
-  const scenarios = JSON.parse(maestroFixture);
-  maestroScenarios = Array.isArray(scenarios) ? scenarios.length : 357;
-} catch {
-  // Use default if fixture doesn't exist
-}
 
 // Generate YAML
 // Compute provider taxonomy (categorize providers for documentation)
@@ -88,16 +76,16 @@ providers: ${counts.providers}
 mcp_references: ${counts.mcp}
 rules: ${counts.rules}
 workflows: ${workflows.length}
-install_roles: ${roleIds.length}
-validation_gates: ${validateScripts.length}
+install_roles: ${counts.roles}
+validation_gates: ${counts.gates}
 agent_directories: ${agentDirs.length}
 skill_directories: ${skillDirs.length}
-maestro_scenarios: ${maestroScenarios}
+maestro_scenarios: ${counts.scenarios}
 version: "${pkg.version}"
 
 # Provider list (flat)
 provider_list:
-${providers.map(p => `  - "${p}"`).join('\n')}
+${counts.providerList.map(p => `  - "${p}"`).join('\n')}
 
 # Provider taxonomy (grouped by category with agent counts)
 provider_taxonomy:
@@ -109,7 +97,7 @@ ${workflows.length ? workflows.map(w => `  - name: "${w.name}"\n    phases: ${(w
 
 # Role list
 role_list:
-${roleIds.map(r => `  - "${r}"`).join('\n')}
+${counts.roleIds.map(r => `  - "${r}"`).join('\n')}
 
 # Harness list
 harness_list:
@@ -128,5 +116,5 @@ const outPath = join(outDir, 'catalog.yml');
 writeFileSync(outPath, yaml);
 
 console.log(`OK: wrote ${outPath}`);
-console.log(`  agents=${counts.agents} skills=${counts.skills} providers=${counts.providers} roles=${roleIds.length} gates=${validateScripts.length}`);
+console.log(`  agents=${counts.agents} skills=${counts.skills} providers=${counts.providers} roles=${counts.roles} gates=${counts.gates} scenarios=${counts.scenarios}`);
 
