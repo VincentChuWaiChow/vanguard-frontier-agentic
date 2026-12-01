@@ -1,0 +1,36 @@
+<header class="glass sticky top-0 z-40 border-b border-line">
+  <div class="mx-auto flex h-16 max-w-[90rem] items-center gap-4 px-4 sm:px-6 lg:px-8">
+    <button type="button" class="-ml-1.5 rounded-lg p-1.5 text-muted hover:text-fg lg:hidden" data-drawer-open aria-label="Open navigation" aria-controls="nav-drawer">
+      {% include icon.html name="menu" class="size-5" %}
+    </button>
+    {% include brand.html %}
+    <nav class="ml-6 hidden items-center gap-1 text-sm md:flex" aria-label="Primary">
+      {%- assign primary = "Docs|/docs/;Getting started|/docs/getting-started/;Architecture|/docs/architecture/;Security|/docs/security/" | split: ";" -%}
+      {%- for p in primary -%}
+        {%- assign pp = p | split: "|" -%}
+        {%- if page.url == pp[1] -%}
+        <a href="{{ pp[1] | relative_url }}" class="rounded-lg bg-sunk px-3 py-1.5 text-fg transition-colors" aria-current="page">{{ pp[0] }}</a>
+        {%- else -%}
+        <a href="{{ pp[1] | relative_url }}" class="rounded-lg px-3 py-1.5 text-muted transition-colors hover:text-fg">{{ pp[0] }}</a>
+        {%- endif -%}
+      {%- endfor -%}
+    </nav>
+    <div class="ml-auto flex items-center gap-2">
+      <button type="button" data-cmdk-open class="group hidden h-9 w-60 items-center gap-2 rounded-xl border border-line bg-sunk/60 px-3 text-sm text-subtle transition hover:border-line-strong hover:text-muted sm:flex" aria-label="Search documentation">
+        {% include icon.html name="search" class="size-4" %}
+        <span>Search docs…</span>
+        <span class="kbd ml-auto" data-kbd-mod>⌘K</span>
+      </button>
+      <button type="button" data-cmdk-open class="rounded-lg p-2 text-muted hover:text-fg sm:hidden" aria-label="Search documentation">
+        {% include icon.html name="search" class="size-5" %}
+      </button>
+      <button type="button" data-theme-toggle class="rounded-lg p-2 text-muted transition hover:bg-sunk hover:text-fg" aria-label="Toggle color theme">
+        <span class="hidden dark:inline">{% include icon.html name="sun" class="size-[1.15rem]" %}</span>
+        <span class="dark:hidden">{% include icon.html name="moon" class="size-[1.15rem]" %}</span>
+      </button>
+      <a href="https://github.com/{{ site.repository }}" class="rounded-lg p-2 text-muted transition hover:bg-sunk hover:text-fg" aria-label="GitHub repository" rel="noopener">
+        {% include icon.html name="github" class="size-[1.15rem]" %}
+      </a>
+    </div>
+  </div>
+</header>

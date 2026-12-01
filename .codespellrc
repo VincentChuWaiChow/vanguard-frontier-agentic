@@ -2,7 +2,7 @@
 # Skip generated, vendored, and lock files. ./tools/vfa-tui/target holds Rust
 # build artifacts (generated bindgen.rs, dep .d files) that trip false positives
 # after a local `cargo build`/`cargo test`; CI checks out fresh so never sees them.
-skip = ./.git,./node_modules,./.code-review-graph,./catalog/skill-manifest.json,./package-lock.json,./CHANGELOG.md,*.lock,./tmp,./tools/vfa-tui/target
+skip = ./.git,./node_modules,./.code-review-graph,./catalog/skill-manifest.json,./package-lock.json,./CHANGELOG.md,*.lock,./tmp,./tools/vfa-tui/target,./_frontend/node_modules,./_frontend/package-lock.json,./_site,./.jekyll-cache,./static/css,./static/js,./static/fonts
 # Domain terms codespell flags as typos but are correct in this repo:
 #   aks  - Azure Kubernetes Service
 #   ons  - OCI Notification Service
@@ -34,4 +34,5 @@ skip = ./.git,./node_modules,./.code-review-graph,./catalog/skill-manifest.json,
 #   afterall - beforeAll/afterAll test lifecycle hooks (Jest/CAP integration tests)
 #   ags      - SAP Active Global Support (official SAP support tier acronym)
 #   invokable - Server Actions / functions are "invokable" (standard JS/TS term)
-ignore-words-list = aks,ons,zar,caf,requestor,bu,sme,coo,ot,tupe,ect,createable,opps,iif,optin,vie,abl,mape,auxiliar,blocs,leary,consol,theses,ratatui,aas,ser,afterall,ags,invokable,disjointness,intoto
+#   rouge    - Rouge, Jekyll's syntax highlighter (`syntax_highlighter: rouge` in _config.yml)
+ignore-words-list = rouge,aks,ons,zar,caf,requestor,bu,sme,coo,ot,tupe,ect,createable,opps,iif,optin,vie,abl,mape,auxiliar,blocs,leary,consol,theses,ratatui,aas,ser,afterall,ags,invokable,disjointness,intoto

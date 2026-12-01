@@ -1,0 +1,25 @@
+<footer class="relative mt-24 border-t border-line">
+  <div class="mx-auto grid max-w-[90rem] gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)] lg:px-8">
+    <div>
+      {% include brand.html id="-footer" %}
+      <p class="mt-4 max-w-sm text-sm leading-relaxed text-muted">A curated marketplace for cloud, zero-trust and compliance-aware AI workflows: every asset is validated before merge and every release ships with provenance.</p>
+      <p class="mt-4 font-mono text-xs text-subtle">v{{ site.data.catalog.version }} · Apache-2.0</p>
+    </div>
+    {%- for section in site.data.navigation.sections limit: 3 -%}
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-[0.12em] text-subtle">{{ section.title }}</p>
+      <ul class="mt-4 space-y-2.5 text-sm">
+        {%- for item in section.items limit: 5 -%}
+          {%- if built_urls contains item.url -%}<li><a class="text-muted transition hover:text-fg" href="{{ item.url | relative_url }}">{{ item.title }}</a></li>{%- endif -%}
+        {%- endfor -%}
+      </ul>
+    </div>
+    {%- endfor -%}
+  </div>
+  <div class="border-t border-line">
+    <div class="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-subtle sm:px-6 lg:px-8">
+      <p>Built with Jekyll, Tailwind CSS and Three.js. Imagery generated with Higgsfield.</p>
+      <p><a class="hover:text-fg" href="https://github.com/{{ site.repository }}">GitHub</a> · <a class="hover:text-fg" href="https://github.com/{{ site.repository }}/blob/master/SECURITY.md">Security policy</a></p>
+    </div>
+  </div>
+</footer>

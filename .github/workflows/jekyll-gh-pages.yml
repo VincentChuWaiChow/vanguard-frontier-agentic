@@ -1,6 +1,13 @@
 # Builds the Jekyll documentation site and deploys it to GitHub Pages.
 # Uses the official GitHub Pages deployment workflow with OIDC-based token
 # exchange -- no long-lived credentials are stored in this repository.
+#
+# Two jobs, so third-party build code never runs next to a deploy token:
+#   build  -- contents: read only. Installs the site's isolated build
+#             dependencies (_frontend/, lifecycle scripts disabled), builds,
+#             and uploads the Pages artifact.
+#   deploy -- pages: write + id-token: write. Runs only actions/deploy-pages
+#             on the artifact; no repository code and no npm packages.
 
 name: Deploy Documentation to GitHub Pages
 
@@ -8,14 +15,39 @@ on:
   push:
     branches: [master]
     paths:
+      # Site sources.
       - "docs/**"
       - "_config.yml"
       - "Gemfile"
+      - "Gemfile.lock"
       - "index.md"
+      - "_layouts/**"
+      - "_includes/**"
+      - "_frontend/**"
+      - "static/**"
+      # Inputs to docs/_data/catalog.yml (regenerated on every build), so a
+      # catalog-only change still refreshes the published counts.
+      - "agents/**"
+      - "skills/**"
+      - "catalog/install-roles.json"
+      - "catalog/rules.json"
+      - "catalog/mcp-references.json"
+      - "catalog/workflows.json"
+      - "tests/fixtures/maestro-routing-scenarios.json"
+      - "scripts/generate-docs-data.mjs"
+      - "scripts/lib/catalog-counts.mjs"
+      - "package.json"
+  # The release commit is pushed with [skip ci], so it never fires the push
+  # trigger above. Redeploy after each successful master release instead so
+  # the site shows the released version. workflow_run builds the latest
+  # default-branch commit (trusted code, never a PR head).
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [master]
   workflow_dispatch:
 
-# Top-level least-privilege baseline. Only the deploy job elevates to the
-# minimum scopes required for Pages publishing.
+# Top-level least-privilege baseline. Only the deploy job elevates.
 permissions:
   contents: read
 
@@ -26,7 +58,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: _frontend/package-lock.json
+
+      # docs-site:install = npm ci --prefix _frontend --ignore-scripts.
+      # docs-site:build regenerates docs/_data/catalog.yml from the README
+      # count contract (scripts/lib/catalog-counts.mjs), then compiles the
+      # Tailwind CSS, JS bundles (Three.js hero, Mermaid) and fonts.
+      - name: Build site assets
+        run: |
+          npm run docs-site:install
+          npm run docs-site:build
+
+      - name: Build with Jekyll
+        run: bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"
+        env:
+          JEKYLL_ENV: production
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ./_site
+
+  deploy:
+    needs: build
     runs-on: ubuntu-latest
 
     # Bind the job to the github-pages environment so branch protection rules
@@ -44,34 +120,6 @@ jobs:
       id-token: write
 
     steps:
-      # 1. Checkout repository contents
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # 2. Enable GitHub Pages and retrieve configuration metadata
-      - name: Configure Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
-      # 3. Install Ruby and cache bundled gems for faster builds
-      - name: Setup Ruby
-        uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
-        with:
-          ruby-version: "3.3"
-          bundler-cache: true
-
-      # 4. Build the Jekyll site with production settings
-      - name: Build with Jekyll
-        run: bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"
-        env:
-          JEKYLL_ENV: production
-
-      # 5. Upload the built site as a Pages artifact
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: ./_site
-
-      # 6. Deploy the artifact to GitHub Pages via OIDC
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
