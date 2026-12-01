@@ -1,3 +1,30 @@
+## 🛡️ v3.25.1 — *Provenance · Policy · Portability*
+_Released 2026-12-01_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** Maintenance & hardening.
+
+### 🐛 Bug Fixes
+
+* **vfa-tui:** bump yanked sha2 0.11.2 to 0.11.3 ([`7b730fb`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7b730fbf02698daabd6d15e66fb6efbcdaddd975))
+  cargo-deny's advisories check fails the Gate job on the yanked sha2
+  0.11.2 lock entry (cargo update -p sha2@0.11.2). Lockfile-only change;
+  fmt, clippy -D warnings and cargo test pass.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.25.1
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.25.0...v3.25.1
+
 ## 🛡️ v3.25.0 — *Provenance · Policy · Portability*
 _Released 2026-12-01_
 
