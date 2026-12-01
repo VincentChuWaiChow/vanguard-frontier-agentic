@@ -232,6 +232,16 @@ plugins:
 
 The site has no gem theme: layouts live in `_layouts/` and `_includes/`, and their Tailwind CSS and JavaScript are compiled from `_frontend/` by `npm run docs-site:build`. See [GitHub Pages Setup](../github-pages/) for the full layout.
 
+The site's build tools have their own package, `_frontend/package.json`, with a separate lockfile, so the root package never installs them:
+
+```bash
+npm run docs-site:install   # npm ci --prefix _frontend --ignore-scripts
+npm run docs-site:build     # regenerate docs/_data/catalog.yml, compile CSS/JS/fonts
+npm run docs-site:serve     # build, then jekyll serve with live reload
+```
+
+`docs/_data/catalog.yml` is a build output (git-ignored): `docs-site:build` regenerates it from the same on-disk count contract as the README, so the site's counts always match the README's.
+
 The `exclude` list prevents Jekyll from processing non-documentation directories (agents, skills, node_modules, etc.).
 
 ---
