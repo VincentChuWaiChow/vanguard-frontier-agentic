@@ -77,6 +77,26 @@ they are DRY at the source:
   never obeyed.
 - **No gate weakening, no secrets, no approval authority.**
 
+### How "static review only" is enforced, per harness
+
+The prompt rule above is not enough on its own: in Claude Code and Gemini CLI an agent with
+no `tools` field inherits every parent tool, Bash included. Each adapter therefore carries the
+restriction its harness documents. Whether a harness honours that restriction at runtime is
+vendor behaviour, and this repository has not tested it live.
+
+| Harness | Declared restriction | Evidence (fetched 2026-12-08) |
+|---|---|---|
+| Claude Code | `tools: "Read, Grep, Glob"` | Documented fact: an omitted `tools` field inherits every tool ([sub-agents](https://code.claude.com/docs/en/sub-agents)) |
+| Gemini CLI | `tools:` read_file, grep_search, glob, list_directory | Documented fact: omitted `tools` inherits all parent tools ([subagents](https://geminicli.com/docs/core/subagents/)) |
+| Codex | `[features] shell_tool = false`, and no `sandbox_mode` line | Documented fact: a custom agent can disable `features.shell_tool`; `sandbox_mode` in a custom agent file does not override the parent ([subagents](https://developers.openai.com/codex/subagents)). File edits are limited only by the parent session's sandbox |
+| Cursor | `readonly: true` | Repository observation: verified by this repo as a partial restriction (no file edits or state-changing shell), see `docs/execution-tiers.md` |
+| Copilot | `tools:` read, search, search/codebase | Repository observation only; enforcement unverified here |
+| Kiro IDE / CLI | none | No verified restricting field. The limit is the prompt only |
+| Skills | `allowed-tools` pre-approves; `disallowed-tools: Write Edit NotebookEdit Bash` removes | Documented fact: partial. In the main conversation the removal clears after the next user message ([skills](https://code.claude.com/docs/en/skills)) |
+
+`tests/rust-board-suite` checks the parsed grant in every adapter, with negative probes. It
+does not check prose.
+
 ## Layout and generation
 
 - Canonical structure: `scripts/rust_data/agents/NN-<id>.json` is rendered by

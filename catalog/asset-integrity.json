@@ -34,7 +34,7 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "c4f7c99874b400f3ae7f1d701e2faddaf8e64dd2d14e345f96d9961868e9c3ff",
+      "aggregate_sha256": "405a06e9e82ac88c57cfa0e2ded3ef7da995da74d96e9df571fa41300e2c15de",
       "files": [
         {
           "path": "agents/AGENTS.md",
@@ -30333,8 +30333,8 @@
         },
         {
           "path": "agents/rust/README.md",
-          "sha256": "484c1ce92f1a169febbae146fa163f078c14f114fb5c4dfee42a138d11ad99ee",
-          "bytes": 10669
+          "sha256": "580c95811769448e32063abbf51439ed415d4ea284d30f280c743dc48be282f7",
+          "bytes": 12577
         },
         {
           "path": "agents/rust/rust-application-security-agent/AGENT.md",
@@ -53994,5 +53994,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "be1d3e108f082b41f33efa738042f49cd5877a713fe74860a63132b93bce3e56"
+  "aggregate_sha256": "27aeaace5bb38283a37a8e2dbdc9d6c26a0e521325933978977b86bb3c1acde8"
 }
