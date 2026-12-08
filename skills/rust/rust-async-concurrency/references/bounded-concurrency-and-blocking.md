@@ -44,9 +44,14 @@ If any of the four cannot be named, the system is unbounded at that point.
      `timeout` [RS-ASY-E05];
    - blocking (`std::fs`, synchronous drivers, long hashing): belongs in `spawn_blocking` or a
      dedicated pool, and once started cannot be aborted [RS-ASY-E02].
-5. **Check locks across awaits.** A `std::sync::MutexGuard` held across `.await` blocks the
-   worker thread for everyone and can deadlock with a task that needs the same lock on the
-   same worker. Safe Rust permits this deadlock [RS-ASY-E10].
+5. **Check locks across awaits.** A `std::sync::MutexGuard` held across `.await` keeps the
+   lock while the task is suspended. Any other task that calls `lock()` blocks its worker
+   thread [RS-ASY-E14]. If the holder can only resume on that thread (a `current_thread`
+   runtime, a `LocalSet`, or a starved worker), the two deadlock. Safe Rust permits this
+   deadlock [RS-ASY-E10]. Because the guard is `!Send` [RS-ASY-E12], a future holding it
+   across `.await` is rejected by `tokio::spawn`, which requires `Send` on every runtime
+   flavour. The hazard therefore reaches code through `spawn_local`/`LocalSet` or
+   `block_on`, not through `tokio::spawn`.
 6. **Decide overload behaviour.** Reject (429/503 or `try_send` failure), shed the oldest,
    or wait with a deadline. Unbounded waiting is never the answer for user-sized input.
 7. **Decide shutdown.** Name what happens to each store at shutdown. `JoinSet::abort_all`
@@ -81,8 +86,10 @@ Findings:
 - **Tasks are unbounded too.** The consumer spawns a task per job before acquiring the permit.
   Thousands of tasks park on `acquire_owned`. Each holds its `Job` in memory.
 - **Blocking work on an async worker.** `render_pdf` is synchronous CPU work inside an async
-  task. While it runs, that worker thread polls nothing else, and any `timeout` sharing the
-  worker can fire late [RS-ASY-E05].
+  task. While it runs, that worker thread polls nothing else: a blocking operation on a
+  worker prevents the other tasks on that thread from running [RS-ASY-E14]. By inference
+  (neither source says this about timers specifically), a `timeout` on another task sharing
+  that worker can fire late.
 - **The caller is never told about overload.** `let _ = tx.send(...)` discards the only error
   signal.
 
@@ -101,8 +108,16 @@ let mut set = JoinSet::new();
 while let Some(job) = rx.recv().await {
     let permit = sem.clone().acquire_owned().await?;
     set.spawn_blocking(move || { let _p = permit; render_pdf(job) });
+    while let Some(res) = set.try_join_next() { record(res); } // reap finished entries
 }
+while let Some(res) = set.join_next().await { record(res); }    // drain after close
 ```
+
+The `JoinSet` is itself a store. A finished task, and its output, stays in the set until it
+is joined [RS-ASY-E15], so a long-running consumer that never joins grows the set by one entry
+per job. Reaping with `try_join_next` after each spawn keeps the set close to the permit
+count: the running tasks plus those that finished since the last reap (design reasoning from
+the loop shape, not a documented bound).
 
 What the review still asks for (design judgment unless measured):
 
@@ -147,10 +162,14 @@ durability decision for the domain owner, not a concurrency fix.
 ## 10. Sources and evidence limits
 
 - Unbounded channel memory behaviour: [RS-ASY-E06]. Semaphore fair queue and cancellation:
-  [RS-ASY-E07]. `JoinSet::abort_all` versus drain: [RS-ASY-E08].
+  [RS-ASY-E07]. `JoinSet::abort_all` versus drain: [RS-ASY-E08]. Finished `JoinSet` entries
+  leave the set when joined; `try_join_next` reaps without waiting: [RS-ASY-E15].
 - Blocking tasks cannot be aborted once started; shutdown waits for them, and
   `shutdown_timeout` does not cancel: [RS-ASY-E02] [RS-ASY-E03].
 - Non-yielding futures can overrun `timeout`: [RS-ASY-E05]. Loom scope and limits:
   [RS-ASY-E09]. Deadlock is not prevented by safe Rust: [RS-ASY-E10].
+- Blocking a worker thread prevents other tasks on it from running: [RS-ASY-E14]. A late
+  timer on a neighbouring task is an inference from that row, not a documented guarantee.
+  `std::sync::MutexGuard` is `!Send`: [RS-ASY-E12].
 - No source here establishes the default blocking-pool size or specific capacity numbers.
   Treat them as configuration to read, not facts to assume.

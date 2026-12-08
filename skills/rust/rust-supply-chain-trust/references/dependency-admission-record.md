@@ -49,12 +49,16 @@ question 1 is never recorded as an answer to questions 2 to 5.
 2. **Classify the source.** Registry (crates.io or a named alternate registry), git, or path.
    A git dependency with only a URL uses the latest commit on the default branch. Cargo locks
    that commit in `Cargo.lock` and checks for updates only on `cargo update` [RS-SCT-E07].
-   A `[patch]` entry in the workspace root replaces the source for the whole graph,
-   transitively [RS-SCT-E08].
+   A `[patch]` entry replaces the source for the whole graph, transitively. Look for it in
+   the workspace root `Cargo.toml` and also in `.cargo/config.toml` files and `--config`
+   options used by CI, because Cargo accepts it from both [RS-SCT-E08].
 3. **Classify the build-time role.** A build script is compiled and run before the package is
    built, and it may perform any number of tasks [RS-SCT-E01]. Cargo says build scripts
-   *should not* modify files outside `OUT_DIR`. That is guidance, not enforcement
-   [RS-SCT-E02]. Proc macros run during compilation with the compiler's own resources and
+   *should not* modify files outside `OUT_DIR` [RS-SCT-E02]. The only check in the cited
+   Cargo docs is a `cargo package` step that checks build scripts did not modify source
+   files [RS-SCT-E17]. It runs when the publisher packages the crate, not when a
+   consumer builds it. Treat the rule as guidance during an ordinary build (design judgment).
+   Proc macros run during compilation with the compiler's own resources and
    carry the same security concerns as build scripts [RS-SCT-E03]. Both run code before any
    test does.
 4. **Classify the runtime role.** Is it linked into the shipped binary, dev-only, or
@@ -106,11 +110,16 @@ Analysis:
    service [RS-SCT-E01]. It downloads bytes over the network. No source cited here says
    `Cargo.lock` records or verifies what a build script fetches, so treat the download as
    **unpinned**. The URL can serve different bytes tomorrow.
-3. **Native code outside every crate review.** `rustc-link-lib` links `libaccel.so` into the
-   binary. A crate audit or advisory scan covers the crate's Rust source, not this blob.
+3. **Native code outside every crate review.** `rustc-link-lib` passes the library to
+   rustc's `-l` flag [RS-SCT-E19], and `dylib=accel` links the binary dynamically against
+   `libaccel.so`, a native dynamic library [RS-SCT-E18]. The binary therefore needs that
+   library at runtime (design judgment about dynamic linking). The library must be shipped and
+   found alongside the binary, so inventory it separately. A crate audit or advisory scan
+   covers the crate's Rust source, not this blob.
 4. **Proc-macro exposure.** `img-accel-macros` runs inside the compiler with its file access
    [RS-SCT-E03]. A compromise reaches developer workstations and CI credentials before any
-   test runs. That is a `safe-to-run` concern, separate from `safe-to-deploy` [RS-SCT-E14].
+   test runs. That is a `safe-to-run` concern. Because the macro's output ships in the
+   service, the code it generates also falls under `safe-to-deploy` [RS-SCT-E14].
 5. **No owner, no record.** Nobody owns the decision, so nobody will notice a new upstream
    release that changes the URL.
 
@@ -124,7 +133,7 @@ vet green as well (see `audit-trust-and-exemptions.md`). The fix is an explicit 
 |---|---|
 | Source / version | crates.io, `img-accel 0.4.2`, `img-accel-macros 0.4.2` (from `Cargo.lock`) |
 | Purpose | Faster thumbnail decoding; alternative: existing pure-Rust decoder |
-| Runtime / build role | Runtime: links `libaccel.so`. Build: build script with network fetch; proc-macro |
+| Runtime / build role | Runtime: dynamically linked against `libaccel.so`, which must ship beside the binary. Build: build script with network fetch; proc-macro |
 | Exposure | Features enabled on it per `cargo tree -e features -i img-accel`; targets affected |
 | Evidence | Advisory scan (Q1); policy result (Q2); audit or exemption entry (Q3); license evidence |
 | Exceptions | Each with reason, scope, expiry, and approver |
@@ -169,11 +178,14 @@ environment and supplies the output.
 
 ## 10. Sources and evidence limits
 
-- Build scripts run before the package build and may do anything; `OUT_DIR` rule is guidance:
-  [RS-SCT-E01] [RS-SCT-E02]. Proc macros run with the compiler's resources: [RS-SCT-E03].
+- Build scripts run before the package build and may do anything; the `OUT_DIR` rule:
+  [RS-SCT-E01] [RS-SCT-E02]. Package-time source-modification check: [RS-SCT-E17]. Proc
+  macros run with the compiler's resources: [RS-SCT-E03].
+- `rustc-link-lib` and the `dylib` link kind: [RS-SCT-E19] [RS-SCT-E18]. That a dynamically
+  linked library must be present at runtime is design judgment, not a cited fact.
 - Feature unification, resolver 2 separation, and `cargo tree` inspection: [RS-SCT-E04]
   [RS-SCT-E05] [RS-SCT-E06]. Git locking and `[patch]` scope: [RS-SCT-E07] [RS-SCT-E08].
-- `safe-to-run` versus `safe-to-deploy` criteria: [RS-SCT-E14].
+- `safe-to-run` versus `safe-to-deploy` criteria, including generated code: [RS-SCT-E14].
 - Not established by any source here: how RustSec, `cargo audit`, or `cargo deny` match
   advisories or evaluate licenses (design judgment only); whether any tool records bytes a
   build script downloads; and any legal conclusion about a license.

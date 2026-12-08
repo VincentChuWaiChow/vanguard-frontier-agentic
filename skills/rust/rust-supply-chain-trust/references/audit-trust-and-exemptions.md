@@ -28,24 +28,34 @@ Every crate in the resolved graph falls into exactly one row, and the review sta
 
 | Status | Meaning | What must be recorded |
 |---|---|---|
-| Audited by us | An entry in our `audits.toml` meets the required criteria | Auditor, criteria, version or delta |
+| Audited by us | A per-version or delta audit entry in our `audits.toml` meets the required criteria | Auditor, criteria, version or delta |
+| Wildcard audit | A `[[wildcard-audits.<crate>]]` entry certifies any version published by one crates.io account between `start` and `end`. It vouches for that publisher's release process, not for reviewed contents [RS-SCT-E20] | Who certified, the `user-id`, criteria, the `start`/`end` window, and why that release process is trusted |
 | Audited by a trusted import | An imported audit meets the criteria | Who decided to trust that source, and when |
 | Exempted | Used despite missing required audits [RS-SCT-E13] | Reason, owner, and a plan to reduce it |
+| Trusted publisher | A `[[trusted.<crate>]]` entry in our `audits.toml` certifies releases by who published them, not by a code review [RS-SCT-E15] [RS-SCT-E16] | Who added the publisher, the crates.io `user-id`, criteria, and the `start`/`end` window |
+| Requirement removed by policy | A `[policy]` entry sets `dependency-criteria` for this dependency to the empty set, so it needs no audit where that crate uses it [RS-SCT-E15] | Reason, owner, and scope; treat it like an exemption |
 | Not auditable by the tool | Root, path, git, or non-crates.io registry node [RS-SCT-E12] | Who reviews it instead |
 
-A green `cargo vet` run proves only that each crate is in one of these rows. It does not say
-which row, and only the first two involve a review.
+A green `cargo vet` run proves only that each crate falls into one of these rows. It does not
+say which row, and only the two audit rows involve a code review. Wildcard audits,
+trusted-publisher entries and policy-removed requirements do not: a wildcard audit covers
+versions nobody has read yet [RS-SCT-E20]. Wildcard and trusted-publisher entries sit in our own
+`audits.toml`, so a count of "entries in `audits.toml`" overstates what was reviewed unless they
+are separated.
 
 ## 4. Decision procedure
 
 1. **Count the exemptions and date them.** `cargo vet init` adds every existing dependency to
    the exemptions table instead of requiring audits [RS-SCT-E10] [RS-SCT-E11]. Separate the
    initial bulk from exemptions added later. A later exemption is a new risk decision and
-   needs an owner and a reason in `notes`.
+   needs an owner and a reason in `notes`. Count `[[trusted.*]]` entries and empty
+   `dependency-criteria` overrides the same way: neither involves reading the code
+   [RS-SCT-E15] [RS-SCT-E16]. For each trusted publisher, record who added it and check that
+   its `start`/`end` window is no wider than the decision behind it.
 2. **Check the ratchet.** Ask whether `cargo vet suggest` is run and whether the exemption count
    is going down [RS-SCT-E11]. A count that only grows means audit debt is accumulating.
-3. **Find non-auditable nodes.** cargo-vet enforces audits only for crates.io dependencies.
-   Root crates, path, git, and custom-registry dependencies are treated as trusted and
+3. **Find non-auditable nodes.** cargo-vet enforces audits for crates.io dependencies.
+   Root crates, path, git, and custom-registry dependencies are generally treated as trusted and
    non-auditable [RS-SCT-E12]. List every such node and name who reviews it instead.
 4. **Check `audit-as-crates-io`.** If a first-party or forked crate has the same name and
    version as a crates.io crate, cargo-vet requires a policy entry. `true` brings it under audit
@@ -57,7 +67,8 @@ which row, and only the first two involve a review.
    does not map are discarded, and `exclude` can drop entries per crate [RS-SCT-E13]. Record
    who added each import and why.
 6. **Check criteria fit.** Build-time crates (build scripts, proc-macros) need at least
-   `safe-to-run`. Runtime crates exposed to untrusted input need `safe-to-deploy`, which implies
+   `safe-to-run`, and `safe-to-deploy` when they generate code that ships [RS-SCT-E14]. Runtime
+   crates exposed to untrusted input need `safe-to-deploy`, which implies
    `safe-to-run`. Auditors are not required to do a full logic review [RS-SCT-E14].
 7. **Check fork provenance.** For a git fork, find the pinned commit in `Cargo.lock`
    [RS-SCT-E07] and the diff against the upstream release it claims to track. A `[patch]`
@@ -129,6 +140,7 @@ Nothing was run by this skill. The change owner runs these and supplies the outp
 | Property | Test / command | Expected |
 |---|---|---|
 | Exemption trend | Count `[[exemptions.*]]` at base and head | Not increased without an owned reason |
+| Unreviewed certifications | Count `[[trusted.*]]` entries and empty `dependency-criteria` overrides at base and head [RS-SCT-E15] | Each new one has an owner, a reason, and (for publishers) a `start`/`end` window no wider than the decision behind it [RS-SCT-E16] |
 | Non-auditable nodes | `Cargo.lock` sources that are git, path, or non-crates.io registry | Each has a named reviewer |
 | Fork delta | Diff the locked fork commit against its upstream tag | Delta reviewed and recorded |
 | Fork under audit | `cargo vet` after setting `audit-as-crates-io = true` | Fails until the delta is audited; never resolved by a new exemption alone |
@@ -157,6 +169,8 @@ Nothing was run by this skill. The change owner runs these and supplies the outp
 - Init exemptions, explicit import trust, ratcheting, no transitive trust: [RS-SCT-E10]
   [RS-SCT-E11]. Non-auditable node classes and `audit-as-crates-io`: [RS-SCT-E12].
   Exemptions, policy, and import `exclude`: [RS-SCT-E13]. Criteria: [RS-SCT-E14].
+  Trusted-publisher entries and `dependency-criteria` overrides: [RS-SCT-E15] [RS-SCT-E16].
+  Wildcard audits certify a publisher account's releases, not reviewed contents: [RS-SCT-E20].
 - Git locking and `[patch]` scope: [RS-SCT-E07] [RS-SCT-E08]. Unverified VCS info: [RS-SCT-E09].
 - Not established by any source here: whether any specific audit was competent, the quality of
   a partner's review process, or behaviour of cargo-vet versions other than the current book.

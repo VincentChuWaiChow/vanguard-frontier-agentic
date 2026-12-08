@@ -123,7 +123,7 @@ Nothing was run by this skill. The release owner runs these on a production-like
 | Property | Test / command | Expected |
 |---|---|---|
 | Previous artifact reads new state | Run v2 against a state copy, stop it, start the v1.1 digest on that state | v1.1 starts and serves; reads of new records succeed or degrade as designed |
-| Mixed versions | Run v1.1 and v2.0 concurrently against one store under write load | No decode errors; both columns consistent |
+| Mixed versions | Run v1.1 and v2.0 concurrently against one store under write load | No decode errors; rows last written by v1.1 have `amount_minor` absent or stale, and the v2.1 backfill, run once no v1.1 instance still writes, corrects them (a DB-side sync, if added, must be stated in the v2.0 row) |
 | Decode failure contained | Insert one malformed record | Typed error counted and record quarantined; process keeps serving |
 | Roll-forward rehearsed | Time a patch build and deploy of v2 | Duration recorded against the agreed recovery objective |
 | Migration reversibility | Classify each migration as expand, migrate, or contract | No contract step in the same release as its expand |

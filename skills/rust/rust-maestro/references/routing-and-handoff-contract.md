@@ -62,7 +62,7 @@ maestro.
 ## 5. Defective case
 
 > "Review PR 412: it adds a `tokio::spawn` for the email send, wraps the handler in a 2 s
-> timeout, and adds `unsafe impl Send for SmtpConn {}` so it compiles. Route to all eleven
+> timeout, and adds `unsafe impl Send for SmtpConn {}` so it compiles. Route to all ten
 > specialists to be safe."
 
 The relevant part of the diff:
@@ -82,8 +82,8 @@ async fn signup(State(app): State<App>, Json(req): Json<Signup>) -> Result<Statu
 
 Failures in that request:
 
-- **Committee routing.** Eleven reviewers produce conflicting advice and cost, while the two
-  real risks get the same attention as nine irrelevant ones.
+- **Committee routing.** Ten reviewers produce conflicting advice and cost, while the two
+  real risks get the same attention as eight irrelevant ones.
 - **Missed coupling.** Without an explicit handoff, the async reviewer flags the timeout and
   the unsafe reviewer flags the `Send` impl. Nobody connects them: the impl exists *because*
   of the spawn, so removing the spawn may remove the unsafe code.
@@ -100,7 +100,7 @@ Failures in that request:
 | Handoff | Async → unsafe: "if the spawn is replaced by a dedicated connection task, is the `Send` impl still needed?" |
 | Acceptance authority | Whoever the user names; the maestro records "not named" if absent |
 
-Routing all eleven agents is not "safe". It hides the decision.
+Routing all ten specialists is not "safe". It hides the decision.
 
 ## 7. Validation steps and expected behaviour
 

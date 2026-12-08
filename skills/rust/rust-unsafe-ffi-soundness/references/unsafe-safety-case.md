@@ -61,8 +61,13 @@ break it.
    separately: transfer and shared access are different claims.
 6. **Pinned and self-referential state.** If addresses are handed out, check the drop
    guarantee: pinned data stays valid at its address until its `drop` runs, and intrusive
-   structures rely on `drop` to unlink [RS-UFF-E14]. A safe API that allows `mem::forget`
-   before unlinking leaves dangling neighbours.
+   structures rely on `drop` to unlink [RS-UFF-E14]. The failure condition is storage reuse
+   or invalidation without `drop`, not leaking: "Pinned data must be dropped before it is
+   invalidated" [RS-UFF-E14]. `mem::forget` of a pinned box leaks storage that is never
+   reused, which is fine. A safe API is unsound if it hands out an element's address while
+   that element's storage can be reused without its `drop` running, for example a
+   non-pinned value, or a guard whose `drop` unlinks and that can be `mem::forget`-ed while
+   its referent goes out of scope.
 7. **Grade the evidence.** A clean Miri run covers only the executions it ran. It does not
    catch every violation and cannot establish soundness [RS-UFF-E07]. The safety case remains
    the argument; test runs are supporting evidence.
@@ -80,6 +85,10 @@ pub struct Session {
 // SAFETY: checked
 unsafe impl Send for Session {}
 
+impl Session {
+    pub async fn refresh(self) { /* calls into the C library through `raw` */ }
+}
+
 pub async fn refresh_all(session: Session) {
     tokio::spawn(async move {
         session.refresh().await;                // the future may be polled on another worker thread
@@ -94,6 +103,11 @@ Analysis:
   marked thread-safe by accident. `Rc` is not `Send` because its refcount is shared and
   unsynchronized [RS-UFF-E08]. The `unsafe impl` overrides both reasons without addressing
   either.
+- **The receiver matters.** `refresh` takes `self` by value, so the spawned future owns the
+  `Session` and `Send` alone makes the spawn compile. If `refresh` took `&self`, the future
+  would hold `&Session` across `.await`, and `&T` is `Send` only if `T` is
+  `Sync` [RS-UFF-E19]. The same pattern then usually ends with an equally unjustified
+  `unsafe impl Sync`, which is a second false claim to review separately.
 - **The `Rc` path is a data race.** A clone of `cache` stays on the original thread. Two
   threads now update the same non-atomic refcount, which is undefined behaviour [RS-UFF-E02].
 - **The raw-pointer path breaks the C contract.** The C library requires thread affinity.
@@ -130,10 +144,14 @@ pub fn start_session() -> SessionHandle {
 ```
 
 `Command` must be `Send`, which the compiler now checks. Alternatives to record in the safety
-case: a thread-local executor (`spawn_local`), or replacing `Rc` with `Arc` if the C library
-documents that a session may move between threads. In that last case, `unsafe impl Send` may
-be justified, but `Sync` is a separate claim. The `SAFETY` comment must cite the C library
-documentation section and version. This is design judgment. Sizing the channel and its
+case: a thread-local executor (`spawn_local`), or replacing `Rc<RefCell<..>>` with
+`Arc<Mutex<..>>` if the C library documents that a session may move between threads. `Arc`
+alone is not enough: `Arc<T>` is `Send` only when `T` is `Send` and `Sync`, and `RefCell`
+tracks borrows with non-atomic operations, so `Arc<RefCell<..>>` is still not
+`Send` [RS-UFF-E17]. Only after both `Rc` and `RefCell` are gone is the raw pointer the sole
+reason the auto trait is absent. In that case `unsafe impl Send` may be justified, but `Sync`
+is a separate claim. The `SAFETY` comment must cite the C library documentation section and
+version. This is design judgment. Sizing the channel and its
 overload behaviour belongs to `rust-async-concurrency-agent`.
 
 ## 7. Validation steps and expected behaviour
@@ -177,6 +195,8 @@ in a trusted environment, and each is reported as passed, failed, or not run.
 - Soundness definition: [RS-UFF-E01]. Listed UB (data races, dangling access, wrong ABI):
   [RS-UFF-E02].
 - `Send`/`Sync` as unsafe traits; why raw pointers and `Rc` lack them: [RS-UFF-E08].
+  `Arc<T>` needs `T: Send + Sync`, and `Arc<RefCell<T>>` is not thread-safe: [RS-UFF-E17].
+  `T: Sync` if and only if `&T: Send`; `RefCell` is not `Sync`: [RS-UFF-E19].
 - Pin drop guarantee: [RS-UFF-E14]. Miri scope and limits: [RS-UFF-E07].
 - No source here establishes Tokio's work-stealing behaviour, any C library's threading
   contract, or the semantics of compile-fail test tooling. Those are design judgment or

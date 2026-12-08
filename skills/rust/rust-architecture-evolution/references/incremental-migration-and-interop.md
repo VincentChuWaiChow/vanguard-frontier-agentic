@@ -58,9 +58,11 @@ Whatever the choice, three things must hold:
    crate wires them together. Any edge from domain to adapter is a finding.
 5. **Decide workspace membership deliberately.** One workspace means one shared `Cargo.lock`
    and output directory [RS-ARC-E01], one resolver version set at the root [RS-ARC-E02], and
-   dependency features unified across the members built in one invocation [RS-ARC-E03]. Joining the
-   main workspace couples the new crates' dependency upgrades to every other member. A
-   separate workspace keeps them independent and costs a second lock file to maintain.
+   dependency features unified across the members built in one invocation, apart from the
+   build-dependency, proc-macro, dev-dependency, and target-specific exceptions of resolver
+   "2" and later [RS-ARC-E03]. Joining the main workspace couples the new crates' dependency
+   upgrades to every other member. A separate workspace keeps them independent and costs a
+   second lock file to maintain.
 6. **Sequence the steps.** Each step must be releasable on its own: build the shim behind a
    switch, shadow-run and compare outputs, shift a small traffic share, widen, and finally
    retire the old path after the success criterion is met.
@@ -101,8 +103,11 @@ Analysis:
    now links HTTP and Postgres code the host never calls.
 3. **Workspace coupling.** Adding the billing crates to the monorepo workspace puts them under
    the legacy crates' shared lock file [RS-ARC-E01]. Whenever CI builds members together
-   (for example `cargo build --workspace`), shared dependencies are compiled with the union
-   of the features all those members enable [RS-ARC-E03]. A dependency upgrade for billing
+   (for example `cargo build --workspace`), shared normal dependencies are compiled with the
+   union of the features all those members enable. Under `resolver = "2"`, features enabled
+   on build-dependencies or proc-macros are not merged into normal uses, dev-dependency
+   features join only when those targets are built, and target-specific features apply only
+   to the target being built [RS-ARC-E03]. A dependency upgrade for billing
    becomes an upgrade for every member.
 4. **No rollback unit.** The host calls `billing_compute` unconditionally, so reverting means
    rebuilding the host.

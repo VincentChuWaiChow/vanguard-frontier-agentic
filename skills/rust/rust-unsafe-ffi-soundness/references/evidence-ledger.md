@@ -7,8 +7,9 @@ the retrieval date and supports the claim as worded. It is documentation verific
 behavioural test, and no row proves that any particular unsafe block is sound. `CONFLICT`
 means two primary sources disagree in scope; the reference that cites it explains which one
 applies. Standard-library and Reference rows were read from the current published
-documentation; re-check them against the project's pinned toolchain when a conclusion
-depends on recently changed wording.
+documentation on the retrieval date; the standard-library pages identified themselves as Rust
+1.100.1. Re-check them against the project's pinned toolchain when a conclusion depends on
+recently changed wording.
 
 | ID | Claim | Source | Section | Retrieved | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -25,6 +26,9 @@ depends on recently changed wording.
 | RS-UFF-E11 | A CString::into_raw pointer must be returned through CString::from_raw and not freed with C free(); from_raw on a foreign-allocated string is likely UB or allocator corruption, and foreign strings should be freed through the foreign API | <https://doc.rust-lang.org/std/ffi/struct.CString.html> | into_raw; from_raw Safety | 2026-12-08 | VERIFIED |
 | RS-UFF-E12 | GlobalAlloc::dealloc requires that ptr is a block currently allocated via this allocator and layout is the layout used to allocate it; otherwise the behaviour is undefined | <https://doc.rust-lang.org/std/alloc/trait.GlobalAlloc.html> | dealloc Safety | 2026-12-08 | VERIFIED |
 | RS-UFF-E13 | The default representation guarantees only soundness-required layout and field order may differ from declaration order; repr(C) is designed for C interoperability and lays out struct fields in declaration order | <https://doc.rust-lang.org/reference/type-layout.html> | The Rust representation; The C representation | 2026-12-08 | VERIFIED |
-| RS-UFF-E14 | From the moment a value is pinned it must remain valid at the same address until its drop handler is called; intrusive structures rely on drop running to unlink an element before its memory is reused | <https://doc.rust-lang.org/std/pin/index.html> | Drop guarantee | 2026-12-08 | VERIFIED |
+| RS-UFF-E14 | From the moment a value is pinned it must remain valid at the same address until its drop handler is called; intrusive structures rely on drop running to unlink an element before its memory is reused; pinned data must be dropped before it is invalidated, while leaking storage that is never invalidated or reused (mem::forget of a Box) still satisfies the guarantee | <https://doc.rust-lang.org/std/pin/index.html> | Drop guarantee | 2026-12-08 | VERIFIED |
 | RS-UFF-E15 | catch_unwind only catches unwinding panics, not panics implemented by aborting; catching a foreign exception is unspecified between abort and an opaque Err; an extern C function aborts the process on panic | <https://doc.rust-lang.org/std/panic/fn.catch_unwind.html> | Notes | 2026-12-08 | VERIFIED |
 | RS-UFF-E16 | Since Rust 1.82 extern blocks may be marked unsafe in all editions and edition 2024 requires it; the block author is responsible for correct signatures, incorrect signatures may cause UB, and items may be individually marked safe or unsafe | <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-extern.html> | Unsafe extern blocks; Details | 2026-12-08 | VERIFIED |
+| RS-UFF-E17 | Arc<T> implements Send and Sync only as long as T implements Send and Sync; Arc makes multiple ownership thread-safe but adds no thread safety to its data, and Arc<RefCell<T>> is not thread-safe because RefCell tracks borrows with non-atomic operations, so Arc usually pairs with a std::sync type such as Mutex | <https://doc.rust-lang.org/std/sync/struct.Arc.html> | Thread Safety; impl Send for Arc | 2026-12-08 | VERIFIED |
+| RS-UFF-E18 | slice::from_raw_parts requires data to be non-null and aligned even for zero-length slices; pointers to empty collections from languages such as C++ are not guaranteed to be non-null and must be checked for null-ness to avoid undefined behaviour | <https://doc.rust-lang.org/std/slice/fn.from_raw_parts.html> | Safety; FFI: Handling null pointers | 2026-12-08 | VERIFIED |
+| RS-UFF-E19 | A type is Sync if it is safe to share between threads, and T is Sync if and only if &T is Send; UnsafeCell is not Sync, and therefore Cell and RefCell are not | <https://doc.rust-lang.org/nomicon/send-and-sync.html> | Send and Sync | 2026-12-08 | VERIFIED |

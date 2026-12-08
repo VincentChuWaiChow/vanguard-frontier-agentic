@@ -51,9 +51,11 @@ status and never upgraded:
    cover is at most inconclusive [RS-VER-E04] [RS-VER-E05].
 4. **Read every assumption as a scope limit.** Each `kani::assume` removes inputs. Ask whether
    attacker-controlled or malformed inputs were removed. If so, the claim does not cover them.
-5. **Record bounds.** Loom preemption bounds [RS-VER-E03]; Miri seeds tried [RS-VER-E02]. Kani
-   loop handling is **not described** in the pages this skill verified. Record whatever bound
-   flags were used, and make no claim about their semantics.
+5. **Record bounds.** Loom preemption bounds [RS-VER-E03]; Miri seeds tried [RS-VER-E02]. For
+   Kani, the retrieved usage page documents only that `--default-unwind` sets a default global
+   upper loop-unwinding bound for proof harnesses [RS-VER-E12]. How an insufficient bound is
+   reported is **not described** in the pages this skill verified. Record every bound flag used,
+   and make no claim beyond that.
 6. **Map to a status** with the table in section 3, and write the claim with its scope.
 
 ## 5. Defective case
@@ -99,12 +101,21 @@ fn rejects_truncated_frames() {
     let len: usize = kani::any();
     kani::assume(len <= buf.len());                 // only the slice-bounds precondition
     let input = &buf[..len];
+    // Truncated: shorter than the header, or fewer payload bytes than the header declares.
+    // `||` short-circuits, so `len - HEADER_LEN` is evaluated only when it cannot underflow.
+    let truncated = len < HEADER_LEN
+        || (u16::from_be_bytes([buf[2], buf[3]]) as usize) > len - HEADER_LEN;
     kani::cover!(len < HEADER_LEN);                 // short buffers are reachable
-    kani::cover!(len >= HEADER_LEN
-        && (u16::from_be_bytes([buf[2], buf[3]]) as usize) > len - HEADER_LEN);
-    match parse_frame(input) {
-        Ok(f) => assert!(HEADER_LEN + f.payload.len() <= len),
-        Err(e) => assert!(matches!(e, FrameError::Truncated | FrameError::TooShort)),
+    kani::cover!(truncated && len >= HEADER_LEN);   // declared length exceeds bytes present
+    let result = parse_frame(input);
+    kani::cover!(result.is_err());                  // the Err path is reachable
+    if truncated {
+        // The property itself: every truncated input is rejected.
+        assert!(matches!(result, Err(FrameError::Truncated | FrameError::TooShort)));
+    } else if let Ok(f) = result {
+        // Weak bound only; assert equality with the declared length only if the
+        // documented frame contract says the payload is exactly that long.
+        assert!(f.payload.len() <= len - HEADER_LEN);
     }
 }
 ```
@@ -113,9 +124,18 @@ What changed and why:
 
 - The only assumption left is the one the API itself requires. Malformed inputs are back in
   scope.
-- Two covers witness the truncated cases. If either is UNSATISFIABLE or UNREACHABLE, the result
-  is inconclusive and the harness needs review before any claim [RS-VER-E05].
-- Both branches assert, so neither can be skipped vacuously.
+- The property is asserted directly: whenever the input is truncated, `parse_frame` must return
+  `Err`. A parser that ignores the declared length and returns `Ok` on a truncated input now
+  produces a FAILURE with a counterexample, instead of a SUCCESS.
+- Two covers witness the truncated cases, and a third witnesses the `Err` path. If any is
+  UNSATISFIABLE or UNREACHABLE, the result is inconclusive and the harness needs review before
+  any claim [RS-VER-E05].
+- Truncated inputs must return `Err`. The truncated-case covers witness that the rejection
+  assertion's branch is reachable, and the third cover witnesses the `Err` path, so the
+  rejection assertion cannot pass vacuously.
+- `HEADER_LEN` (at least 4, so the declared length sits inside the header) and the frame contract
+  come from the code under review. The non-truncated assertion is deliberately weak until that
+  contract is stated.
 - The original FAILURE counterexample becomes a regression unit test. Fix the defect in
   `parse_frame` with `rust-domain-api-correctness-agent` if the expected error contract is
   unclear.
@@ -154,5 +174,7 @@ the domain owner, not something a new harness repairs.
 - Miri scope, limits, and seeds: [RS-VER-E01] [RS-VER-E02]. Loom scope and bounds: [RS-VER-E03].
 - Kani statuses, vacuity, and covers: [RS-VER-E04] [RS-VER-E05]. `kani::assume` and
   `kani::any`: [RS-VER-E06] [RS-VER-E07].
-- No source here establishes Kani's loop-unwinding semantics, Kani's exact output text, or the
-  behaviour of a specific Miri or Kani release. Treat them as unknown until supplied.
+- `cargo kani --harness` and the `--default-unwind` bound flag: [RS-VER-E12].
+- No source here establishes how Kani reports an insufficient unwinding bound, Kani's exact
+  output text, or the behaviour of a specific Miri or Kani release. Treat them as unknown until
+  supplied.

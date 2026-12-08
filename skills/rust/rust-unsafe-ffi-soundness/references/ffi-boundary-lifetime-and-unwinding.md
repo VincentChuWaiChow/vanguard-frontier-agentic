@@ -31,7 +31,8 @@ must live, and what happens when either side panics or throws?**
 | Box ownership | `Box::from_raw` only on pointers from `Box::into_raw`, exactly once | [RS-UFF-E09] [RS-UFF-E10] |
 | Callback state | Valid until the last invocation that can still run has returned | Dangling access is UB [RS-UFF-E02] |
 | Unwinding | No unwind crosses a frame whose ABI does not permit it | [RS-UFF-E03] [RS-UFF-E04] |
-| Layout | Types crossing by value or pointer are `repr(C)` (or a primitive) | [RS-UFF-E13] |
+| Layout | Types whose fields the foreign side reads or writes (by value or through a pointer) are `repr(C)` or primitives; pointees passed only as opaque handles (e.g. `user_data`) need no particular layout | [RS-UFF-E13] |
+| Foreign slices | A foreign `(ptr, len)` pair is checked for null before `slice::from_raw_parts`, even when `len` is 0, unless the library documents that it never passes NULL | [RS-UFF-E18] |
 
 ## 4. Decision procedure
 
@@ -105,6 +106,11 @@ Findings:
   callbacks, one already running on another thread can still be using `Handler`.
 - **Threading.** If callbacks fire on a library thread, `Handler` must be `Send`, and `&mut`
   access must not race with Rust-side use [RS-UFF-E08]. Nothing here establishes either.
+- **Unchecked foreign slice.** `slice::from_raw_parts` requires `data` to be non-null and
+  aligned even when `len` is 0, and pointers from foreign code to empty collections are not
+  guaranteed to be non-null [RS-UFF-E18]. If the library may call back with `(NULL, 0)` for an
+  empty event, this line is undefined behaviour, and `catch_unwind` cannot contain it.
+  Check for null unless the library documents that it never passes NULL.
 - **Panic at a `"C"` boundary.** `expect` can panic. Under `panic=unwind` that aborts the
   process, destructors may not run, and one bad message stops the service [RS-UFF-E03] [RS-UFF-E15].
 - **Allocator mismatch.** `CString::from_raw` on a string allocated by the library is likely
@@ -125,7 +131,13 @@ impl Drop for Subscription {
 extern "C" fn on_event(ud: *mut c_void, data: *const u8, len: usize) {
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let h = unsafe { &*(ud as *const Handler) };    // shared access; Handler: Sync
-        h.handle(unsafe { std::slice::from_raw_parts(data, len) })
+        // from_raw_parts needs a non-null pointer even for len == 0; C may pass (NULL, 0).
+        let bytes: &[u8] = if data.is_null() {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(data, len) }
+        };
+        h.handle(bytes)
     }));
     if !matches!(outcome, Ok(Ok(()))) { record_callback_failure(); }  // never unwind into C
 }
@@ -187,4 +199,7 @@ state before the crash, so logs from that window are not trustworthy evidence.
   catch panics at the boundary is still good practice for `"C"` boundaries.
 - `unsafe extern` blocks, `safe` items, and signature responsibility: [RS-UFF-E16].
 - Allocation and freeing: [RS-UFF-E09] [RS-UFF-E10] [RS-UFF-E11] [RS-UFF-E12]. Layout: [RS-UFF-E13].
+  That opaque `user_data` pointees need no `repr(C)` is design judgment drawn from E13's scope:
+  the layout rules matter only where the foreign side reads or writes fields.
+- Non-null requirement of `slice::from_raw_parts` for foreign pointers: [RS-UFF-E18].
 - No source here establishes any C library's callback threading or unregistration contract.

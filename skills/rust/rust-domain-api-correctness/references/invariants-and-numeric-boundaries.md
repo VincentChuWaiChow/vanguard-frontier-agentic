@@ -92,7 +92,9 @@ Analysis:
 - **Stringly state.** Any code can set `state` to any string. `refund` accepts an order that
   was never paid.
 - **Id mix-up and public fields.** `id` and `customer_id` share a type, so swapping them
-  compiles, and public fields let every caller bypass any future validation [RS-DOM-E13].
+  compiles, and public fields let every caller bypass any future validation (design judgment).
+  A value that breaks the invariant is a logic error, not UB, but can produce incorrect
+  results [RS-DOM-E13].
 
 ## 6. Corrected approach
 

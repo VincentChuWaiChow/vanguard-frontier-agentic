@@ -177,9 +177,10 @@ as passed, failed, or not run. A passing waiting test says nothing about the eff
 
 Cancellation also loses *progress*, not only outcomes. `AsyncWriteExt::write_all` and
 `AsyncReadExt::read_exact` (also `read_to_end` and `read_to_string`) are documented as not
-cancel safe. If one of them is a `select!` branch and another branch wins, the buffer may be
-partly written, or the bytes already read are lost. A later `write_all` call starts again from
-the beginning of its buffer [RS-ASY-E11].
+cancel safe and able to lose data [RS-ASY-E11]. If `write_all` is a `select!` branch and
+another branch wins, the buffer may have been partly written, and a later `write_all` call
+starts again from the beginning of its buffer [RS-ASY-E13]. For the read methods, data
+already read may be lost [RS-ASY-E11].
 
 ```rust
 loop {
@@ -212,7 +213,8 @@ while the competing branch fires.
 - Detach-on-drop, `&mut JoinHandle` cancel safety, `abort()` semantics, and the limits of
   `spawn_blocking`: [RS-ASY-E01] [RS-ASY-E02].
 - `timeout` cancels by dropping, and polls before checking the deadline: [RS-ASY-E04] [RS-ASY-E05].
-- `write_all`/`read_exact` are not cancel safe in `select!`: [RS-ASY-E11].
+- `write_all`/`read_exact` are not cancel safe in `select!`: [RS-ASY-E11]. A cancelled
+  `write_all` may leave a partial write and restarts from the buffer start: [RS-ASY-E13].
 - Safe Rust prevents data races but not general race conditions: [RS-ASY-E10].
 - Not established by any source here: driver rollback-on-drop behaviour, the exact
   idempotency SQL for a given database, and HTTP status semantics for a pending outcome.

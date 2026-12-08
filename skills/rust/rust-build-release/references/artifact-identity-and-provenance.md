@@ -27,10 +27,10 @@ itself (keys, transparency logs, policy engines) belongs to the sigstore board.
 |---|---|---|
 | Artifact → digest | Is this the artifact the provenance describes? | Subject digest matches [RS-BLD-E13] |
 | Digest → builder | Was it built by a builder we trust, at the level we require? | Builder id in the trusted builder map [RS-BLD-E13] |
-| Builder → parameters | Did the build run the expected recipe? | `buildType` and `externalParameters` equal expected values; unrecognised parameters fail [RS-BLD-E13] |
+| Builder → parameters | Did the build run the expected recipe? | `buildType` and `externalParameters` equal expected values; unrecognised parameters SHOULD fail (an ecosystem MAY ignore an approved list) [RS-BLD-E13] |
 | Parameters → source | Was it built from the canonical repository, not a fork? | Source repository compared with the expected one [RS-BLD-E13] |
 | Build inputs → artifact | Were all inputs pinned, including native ones? | Inventory of non-Cargo inputs; `Cargo.lock` covers Cargo dependencies only |
-| Build authority | Could untrusted code influence the build or reach signing material? | Builder isolation and secret handling [RS-BLD-E14] |
+| Build authority | Could untrusted code influence the build or reach signing material? | Builder isolation and platform-secret handling [RS-BLD-E14]; the project's own signing credential by design judgment |
 
 A valid signature establishes only that a trusted key signed the statement. Every other row
 needs its own check.
@@ -53,9 +53,12 @@ needs its own check.
    build-script output.
 5. **Check build authority.** Who can trigger the release job? Does contributor-controlled code
    (build scripts, proc macros, test code, workflow files) run in the job that holds signing
-   material? Is the cache shared with untrusted builds? SLSA Build L3 requires that signing
-   secrets are not accessible to user-defined build steps, and that one build cannot influence
-   another or poison a cache another build uses [RS-BLD-E14].
+   material? Can untrusted runs write cache entries the release run restores? SLSA Build L3
+   requires that build-platform secrets such as the provenance signing key are not accessible
+   to user-defined build steps, and that one build cannot influence another or poison a cache
+   another build uses [RS-BLD-E14]. Keeping the project's own release-signing credential out of
+   contributor-controlled steps is the same principle applied by design judgment; SLSA does not
+   require it.
 6. **Check package contents.** For a published crate, `cargo package --list` shows the files
    included. `cargo package` rebuilds the extracted `.crate` from a pristine state, and checks
    that build scripts did not modify sources [RS-BLD-E11]. The `.cargo_vcs_info.json` commit is
@@ -87,7 +90,7 @@ on: [push, pull_request]          # release job also runs for contributor PRs
 jobs:
   release:
     steps:
-      - uses: actions/cache@v4    # cache shared with PR builds
+      - uses: actions/cache@v4    # restores caches; cache scoping is provider-specific
         with: { path: target, key: cargo-${{ hashFiles('Cargo.lock') }} }
       - run: cargo build --release --locked   # runs every build.rs and proc macro
       - run: ./sign.sh target/release/svc     # signing credential in job environment
@@ -102,14 +105,19 @@ Analysis:
    unrecognised external parameter is present. Any one of these SHOULD fail verification
    [RS-BLD-E13]. Checking only the signature accepts the wrong build.
 3. **C:** the signer is the expected identity, and the provenance would honestly describe this
-   job. But contributor-controlled build scripts run in the job that holds the signing
-   credential [RS-BLD-E08], and the `target` cache is shared with PR builds, where
-   `OUT_DIR` content persists [RS-BLD-E09]. The release trust failures to name are:
-   contributor-controlled code in the signing job; cache trust across trust levels; credential
-   scope and lifetime; who generates provenance; and who may publish. SLSA Build L3 targets
-   these: secrets inaccessible to user-defined steps, no cross-build influence, no cache
-   poisoning [RS-BLD-E14]. It is also limited to ensuring a well-intentioned build runs
-   securely [RS-BLD-E14]. Correct provenance for a malicious build is still correct provenance.
+   job. The primary failure is that the release job, holding the signing credential, runs for
+   contributor PRs and for pushes to any branch, so contributor-controlled build scripts and
+   proc macros run next to that credential [RS-BLD-E08]. Cache poisoning is conditional: if the
+   provider lets untrusted runs write cache entries that the release run restores, injected
+   `OUT_DIR` content persists into the release build [RS-BLD-E09]. Whether this YAML allows that
+   depends on the provider's cache-scoping rules (design judgment; check the provider's own
+   documentation). The release trust failures to name are: contributor-controlled code in the
+   signing job; cache trust across trust levels; credential scope and lifetime; who generates
+   provenance; and who may publish. SLSA Build L3's analogous platform guarantees are platform
+   secrets inaccessible to user-defined steps, no cross-build influence, and no cache poisoning
+   [RS-BLD-E14]; applying the same principle to the project's own signing credential is design
+   judgment. L3 is also limited to ensuring a well-intentioned build runs securely
+   [RS-BLD-E14]. Correct provenance for a malicious build is still correct provenance.
 
 ## 6. Corrected approach
 
@@ -125,7 +133,8 @@ the weak link. Instead:
 - **C:** split building from signing and publishing. Release jobs run only on protected refs.
   The release build does not restore caches written by untrusted builds. Signing material is
   short-lived and unavailable to build steps. Provenance is generated by the platform, not by
-  the build script. These are design judgments mapped to SLSA L3 requirements [RS-BLD-E14].
+  the build script. These are design judgments modelled on SLSA L3's platform requirements
+  [RS-BLD-E14], which do not themselves cover the project's own signing credential.
   The CI owner implements them. The sigstore board owns signing-tool configuration.
 
 ## 7. Validation steps and expected behaviour
@@ -152,9 +161,9 @@ Nothing was run by this skill. The release owner runs these in a trusted environ
 
 ## 9. Recovery implications
 
-- If Scenario C was exploitable, every artifact signed by that identity since the shared cache
-  or PR trigger was introduced is suspect. Revocation and key rotation belong to the signing
-  owner (sigstore board). Rebuilding from a clean, isolated builder gives new artifacts to
+- If Scenario C was exploitable, every artifact signed by that identity since the PR/branch
+  trigger, or any cross-trust cache write, was introduced is suspect. Revocation and key
+  rotation belong to the signing owner (sigstore board). Rebuilding from a clean, isolated builder gives new artifacts to
   compare against.
 - Consumers need the list of affected digests, not just versions.
 

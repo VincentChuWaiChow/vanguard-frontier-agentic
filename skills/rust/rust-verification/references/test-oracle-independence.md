@@ -102,9 +102,16 @@ Findings:
 ```rust
 #[test]
 fn fee_is_correct_for_standard_tier() {
-    // Spec FEE-3: 1.5% of 1,000.00 EUR, rounded half-even to the cent = 15.00 EUR.
+    // Spec FEE-3: 1.5% of 1,000.00 EUR = 15.00 EUR exactly (no rounding involved).
     let order = Order::new(100_000, Currency::Eur);
     assert_eq!(fees::compute(&order), Money::cents(1_500));
+}
+
+#[test]
+fn fee_rounds_half_even_to_the_cent() {
+    // Spec FEE-3: 1.5% of 3.00 EUR = 4.5 cents; half-even -> 4 cents (half-up would give 5).
+    let order = Order::new(300, Currency::Eur);
+    assert_eq!(fees::compute(&order), Money::cents(4));
 }
 
 #[test]
@@ -133,7 +140,7 @@ run, or inconclusive.
 
 | Property | Test/command | Expected |
 | --- | --- | --- |
-| Oracle is sensitive | Seed defect: change the rounding mode in `fees::compute`, run `cargo test fee_` | `fee_is_correct_for_standard_tier` fails; revert |
+| Oracle is sensitive | Seed defect: change the rounding mode in `fees::compute` from half-even to half-up, run `cargo test fee_` | `fee_rounds_half_even_to_the_cent` fails (an exact-result case such as `fee_is_correct_for_standard_tier` cannot detect it, and a half-even to truncation mutation also yields 4 cents here); revert |
 | Typed rejection | Seed defect: remove the sign check | `rejects_negative_amount` fails with a mismatched value, not a panic |
 | Feature coverage | `cargo test --features enterprise` | Tiered-fee tests compile and run; count is non-zero |
 | Ignored tests accounted for | `cargo test -- --include-ignored` in a scheduled job | Ignored tests run; each reported separately [RS-VER-E09] |

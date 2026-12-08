@@ -3,8 +3,11 @@
 ## 1. Failure this addresses
 
 Memory safety does not stop a request from consuming all memory or CPU, or a secret from
-reaching a log. Small compressed bodies expand to gigabytes. Deeply nested JSON exhausts the
-stack. A user-supplied pattern burns a worker for seconds. A `#[derive(Debug)]` on a request
+reaching a log. Small compressed bodies expand to gigabytes. Deeply nested JSON can exhaust the
+stack when the parser has no depth limit (whether it does is crate- and configuration-specific;
+see sections 2 and 5). Recursive operations on an already-parsed deeply nested value may also
+overflow it; that is design judgment, not established by this skill's sources.
+A user-supplied pattern burns a worker for seconds. A `#[derive(Debug)]` on a request
 struct writes an API key into every log line that formats it. Each is reachable by an
 unauthenticated or low-privilege caller, and each is invisible to the type system.
 
@@ -49,9 +52,10 @@ can any secret value reach a log, error, panic message, or response?**
    of the crate and version. Record it as **unknown** until documented. Cap pattern length and
    compiled size regardless.
 6. **Find secret-bearing types.** Search for fields named `key`, `token`, `secret`, `password`,
-   or connection strings. A derived `Debug` prints every field's value [RS-SEC-E08]. Check
-   `tracing` and `log` calls that format request structs with `?`, error types whose `Display`
-   includes inputs, and `expect` messages.
+   or connection strings. A derived `Debug` prints every field's name and that field's own
+   `Debug` output [RS-SEC-E08], so a `String` secret field is printed verbatim. Check `tracing`
+   and `log` calls that format request structs with `?`, error types whose `Display` includes
+   inputs, and `expect` messages.
 7. **Check outbound fetches (SSRF).** A user-supplied URL needs a scheme and host allow-list,
    and a check of the resolved address at connect time. A string check before DNS resolution
    does not hold. This is design judgment about network APIs.
@@ -158,7 +162,7 @@ log store under the owner's retention policy. Fixing the type stops new leaks on
 
 ## 10. Sources and evidence limits
 
-- Derived `Debug` prints all fields: [RS-SEC-E08]. `Read::take` EOF at the limit: [RS-SEC-E09].
+- Derived `Debug` prints each field's name and that field's `Debug` output: [RS-SEC-E08]. `Read::take` EOF at the limit: [RS-SEC-E09].
 - Unbounded channel memory: [RS-SEC-E11]. Non-yielding futures overrun `timeout`: [RS-SEC-E12].
 - No source here establishes framework body limits, serde depth limits, regex engine
   complexity, HTTP-client redirect handling, or a safe numeric budget. All are unknown or design

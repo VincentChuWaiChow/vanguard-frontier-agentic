@@ -37484,7 +37484,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "69267812a75bdd999d6165e13c44ad494787e5811555d67fd167b6ca651a4b5d",
+      "aggregate_sha256": "d67f3d7584e1ae843d899534ca06c8fa0c77ac00c7a08e8a65049f24d74b5cb5",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37538,8 +37538,8 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "6d83f3d11fa5293b20cd937c21dc76c09a1441e9ab243fa97e430c9b0c4e5ec7",
-          "bytes": 1248794
+          "sha256": "c610423d71f17146a58e52fd7b44abbc93dc00789d9230e65e582611dc1378e0",
+          "bytes": 1248797
         },
         {
           "path": "catalog/skills.json",
@@ -53994,5 +53994,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "8c603957e515e9c918af6687acead8ae501eb742c1e46d833968ea9fbbf52fb9"
+  "aggregate_sha256": "4c902b178ba4779484d6b751ff4cb14c1ac8f84e93ccc886d3586f4815e30dd1"
 }

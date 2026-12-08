@@ -6,8 +6,10 @@ cited, or a source is not an allow-listed host. `VERIFIED` means the section was
 the retrieval date and supports the claim as worded. It is documentation verification, not a
 behavioural test of any tool. Miri, Kani, and Loom rows describe the tools' own documented
 semantics at the retrieval date (Loom 0.7.3; Miri and Kani unpinned). Re-check them against the
-tool versions the project actually runs. Kani loop-unwinding behaviour is deliberately absent:
-the retrieved pages do not state it, so this skill makes no claim about it.
+tool versions the project actually runs. The retrieved Kani usage page documents only that
+`--default-unwind` sets a default global upper loop-unwinding bound for proof harnesses; how an
+insufficient bound is reported is not stated in the retrieved pages, so this skill makes no claim
+about it.
 
 | ID | Claim | Source | Section | Retrieved | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -18,8 +20,8 @@ the retrieved pages do not state it, so this skill makes no claim about it.
 | RS-VER-E05 | A kani::cover! property reports SATISFIED, UNSATISFIABLE, UNREACHABLE, or UNDETERMINED, and an unreachable or unsatisfiable cover property may indicate an incomplete proof | <https://model-checking.github.io/kani/verification-results.html> | Cover property results | 2026-12-08 | VERIFIED |
 | RS-VER-E06 | Kani proof harnesses set up preconditions with kani::assume() | <https://model-checking.github.io/kani/tutorial-first-steps.html> | Summary | 2026-12-08 | VERIFIED |
 | RS-VER-E07 | kani::any() creates nondeterministic symbolic values and is implemented only for types whose type invariants are enforced | <https://model-checking.github.io/kani/tutorial-nondeterministic-variables.html> | Nondeterministic variables | 2026-12-08 | VERIFIED |
-| RS-VER-E08 | Cargo features are unified across the graph, covering every feature combination needs exponentially many configurations, and tests, docs, and Clippy run only the default feature set by default | <https://doc.rust-lang.org/cargo/reference/features.html> | Feature unification; Feature combinations | 2026-12-08 | VERIFIED |
+| RS-VER-E08 | Features enabled on a dependency used by multiple packages are unified (with resolver-2 exceptions for build-dependencies, proc-macros, non-built target platforms, and dev-dependencies), covering every feature combination needs exponentially many configurations, and tests, docs, and Clippy run only the default feature set by default | <https://doc.rust-lang.org/cargo/reference/features.html> | Feature unification; Feature combinations | 2026-12-08 | VERIFIED |
 | RS-VER-E09 | Ignored tests are compiled in test mode but not executed, and the test harness supports --include-ignored to force them to run | <https://doc.rust-lang.org/reference/attributes/testing.html> | The ignore attribute | 2026-12-08 | VERIFIED |
 | RS-VER-E10 | A should_panic test passes only if the function panics, and with the expected key the given string must appear in the panic message | <https://doc.rust-lang.org/reference/attributes/testing.html> | The should_panic attribute | 2026-12-08 | VERIFIED |
 | RS-VER-E11 | Tests returning unit pass if they terminate without panicking, tests returning Result pass on Ok, and tests that do not terminate neither pass nor fail | <https://doc.rust-lang.org/reference/attributes/testing.html> | The test attribute | 2026-12-08 | VERIFIED |
-| RS-VER-E12 | cargo kani works like cargo test but analyzes all proof harnesses by default, and the --harness option checks a single harness | <https://model-checking.github.io/kani/usage.html> | Usage | 2026-12-08 | VERIFIED |
+| RS-VER-E12 | cargo kani works like cargo test but analyzes all proof harnesses by default, the --harness option checks a single harness, and --default-unwind sets a default global upper loop-unwinding bound for proof harnesses | <https://model-checking.github.io/kani/usage.html> | Usage; Common command line flags | 2026-12-08 | VERIFIED |

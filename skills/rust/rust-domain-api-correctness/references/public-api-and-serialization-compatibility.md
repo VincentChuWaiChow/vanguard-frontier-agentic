@@ -47,11 +47,14 @@ The proposed version number and rollout order are compatible with **every** cons
    without `#[non_exhaustive]` is major [RS-DOM-E08]. Renaming, moving, or removing a public
    item is major, and so is adding a public field to a struct whose fields are all public
    [RS-DOM-E10]. Adding `#[non_exhaustive]` to an existing enum, variant, or all-public struct
-   is itself major [RS-DOM-E09]. For `0.y.z` versions, a change in `y` counts as major and every
-   `0.0.z` release is major [RS-DOM-E12].
+   is itself major [RS-DOM-E09]. For `0.y.z` versions, a change in `y` can be treated as major
+   (Cargo treats only the left-most non-zero component as incompatible), and every `0.0.z`
+   release is major [RS-DOM-E12].
 3. **Do not trust in-crate tests for `#[non_exhaustive]`.** The attribute has no effect inside
-   the defining crate. Outside it, the type cannot be constructed with a literal, and a `match`
-   needs a wildcard arm [RS-DOM-E07]. Tests inside the crate never exercise the consumer's view.
+   the defining crate. Outside it, a non_exhaustive struct or variant cannot be constructed by
+   consumers, enum values like `PaymentStatus::Pending` still can, and a `match` on a
+   non_exhaustive enum needs a wildcard arm [RS-DOM-E07]. Tests inside the crate never
+   exercise the consumer's view.
 4. **Classify each wire change** separately: added or removed variant, renamed field, changed
    tag, changed default. For each, state the behaviour of an old reader on new data and of a new
    reader on old data.
@@ -126,7 +129,7 @@ Nothing has been run. The change owner runs these in a trusted environment.
 |---|---|---|
 | Consumer still builds | A fixture crate **outside** the workspace that uses the previous release's API (exhaustive match, struct literal); `cargo update -p billing-types` then `cargo check` | Builds for a minor release; fails only when the release is declared major |
 | SemVer lint | A semver-checking tool such as cargo-semver-checks (design judgment: not verified on this board) against the last published version | Reports the variant and field additions as major |
-| Old reader, new data | Golden 2.0 payloads decoded by the 1.4 reader build | Decodes to the catch-all, or the rollout order prevents these payloads from reaching it |
+| Old reader, new data | Golden 2.0 payloads decoded by the tolerant reader release (and by the 1.4 build, to document its failure) | Tolerant reader decodes to the catch-all; the 1.4 build fails, so the rollout order must keep 2.0 payloads from reaching it |
 | New reader, old data | Every stored 1.4 golden payload decoded by the 2.0 reader | Decodes, with `amount` and the defined `currency` default |
 | Round trip | 2.0 write → 2.0 read for every variant | Lossless |
 

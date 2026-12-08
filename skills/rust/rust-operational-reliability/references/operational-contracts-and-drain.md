@@ -44,9 +44,11 @@ shutdown, and does the code keep those promises in a way an operator can observe
 3. **Readiness.** Check that readiness includes dependency availability *and* a draining flag
    that flips at the start of shutdown.
 4. **Task visibility.** For each `tokio::spawn` of a long-lived task, find who holds the
-   `JoinHandle`. Dropping it detaches the task [RS-OPS-E01]. A panic in a task surfaces only as
-   a `JoinError` with `is_panic()` to whoever awaits the handle [RS-OPS-E02]. If no one awaits
-   it, no one sees the panic.
+   `JoinHandle`. Dropping it detaches the task [RS-OPS-E01]. A panic in a task reaches program
+   logic only as a `JoinError` with `is_panic()` to whoever awaits the handle [RS-OPS-E02],
+   unless a custom panic hook records it. If no one awaits it, nothing acts on the panic: the
+   default panic hook prints a message to stderr [RS-OPS-E11] while the process keeps reporting
+   healthy. Stderr evidence of a panic is real triage evidence, not proof anything reacted.
 5. **Panic strategy.** Read `[profile.release] panic`. With `"abort"`, a panic terminates the
    whole process. With `"unwind"` (the default for dev and release), it unwinds. Tests,
    benchmarks, build scripts, and proc macros ignore this setting [RS-OPS-E06]. So the test
@@ -59,7 +61,9 @@ shutdown, and does the code keep those promises in a way an operator can observe
    - A `JoinSet` is drained by `join_next` until empty. `abort_all` alone does not wait
      [RS-OPS-E09].
    - When `main` returns, the program ends even if other threads are running, and their
-     destructors may not run [RS-OPS-E08].
+     destructors may not run [RS-OPS-E08]. But `#[tokio::main]` builds the runtime inside
+     `main` and calls `block_on` [RS-OPS-E10], so the runtime is dropped, and its `Drop` waits
+     for started blocking work [RS-OPS-E05], before `main` actually returns.
 7. **State the bound.** The drain bound must fit inside the platform's termination grace
    period. Get that value from the deployment owner; do not assume it.
 
@@ -86,8 +90,9 @@ async fn livez(app: App) -> Health {
 }
 
 async fn export(app: App, batch: Batch) -> Result<(), Error> {
+    let id = batch.id;                                 // `batch` moves into the closure
     tokio::task::spawn_blocking(move || write_export_file(&batch)).await??;  // ~40 s
-    app.db.mark_exported(batch.id).await
+    app.db.mark_exported(id).await
 }
 ```
 
@@ -104,8 +109,10 @@ Analysis:
 4. **Drain:** `exit(0)` runs no destructors [RS-OPS-E07]. An in-flight export file is cut off
    mid-write, and `mark_exported` never runs. Replacing `exit` with "return from `main`" is
    not enough on its own: the runtime then drops async tasks at their next yield
-   [RS-OPS-E05], and waits without limit for the started blocking export [RS-OPS-E04], so the
-   pod hangs until it is force-killed.
+   [RS-OPS-E05], and waits without limit for the started blocking export to return
+   [RS-OPS-E04], because `#[tokio::main]` drops the runtime inside `main` [RS-OPS-E10]. Exit
+   is delayed by up to the export's remaining ~40 s, and the pod is force-killed if that
+   exceeds the platform grace period.
 
 ## 6. Corrected approach
 
@@ -123,7 +130,28 @@ neither bounds nor confirms drain. Instead:
 - **Drain order** on `SIGTERM`: set `draining` (readiness fails) → stop accepting → wait for
   in-flight requests up to a bound → close work queues → drain the `JoinSet` with `join_next`
   [RS-OPS-E09] → wait for blocking exports up to a bound, and record any still running as
-  pending for reconciliation, because they cannot be aborted [RS-OPS-E03] → return from `main`.
+  pending for reconciliation, because they cannot be aborted [RS-OPS-E03] → shut the runtime
+  down with a bound → return from `main`.
+- **Bounded runtime shutdown:** returning from an `#[tokio::main]` body is not bounded, because
+  the macro's runtime is dropped inside `main` [RS-OPS-E10] and `Drop` waits forever for
+  started blocking work [RS-OPS-E05]. Build the runtime explicitly and, after `block_on`
+  returns, call `shutdown_timeout(bound)` (or `shutdown_background()`). Blocking work still
+  running at the bound is leaked, not cancelled, and the calling thread is unblocked
+  [RS-OPS-E12] [RS-OPS-E04]. Those exports were already recorded as pending, so leaking them
+  loses no record of them:
+
+```rust
+fn main() -> Result<(), Error> {
+    let cfg = Config::try_from_env()?;                // fail fast, non-zero exit
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;                                    // io::Error converts into Error
+    let outcome = rt.block_on(serve_until_drained(cfg)); // steps above; records pending exports
+    rt.shutdown_timeout(std::time::Duration::from_secs(5)); // bound < grace period
+    outcome
+}
+```
+
 - **Exports** write to a temporary name and rename on completion (design judgment), so a cut-off
   write leaves no partial file that looks finished. The effect boundary is owned with
   `rust-async-concurrency-agent` and `rust-domain-api-correctness-agent`.
@@ -137,7 +165,7 @@ Nothing was run by this skill. The change owner runs these against the release a
 | Fail fast | Start with a required variable unset | Non-zero exit and a named error before the listener binds |
 | Liveness isolation | Block the database, poll `/livez` and `/readyz` | Liveness stays OK; readiness fails |
 | Task panic visible | Inject a panic into the reconcile loop | Error logged, readiness fails, non-zero exit |
-| Bounded drain | Send `SIGTERM` during a slow export | Readiness fails first; exit within the stated bound; unfinished export reported as pending |
+| Bounded drain | Send `SIGTERM` during a slow export | Readiness fails first; exit within the stated bound, including runtime shutdown (`shutdown_timeout`, not `#[tokio::main]` drop) [RS-OPS-E12]; unfinished export reported as pending |
 | Release panic strategy | Same panic test on a release-profile build | Matches the documented strategy; tests alone do not show it [RS-OPS-E06] |
 
 ## 8. Valid and ambiguous cases
@@ -162,5 +190,7 @@ in-memory state. Without it, recovery is manual and the gap is **unknown**.
   yield: [RS-OPS-E03] [RS-OPS-E04] [RS-OPS-E05]. `JoinSet` drain: [RS-OPS-E09].
 - Panic strategy and its test-time exemption: [RS-OPS-E06]. `exit` skips destructors:
   [RS-OPS-E07]. `main` return ends the program: [RS-OPS-E08].
+- `#[tokio::main]` expansion: [RS-OPS-E10]. Default panic hook prints to stderr: [RS-OPS-E11].
+  Bounded runtime shutdown leaks unfinished work: [RS-OPS-E12].
 - Not established by any source here: orchestrator probe semantics, grace-period defaults,
   restart back-off, or filesystem rename atomicity on a given platform.
