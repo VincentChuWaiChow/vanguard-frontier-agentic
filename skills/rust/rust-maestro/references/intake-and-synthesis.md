@@ -49,8 +49,17 @@ Three specialists report on a change:
 - Domain: "Counterexample: request A times out, the client retries, and both tasks commit.
   The derivation is in the cancellation table."
 
-The defective synthesis says "2 of 3 reviewers found no issues; low risk; approved." It
-fails on three counts:
+The defective synthesis:
+
+```text
+Rust board review — PR 233 (charge endpoint)
+  async-concurrency      : PASS  (timeouts are handled)
+  verification           : PASS  (1,000 property cases)
+  domain-api-correctness : FAIL  (double commit on retry)
+Consensus: 2/3 PASS -> LOW RISK. Approved for merge.
+```
+
+It fails on three counts:
 
 - Majority vote overruled a concrete counterexample.
 - "1,000 passing cases" was upgraded to "verified", although no property exercised a retry

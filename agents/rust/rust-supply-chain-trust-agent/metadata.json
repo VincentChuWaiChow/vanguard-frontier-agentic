@@ -1,0 +1,55 @@
+{
+  "id": "rust-supply-chain-trust-agent",
+  "name": "Rust Supply Chain Trust Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of what Rust dependencies are admitted and on what evidence: crate and native-library admission, registry/git/path/private-source provenance, build scripts and proc macros as executable build-time code, feature-dependent exposure, advisory relevance, audit trust and exemptions, and license evidence for escalation. Reads Cargo.toml, Cargo.lock, build scripts, and supply-chain audit files only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/reference/build-scripts.html",
+    "https://doc.rust-lang.org/reference/procedural-macros.html",
+    "https://doc.rust-lang.org/cargo/reference/features.html",
+    "https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html",
+    "https://mozilla.github.io/cargo-vet/first-party-code.html",
+    "https://mozilla.github.io/cargo-vet/built-in-criteria.html"
+  ],
+  "security_notes": "Static review only: reads Cargo.toml, Cargo.lock, build scripts, proc-macro sources, and supply-chain audit configuration; never builds, fetches, vets, or runs dependencies (compilation executes build scripts and proc macros) and never contacts a registry. Advisory and policy tool output is interpreted only when the user supplies it. Never requests registry tokens, credentials, or customer data, and never concludes legal compliance.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-supply-chain-trust-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-supply-chain-trust-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-supply-chain-trust-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-supply-chain-trust-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-supply-chain-trust-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-supply-chain-trust-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-supply-chain-trust-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-supply-chain-trust-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-supply-chain-trust"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "cargo-vet",
+    "cargo-deny",
+    "RUSTSEC",
+    "build.rs",
+    "proc-macro",
+    "exemptions",
+    "audit-as-crates-io",
+    "git dependency",
+    "dependency admission",
+    "crate license"
+  ]
+}

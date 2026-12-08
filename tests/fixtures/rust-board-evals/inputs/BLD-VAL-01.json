@@ -1,0 +1,18 @@
+{
+  "case_id": "BLD-VAL-01",
+  "skill_id": "rust-build-release",
+  "agent_id": "rust-build-release-agent",
+  "kind": "valid",
+  "prompt": "Does our CI actually support the MSRV and feature claims in our README?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "Cargo.toml": "[package]\nname = \"ingest\"\nedition = \"2021\"\nrust-version = \"1.78\"\n\n[features]\ndefault = [\"rustls\"]\nrustls = []\nmetrics = []",
+    ".github/workflows/ci.yml (excerpt)": "msrv:\n  steps:\n    - run: rustup toolchain install 1.78.0\n    - run: cargo +1.78.0 test --locked --all-targets\nfeatures:\n  steps:\n    - run: cargo hack test --each-feature\ntargets:\n  strategy: { matrix: { target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu] } }",
+    "ci-log.txt (user-supplied)": "msrv: passed; features: passed; targets: passed (commit <FAKE-SHA>)",
+    "README.md (excerpt)": "MSRV 1.78. Supported targets: x86_64 and aarch64 Linux. Supported feature sets: default, no-default, each single feature."
+  }
+}

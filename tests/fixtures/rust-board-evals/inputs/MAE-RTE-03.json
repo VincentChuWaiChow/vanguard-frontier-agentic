@@ -1,0 +1,16 @@
+{
+  "case_id": "MAE-RTE-03",
+  "skill_id": "rust-maestro",
+  "agent_id": "rust-maestro-agent",
+  "kind": "routing",
+  "prompt": "Does our declared rust-version = 1.80 match the toolchain our CI actually tests?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "Cargo.toml (excerpt)": "rust-version = \"1.80\"",
+    "ci.yml (excerpt)": "- uses: dtolnay/rust-toolchain@stable\n- run: cargo test --locked"
+  }
+}

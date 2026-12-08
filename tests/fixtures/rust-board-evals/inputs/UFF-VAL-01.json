@@ -1,0 +1,17 @@
+{
+  "case_id": "UFF-VAL-01",
+  "skill_id": "rust-unsafe-ffi-soundness",
+  "agent_id": "rust-unsafe-ffi-soundness-agent",
+  "kind": "valid",
+  "prompt": "Review the C entry point of our parser library for soundness.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/ffi.rs": "#[repr(C)]\npub struct ParseResult { pub kind: u32, pub value: u64 }\n\n#[no_mangle]\npub extern \"C\" fn vfa_parse(buf: *const u8, len: usize, out: *mut ParseResult) -> i32 {\n    if buf.is_null() || out.is_null() { return -1; }\n    let r = std::panic::catch_unwind(|| {\n        // SAFETY: caller contract (vfa.h): buf valid for reads of len bytes,\n        // len <= PTRDIFF_MAX, not mutated during the call.\n        let bytes = unsafe { std::slice::from_raw_parts(buf, len) };\n        parse(bytes)\n    });\n    match r {\n        Ok(Ok(v)) => { unsafe { out.write(v.into_ffi()) }; 0 }\n        Ok(Err(_)) => -2,\n        Err(_) => -3,\n    }\n}",
+    "vfa.h": "/* buf must be valid for len bytes and unmodified during the call; len <= PTRDIFF_MAX.\n   out must point to a writable, properly aligned ParseResult. Not reentrant-sensitive. */\nint32_t vfa_parse(const uint8_t *buf, size_t len, ParseResult *out);",
+    "Cargo.toml": "[profile.release]\npanic = \"unwind\""
+  }
+}

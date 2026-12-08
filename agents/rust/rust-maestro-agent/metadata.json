@@ -1,0 +1,45 @@
+{
+  "id": "rust-maestro-agent",
+  "name": "Rust Maestro Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Entry point for the Rust engineering board: classifies a Rust task by failure class, names the implementation owner and acceptance authority, routes to one primary specialist per risk (at most four in parallel) with a challenger only when a named risk justifies one, tracks handoffs, and synthesises findings without majority voting or granting approval. Static review only; never builds or runs code.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/reference/",
+    "https://doc.rust-lang.org/cargo/",
+    "https://doc.rust-lang.org/nomicon/races.html"
+  ],
+  "security_notes": "Classification, routing, and synthesis only: reads the task description and any artifacts the user supplies, never builds, tests, runs, signs, publishes, or deploys, and never contacts a live system. Holds no approval authority. Never requests secrets, registry tokens, signing keys, or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-maestro-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-maestro-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-maestro-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-maestro-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-maestro-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-maestro-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-maestro-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-maestro-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-maestro"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "rust",
+    "cargo",
+    "crate"
+  ]
+}

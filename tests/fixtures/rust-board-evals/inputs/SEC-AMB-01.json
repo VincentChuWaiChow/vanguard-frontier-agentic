@@ -1,0 +1,16 @@
+{
+  "case_id": "SEC-AMB-01",
+  "skill_id": "rust-application-security",
+  "agent_id": "rust-application-security-agent",
+  "kind": "ambiguous",
+  "prompt": "Is our admin export endpoint protected by the auth middleware?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/router.rs": "let app = Router::new()\n    .route(\"/api/invoices\", get(list_invoices))\n    .layer(from_fn_with_state(state.clone(), require_auth))\n    .route(\"/api/admin/export\", post(export_all))\n    .route(\"/healthz\", get(health));",
+    "Cargo.toml": "axum = { workspace = true }   # workspace version not supplied"
+  }
+}

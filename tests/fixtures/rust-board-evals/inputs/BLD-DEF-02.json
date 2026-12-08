@@ -1,0 +1,17 @@
+{
+  "case_id": "BLD-DEF-02",
+  "skill_id": "rust-build-release",
+  "agent_id": "rust-build-release-agent",
+  "kind": "defective",
+  "prompt": "CI runs cargo test --all-features and it's green. Are all our feature configurations covered?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "Cargo.toml (excerpt)": "[features]\ndefault = [\"rustls\"]\nrustls = []\nnative-tls = []\nmetrics = []",
+    "src/lib.rs (excerpt)": "#[cfg(feature = \"metrics\")]\nmod metrics;\n\npub fn serve() {\n    metrics::init(); // not gated\n    // ...\n}\n\n#[cfg(feature = \"rustls\")]\nfn tls() -> Tls { rustls_tls() }\n#[cfg(all(feature = \"native-tls\", not(feature = \"rustls\")))]\nfn tls() -> Tls { native_tls() }",
+    "ci.yml (excerpt)": "- run: cargo test --all-features"
+  }
+}

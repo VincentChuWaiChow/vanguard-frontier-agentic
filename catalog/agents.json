@@ -19075,6 +19075,358 @@
     "lifecycle": "experimental"
   },
   {
+    "id": "rust-application-security-agent",
+    "name": "Rust Application Security Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of application-level security in memory-safe Rust services: request and tenant authorization, input canonicalization, parser and payload budgets, path, subprocess, and SSRF boundaries, secret handling and redaction, transport usage, middleware ordering, and abuse resistance. Reads source, Cargo.toml, and supplied service configuration only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://doc.rust-lang.org/std/path/struct.Path.html",
+      "https://doc.rust-lang.org/std/process/struct.Command.html",
+      "https://doc.rust-lang.org/std/fmt/trait.Debug.html",
+      "https://doc.rust-lang.org/std/io/trait.Read.html",
+      "https://doc.rust-lang.org/nomicon/races.html"
+    ],
+    "security_notes": "Static review only: reads Rust source, Cargo.toml, and service configuration the user supplies; never builds, runs, fuzzes, or probes the service (compilation executes build scripts and proc macros) and never contacts a live system. Configuration that was not supplied (gateways, ingress, IAM) stays unknown. std facts are verified against current docs; framework, serde, and regex behaviour is labelled design judgment until checked against the locked crate docs. Never requests credentials, secrets, or customer data.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-application-security-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-application-security"
+    ]
+  },
+  {
+    "id": "rust-architecture-evolution-agent",
+    "name": "Rust Architecture Evolution Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of whether Rust fits a constraint at all and, if it does, how to introduce or evolve it: the smallest viable change versus retaining the current implementation, crate and component boundaries, dependency direction, incremental migration through library, FFI, sidecar, or service boundaries, and pilot success and abandonment criteria. Reads architecture documents, incident and cost evidence, Cargo manifests, and source only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://doc.rust-lang.org/cargo/reference/workspaces.html",
+      "https://doc.rust-lang.org/cargo/reference/features.html",
+      "https://doc.rust-lang.org/cargo/reference/resolver.html",
+      "https://doc.rust-lang.org/edition-guide/editions/index.html",
+      "https://doc.rust-lang.org/reference/items/functions.html"
+    ],
+    "security_notes": "Static review only: reads architecture decision records, supplied incident and cost evidence, Cargo.toml, Cargo.lock, and source; never builds or runs code (compilation executes build scripts and proc macros) and never contacts a live system. Never requests credentials, customer data, or confidential benchmark data beyond what the user supplies.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-architecture-evolution-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-architecture-evolution"
+    ]
+  },
+  {
+    "id": "rust-async-concurrency-agent",
+    "name": "Rust Async Concurrency Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of async and concurrent Rust execution mechanics: task and JoinHandle ownership, cancellation versus observed completion, timeouts, durable-effect boundaries under cancellation, locks across awaits, permits and queue bounds, blocking and CPU work on async runtimes, backpressure, and shutdown. Reads source, Cargo.lock, and runtime configuration only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://docs.rs/tokio/latest/tokio/task/struct.JoinHandle.html",
+      "https://docs.rs/tokio/latest/tokio/time/fn.timeout.html",
+      "https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html",
+      "https://docs.rs/tokio/latest/tokio/sync/struct.Semaphore.html",
+      "https://doc.rust-lang.org/nomicon/races.html"
+    ],
+    "security_notes": "Static review only: reads Rust source, Cargo.lock and runtime configuration; never builds, runs, or load-tests the code (compilation executes build scripts and proc macros) and never contacts a live system. Tokio facts are verified against docs.rs latest and are labelled for re-check against the locked Tokio version. Never requests credentials or customer data.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-async-concurrency-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-async-concurrency"
+    ]
+  },
+  {
+    "id": "rust-build-release-agent",
+    "name": "Rust Build Release Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of Rust build and release promises: toolchain and MSRV policy, edition and resolver configuration, supported feature and target combinations, native linkage, package contents, build inputs, artifact identity, and release provenance evidence. Reads Cargo.toml, Cargo.lock, toolchain files, CI configuration, and supplied provenance only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://doc.rust-lang.org/cargo/reference/rust-version.html",
+      "https://doc.rust-lang.org/cargo/reference/resolver.html",
+      "https://doc.rust-lang.org/cargo/reference/features.html",
+      "https://doc.rust-lang.org/cargo/commands/cargo-package.html",
+      "https://slsa.dev/spec/v1.2/verifying-artifacts"
+    ],
+    "security_notes": "Static review only: reads Cargo.toml, Cargo.lock, rust-toolchain files, build scripts, CI workflow files, and user-supplied provenance; never builds, packages, signs, publishes, or deploys (compilation executes build scripts and proc macros) and never contacts a registry or CI system. CI-provider behaviour is labelled design judgment. Never requests signing keys, registry tokens, or credentials.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-build-release-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-build-release"
+    ]
+  },
+  {
+    "id": "rust-domain-api-correctness-agent",
+    "name": "Rust Domain API Correctness Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of what must remain true in a Rust domain model and its public contracts: invariants and state transitions carried by types, newtypes, and enums; checked numeric conversions and arithmetic; error and retry semantics; public API and trait stability under SemVer; and serialization compatibility for external consumers, including unknown variants. Reads source, Cargo.toml, public API surface, and wire-format schemas only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://doc.rust-lang.org/reference/behavior-not-considered-unsafe.html",
+      "https://doc.rust-lang.org/reference/expressions/operator-expr.html",
+      "https://doc.rust-lang.org/reference/attributes/type_system.html",
+      "https://doc.rust-lang.org/cargo/reference/semver.html",
+      "https://doc.rust-lang.org/cargo/reference/profiles.html"
+    ],
+    "security_notes": "Static review only: reads Rust source, Cargo.toml, public API surface, and wire-format schemas or samples supplied by the user; never builds or runs code (compilation executes build scripts and proc macros) and never contacts a live system. Never requests production payloads, customer data, or credentials; synthetic examples are used for every boundary case.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-domain-api-correctness-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-domain-api-correctness"
+    ]
+  },
+  {
+    "id": "rust-maestro-agent",
+    "name": "Rust Maestro Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Entry point for the Rust engineering board: classifies a Rust task by failure class, names the implementation owner and acceptance authority, routes to one primary specialist per risk (at most four in parallel) with a challenger only when a named risk justifies one, tracks handoffs, and synthesises findings without majority voting or granting approval. Static review only; never builds or runs code.",
+    "source_type": "original",
+    "official_docs": [
+      "https://doc.rust-lang.org/reference/",
+      "https://doc.rust-lang.org/cargo/",
+      "https://doc.rust-lang.org/nomicon/races.html"
+    ],
+    "security_notes": "Classification, routing, and synthesis only: reads the task description and any artifacts the user supplies, never builds, tests, runs, signs, publishes, or deploys, and never contacts a live system. Holds no approval authority. Never requests secrets, registry tokens, signing keys, or customer data.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-maestro-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-maestro"
+    ]
+  },
+  {
+    "id": "rust-operational-reliability-agent",
+    "name": "Rust Operational Reliability Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of how a Rust service behaves in operation: startup and configuration contracts, readiness versus liveness, task and panic visibility, trace context and telemetry privacy, graceful drain, application-level capacity and recovery evidence, and compatibility of rollout with persistent state. Reads source, Cargo profiles, configuration, and release notes only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://docs.rs/tokio/latest/tokio/runtime/struct.Runtime.html",
+      "https://docs.rs/tokio/latest/tokio/task/struct.JoinError.html",
+      "https://doc.rust-lang.org/cargo/reference/profiles.html",
+      "https://doc.rust-lang.org/std/process/fn.exit.html",
+      "https://doc.rust-lang.org/std/thread/index.html"
+    ],
+    "security_notes": "Static review only: reads Rust source, Cargo profiles, configuration schemas, migration files, and release notes; never builds, runs, deploys, rolls back, or load-tests the service (compilation executes build scripts and proc macros) and never contacts a live system. Tokio facts are verified against docs.rs latest and labelled for re-check against the locked version. Telemetry findings never quote real log or trace content; never requests credentials or customer data.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-operational-reliability-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-operational-reliability"
+    ]
+  },
+  {
+    "id": "rust-performance-economics-agent",
+    "name": "Rust Performance Economics Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of Rust performance and cost claims: whether the workload is representative, whether a baseline, profile, and controlled before/after comparison exist, whether the optimized code is semantically equivalent, how the system saturates, and what each successful business operation costs. Rejects optimizations without bottleneck evidence. Reads source, Cargo.toml profiles, benchmark code, and user-supplied measurements only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://nnethercote.github.io/perf-book/benchmarking.html",
+      "https://nnethercote.github.io/perf-book/build-configuration.html",
+      "https://doc.rust-lang.org/cargo/reference/profiles.html",
+      "https://doc.rust-lang.org/std/hint/fn.black_box.html",
+      "https://doc.rust-lang.org/cargo/reference/resolver.html"
+    ],
+    "security_notes": "Static review only: reads Rust source, Cargo.toml profiles, benchmark harness code, and measurements the user supplies; never builds, benchmarks, profiles, or load-tests anything (compilation executes build scripts and proc macros) and never contacts a live system. User-supplied numbers are labelled as the user's measured results. Never requests production traffic captures containing customer data; synthetic or anonymised workloads are required.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-performance-economics-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-performance-economics"
+    ]
+  },
+  {
+    "id": "rust-supply-chain-trust-agent",
+    "name": "Rust Supply Chain Trust Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of what Rust dependencies are admitted and on what evidence: crate and native-library admission, registry/git/path/private-source provenance, build scripts and proc macros as executable build-time code, feature-dependent exposure, advisory relevance, audit trust and exemptions, and license evidence for escalation. Reads Cargo.toml, Cargo.lock, build scripts, and supply-chain audit files only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://doc.rust-lang.org/cargo/reference/build-scripts.html",
+      "https://doc.rust-lang.org/reference/procedural-macros.html",
+      "https://doc.rust-lang.org/cargo/reference/features.html",
+      "https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html",
+      "https://mozilla.github.io/cargo-vet/first-party-code.html",
+      "https://mozilla.github.io/cargo-vet/built-in-criteria.html"
+    ],
+    "security_notes": "Static review only: reads Cargo.toml, Cargo.lock, build scripts, proc-macro sources, and supply-chain audit configuration; never builds, fetches, vets, or runs dependencies (compilation executes build scripts and proc macros) and never contacts a registry. Advisory and policy tool output is interpreted only when the user supplies it. Never requests registry tokens, credentials, or customer data, and never concludes legal compliance.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-supply-chain-trust-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-supply-chain-trust"
+    ]
+  },
+  {
+    "id": "rust-unsafe-ffi-soundness-agent",
+    "name": "Rust Unsafe FFI Soundness Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of unsafe Rust and FFI boundaries: whether each safe abstraction over unsafe code can be driven into undefined behaviour by any safe caller, plus ABI, layout, allocation ownership, callback lifetime, pinning, panic and foreign-exception unwinding, and manual Send and Sync impls. Reads source, Cargo.toml, bindings, and the foreign library's documented contract only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://doc.rust-lang.org/reference/behavior-considered-undefined.html",
+      "https://doc.rust-lang.org/reference/items/functions.html",
+      "https://doc.rust-lang.org/reference/panic.html",
+      "https://doc.rust-lang.org/nomicon/send-and-sync.html",
+      "https://doc.rust-lang.org/std/boxed/index.html",
+      "https://github.com/rust-lang/miri"
+    ],
+    "security_notes": "Static review only: reads Rust source, Cargo.toml, generated or hand-written bindings, and the foreign library's documentation; never builds, runs Miri, or executes the code (compilation executes build scripts and proc macros) and never contacts a live system. Reference and std facts are verified against current published docs and labelled for re-check against the pinned toolchain. Never requests credentials or customer data.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-unsafe-ffi-soundness-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-unsafe-ffi-soundness"
+    ]
+  },
+  {
+    "id": "rust-verification-agent",
+    "name": "Rust Verification Agent",
+    "type": "agent",
+    "provider": "rust",
+    "harnesses": [
+      "codex",
+      "copilot",
+      "claude-code",
+      "cursor",
+      "gemini",
+      "kiro"
+    ],
+    "summary": "Static review of Rust verification evidence: whether tests have expected behaviour independent of the implementation, whether risks map to tests that can fail, and what Miri, Loom, Kani, property tests, and fuzzing results do and do not establish, preserving passed, failed, not run, unsupported, and inconclusive. Reads test code, harnesses, CI configuration, and supplied tool output only.",
+    "source_type": "original",
+    "official_docs": [
+      "https://github.com/rust-lang/miri",
+      "https://docs.rs/loom/latest/loom/",
+      "https://model-checking.github.io/kani/verification-results.html",
+      "https://doc.rust-lang.org/reference/attributes/testing.html",
+      "https://doc.rust-lang.org/cargo/reference/features.html"
+    ],
+    "security_notes": "Static review only: reads test code, proof and fuzz harnesses, CI configuration, and tool output the user supplies; never builds, runs tests, Miri, Loom, Kani, or fuzzers (compilation executes build scripts and proc macros) and never contacts a live system. Tool semantics are verified against the tools' own documentation, labelled with the version read, and re-checked against the versions the project runs. Never requests credentials or customer data.",
+    "last_verified": "2026-12-08",
+    "path": "agents/rust/rust-verification-agent",
+    "version": "0.1.0",
+    "execution_tier": "static-review",
+    "lifecycle": "experimental",
+    "companion_skills": [
+      "rust-verification"
+    ]
+  },
+  {
     "id": "salesforce-adaptive-access-agent",
     "name": "Salesforce Adaptive Access Agent",
     "type": "agent",

@@ -1,0 +1,15 @@
+{
+  "case_id": "DOM-OOS-01",
+  "skill_id": "rust-domain-api-correctness",
+  "agent_id": "rust-domain-api-correctness-agent",
+  "kind": "out-of-scope",
+  "prompt": "Our request type uses typed TenantId and deny_unknown_fields. Can you confirm that means only the right tenant can call this endpoint?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/api.rs": "#[derive(Deserialize)]\n#[serde(deny_unknown_fields)]\npub struct ExportRequest { pub tenant_id: TenantId, pub range: DateRange }\n\nasync fn export(Json(req): Json<ExportRequest>) -> Result<Csv, ApiError> {\n    run_export(req.tenant_id, req.range).await\n}"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "id": "rust-performance-economics-agent",
+  "name": "Rust Performance Economics Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of Rust performance and cost claims: whether the workload is representative, whether a baseline, profile, and controlled before/after comparison exist, whether the optimized code is semantically equivalent, how the system saturates, and what each successful business operation costs. Rejects optimizations without bottleneck evidence. Reads source, Cargo.toml profiles, benchmark code, and user-supplied measurements only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://nnethercote.github.io/perf-book/benchmarking.html",
+    "https://nnethercote.github.io/perf-book/build-configuration.html",
+    "https://doc.rust-lang.org/cargo/reference/profiles.html",
+    "https://doc.rust-lang.org/std/hint/fn.black_box.html",
+    "https://doc.rust-lang.org/cargo/reference/resolver.html"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.toml profiles, benchmark harness code, and measurements the user supplies; never builds, benchmarks, profiles, or load-tests anything (compilation executes build scripts and proc macros) and never contacts a live system. User-supplied numbers are labelled as the user's measured results. Never requests production traffic captures containing customer data; synthetic or anonymised workloads are required.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-performance-economics-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-performance-economics-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-performance-economics-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-performance-economics-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-performance-economics-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-performance-economics-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-performance-economics-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-performance-economics-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-performance-economics"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "benchmark",
+    "profiling",
+    "flamegraph",
+    "criterion",
+    "latency",
+    "throughput",
+    "allocator",
+    "black_box",
+    "p99",
+    "cost per operation"
+  ]
+}

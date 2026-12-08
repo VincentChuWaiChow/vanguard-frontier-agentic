@@ -1,0 +1,7 @@
+{
+  "name": "002-async-unbounded-queue",
+  "task": "We bound workers with a Semaphore but feed them from an unbounded_channel and memory grows under load.",
+  "tags": [
+    "happy-path"
+  ]
+}

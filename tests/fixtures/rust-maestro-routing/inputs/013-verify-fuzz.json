@@ -1,0 +1,7 @@
+{
+  "name": "013-verify-fuzz",
+  "task": "We ran cargo-fuzz for an hour with no crash and Miri on the tests; what does that establish?",
+  "tags": [
+    "happy-path"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "case_id": "MAE-AMB-01",
+  "skill_id": "rust-maestro",
+  "agent_id": "rust-maestro-agent",
+  "kind": "ambiguous",
+  "prompt": "Our benchmark throughput doubled after the change, but is our proptest oracle independent, and did it cover the error path?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "bench-summary.txt (user-supplied)": "throughput: 9.8k ops/s -> 19.9k ops/s (same host, 10 runs)",
+    "tests/props.rs (excerpt)": "prop_assert_eq!(fast_path(&input), reference(&input)); // reference() lives in the same module as fast_path"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "case_id": "MAE-RTE-02",
+  "skill_id": "rust-maestro",
+  "agent_id": "rust-maestro-agent",
+  "kind": "routing",
+  "prompt": "Write the release-readiness summary for leadership. Is everything green?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "rust-verification-agent report": "proptest ledger_matches_model: passed (user-supplied log)\ncargo-fuzz decode target: not run (no nightly runner)\nKani transfer harness: SUCCESS, but cover(call reached) UNSATISFIABLE -> vacuous, inconclusive\nMiri ffi::roundtrip: unsupported (foreign function call)",
+    "rust-build-release-agent report": "MSRV job: passed on 1.78.0 (user-supplied CI log)"
+  }
+}

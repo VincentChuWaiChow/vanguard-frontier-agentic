@@ -1,0 +1,16 @@
+{
+  "case_id": "DOM-DEF-02",
+  "skill_id": "rust-domain-api-correctness",
+  "agent_id": "rust-domain-api-correctness-agent",
+  "kind": "defective",
+  "prompt": "Quick review of our order-line wire conversion, please.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/wire.rs": "pub struct WireLine { pub qty: u32, pub total_cents: i64 }\n\npub fn to_wire(qty: u64, price_cents: i64) -> WireLine {\n    WireLine {\n        qty: qty as u32,\n        total_cents: (qty as i64) * price_cents,\n    }\n}",
+    "context.txt": "qty comes from partner bulk orders; the release profile uses default overflow settings."
+  }
+}

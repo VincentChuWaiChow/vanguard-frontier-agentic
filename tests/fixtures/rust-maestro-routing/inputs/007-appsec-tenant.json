@@ -1,0 +1,7 @@
+{
+  "name": "007-appsec-tenant",
+  "task": "The handler takes tenant from the JSON body and we rely on serde typing; is that enough authorization against IDOR?",
+  "tags": [
+    "happy-path"
+  ]
+}

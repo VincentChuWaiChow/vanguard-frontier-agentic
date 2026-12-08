@@ -1,0 +1,17 @@
+{
+  "case_id": "ARC-AMB-01",
+  "skill_id": "rust-architecture-evolution",
+  "agent_id": "rust-architecture-evolution-agent",
+  "kind": "ambiguous",
+  "prompt": "Our Go ingestion service has p99 spikes under bursty load; we think it's GC. Should we move ingestion to Rust?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "staging-profile-summary.txt": "One CPU profile from staging, single burst test: ~30% of CPU time in JSON decoding (encoding/json). GC pause durations were not captured separately.",
+    "team.txt": "One engineer with production Rust experience; four Go engineers.",
+    "slo.txt": "p99 target 150 ms; observed p99 during bursts 210-400 ms (production dashboard screenshot, not attached)."
+  }
+}

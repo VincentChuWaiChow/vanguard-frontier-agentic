@@ -1,0 +1,7 @@
+{
+  "name": "018-arch-rewrite",
+  "task": "Leadership wants to rewrite our Java billing service in Rust after reading a vendor case study; should we adopt Rust or retain the existing service?",
+  "tags": [
+    "happy-path"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "case_id": "SEC-DEF-01",
+  "skill_id": "rust-application-security",
+  "agent_id": "rust-application-security-agent",
+  "kind": "defective",
+  "prompt": "The invoice update endpoint validates everything with strong types. Ready for production?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/invoices.rs": "#[derive(Deserialize)]\n#[serde(deny_unknown_fields)]\nstruct UpdateInvoice { tenant_id: TenantId, invoice_id: InvoiceId, amount: Cents }\n\nasync fn update(\n    State(db): State<Db>,\n    _session: Session,\n    Json(req): Json<UpdateInvoice>,\n) -> Result<(), ApiError> {\n    // tenant_id is validated by TenantId::parse, so the request is trusted\n    db.update_invoice(req.tenant_id, req.invoice_id, req.amount).await?;\n    Ok(())\n}"
+  }
+}

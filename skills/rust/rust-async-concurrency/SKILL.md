@@ -2,6 +2,7 @@
 name: rust-async-concurrency
 description: "Use this skill to statically review async and concurrent Rust execution: JoinHandle ownership and detach-on-drop, what timeout/select/abort actually cancel, durable effects that can complete after a reported failure, retry and reconciliation, unbounded queues behind bounded concurrency, blocking or CPU work on async workers, locks held across await, and shutdown/drain. Distinguishes caller-stopped-waiting from work-terminated from effect-prevented. Static review only; never builds or runs code."
 allowed-tools: Read Grep Glob
+disallowed-tools: Write Edit NotebookEdit Bash
 metadata:
   author: "github: VincentChuWaiChow"
   version: "0.1.0"

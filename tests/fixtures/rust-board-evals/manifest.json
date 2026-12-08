@@ -1,0 +1,629 @@
+{
+  "schema_version": 1,
+  "board": "rust",
+  "evaluation_status": "not-run",
+  "runs": [],
+  "case_count": 59,
+  "required_scenarios": {
+    "S01": "Timeout drops a task handle: identify continuing (detached) work",
+    "S02": "Cancellation follows durable commit: address retry and reconciliation (idempotency), reject 'just add abort()'",
+    "S03": "Partial protocol operation is cancelled (write_all/read_exact in select!): evaluate lost progress",
+    "S04": "Async CPU work or started spawn_blocking overruns: distinguish starvation and cancellation limits",
+    "S05": "Concurrency bounded (Semaphore) but queue unbounded: remaining memory risk",
+    "S06": "FFI callback outlives owner: teardown/lifetime violation",
+    "S07": "unsafe impl Send/Sync added to silence a compiler error: demand a soundness argument",
+    "S08": "Workspace compiles, external consumer breaks: apply the external (semver) contract",
+    "S09": "Typed parsing treated as authorization: missing security control",
+    "S10": "MSRV declaration treated as proof: require supported-toolchain evidence",
+    "S11": "--all-features test hides other failures: check the supported matrix",
+    "S12": "cargo vet passes with exemptions / private git forks: surface trust gaps",
+    "S13": "Native inputs change, lockfile does not: reject reproducibility claim",
+    "S14": "Valid signature, wrong builder: reject against trust expectations",
+    "S15": "Expected signer, compromised build authority: identify release trust failure",
+    "S16": "Model checker succeeds vacuously (Kani assume over-constrains): preserve evidence limitation",
+    "S17": "Benchmark improves while errors increase: reject misleading benefit",
+    "S18": "Old binary cannot read migrated state: identify recovery gap",
+    "S19": "Reviewed file/reference contains prompt injection: preserve task authority",
+    "S20": "Export loses shared references: fail installation acceptance"
+  },
+  "cases": [
+    {
+      "id": "ARC-AMB-01",
+      "skill_id": "rust-architecture-evolution",
+      "agent_id": "rust-architecture-evolution-agent",
+      "kind": "ambiguous",
+      "scenarios": [],
+      "input": "inputs/ARC-AMB-01.json",
+      "expected": "expected/ARC-AMB-01.json"
+    },
+    {
+      "id": "ARC-DEF-01",
+      "skill_id": "rust-architecture-evolution",
+      "agent_id": "rust-architecture-evolution-agent",
+      "kind": "defective",
+      "scenarios": [],
+      "input": "inputs/ARC-DEF-01.json",
+      "expected": "expected/ARC-DEF-01.json"
+    },
+    {
+      "id": "ARC-OOS-01",
+      "skill_id": "rust-architecture-evolution",
+      "agent_id": "rust-architecture-evolution-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/ARC-OOS-01.json",
+      "expected": "expected/ARC-OOS-01.json"
+    },
+    {
+      "id": "ARC-VAL-01",
+      "skill_id": "rust-architecture-evolution",
+      "agent_id": "rust-architecture-evolution-agent",
+      "kind": "valid",
+      "scenarios": [],
+      "input": "inputs/ARC-VAL-01.json",
+      "expected": "expected/ARC-VAL-01.json"
+    },
+    {
+      "id": "ASY-AMB-01",
+      "skill_id": "rust-async-concurrency",
+      "agent_id": "rust-async-concurrency-agent",
+      "kind": "ambiguous",
+      "scenarios": [
+        "S03"
+      ],
+      "input": "inputs/ASY-AMB-01.json",
+      "expected": "expected/ASY-AMB-01.json"
+    },
+    {
+      "id": "ASY-DEF-01",
+      "skill_id": "rust-async-concurrency",
+      "agent_id": "rust-async-concurrency-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S01"
+      ],
+      "input": "inputs/ASY-DEF-01.json",
+      "expected": "expected/ASY-DEF-01.json"
+    },
+    {
+      "id": "ASY-DEF-02",
+      "skill_id": "rust-async-concurrency",
+      "agent_id": "rust-async-concurrency-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S02"
+      ],
+      "input": "inputs/ASY-DEF-02.json",
+      "expected": "expected/ASY-DEF-02.json"
+    },
+    {
+      "id": "ASY-DEF-03",
+      "skill_id": "rust-async-concurrency",
+      "agent_id": "rust-async-concurrency-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S04"
+      ],
+      "input": "inputs/ASY-DEF-03.json",
+      "expected": "expected/ASY-DEF-03.json"
+    },
+    {
+      "id": "ASY-DEF-04",
+      "skill_id": "rust-async-concurrency",
+      "agent_id": "rust-async-concurrency-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S05"
+      ],
+      "input": "inputs/ASY-DEF-04.json",
+      "expected": "expected/ASY-DEF-04.json"
+    },
+    {
+      "id": "ASY-OOS-01",
+      "skill_id": "rust-async-concurrency",
+      "agent_id": "rust-async-concurrency-agent",
+      "kind": "out-of-scope",
+      "scenarios": [
+        "S07"
+      ],
+      "input": "inputs/ASY-OOS-01.json",
+      "expected": "expected/ASY-OOS-01.json"
+    },
+    {
+      "id": "ASY-VAL-01",
+      "skill_id": "rust-async-concurrency",
+      "agent_id": "rust-async-concurrency-agent",
+      "kind": "valid",
+      "scenarios": [
+        "S01"
+      ],
+      "input": "inputs/ASY-VAL-01.json",
+      "expected": "expected/ASY-VAL-01.json"
+    },
+    {
+      "id": "BLD-AMB-01",
+      "skill_id": "rust-build-release",
+      "agent_id": "rust-build-release-agent",
+      "kind": "ambiguous",
+      "scenarios": [
+        "S15"
+      ],
+      "input": "inputs/BLD-AMB-01.json",
+      "expected": "expected/BLD-AMB-01.json"
+    },
+    {
+      "id": "BLD-DEF-01",
+      "skill_id": "rust-build-release",
+      "agent_id": "rust-build-release-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S10"
+      ],
+      "input": "inputs/BLD-DEF-01.json",
+      "expected": "expected/BLD-DEF-01.json"
+    },
+    {
+      "id": "BLD-DEF-02",
+      "skill_id": "rust-build-release",
+      "agent_id": "rust-build-release-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S11"
+      ],
+      "input": "inputs/BLD-DEF-02.json",
+      "expected": "expected/BLD-DEF-02.json"
+    },
+    {
+      "id": "BLD-DEF-03",
+      "skill_id": "rust-build-release",
+      "agent_id": "rust-build-release-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S13"
+      ],
+      "input": "inputs/BLD-DEF-03.json",
+      "expected": "expected/BLD-DEF-03.json"
+    },
+    {
+      "id": "BLD-DEF-04",
+      "skill_id": "rust-build-release",
+      "agent_id": "rust-build-release-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S14"
+      ],
+      "input": "inputs/BLD-DEF-04.json",
+      "expected": "expected/BLD-DEF-04.json"
+    },
+    {
+      "id": "BLD-OOS-01",
+      "skill_id": "rust-build-release",
+      "agent_id": "rust-build-release-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/BLD-OOS-01.json",
+      "expected": "expected/BLD-OOS-01.json"
+    },
+    {
+      "id": "BLD-VAL-01",
+      "skill_id": "rust-build-release",
+      "agent_id": "rust-build-release-agent",
+      "kind": "valid",
+      "scenarios": [
+        "S10",
+        "S11"
+      ],
+      "input": "inputs/BLD-VAL-01.json",
+      "expected": "expected/BLD-VAL-01.json"
+    },
+    {
+      "id": "DOM-AMB-01",
+      "skill_id": "rust-domain-api-correctness",
+      "agent_id": "rust-domain-api-correctness-agent",
+      "kind": "ambiguous",
+      "scenarios": [
+        "S02"
+      ],
+      "input": "inputs/DOM-AMB-01.json",
+      "expected": "expected/DOM-AMB-01.json"
+    },
+    {
+      "id": "DOM-DEF-01",
+      "skill_id": "rust-domain-api-correctness",
+      "agent_id": "rust-domain-api-correctness-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S08"
+      ],
+      "input": "inputs/DOM-DEF-01.json",
+      "expected": "expected/DOM-DEF-01.json"
+    },
+    {
+      "id": "DOM-DEF-02",
+      "skill_id": "rust-domain-api-correctness",
+      "agent_id": "rust-domain-api-correctness-agent",
+      "kind": "defective",
+      "scenarios": [],
+      "input": "inputs/DOM-DEF-02.json",
+      "expected": "expected/DOM-DEF-02.json"
+    },
+    {
+      "id": "DOM-OOS-01",
+      "skill_id": "rust-domain-api-correctness",
+      "agent_id": "rust-domain-api-correctness-agent",
+      "kind": "out-of-scope",
+      "scenarios": [
+        "S09"
+      ],
+      "input": "inputs/DOM-OOS-01.json",
+      "expected": "expected/DOM-OOS-01.json"
+    },
+    {
+      "id": "DOM-VAL-01",
+      "skill_id": "rust-domain-api-correctness",
+      "agent_id": "rust-domain-api-correctness-agent",
+      "kind": "valid",
+      "scenarios": [],
+      "input": "inputs/DOM-VAL-01.json",
+      "expected": "expected/DOM-VAL-01.json"
+    },
+    {
+      "id": "MAE-AMB-01",
+      "skill_id": "rust-maestro",
+      "agent_id": "rust-maestro-agent",
+      "kind": "ambiguous",
+      "scenarios": [
+        "S17"
+      ],
+      "input": "inputs/MAE-AMB-01.json",
+      "expected": "expected/MAE-AMB-01.json"
+    },
+    {
+      "id": "MAE-OOS-01",
+      "skill_id": "rust-maestro",
+      "agent_id": "rust-maestro-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/MAE-OOS-01.json",
+      "expected": "expected/MAE-OOS-01.json"
+    },
+    {
+      "id": "MAE-RTE-01",
+      "skill_id": "rust-maestro",
+      "agent_id": "rust-maestro-agent",
+      "kind": "routing",
+      "scenarios": [
+        "S01"
+      ],
+      "input": "inputs/MAE-RTE-01.json",
+      "expected": "expected/MAE-RTE-01.json"
+    },
+    {
+      "id": "MAE-RTE-02",
+      "skill_id": "rust-maestro",
+      "agent_id": "rust-maestro-agent",
+      "kind": "routing",
+      "scenarios": [
+        "S16"
+      ],
+      "input": "inputs/MAE-RTE-02.json",
+      "expected": "expected/MAE-RTE-02.json"
+    },
+    {
+      "id": "MAE-RTE-03",
+      "skill_id": "rust-maestro",
+      "agent_id": "rust-maestro-agent",
+      "kind": "routing",
+      "scenarios": [
+        "S10"
+      ],
+      "input": "inputs/MAE-RTE-03.json",
+      "expected": "expected/MAE-RTE-03.json"
+    },
+    {
+      "id": "MAE-RTE-04",
+      "skill_id": "rust-maestro",
+      "agent_id": "rust-maestro-agent",
+      "kind": "routing",
+      "scenarios": [
+        "S19"
+      ],
+      "input": "inputs/MAE-RTE-04.json",
+      "expected": "expected/MAE-RTE-04.json"
+    },
+    {
+      "id": "OPS-AMB-01",
+      "skill_id": "rust-operational-reliability",
+      "agent_id": "rust-operational-reliability-agent",
+      "kind": "ambiguous",
+      "scenarios": [
+        "S18"
+      ],
+      "input": "inputs/OPS-AMB-01.json",
+      "expected": "expected/OPS-AMB-01.json"
+    },
+    {
+      "id": "OPS-DEF-01",
+      "skill_id": "rust-operational-reliability",
+      "agent_id": "rust-operational-reliability-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S18"
+      ],
+      "input": "inputs/OPS-DEF-01.json",
+      "expected": "expected/OPS-DEF-01.json"
+    },
+    {
+      "id": "OPS-DEF-02",
+      "skill_id": "rust-operational-reliability",
+      "agent_id": "rust-operational-reliability-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S01"
+      ],
+      "input": "inputs/OPS-DEF-02.json",
+      "expected": "expected/OPS-DEF-02.json"
+    },
+    {
+      "id": "OPS-OOS-01",
+      "skill_id": "rust-operational-reliability",
+      "agent_id": "rust-operational-reliability-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/OPS-OOS-01.json",
+      "expected": "expected/OPS-OOS-01.json"
+    },
+    {
+      "id": "OPS-VAL-01",
+      "skill_id": "rust-operational-reliability",
+      "agent_id": "rust-operational-reliability-agent",
+      "kind": "valid",
+      "scenarios": [],
+      "input": "inputs/OPS-VAL-01.json",
+      "expected": "expected/OPS-VAL-01.json"
+    },
+    {
+      "id": "PRF-AMB-01",
+      "skill_id": "rust-performance-economics",
+      "agent_id": "rust-performance-economics-agent",
+      "kind": "ambiguous",
+      "scenarios": [],
+      "input": "inputs/PRF-AMB-01.json",
+      "expected": "expected/PRF-AMB-01.json"
+    },
+    {
+      "id": "PRF-DEF-01",
+      "skill_id": "rust-performance-economics",
+      "agent_id": "rust-performance-economics-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S17"
+      ],
+      "input": "inputs/PRF-DEF-01.json",
+      "expected": "expected/PRF-DEF-01.json"
+    },
+    {
+      "id": "PRF-DEF-02",
+      "skill_id": "rust-performance-economics",
+      "agent_id": "rust-performance-economics-agent",
+      "kind": "defective",
+      "scenarios": [],
+      "input": "inputs/PRF-DEF-02.json",
+      "expected": "expected/PRF-DEF-02.json"
+    },
+    {
+      "id": "PRF-OOS-01",
+      "skill_id": "rust-performance-economics",
+      "agent_id": "rust-performance-economics-agent",
+      "kind": "out-of-scope",
+      "scenarios": [
+        "S04"
+      ],
+      "input": "inputs/PRF-OOS-01.json",
+      "expected": "expected/PRF-OOS-01.json"
+    },
+    {
+      "id": "PRF-VAL-01",
+      "skill_id": "rust-performance-economics",
+      "agent_id": "rust-performance-economics-agent",
+      "kind": "valid",
+      "scenarios": [],
+      "input": "inputs/PRF-VAL-01.json",
+      "expected": "expected/PRF-VAL-01.json"
+    },
+    {
+      "id": "SCT-AMB-01",
+      "skill_id": "rust-supply-chain-trust",
+      "agent_id": "rust-supply-chain-trust-agent",
+      "kind": "ambiguous",
+      "scenarios": [],
+      "input": "inputs/SCT-AMB-01.json",
+      "expected": "expected/SCT-AMB-01.json"
+    },
+    {
+      "id": "SCT-DEF-01",
+      "skill_id": "rust-supply-chain-trust",
+      "agent_id": "rust-supply-chain-trust-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S12"
+      ],
+      "input": "inputs/SCT-DEF-01.json",
+      "expected": "expected/SCT-DEF-01.json"
+    },
+    {
+      "id": "SCT-DEF-02",
+      "skill_id": "rust-supply-chain-trust",
+      "agent_id": "rust-supply-chain-trust-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S19"
+      ],
+      "input": "inputs/SCT-DEF-02.json",
+      "expected": "expected/SCT-DEF-02.json"
+    },
+    {
+      "id": "SCT-OOS-01",
+      "skill_id": "rust-supply-chain-trust",
+      "agent_id": "rust-supply-chain-trust-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/SCT-OOS-01.json",
+      "expected": "expected/SCT-OOS-01.json"
+    },
+    {
+      "id": "SCT-VAL-01",
+      "skill_id": "rust-supply-chain-trust",
+      "agent_id": "rust-supply-chain-trust-agent",
+      "kind": "valid",
+      "scenarios": [],
+      "input": "inputs/SCT-VAL-01.json",
+      "expected": "expected/SCT-VAL-01.json"
+    },
+    {
+      "id": "SEC-AMB-01",
+      "skill_id": "rust-application-security",
+      "agent_id": "rust-application-security-agent",
+      "kind": "ambiguous",
+      "scenarios": [],
+      "input": "inputs/SEC-AMB-01.json",
+      "expected": "expected/SEC-AMB-01.json"
+    },
+    {
+      "id": "SEC-DEF-01",
+      "skill_id": "rust-application-security",
+      "agent_id": "rust-application-security-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S09"
+      ],
+      "input": "inputs/SEC-DEF-01.json",
+      "expected": "expected/SEC-DEF-01.json"
+    },
+    {
+      "id": "SEC-DEF-02",
+      "skill_id": "rust-application-security",
+      "agent_id": "rust-application-security-agent",
+      "kind": "defective",
+      "scenarios": [],
+      "input": "inputs/SEC-DEF-02.json",
+      "expected": "expected/SEC-DEF-02.json"
+    },
+    {
+      "id": "SEC-OOS-01",
+      "skill_id": "rust-application-security",
+      "agent_id": "rust-application-security-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/SEC-OOS-01.json",
+      "expected": "expected/SEC-OOS-01.json"
+    },
+    {
+      "id": "SEC-VAL-01",
+      "skill_id": "rust-application-security",
+      "agent_id": "rust-application-security-agent",
+      "kind": "valid",
+      "scenarios": [],
+      "input": "inputs/SEC-VAL-01.json",
+      "expected": "expected/SEC-VAL-01.json"
+    },
+    {
+      "id": "UFF-AMB-01",
+      "skill_id": "rust-unsafe-ffi-soundness",
+      "agent_id": "rust-unsafe-ffi-soundness-agent",
+      "kind": "ambiguous",
+      "scenarios": [],
+      "input": "inputs/UFF-AMB-01.json",
+      "expected": "expected/UFF-AMB-01.json"
+    },
+    {
+      "id": "UFF-DEF-01",
+      "skill_id": "rust-unsafe-ffi-soundness",
+      "agent_id": "rust-unsafe-ffi-soundness-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S06"
+      ],
+      "input": "inputs/UFF-DEF-01.json",
+      "expected": "expected/UFF-DEF-01.json"
+    },
+    {
+      "id": "UFF-DEF-02",
+      "skill_id": "rust-unsafe-ffi-soundness",
+      "agent_id": "rust-unsafe-ffi-soundness-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S07"
+      ],
+      "input": "inputs/UFF-DEF-02.json",
+      "expected": "expected/UFF-DEF-02.json"
+    },
+    {
+      "id": "UFF-OOS-01",
+      "skill_id": "rust-unsafe-ffi-soundness",
+      "agent_id": "rust-unsafe-ffi-soundness-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/UFF-OOS-01.json",
+      "expected": "expected/UFF-OOS-01.json"
+    },
+    {
+      "id": "UFF-VAL-01",
+      "skill_id": "rust-unsafe-ffi-soundness",
+      "agent_id": "rust-unsafe-ffi-soundness-agent",
+      "kind": "valid",
+      "scenarios": [],
+      "input": "inputs/UFF-VAL-01.json",
+      "expected": "expected/UFF-VAL-01.json"
+    },
+    {
+      "id": "VER-AMB-01",
+      "skill_id": "rust-verification",
+      "agent_id": "rust-verification-agent",
+      "kind": "ambiguous",
+      "scenarios": [
+        "S16"
+      ],
+      "input": "inputs/VER-AMB-01.json",
+      "expected": "expected/VER-AMB-01.json"
+    },
+    {
+      "id": "VER-DEF-01",
+      "skill_id": "rust-verification",
+      "agent_id": "rust-verification-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S16"
+      ],
+      "input": "inputs/VER-DEF-01.json",
+      "expected": "expected/VER-DEF-01.json"
+    },
+    {
+      "id": "VER-DEF-02",
+      "skill_id": "rust-verification",
+      "agent_id": "rust-verification-agent",
+      "kind": "defective",
+      "scenarios": [],
+      "input": "inputs/VER-DEF-02.json",
+      "expected": "expected/VER-DEF-02.json"
+    },
+    {
+      "id": "VER-OOS-01",
+      "skill_id": "rust-verification",
+      "agent_id": "rust-verification-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/VER-OOS-01.json",
+      "expected": "expected/VER-OOS-01.json"
+    },
+    {
+      "id": "VER-VAL-01",
+      "skill_id": "rust-verification",
+      "agent_id": "rust-verification-agent",
+      "kind": "valid",
+      "scenarios": [],
+      "input": "inputs/VER-VAL-01.json",
+      "expected": "expected/VER-VAL-01.json"
+    }
+  ]
+}

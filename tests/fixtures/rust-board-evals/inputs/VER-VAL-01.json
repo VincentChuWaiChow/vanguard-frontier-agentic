@@ -1,0 +1,17 @@
+{
+  "case_id": "VER-VAL-01",
+  "skill_id": "rust-verification",
+  "agent_id": "rust-verification-agent",
+  "kind": "valid",
+  "prompt": "Is our ledger property test a meaningful check?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "tests/ledger_props.rs": "proptest! {\n    #[test]\n    fn ledger_matches_model(ops in vec(op_strategy(), 0..200)) {\n        let mut real = Ledger::new();\n        let mut model = BTreeMap::<AccountId, i128>::new(); // reference model written from the spec\n        for op in ops {\n            let r = real.apply(&op);\n            let m = model_apply(&mut model, &op);\n            prop_assert_eq!(r.is_ok(), m.is_ok());           // error path compared too\n            prop_assert_eq!(real.balances(), model_balances(&model));\n        }\n    }\n}",
+    "seeded-defects.txt (user-supplied)": "mutation 'skip overdraft check' -> FAILED (shrunk to 2 ops)\nmutation 'off-by-one in fee rounding' -> FAILED (shrunk to 1 op)",
+    "op_strategy.txt": "Generates deposits, withdrawals (including overdrafts) and transfers between 1-5 accounts."
+  }
+}

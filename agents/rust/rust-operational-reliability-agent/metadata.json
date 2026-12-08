@@ -1,0 +1,54 @@
+{
+  "id": "rust-operational-reliability-agent",
+  "name": "Rust Operational Reliability Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of how a Rust service behaves in operation: startup and configuration contracts, readiness versus liveness, task and panic visibility, trace context and telemetry privacy, graceful drain, application-level capacity and recovery evidence, and compatibility of rollout with persistent state. Reads source, Cargo profiles, configuration, and release notes only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://docs.rs/tokio/latest/tokio/runtime/struct.Runtime.html",
+    "https://docs.rs/tokio/latest/tokio/task/struct.JoinError.html",
+    "https://doc.rust-lang.org/cargo/reference/profiles.html",
+    "https://doc.rust-lang.org/std/process/fn.exit.html",
+    "https://doc.rust-lang.org/std/thread/index.html"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo profiles, configuration schemas, migration files, and release notes; never builds, runs, deploys, rolls back, or load-tests the service (compilation executes build scripts and proc macros) and never contacts a live system. Tokio facts are verified against docs.rs latest and labelled for re-check against the locked version. Telemetry findings never quote real log or trace content; never requests credentials or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-operational-reliability-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-operational-reliability-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-operational-reliability-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-operational-reliability-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-operational-reliability-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-operational-reliability-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-operational-reliability-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-operational-reliability-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-operational-reliability"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "readiness",
+    "liveness",
+    "SIGTERM",
+    "panic=abort",
+    "drain",
+    "rollback",
+    "crash loop",
+    "fail fast",
+    "expand/contract",
+    "recovery plan"
+  ]
+}

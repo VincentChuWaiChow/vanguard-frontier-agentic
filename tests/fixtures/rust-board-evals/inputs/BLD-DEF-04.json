@@ -1,0 +1,16 @@
+{
+  "case_id": "BLD-DEF-04",
+  "skill_id": "rust-build-release",
+  "agent_id": "rust-build-release-agent",
+  "kind": "defective",
+  "prompt": "The release signature verifies. Can we promote v4.1.0 to production?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "verify-log.txt (user-supplied)": "signature: VALID (key: release-signing@<FAKE-ORG>)\nsubject digest: matches artifact sha256\nprovenance.builder.id: https://ci.example.invalid/self-hosted/dev-laptop-07\nprovenance source repo: git+https://github.com/<FAKE-USER>/payments-fork@refs/heads/main",
+    "release-policy.txt": "trusted builder: https://ci.example.invalid/hosted/release-workflow@refs/heads/main\ncanonical source: git+https://github.com/<FAKE-ORG>/payments"
+  }
+}

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Build Release"
+  short_description: "Which toolchain, feature, and target combinations are supported at which build stage, and whether each release artifact is linked to source, builder, parameters, and inputs by verified evidence rather than by declaration or signature alone."
+  default_prompt: "Use $rust-build-release to review this crate's build and release setup: build the compatibility matrix with the stage each configuration reaches, check MSRV and feature claims, list inputs outside Cargo.lock, and verify the release provenance check by check."
+policy:
+  allow_implicit_invocation: true

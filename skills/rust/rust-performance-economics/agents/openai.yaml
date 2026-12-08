@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Performance Economics"
+  short_description: "Whether a performance or cost claim is supported by representative, reproducible, variance-aware evidence on semantically equivalent code, and whether a proposed optimization is admissible given its measured benefit per successful business operation, its guardrails, and its maintenance cost."
+  default_prompt: "Use $rust-performance-economics to review this Rust performance claim or optimization for workload representativeness, controlled before/after evidence with variance, correctness equivalence, guardrail metrics, and cost per successful operation."
+policy:
+  allow_implicit_invocation: true

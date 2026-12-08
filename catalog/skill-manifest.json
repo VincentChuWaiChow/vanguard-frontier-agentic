@@ -23378,6 +23378,413 @@
       ]
     },
     {
+      "id": "rust-application-security",
+      "path": "skills/rust/rust-application-security",
+      "aggregate_sha256": "6f70b8b672f79f7117517cd15563628c050780d5c02aaf3996ccd82bde42c3f6",
+      "files": [
+        {
+          "path": "skills/rust/rust-application-security/SKILL.md",
+          "sha256": "a11b0af81bd4e2735e5be75f8fc6a504a250b8f50bc1ecd92aeb0acefcdf37e5",
+          "bytes": 9338
+        },
+        {
+          "path": "skills/rust/rust-application-security/agents/openai.yaml",
+          "sha256": "192d3751d62281c1fe1cc3b7680791e9b5c11489346122873678d7079eacf386",
+          "bytes": 674
+        },
+        {
+          "path": "skills/rust/rust-application-security/metadata.json",
+          "sha256": "358e2c238459103cb5cb7d2823bf67bfc0799741b62ad6dab8b2361e4e9e04ee",
+          "bytes": 1633
+        },
+        {
+          "path": "skills/rust/rust-application-security/references/authorization-and-parsing-boundaries.md",
+          "sha256": "e2e4c4b620acd27eb3940ebe8cd4d59e71f60d09d1bc8a86e4ae4ae8744d5ee1",
+          "bytes": 9225
+        },
+        {
+          "path": "skills/rust/rust-application-security/references/evidence-ledger.md",
+          "sha256": "8d1ded56dc926586b44d0883ace4be02385a3d5f90eb407f0d858776517cd838",
+          "bytes": 4131
+        },
+        {
+          "path": "skills/rust/rust-application-security/references/resource-exhaustion-and-secrets.md",
+          "sha256": "075332805bcc9f45ea91ab9348db46afa1c9e8ea88612c1a63af5a2756645ae9",
+          "bytes": 8427
+        }
+      ]
+    },
+    {
+      "id": "rust-architecture-evolution",
+      "path": "skills/rust/rust-architecture-evolution",
+      "aggregate_sha256": "1b604a0d2b97664ea81cfb2f3a1e830f286e8cb932c4690dfb962da5c34bd47e",
+      "files": [
+        {
+          "path": "skills/rust/rust-architecture-evolution/SKILL.md",
+          "sha256": "8c9de88325de6774cdd80545759dbb67daa4e7de719628e083d5fbb30e343ef2",
+          "bytes": 10121
+        },
+        {
+          "path": "skills/rust/rust-architecture-evolution/agents/openai.yaml",
+          "sha256": "ce8ff4f1e8d7f2479ae597fdc4ee6ee1d4304c1db04302e57748650521039dc0",
+          "bytes": 675
+        },
+        {
+          "path": "skills/rust/rust-architecture-evolution/metadata.json",
+          "sha256": "50c37364e844775d468da6022f36adebf26577eee2138c2f92f77273aa2b5fda",
+          "bytes": 1583
+        },
+        {
+          "path": "skills/rust/rust-architecture-evolution/references/adoption-decision-record.md",
+          "sha256": "38a39552c6c4419f01319acf27d222cfd9651bbe1821c0357f1a7976cdee97ac",
+          "bytes": 10371
+        },
+        {
+          "path": "skills/rust/rust-architecture-evolution/references/evidence-ledger.md",
+          "sha256": "6868c4b0bef6b275c35bd7d83b09829927d8602189b1822a74c198e04d585b66",
+          "bytes": 2939
+        },
+        {
+          "path": "skills/rust/rust-architecture-evolution/references/incremental-migration-and-interop.md",
+          "sha256": "26b13b73f8c629ca4ab4d00b7f505aefa9e7aa897ec9be3a8400ee6fd70c62d3",
+          "bytes": 10186
+        }
+      ]
+    },
+    {
+      "id": "rust-async-concurrency",
+      "path": "skills/rust/rust-async-concurrency",
+      "aggregate_sha256": "f662181dbecffa388bb90a526139e81541376b306dcda8726a1110121bbb5ca6",
+      "files": [
+        {
+          "path": "skills/rust/rust-async-concurrency/SKILL.md",
+          "sha256": "3447ce3f9e7c7485cda66aa030bb68cd5d83b755577894d16d6ce6ff1acd6491",
+          "bytes": 10065
+        },
+        {
+          "path": "skills/rust/rust-async-concurrency/agents/openai.yaml",
+          "sha256": "6d6c78400c8739f5fdb1d70d6aa769efd8cc45102095c2f66e6bcb7f48a26085",
+          "bytes": 622
+        },
+        {
+          "path": "skills/rust/rust-async-concurrency/metadata.json",
+          "sha256": "8d8386e66c554b07fd5d93a0a85e2399b7a720d01caf195e3d79e0ddc7ec603a",
+          "bytes": 1511
+        },
+        {
+          "path": "skills/rust/rust-async-concurrency/references/bounded-concurrency-and-blocking.md",
+          "sha256": "3432995af59b6eb10928b792a5532802d8288e3178433d1fe292a272c9891db9",
+          "bytes": 8440
+        },
+        {
+          "path": "skills/rust/rust-async-concurrency/references/cancellation-and-durable-effects.md",
+          "sha256": "c3435cb0196acc0a48de5be28b782c383efd113ad02ce5674d4bd0126247951b",
+          "bytes": 12865
+        },
+        {
+          "path": "skills/rust/rust-async-concurrency/references/evidence-ledger.md",
+          "sha256": "1886f64f773e0a23b49ada33ca8cf734a0ae0182f338cf0495a219db49eae284",
+          "bytes": 3680
+        }
+      ]
+    },
+    {
+      "id": "rust-build-release",
+      "path": "skills/rust/rust-build-release",
+      "aggregate_sha256": "76c90dfa9730b2b2b492ae4084e79a6d3264a909c531189a08568b39f0a2f57b",
+      "files": [
+        {
+          "path": "skills/rust/rust-build-release/SKILL.md",
+          "sha256": "913cba101608c974d4bf40338b7d950875ba235cb38c4d0cc6278c16bf3e88f5",
+          "bytes": 9698
+        },
+        {
+          "path": "skills/rust/rust-build-release/agents/openai.yaml",
+          "sha256": "63576bbce6b66b51f98f63d87b4f83e77405797321d51cded5a61ad588cef82d",
+          "bytes": 633
+        },
+        {
+          "path": "skills/rust/rust-build-release/metadata.json",
+          "sha256": "83fb16027d4c44182c4944b7978f4a12f03e01f9f7ef0ba868c5e3278542b5fb",
+          "bytes": 1509
+        },
+        {
+          "path": "skills/rust/rust-build-release/references/artifact-identity-and-provenance.md",
+          "sha256": "2d0516e395897896ba2dcaf4b26a98165e447b9356662fe30e2ddf366529f795",
+          "bytes": 10375
+        },
+        {
+          "path": "skills/rust/rust-build-release/references/compatibility-matrix.md",
+          "sha256": "0e986c616c5695a7a2c20eb9c71827c15579aa5bac2a7027218c09891b02dca7",
+          "bytes": 9538
+        },
+        {
+          "path": "skills/rust/rust-build-release/references/evidence-ledger.md",
+          "sha256": "2b9c9afe73c4e34def59b41670610ae2685b36a5edd60dab775af635f4b777a3",
+          "bytes": 5360
+        }
+      ]
+    },
+    {
+      "id": "rust-domain-api-correctness",
+      "path": "skills/rust/rust-domain-api-correctness",
+      "aggregate_sha256": "0a2ce98283fb69fdcdc4ff83d7f52173a05cc5d464de6acedb7ba28daebe6e07",
+      "files": [
+        {
+          "path": "skills/rust/rust-domain-api-correctness/SKILL.md",
+          "sha256": "3cbfa772697386b1b15d2e0072834c9218f0ecb6c02038c76fbdfc33d45acb6e",
+          "bytes": 9823
+        },
+        {
+          "path": "skills/rust/rust-domain-api-correctness/agents/openai.yaml",
+          "sha256": "8d1e75d684f1dfbe3b229dc3ff5dcdca452eb9201de371683655e363af0b4c8c",
+          "bytes": 647
+        },
+        {
+          "path": "skills/rust/rust-domain-api-correctness/metadata.json",
+          "sha256": "fc4658ee9bd8ecf4d1342cae0d594e819a44e5cbcdd190859b6de2d1f4639160",
+          "bytes": 1617
+        },
+        {
+          "path": "skills/rust/rust-domain-api-correctness/references/evidence-ledger.md",
+          "sha256": "0ecb3fc4064943ae19d60fe0b1eb18d399a5b8d8101799418613009915c9ee4d",
+          "bytes": 5183
+        },
+        {
+          "path": "skills/rust/rust-domain-api-correctness/references/invariants-and-numeric-boundaries.md",
+          "sha256": "45b3dcb7363ab5b6f20ce4fc48c4f9b1e84914b2ac254d936fb8dd06bf991dc3",
+          "bytes": 10164
+        },
+        {
+          "path": "skills/rust/rust-domain-api-correctness/references/public-api-and-serialization-compatibility.md",
+          "sha256": "a810691cccd633680d1d9c08e1175c2111fa96249daf5dae90e722d924be595d",
+          "bytes": 10189
+        }
+      ]
+    },
+    {
+      "id": "rust-maestro",
+      "path": "skills/rust/rust-maestro",
+      "aggregate_sha256": "9d9612374a55e706ba120569d47cac268cd428f3162dd95d795957ccc9a391a7",
+      "files": [
+        {
+          "path": "skills/rust/rust-maestro/SKILL.md",
+          "sha256": "84336bcc333acc3927d3b783deb4b39aa15b419981d170a55a453a744968e02d",
+          "bytes": 7668
+        },
+        {
+          "path": "skills/rust/rust-maestro/agents/openai.yaml",
+          "sha256": "f7a438a7e6d08282c6c0847955f57699acf82c9ef0181a781b11bbeda136c3fc",
+          "bytes": 499
+        },
+        {
+          "path": "skills/rust/rust-maestro/metadata.json",
+          "sha256": "b6e753d28759ef49eb595b347b79b499ce06437d835d5b58cf73cc992be9294f",
+          "bytes": 1267
+        },
+        {
+          "path": "skills/rust/rust-maestro/references/evidence-ledger.md",
+          "sha256": "7053ddb3a3d847f1ab63ef2bb6803be9abd7331525ee1be44c18e26330adc35b",
+          "bytes": 1073
+        },
+        {
+          "path": "skills/rust/rust-maestro/references/intake-and-synthesis.md",
+          "sha256": "de4f4a548f15b2dac90f945e7795d213f420a8a40125715ae63f8d7c433d94c6",
+          "bytes": 5538
+        },
+        {
+          "path": "skills/rust/rust-maestro/references/routing-and-handoff-contract.md",
+          "sha256": "b879b1622c289690b46dbec08dceeb535f0c8bf4fff8738d62451ef0960b3c33",
+          "bytes": 8584
+        }
+      ]
+    },
+    {
+      "id": "rust-operational-reliability",
+      "path": "skills/rust/rust-operational-reliability",
+      "aggregate_sha256": "286ca2df6ad9c98270efde9fc52208357f3667d30cef53dd9e967e135e1c2877",
+      "files": [
+        {
+          "path": "skills/rust/rust-operational-reliability/SKILL.md",
+          "sha256": "5f37af6c1bbacb31c274806a7d0938061f12650c3391da5c475406e293ad0651",
+          "bytes": 9855
+        },
+        {
+          "path": "skills/rust/rust-operational-reliability/agents/openai.yaml",
+          "sha256": "7c18fe02963c2601f348b1de0d9bbdee93ac90530754ef382f1a8e42028ec330",
+          "bytes": 626
+        },
+        {
+          "path": "skills/rust/rust-operational-reliability/metadata.json",
+          "sha256": "5dcdda23e9868e38df945694b6900847997175764d941ce66177513890c59948",
+          "bytes": 1636
+        },
+        {
+          "path": "skills/rust/rust-operational-reliability/references/evidence-ledger.md",
+          "sha256": "a5813ccaa865a05f6cb6f86033692fb2028a74c84fd456c1a2f4b9077998bbaa",
+          "bytes": 3277
+        },
+        {
+          "path": "skills/rust/rust-operational-reliability/references/operational-contracts-and-drain.md",
+          "sha256": "1628bd21d4338bbbcd3b8d710c4c5c412a35e0ea8ce2868547b318133622dab4",
+          "bytes": 9926
+        },
+        {
+          "path": "skills/rust/rust-operational-reliability/references/rollout-and-state-recovery.md",
+          "sha256": "bc83fb67df5709733e0603f6816298af919f5e2afeba8c3ab505daf5619f64e5",
+          "bytes": 8897
+        }
+      ]
+    },
+    {
+      "id": "rust-performance-economics",
+      "path": "skills/rust/rust-performance-economics",
+      "aggregate_sha256": "f0bdcbbbe2ce5a71c86389b5b22e2987bc6df194315a61fd888c540d0551ac27",
+      "files": [
+        {
+          "path": "skills/rust/rust-performance-economics/SKILL.md",
+          "sha256": "3bf9d64632e0decfdf85a3771916a766e8b6f1b04b94a8b730d0d1386b07d51b",
+          "bytes": 9697
+        },
+        {
+          "path": "skills/rust/rust-performance-economics/agents/openai.yaml",
+          "sha256": "a4186b30e93ea7e3e86f5d61977b03c60a19c9a8e349f3abc4da2bf7cb28988f",
+          "bytes": 680
+        },
+        {
+          "path": "skills/rust/rust-performance-economics/metadata.json",
+          "sha256": "fa9f2a80b945e2ee5b8b921fb07867d955ca1e7722f550ebbc5eddcf87435edb",
+          "bytes": 1679
+        },
+        {
+          "path": "skills/rust/rust-performance-economics/references/benchmark-evidence-protocol.md",
+          "sha256": "e1b8b817c33d5fb86914aceaf1858da66cb660fcd86299f4c672c93236998780",
+          "bytes": 9334
+        },
+        {
+          "path": "skills/rust/rust-performance-economics/references/evidence-ledger.md",
+          "sha256": "20e41ee10ddac464050edc114550da57c6c5cdb1f41a867eae2f80f14b074329",
+          "bytes": 4028
+        },
+        {
+          "path": "skills/rust/rust-performance-economics/references/optimization-admission.md",
+          "sha256": "670538bbc641770607e2c8362766399369e88830ed83a5f8fa4fdb1d9a4cd8ee",
+          "bytes": 9188
+        }
+      ]
+    },
+    {
+      "id": "rust-supply-chain-trust",
+      "path": "skills/rust/rust-supply-chain-trust",
+      "aggregate_sha256": "942b4f4b2f4cdea8cdc1edb54eb6f887b1297be601d509a158c5bf510bbf5088",
+      "files": [
+        {
+          "path": "skills/rust/rust-supply-chain-trust/SKILL.md",
+          "sha256": "25d23009a1bd550db7dc213f58fb918699ffc72510b363f19dff7efe4727b120",
+          "bytes": 9793
+        },
+        {
+          "path": "skills/rust/rust-supply-chain-trust/agents/openai.yaml",
+          "sha256": "9e47d9904f6b09219f835b7050c2c404b8b0634a2f56d9080ebdda3731d4bf38",
+          "bytes": 610
+        },
+        {
+          "path": "skills/rust/rust-supply-chain-trust/metadata.json",
+          "sha256": "dc1f810452582892e704699a4973e884430f0aecf582a25a7b5054391bcc234c",
+          "bytes": 1713
+        },
+        {
+          "path": "skills/rust/rust-supply-chain-trust/references/audit-trust-and-exemptions.md",
+          "sha256": "3f37202ec75b1555cbe9cddf04827827cdcf67160d92bd7b72423b7016d8ac87",
+          "bytes": 9337
+        },
+        {
+          "path": "skills/rust/rust-supply-chain-trust/references/dependency-admission-record.md",
+          "sha256": "835024a291aa7b8d987a7e76a20ce706253afb34457feeabbe5ef2db6dc8d65b",
+          "bytes": 10817
+        },
+        {
+          "path": "skills/rust/rust-supply-chain-trust/references/evidence-ledger.md",
+          "sha256": "9cbd1f86f7f66359f9b9a261367daa3889cd831e966a4097f70725096eb0983b",
+          "bytes": 4881
+        }
+      ]
+    },
+    {
+      "id": "rust-unsafe-ffi-soundness",
+      "path": "skills/rust/rust-unsafe-ffi-soundness",
+      "aggregate_sha256": "4ac146e2e3c9dc1893ee7e2abf133186af79c4ff2ca9ccbef2884ac12b4ad3c4",
+      "files": [
+        {
+          "path": "skills/rust/rust-unsafe-ffi-soundness/SKILL.md",
+          "sha256": "b0d5b980f731f29c88ced2012c3052aa03cbb9fcdcb68ec36925c8289aee4e03",
+          "bytes": 10291
+        },
+        {
+          "path": "skills/rust/rust-unsafe-ffi-soundness/agents/openai.yaml",
+          "sha256": "f01b8a06b01963eb4892455ec32ba3bd63d54a22d618518dbfad58a929e36b72",
+          "bytes": 632
+        },
+        {
+          "path": "skills/rust/rust-unsafe-ffi-soundness/metadata.json",
+          "sha256": "e8c90c6db4b535e908608a4dfdfbf3b9746c53bebaf3e8001d12c9d80d155509",
+          "bytes": 1629
+        },
+        {
+          "path": "skills/rust/rust-unsafe-ffi-soundness/references/evidence-ledger.md",
+          "sha256": "12850b6a2d72119d2bf1776c832493219f83cd1eb3e7d405fed310005a37f377",
+          "bytes": 6229
+        },
+        {
+          "path": "skills/rust/rust-unsafe-ffi-soundness/references/ffi-boundary-lifetime-and-unwinding.md",
+          "sha256": "ee834ff0535fdede9c22849cc8beb3fe64102e84c03885435d20b0e52a786ae5",
+          "bytes": 10202
+        },
+        {
+          "path": "skills/rust/rust-unsafe-ffi-soundness/references/unsafe-safety-case.md",
+          "sha256": "078b74a6f98c2ce84b0af69d97138475611b25f7909a219a6cf6c190609bebe6",
+          "bytes": 10841
+        }
+      ]
+    },
+    {
+      "id": "rust-verification",
+      "path": "skills/rust/rust-verification",
+      "aggregate_sha256": "efde32fb091b045e0b2d1125681e2cd9acebd7aadddd204feffadd55f696e2da",
+      "files": [
+        {
+          "path": "skills/rust/rust-verification/SKILL.md",
+          "sha256": "25b2c06a9ad2640e50273f90734c225d1b14f1fad9fbe52f83ebb4ac0c494e4b",
+          "bytes": 8757
+        },
+        {
+          "path": "skills/rust/rust-verification/agents/openai.yaml",
+          "sha256": "00a0a45f25ca471c9dbd3bd3bdc00552d1d985155f4cdcbccc86cd1c06431f3c",
+          "bytes": 598
+        },
+        {
+          "path": "skills/rust/rust-verification/metadata.json",
+          "sha256": "a08279e1d4ac3fa076aef59cfafa908f789dbf8dd91d0bffde69ed51bb0691da",
+          "bytes": 1572
+        },
+        {
+          "path": "skills/rust/rust-verification/references/evidence-ledger.md",
+          "sha256": "c15c983e81fc71078243cf7a3957436301e01b565a4e0fceb13aa649bebdb68c",
+          "bytes": 4256
+        },
+        {
+          "path": "skills/rust/rust-verification/references/test-oracle-independence.md",
+          "sha256": "51edeeb8e7a01ec9927fe1fe83318ac6d0e0ffb56883b5bea2893d5f5f4cd952",
+          "bytes": 8462
+        },
+        {
+          "path": "skills/rust/rust-verification/references/verification-evidence-semantics.md",
+          "sha256": "76992686b551238229fe92363ab951b6de1eed013909e06170e531f75c6f8fe0",
+          "bytes": 8571
+        }
+      ]
+    },
+    {
       "id": "salesforce-agentforce-risk-review-skill",
       "path": "skills/salesforce/salesforce-agentforce-risk-review-skill",
       "aggregate_sha256": "9dcfa5222864d3491e1eb6e3a66ed6fb94871e983b9ec377b751f4d7a5a39ad7",

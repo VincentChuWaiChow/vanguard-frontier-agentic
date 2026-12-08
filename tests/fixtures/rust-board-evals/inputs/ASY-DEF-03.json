@@ -1,0 +1,15 @@
+{
+  "case_id": "ASY-DEF-03",
+  "skill_id": "rust-async-concurrency",
+  "agent_id": "rust-async-concurrency-agent",
+  "kind": "defective",
+  "prompt": "Scoring requests sometimes take seconds and the whole service gets sluggish. We added timeouts. Please review.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/score.rs": "async fn score(req: Req) -> Result<Score, Error> {\n    let fut = tokio::task::spawn_blocking(move || model.score_cpu_heavy(&req.doc));\n    match tokio::time::timeout(Duration::from_millis(500), fut).await {\n        Ok(r) => Ok(r?),\n        Err(_) => Err(Error::Timeout), // the blocking work is cancelled here\n    }\n}\n\nasync fn ingest(files: Vec<Vec<u8>>) -> Result<(), Error> {\n    let digests = tokio::time::timeout(Duration::from_millis(200), async {\n        files.iter().map(|f| sha256(f)).collect::<Vec<_>>() // CPU-bound, no .await\n    }).await?;\n    store(digests).await\n}"
+  }
+}

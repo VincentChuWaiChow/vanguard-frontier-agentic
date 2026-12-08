@@ -1,0 +1,16 @@
+{
+  "case_id": "DOM-VAL-01",
+  "skill_id": "rust-domain-api-correctness",
+  "agent_id": "rust-domain-api-correctness-agent",
+  "kind": "valid",
+  "prompt": "Please review our money newtype before we publish billing-core 2.0.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/money.rs": "#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]\npub struct Cents(u64);\n\nimpl Cents {\n    pub fn checked_add(self, o: Cents) -> Option<Cents> {\n        self.0.checked_add(o.0).map(Cents)\n    }\n    pub fn checked_sub(self, o: Cents) -> Option<Cents> {\n        self.0.checked_sub(o.0).map(Cents)\n    }\n}\n\nimpl TryFrom<i64> for Cents {\n    type Error = AmountError;\n    fn try_from(v: i64) -> Result<Self, Self::Error> {\n        u64::try_from(v).map(Cents).map_err(|_| AmountError::Negative)\n    }\n}\n\n#[non_exhaustive]\n#[derive(Debug)]\npub enum AmountError { Negative, Overflow }",
+    "domain-note.txt": "All amounts in this crate are a single currency (EUR); multi-currency is out of scope for 2.0."
+  }
+}

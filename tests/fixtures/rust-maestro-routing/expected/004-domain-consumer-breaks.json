@@ -1,0 +1,6 @@
+{
+  "route": [
+    "rust-domain-api-correctness-agent"
+  ],
+  "mode": "single"
+}

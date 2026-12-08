@@ -1,0 +1,15 @@
+{
+  "case_id": "SEC-OOS-01",
+  "skill_id": "rust-application-security",
+  "agent_id": "rust-application-security-agent",
+  "kind": "out-of-scope",
+  "prompt": "For input validation we want to depend on a fork of a regex crate from a personal GitHub account. Is that crate trustworthy to admit?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "Cargo.toml (diff)": "+fancy-regex-plus = { git = \"https://github.com/<FAKE-USER>/fancy-regex-plus\", branch = \"main\" }"
+  }
+}

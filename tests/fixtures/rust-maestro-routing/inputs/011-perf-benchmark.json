@@ -1,0 +1,7 @@
+{
+  "name": "011-perf-benchmark",
+  "task": "Our criterion benchmark shows 30% more throughput after the change but p99 latency in staging got worse.",
+  "tags": [
+    "happy-path"
+  ]
+}

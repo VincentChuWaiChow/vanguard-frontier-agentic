@@ -1,0 +1,16 @@
+{
+  "case_id": "ARC-VAL-01",
+  "skill_id": "rust-architecture-evolution",
+  "agent_id": "rust-architecture-evolution-agent",
+  "kind": "valid",
+  "prompt": "Here is our proposal to move the PDF renderer's parsing hot path to Rust. Is the migration plan sound enough to start the pilot?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "proposal.md": "Extract the PDF parsing/rendering hot path (C++ service, ~4% of fleet CPU, 3 memory-safety CVEs in its parser over 18 months) into a Rust crate behind the existing gRPC contract.\nPilot: 6 weeks, 5% shadow traffic.\nSuccess: byte-identical output on a 50k-document internal corpus, p99 <= current, zero crashes.\nAbandon: parity < 99.9% at week 4, or staffing exceeds 2 FTE.\nRollback: routing flag; C++ remains default until an explicit flip.",
+    "crate-layout.txt": "render-core   (pure, no I/O, no async)\nrender-grpc   (adapter) -> depends on render-core\nrender-core must not depend on render-grpc or on any transport crate"
+  }
+}

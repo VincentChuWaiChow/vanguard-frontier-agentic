@@ -1,0 +1,15 @@
+{
+  "case_id": "ARC-OOS-01",
+  "skill_id": "rust-architecture-evolution",
+  "agent_id": "rust-architecture-evolution-agent",
+  "kind": "out-of-scope",
+  "prompt": "Before we decide on the Rust pilot, can you tell us whether this benchmark proves the Rust prototype is faster than our Java service?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "bench.txt": "Rust prototype: 1.9 ms/op  Java service: 3.1 ms/op\nMethod: single run each, laptop, synthetic 1 KB payload, Java measured without warm-up, Rust built --release."
+  }
+}

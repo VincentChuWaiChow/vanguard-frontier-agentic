@@ -300,11 +300,17 @@ def codex_toml(a: dict) -> str:
         f"name = {y(a['id'].replace('-', '_'))}",
         f"description = {y(a['summary'])}",
         # model + model_reasoning_effort are projected by `npm run model-policy:apply`.
-        'sandbox_mode = "read-only"',
+        # No sandbox_mode line: a Codex custom agent file cannot override the parent
+        # session's sandbox (documented by OpenAI's subagents page), so it would only
+        # document intent. [features] shell_tool = false below is the restriction Codex
+        # does honour for a custom agent.
         "",
         'developer_instructions = """',
         instr,
         '"""',
+        "",
+        "[features]",
+        "shell_tool = false",
         "",
         "[metadata]",
         f'author = "{AUTHOR}"',
@@ -317,15 +323,33 @@ def codex_toml(a: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def md_harness(a: dict) -> str:
-    return f"---\nname: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
+# Static-review tool grants. Each harness that documents a per-agent restriction gets it,
+# because an omitted grant inherits every parent tool (Bash included) in Claude Code and
+# Gemini CLI. Kiro adapters carry no verified restricting field, so their limit is the prompt.
+CLAUDE_CODE_TOOLS = "Read, Grep, Glob"
+GEMINI_READ_TOOLS = ("read_file", "grep_search", "glob", "list_directory")
+
+
+def md_harness(a: dict, extra: str = "") -> str:
+    return f"---\nname: {y(a['name'])}\ndescription: {y(a['summary'])}\n{extra}---\n\n{agent_body(a)}\n"
+
+
+def claude_code_md(a: dict) -> str:
+    return md_harness(a, f"tools: {y(CLAUDE_CODE_TOOLS)}\n")
+
+
+def cursor_md(a: dict) -> str:
+    # readonly is a partial restriction: no file edits, no state-changing shell commands.
+    return md_harness(a, "readonly: true\n")
 
 
 # Gemini CLI requires `name` to be a slug; the readable name moves to display_name.
 def gemini_harness(a: dict) -> str:
     return (
         f"---\nname: {y(a['id'])}\ndisplay_name: {y(a['name'])}\n"
-        f"description: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
+        f"description: {y(a['summary'])}\nkind: \"local\"\ntools:\n"
+        + "".join(f"  - {y(t)}\n" for t in GEMINI_READ_TOOLS)
+        + f"---\n\n{agent_body(a)}\n"
     )
 
 
@@ -410,6 +434,10 @@ def skill_md(a: dict) -> str:
         f"name: {s['id']}\n"
         f"description: {y(s['description'])}\n"
         f"allowed-tools: {tools}\n"
+        # allowed-tools only pre-approves; disallowed-tools removes tools while the skill
+        # is active (Claude Code skills docs). A partial control: it clears in the main
+        # conversation after the next user message.
+        "disallowed-tools: Write Edit NotebookEdit Bash\n"
         "metadata:\n"
         f'  author: "{AUTHOR}"\n'
         f'  version: "{VERSION}"\n'
@@ -503,8 +531,8 @@ def build() -> None:
         write(os.path.join(adir, "metadata.json"), agent_metadata(a))
         write(os.path.join(hdir, "codex.toml"), codex_toml(a))
         write(os.path.join(hdir, "copilot.agent.md"), copilot_md(a))
-        write(os.path.join(hdir, "claude-code.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "cursor.agent.md"), md_harness(a))
+        write(os.path.join(hdir, "claude-code.agent.md"), claude_code_md(a))
+        write(os.path.join(hdir, "cursor.agent.md"), cursor_md(a))
         write(os.path.join(hdir, "gemini.agent.md"), gemini_harness(a))
         write(os.path.join(hdir, "kiro-ide.agent.md"), md_harness(a))
         write(os.path.join(hdir, "kiro-cli.agent.json"), kiro_cli_json(a))

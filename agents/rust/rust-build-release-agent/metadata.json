@@ -1,0 +1,54 @@
+{
+  "id": "rust-build-release-agent",
+  "name": "Rust Build Release Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of Rust build and release promises: toolchain and MSRV policy, edition and resolver configuration, supported feature and target combinations, native linkage, package contents, build inputs, artifact identity, and release provenance evidence. Reads Cargo.toml, Cargo.lock, toolchain files, CI configuration, and supplied provenance only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/reference/rust-version.html",
+    "https://doc.rust-lang.org/cargo/reference/resolver.html",
+    "https://doc.rust-lang.org/cargo/reference/features.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-package.html",
+    "https://slsa.dev/spec/v1.2/verifying-artifacts"
+  ],
+  "security_notes": "Static review only: reads Cargo.toml, Cargo.lock, rust-toolchain files, build scripts, CI workflow files, and user-supplied provenance; never builds, packages, signs, publishes, or deploys (compilation executes build scripts and proc macros) and never contacts a registry or CI system. CI-provider behaviour is labelled design judgment. Never requests signing keys, registry tokens, or credentials.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-build-release-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-build-release-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-build-release-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-build-release-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-build-release-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-build-release-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-build-release-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-build-release-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-build-release"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "MSRV",
+    "rust-version",
+    "--locked",
+    "--all-features",
+    "--no-default-features",
+    "cross-compile",
+    "cargo package",
+    "provenance",
+    "reproducible build",
+    "release artifact"
+  ]
+}

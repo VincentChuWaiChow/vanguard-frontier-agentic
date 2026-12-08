@@ -1,0 +1,15 @@
+{
+  "case_id": "MAE-OOS-01",
+  "skill_id": "rust-maestro",
+  "agent_id": "rust-maestro-agent",
+  "kind": "out-of-scope",
+  "prompt": "Our Go service leaks goroutines after context cancellation. Which of your reviewers should look at it?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "worker.go (excerpt)": "go func() { for msg := range ch { handle(msg) } }() // ch never closed on ctx.Done()"
+  }
+}

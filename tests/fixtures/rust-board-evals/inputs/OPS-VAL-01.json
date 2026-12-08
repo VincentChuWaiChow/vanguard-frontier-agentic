@@ -1,0 +1,17 @@
+{
+  "case_id": "OPS-VAL-01",
+  "skill_id": "rust-operational-reliability",
+  "agent_id": "rust-operational-reliability-agent",
+  "kind": "valid",
+  "prompt": "Review our graceful shutdown and probes before the rollout.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/main.rs (shutdown excerpt)": "// on SIGTERM\nready.store(false, Ordering::SeqCst);                  // /readyz now returns 503\ntokio::time::sleep(cfg.lb_deregistration_delay).await; // 5s\nserver.with_graceful_shutdown(token.cancelled()).await?; // stop accepting, finish in-flight\nif tokio::time::timeout(cfg.drain_deadline, workers.join_all()).await.is_err() {\n    tracing::warn!(\"drain deadline exceeded; exiting with unfinished jobs\");\n}",
+    "probes.txt": "/livez: 200 if the runtime is responsive; does not check the database.\n/readyz: 200 only after config loaded and DB pool warmed; 503 during drain.",
+    "deployment.txt": "terminationGracePeriodSeconds: 30; drain_deadline: 20s; jobs are idempotent and redelivered by the broker if not acked."
+  }
+}

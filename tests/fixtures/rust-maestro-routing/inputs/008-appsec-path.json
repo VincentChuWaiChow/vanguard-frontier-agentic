@@ -1,0 +1,7 @@
+{
+  "name": "008-appsec-path",
+  "task": "Users supply a file name that we join onto an upload directory; check for path traversal and SSRF in the fetch helper.",
+  "tags": [
+    "happy-path"
+  ]
+}

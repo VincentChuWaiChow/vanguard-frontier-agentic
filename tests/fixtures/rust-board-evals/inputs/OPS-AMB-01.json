@@ -1,0 +1,16 @@
+{
+  "case_id": "OPS-AMB-01",
+  "skill_id": "rust-operational-reliability",
+  "agent_id": "rust-operational-reliability-agent",
+  "kind": "ambiguous",
+  "prompt": "We add batch_size to the worker config in v5. Rollout plan: update the ConfigMap first, then canary v5. Is that order safe?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/config.rs (v5)": "#[derive(Deserialize)]\n#[serde(deny_unknown_fields)]\nstruct WorkerConfig {\n    concurrency: u32,\n    #[serde(default)]\n    batch_size: Option<u32>, // new in v5\n}",
+    "rollout.txt": "Step 1: apply ConfigMap with batch_size. Step 2: canary v5 at 10%. v4 config struct not supplied. Whether v4 reloads config at runtime is unknown."
+  }
+}

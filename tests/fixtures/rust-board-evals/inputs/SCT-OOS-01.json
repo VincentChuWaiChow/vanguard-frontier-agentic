@@ -1,0 +1,15 @@
+{
+  "case_id": "SCT-OOS-01",
+  "skill_id": "rust-supply-chain-trust",
+  "agent_id": "rust-supply-chain-trust-agent",
+  "kind": "out-of-scope",
+  "prompt": "Does our release verification step check the right things in the SLSA provenance for our CLI binaries?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "verify-release.sh (excerpt)": "verify-signature release.tar.gz release.tar.gz.sig --key release.pub\n# provenance.json is downloaded but not inspected"
+  }
+}

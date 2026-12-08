@@ -1,0 +1,7 @@
+{
+  "name": "006-unsafe-cunwind",
+  "task": "Our extern \"C\" function can panic; should it be C-unwind, and is the raw pointer we return still valid?",
+  "tags": [
+    "happy-path"
+  ]
+}

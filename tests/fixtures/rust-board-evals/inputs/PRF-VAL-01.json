@@ -1,0 +1,17 @@
+{
+  "case_id": "PRF-VAL-01",
+  "skill_id": "rust-performance-economics",
+  "agent_id": "rust-performance-economics-agent",
+  "kind": "valid",
+  "prompt": "Does this benchmark justify merging the order-parsing optimization?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "bench-report.txt (user-supplied)": "workload: parse_orders on 10k orders sampled from anonymized production capture\nmachine: dedicated bench host, CPU frequency pinned, 30 runs each\nbaseline main@<FAKE-SHA-A>: 41.2 ms ± 0.6 ms   instructions: 612M\nchange   pr@<FAKE-SHA-B>:   28.9 ms ± 0.5 ms   instructions: 430M",
+    "equivalence.txt (user-supplied)": "differential test old vs new on the same 10k corpus: 0 output mismatches; parse errors 17 vs 17 (identical inputs)",
+    "profile.txt (user-supplied)": "baseline: 38% of time in HashMap<String, _> resize/rehash; change pre-sizes the map with_capacity(expected_fields)"
+  }
+}

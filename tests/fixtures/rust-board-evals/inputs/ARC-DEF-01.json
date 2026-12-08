@@ -1,0 +1,16 @@
+{
+  "case_id": "ARC-DEF-01",
+  "skill_id": "rust-architecture-evolution",
+  "agent_id": "rust-architecture-evolution-agent",
+  "kind": "defective",
+  "prompt": "Leadership wants a yes/no: should we rewrite the billing monolith in Rust? The proposal is attached.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "proposal.md": "Rewrite the entire Python billing monolith (~180k LOC) in Rust over 2 quarters, big-bang cutover.\nRationale: Rust is the most loved language in developer surveys; TechEmpower shows Rust web frameworks ~20x faster than Django; a well-known chat company switched services to Rust.\nNo success or abandonment criteria. No rollback plan.",
+    "current-state.txt": "All latency/availability SLOs met for the last 4 quarters. No profiling data attached.\nTeam-reported pain: slow feature delivery, flaky integration tests, unclear module ownership."
+  }
+}

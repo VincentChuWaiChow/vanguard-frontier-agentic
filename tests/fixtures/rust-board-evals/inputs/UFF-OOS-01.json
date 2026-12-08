@@ -1,0 +1,16 @@
+{
+  "case_id": "UFF-OOS-01",
+  "skill_id": "rust-unsafe-ffi-soundness",
+  "agent_id": "rust-unsafe-ffi-soundness-agent",
+  "kind": "out-of-scope",
+  "prompt": "We want to add openssl-sys with the vendored feature for our FFI layer. Is it safe to admit, and does advisory <FAKE-ADVISORY-ID> affect us?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "Cargo.toml (diff)": "+openssl-sys = { version = \"0.9\", features = [\"vendored\"] }",
+    "note.txt": "vendored builds the native library from bundled sources in build.rs."
+  }
+}

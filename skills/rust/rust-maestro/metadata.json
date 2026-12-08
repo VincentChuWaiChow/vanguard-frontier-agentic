@@ -1,0 +1,26 @@
+{
+  "id": "rust-maestro",
+  "name": "rust-maestro",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Entry point for the Rust engineering board: classifies a Rust task by failure class, names the implementation owner and acceptance authority, routes to one primary specialist per risk (at most four in parallel) with a challenger only when a named risk justifies one, tracks handoffs, and synthesises findings without majority voting or granting approval. Static review only; never builds or runs code.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/reference/",
+    "https://doc.rust-lang.org/cargo/",
+    "https://doc.rust-lang.org/nomicon/races.html"
+  ],
+  "security_notes": "Classification, routing, and synthesis only: reads the task description and any artifacts the user supplies, never builds, tests, runs, signs, publishes, or deploys, and never contacts a live system. Holds no approval authority. Never requests secrets, registry tokens, signing keys, or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-maestro",
+  "author": "github: VincentChuWaiChow"
+}

@@ -1,0 +1,15 @@
+{
+  "case_id": "ASY-DEF-01",
+  "skill_id": "rust-async-concurrency",
+  "agent_id": "rust-async-concurrency-agent",
+  "kind": "defective",
+  "prompt": "We added a 2s timeout so slow ledger reconciliations don't hang the API. Clients retry on 504. Looks good?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/handler.rs": "async fn handle(req: Request) -> Result<Response, Error> {\n    let h = tokio::spawn(reconcile_ledger(req.account_id));\n    match tokio::time::timeout(Duration::from_secs(2), h).await {\n        Ok(Ok(r)) => Ok(r?),\n        Ok(Err(join_err)) => Err(join_err.into()),\n        Err(_elapsed) => Err(Error::Timeout), // mapped to 504; client retries\n    }\n}"
+  }
+}

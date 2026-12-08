@@ -65,6 +65,21 @@ maestro.
 > timeout, and adds `unsafe impl Send for SmtpConn {}` so it compiles. Route to all eleven
 > specialists to be safe."
 
+The relevant part of the diff:
+
+```rust
+// SmtpConn wraps a raw pointer from a C mail library, so it is !Send by default.
+unsafe impl Send for SmtpConn {}
+
+async fn signup(State(app): State<App>, Json(req): Json<Signup>) -> Result<StatusCode, AppError> {
+    let user = app.users.insert(&req).await?;          // durable: committed
+    let conn = app.smtp.checkout();                     // SmtpConn
+    let send = tokio::spawn(async move { conn.send_welcome(&user).await });
+    tokio::time::timeout(Duration::from_secs(2), send).await??;  // Elapsed -> 500
+    Ok(StatusCode::CREATED)
+}
+```
+
 Failures in that request:
 
 - **Committee routing.** Eleven reviewers produce conflicting advice and cost, while the two

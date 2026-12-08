@@ -58,6 +58,60 @@ def _load(path: Path, name: str):
 
 
 GEN = _load(ROOT / "scripts" / "gen_rust_agents.py", "gen_rust_agents")
+
+
+def _frontmatter(text: str) -> str:
+    m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    return m.group(1) if m else ""
+
+
+def _tool_list(fm: str) -> list[str] | None:
+    m = re.search(r"^tools:(.*)$", fm, re.M)
+    if not m:
+        return None
+    inline = m.group(1).strip()
+    if inline:
+        return [t for t in re.split(r"[\s,\[\]]+", inline.replace('"', "").replace("'", "")) if t]
+    items = []
+    for line in fm[m.end():].splitlines()[1:]:
+        item = re.match(r"""^\s+-\s*["']?([^"']+?)["']?\s*$""", line)
+        if not item:
+            break
+        items.append(item.group(1))
+    return items
+
+
+COPILOT_READ = {"read", "search", "search/codebase"}
+GEMINI_READ = {"read_file", "grep_search", "glob", "list_directory"}
+
+
+def grant_problems(fname: str, text: str) -> list[str]:
+    """Why a harness grants more than read and search, judged on the parsed grant, not prose.
+
+    Mirrors the Cilium board's CB10 contract. An omitted grant inherits every parent tool in
+    Claude Code, Copilot and Gemini, so absence is a failure. Kiro adapters carry no verified
+    restricting field; their limit is the prompt, and this checker says nothing about them.
+    """
+    if fname == "codex.toml":
+        import tomllib
+        try:
+            features = tomllib.loads(text).get("features", {})
+        except tomllib.TOMLDecodeError as exc:
+            return [f"invalid TOML: {exc}"]
+        return [] if features.get("shell_tool") is False else ["must set [features] shell_tool = false"]
+    fm = _frontmatter(text)
+    if fname == "claude-code.agent.md":
+        return [] if re.search(r'^tools: "Read, Grep, Glob"$', fm, re.M) else ['must grant exactly tools: "Read, Grep, Glob"']
+    if fname == "cursor.agent.md":
+        return [] if re.search(r"^readonly: true$", fm, re.M) else ["must set readonly: true"]
+    if fname in ("copilot.agent.md", "gemini.agent.md"):
+        allowed = COPILOT_READ if fname == "copilot.agent.md" else GEMINI_READ
+        tools = _tool_list(fm)
+        if not tools:
+            return ["no tools list, so it inherits every tool"]
+        extra = sorted(set(tools) - allowed)
+        return [f"grants {extra}"] if extra else []
+    return []
 ROUTING = _load(ROOT / "scripts" / "gen_rust_routing_fixtures.py", "gen_rust_routing_fixtures")
 VSR = _load(ROOT / "tests" / "validate-skill-references.py", "vsr")
 
@@ -119,9 +173,33 @@ class ArtifactIntegrity(unittest.TestCase):
             self.assertEqual(meta["execution_tier"], "static-review")
             self.assertEqual(meta["lifecycle"], "experimental")
             self.assertEqual(meta["companion_skills"], [a["companion_skill"]["id"]])
-            copilot = (adir / "harnesses" / "copilot.agent.md").read_text()
-            for grant in ("execute", "terminal", "runCommands", "run_terminal_command"):
-                self.assertNotIn(grant, copilot, f"{a['id']} grants {grant}")
+            for h in HARNESS_FILES:
+                problems = grant_problems(h, (adir / "harnesses" / h).read_text())
+                self.assertEqual(problems, [], f"{a['id']}/{h}")
+
+    def test_grant_checker_rejects_wider_grants(self):
+        """Negative probes: the checker must fail every grant wider than read and search."""
+        fm = '---\nname: "x"\n{}\n---\nbody mentions execute and Bash in prose\n'
+        negatives = [
+            ("claude-code.agent.md", fm.format('description: "no tools key"')),
+            ("claude-code.agent.md", fm.format('tools: "Read, Grep, Glob, Bash"')),
+            ("claude-code.agent.md", fm.format('tools: "Read, Grep, Glob, Agent"')),
+            ("copilot.agent.md", fm.format('tools:\n  - "read"\n  - "execute"')),
+            ("copilot.agent.md", fm.format('tools: ["*"]')),
+            ("copilot.agent.md", fm.format('description: "no tools key"')),
+            ("gemini.agent.md", fm.format('tools:\n  - "read_file"\n  - "run_shell_command"')),
+            ("gemini.agent.md", fm.format('description: "no tools key"')),
+            ("cursor.agent.md", fm.format('readonly: false')),
+            ("cursor.agent.md", fm.format('description: "no readonly"')),
+            ("codex.toml", 'name = "x"\n'),
+            ("codex.toml", 'name = "x"\n[features]\nshell_tool = true\n'),
+        ]
+        for fname, text in negatives:
+            self.assertTrue(grant_problems(fname, text), f"{fname} accepted: {text!r}")
+        # Positive probe: prose mentioning tools must not trip the checker (the bug the
+        # earlier substring test had).
+        self.assertEqual(grant_problems("copilot.agent.md", fm.format(
+            'tools:\n  - "read"\n  - "search"\n  - "search/codebase"')), [])
 
     def test_skills_are_least_privilege(self):
         for a in agents_data():
@@ -130,6 +208,10 @@ class ArtifactIntegrity(unittest.TestCase):
             self.assertNotIn("Bash", " ".join(tools), "static-review skills never get Bash")
             self.assertNotIn("Write", tools)
             self.assertNotIn("Edit", tools)
+            # allowed-tools only pre-approves; disallowed-tools is the restricting field.
+            denied = re.search(r"^disallowed-tools: (.+)$", text, re.M)
+            self.assertIsNotNone(denied, "static-review skills must declare disallowed-tools")
+            self.assertTrue({"Bash", "Write", "Edit", "NotebookEdit"} <= set(denied.group(1).split()))
 
     def test_skill_entry_points_have_required_sections(self):
         for a in agents_data():

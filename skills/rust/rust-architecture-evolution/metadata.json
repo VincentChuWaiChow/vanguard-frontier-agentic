@@ -1,0 +1,28 @@
+{
+  "id": "rust-architecture-evolution",
+  "name": "rust-architecture-evolution",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of whether Rust fits a constraint at all and, if it does, how to introduce or evolve it: the smallest viable change versus retaining the current implementation, crate and component boundaries, dependency direction, incremental migration through library, FFI, sidecar, or service boundaries, and pilot success and abandonment criteria. Reads architecture documents, incident and cost evidence, Cargo manifests, and source only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/reference/workspaces.html",
+    "https://doc.rust-lang.org/cargo/reference/features.html",
+    "https://doc.rust-lang.org/cargo/reference/resolver.html",
+    "https://doc.rust-lang.org/edition-guide/editions/index.html",
+    "https://doc.rust-lang.org/reference/items/functions.html"
+  ],
+  "security_notes": "Static review only: reads architecture decision records, supplied incident and cost evidence, Cargo.toml, Cargo.lock, and source; never builds or runs code (compilation executes build scripts and proc macros) and never contacts a live system. Never requests credentials, customer data, or confidential benchmark data beyond what the user supplies.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-architecture-evolution",
+  "author": "github: VincentChuWaiChow"
+}
