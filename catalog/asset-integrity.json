@@ -38877,7 +38877,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "1621fa90ac0d4d7b7fe5c0fdc2cccf632f53353c958c8d7f407e50b05faff928",
+      "aggregate_sha256": "58816dcc5e8817428e1322fefa1758db41e5c3fe7531f4239cf0a3f1106efba0",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -53736,8 +53736,8 @@
         },
         {
           "path": "tests/rust-board-suite/test_board.py",
-          "sha256": "367bce8bc334b8654d4bcd94bd79534bfebdb0715b3a6249ddde4c6b5be30e6b",
-          "bytes": 22344
+          "sha256": "b39264c294908a0080a8768755be989d532d33fc32a438daeb8bf4eb20a2afbc",
+          "bytes": 22325
         },
         {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
@@ -53994,5 +53994,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "27aeaace5bb38283a37a8e2dbdc9d6c26a0e521325933978977b86bb3c1acde8"
+  "aggregate_sha256": "8c603957e515e9c918af6687acead8ae501eb742c1e46d833968ea9fbbf52fb9"
 }

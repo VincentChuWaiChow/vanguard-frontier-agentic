@@ -16,10 +16,8 @@ Run: python3 -m unittest discover -s tests/rust-board-suite -p "test_*.py"
 """
 from __future__ import annotations
 
-import glob
 import importlib.util
 import json
-import os
 import re
 import subprocess
 import tempfile
@@ -211,7 +209,7 @@ class ArtifactIntegrity(unittest.TestCase):
             # allowed-tools only pre-approves; disallowed-tools is the restricting field.
             denied = re.search(r"^disallowed-tools: (.+)$", text, re.M)
             self.assertIsNotNone(denied, "static-review skills must declare disallowed-tools")
-            self.assertTrue({"Bash", "Write", "Edit", "NotebookEdit"} <= set(denied.group(1).split()))
+            self.assertLessEqual({"Bash", "Write", "Edit", "NotebookEdit"}, set(denied.group(1).split()))
 
     def test_skill_entry_points_have_required_sections(self):
         for a in agents_data():
