@@ -78,6 +78,7 @@ const PROVIDER_LABELS = {
   kotlin: "🟧 Kotlin",
   php: "🐘 PHP",
   python: "🐍 Python",
+  rust: "🦀 Rust",
   typescript: "🔷 TypeScript",
   accounting: "📒 Accounting",
   finance: "💹 Finance",

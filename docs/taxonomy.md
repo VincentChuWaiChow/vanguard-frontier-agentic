@@ -47,6 +47,7 @@
 - `snowflake`
 - `php`
 - `python`
+- `rust`
 - `typescript`
 
 ## Language and stack boards

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Async Concurrency"
+  short_description: "Which execution outcome — caller stopped waiting, local work terminated, or external effect prevented/reconciled — each async path actually establishes, and whether every queue, task set, and permit pool is bounded with a named overload and shutdown behaviour."
+  default_prompt: "Use $rust-async-concurrency to review this async Rust code for task ownership, cancellation versus durable effects, queue bounds, blocking work, and shutdown; report which outcome each timeout path actually establishes."
+policy:
+  allow_implicit_invocation: true

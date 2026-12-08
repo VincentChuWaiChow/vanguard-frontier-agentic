@@ -82,7 +82,22 @@ OFFICIAL_SOURCES: dict[str, tuple[str, ...]] = {
     "release-1-18-0.kyverno.io": ("/docs/",),
     "kubernetes.io": ("/docs/",),
     "istio.io": ("/latest/docs/",),
-    "github.com": ("/oracle/", "/aws/", "/awslabs/", "/Azure/", "/googleapis/", "/aliyun/", "/scaleway/", "/ovh/", "/atlassian/", "/cilium/", "/kyverno/"),
+    # Rust board ledgers (skills/rust/*): the Rust project's own documentation (Reference,
+    # std/core, Cargo Book, Rustonomicon, edition guide, rustc book) and its source org
+    # (github.com/rust-lang/, which also hosts Miri); plus maintainer documentation for the
+    # specific tools the board's rules cite. docs.rs serves every published crate, so it is
+    # pinned to the two crates cited (Tokio, Loom) rather than allowed wholesale; the
+    # trailing slash keeps lookalike crate names (`/tokio-evil/`) out. cargo-vet is
+    # documented by Mozilla, Kani by the model-checking org, and SLSA by its spec site.
+    # The Rust Performance Book is a community book, not a normative spec: ledgers cite it
+    # for benchmarking method only. Lookalike/traversal probes: tests/rust-board-suite.
+    "doc.rust-lang.org": ("/reference/", "/std/", "/core/", "/cargo/", "/nomicon/", "/edition-guide/", "/rustc/"),
+    "docs.rs": ("/tokio/", "/loom/"),
+    "mozilla.github.io": ("/cargo-vet/",),
+    "model-checking.github.io": ("/kani/",),
+    "nnethercote.github.io": ("/perf-book/",),
+    "slsa.dev": ("/spec/",),
+    "github.com": ("/oracle/", "/aws/", "/awslabs/", "/Azure/", "/googleapis/", "/aliyun/", "/scaleway/", "/ovh/", "/atlassian/", "/cilium/", "/kyverno/", "/rust-lang/"),
     # GitHub Pages of the github.com/oracle organisation (Oracle NoSQL Node.js SDK reference).
     "oracle.github.io": ("/nosql-node-sdk/",),
 }

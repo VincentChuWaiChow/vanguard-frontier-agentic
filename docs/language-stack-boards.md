@@ -6,7 +6,7 @@ alongside the provider boards (`aws`, `azure`, `gcp`, and others) and share the
 same `provider` faceting axis: each shipped topical board has its own dedicated
 `provider` enum value.
 
-This document covers the current boards: `frontend`, `.NET`, `Java`, `Kotlin`, `PHP`, `Python`, `TypeScript`, `legal`, `hr`, `marketing`,
+This document covers the current boards: `frontend`, `.NET`, `Java`, `Kotlin`, `PHP`, `Python`, `Rust`, `TypeScript`, `legal`, `hr`, `marketing`,
 `salesforce`, `netsuite`, `atlassian` (Jira, Jira Service Management and Confluence work intelligence), `accounting`, `finance`, `sap` (SAP S/4HANA + BTP
 enterprise board), `microsoft` (Microsoft 365 / Dynamics 365), `databricks`,
 and `snowflake` (data and analytics platforms). It also describes how to use
@@ -649,6 +649,55 @@ agent, which reviews privileged scripts precisely so that it can withhold approv
 economics agent, which consumes measurements other specialists produce and refuses to
 originate one. The design record, including the candidates that were rejected and why, is in
 [`.claude/workflow/typescript-board/`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/tree/master/.claude/workflow/typescript-board).
+
+---
+
+### Rust
+
+The `rust` board reviews Rust engineering decisions by the failure each one could ship. A
+compiler guarantee does not settle these failures. Safe Rust excludes data races, but not
+general race conditions, deadlock, wrong business semantics, missing authorization, broken
+consumers, or an untraceable release. Each specialist owns one decision and produces one
+reviewable artifact. The maestro routes by failure class, adds a challenger only for a named
+risk, and never settles a concrete counterexample by majority vote.
+
+| Property | Value |
+|----------|-------|
+| `provider` | `rust` |
+| ID prefix | `rust-*` |
+| Agent directory | `agents/rust/` (board contract and research provenance in `agents/rust/README.md`) |
+| Skill directory | `skills/rust/` |
+| Agents | <!-- count:board:rust:agents -->11<!-- /count --> |
+| Skills | <!-- count:board:rust:skills -->11<!-- /count --> (1:1 companion skill per agent; each self-contained with its own evidence ledger) |
+| Install roles | `rust-service-review-engineer`, `rust-systems-interop-engineer`, `rust-library-maintainer`, `rust-platform-adoption-lead` |
+| Execution tier | `static-review` for every agent. Compilation runs build scripts and proc macros, so no agent builds or tests code |
+| Lifecycle | `experimental`. Behavioural evaluations are specified but not run |
+
+**Agents and the decision each owns**
+
+| Agent | Decision owned |
+|-------|----------------|
+| `rust-maestro-agent` | Who owns each risk, whether a challenger is justified, and what the synthesis may claim. Never the verdict, never approval |
+| `rust-architecture-evolution-agent` | Whether Rust fits at all, compared with retaining the current implementation; crate boundaries and incremental migration |
+| `rust-domain-api-correctness-agent` | Invariants, numeric boundaries, error and retry semantics, and public API and serialization compatibility |
+| `rust-unsafe-ffi-soundness-agent` | Safety cases for unsafe and FFI boundaries: layout, allocation, callbacks, unwinding ABIs, manual `Send`/`Sync` |
+| `rust-async-concurrency-agent` | Which outcome each timeout or cancellation path actually establishes, and whether every queue and pool is bounded |
+| `rust-application-security-agent` | Authorization, tenant scoping, and parser and resource budgets in memory-safe code |
+| `rust-supply-chain-trust-agent` | Dependency admission, provenance, build-time code, and the trust behind green audits |
+| `rust-performance-economics-agent` | Whether a performance claim is measured, equivalent, and worth its cost per successful operation |
+| `rust-verification-agent` | Whether tests and tool results establish the claimed property, with explicit status and limits |
+| `rust-build-release-agent` | MSRV, the feature and target matrix, and artifact identity and provenance beyond signatures |
+| `rust-operational-reliability-agent` | Startup, drain, rollout, and recovery evidence against persistent state |
+
+Evidence: every specialist skill ships references that each cover the failure, applicability,
+invariant, decision procedure, defective and corrected cases, validation, and valid and
+ambiguous cases. External claims cite rows in the skill's own evidence ledger, checked by
+`npm run validate:skill-references`. Routing fixtures are hand-curated with expected routes
+written before the grader is consulted (`scripts/gen_rust_routing_fixtures.py`). An
+independently authored behavioural corpus (`tests/fixtures/rust-board-evals/`) stays
+`not-run` until a model run is recorded. `npm run validate:rust-board` also runs the real
+exporter for an agent, a role, and the provider to prove that references survive
+installation.
 
 ---
 
