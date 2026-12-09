@@ -78,7 +78,8 @@ pub(crate) fn open(path: &Path) -> Result<Connection, JournalError> {
     connection
         .busy_timeout(BUSY_TIMEOUT)
         .map_err(|error| JournalError::sqlite("set busy timeout", error))?;
-    // Existing identity/schema was inspected read-only before these settings.
+    // Existing identity/schema was inspected read-only before these settings,
+    // after SQLite replayed any hot rollback journal of an identified store.
     // No WAL setup or fallback connection is used, including on failures.
     connection
         .pragma_update(None, "foreign_keys", "ON")
@@ -93,12 +94,12 @@ pub(crate) fn open(path: &Path) -> Result<Connection, JournalError> {
     Ok(connection)
 }
 
-fn private_regular_file(path: &Path) -> Result<File, JournalError> {
+fn private_regular_file(path: &Path, what: &str) -> Result<File, JournalError> {
     let named = fs::symlink_metadata(path)?;
     if !named.is_file() || named.file_type().is_symlink() {
-        return Err(JournalError::InvalidStore(
-            "journal must be a regular non-symlink file".into(),
-        ));
+        return Err(JournalError::InvalidStore(format!(
+            "{what} must be a regular non-symlink file"
+        )));
     }
     #[cfg(unix)]
     {
@@ -107,9 +108,9 @@ fn private_regular_file(path: &Path) -> Result<File, JournalError> {
             || named.permissions().mode() & 0o777 != 0o600
             || named.nlink() != 1
         {
-            return Err(JournalError::InvalidStore(
-                "journal must be user-owned, private (0600), and single-link".into(),
-            ));
+            return Err(JournalError::InvalidStore(format!(
+                "{what} must be user-owned, private (0600), and single-link"
+            )));
         }
     }
     let mut options = OpenOptions::new();
@@ -121,18 +122,51 @@ fn private_regular_file(path: &Path) -> Result<File, JournalError> {
     {
         let opened = file.metadata()?;
         if named.dev() != opened.dev() || named.ino() != opened.ino() {
-            return Err(JournalError::InvalidStore(
-                "journal identity changed".into(),
-            ));
+            return Err(JournalError::InvalidStore(format!(
+                "{what} identity changed"
+            )));
         }
     }
     Ok(file)
 }
 
+/// Outcome of one read-only inspection of an existing journal file.
+enum Inspection {
+    /// Schema version of a verified store; 0 for an empty, never-committed file.
+    Verified(i32),
+    /// The store is ours but SQLite must replay a hot rollback journal first.
+    HotJournal,
+}
+
+/// Returns the existing store's schema version, or 0 for an empty file.
 fn preflight(path: &Path) -> Result<i32, JournalError> {
+    match inspect(path)? {
+        Inspection::Verified(version) => Ok(version),
+        Inspection::HotJournal => {
+            recover_hot_journal(path)?;
+            // Playback rewrites pages, page 1 included, so every identity and
+            // schema check runs again against the recovered bytes.
+            match inspect(path)? {
+                Inspection::Verified(version) => Ok(version),
+                Inspection::HotJournal => Err(JournalError::InvalidStore(
+                    "hot rollback journal survived crash recovery".into(),
+                )),
+            }
+        }
+    }
+}
+
+fn inspect(path: &Path) -> Result<Inspection, JournalError> {
     // Header inspection cannot create/recover/modify database sidecars. Reject
     // foreign/newer/WAL stores before SQLite is allowed to open them at all.
-    let mut file = private_regular_file(path)?;
+    let mut file = private_regular_file(path, "journal")?;
+    if file.metadata()?.len() == 0 {
+        // `open` reserves the file before SQLite's first commit writes page 1,
+        // so a crash in between leaves it empty. An empty file holds no data,
+        // foreign or ours; SQLite treats it as an empty database and discards
+        // any rollback journal beside it, so it is initialized like a new store.
+        return Ok(Inspection::Verified(0));
+    }
     let mut header = [0u8; 100];
     file.read_exact(&mut header)
         .map_err(|_| JournalError::InvalidStore("missing SQLite header".into()))?;
@@ -165,16 +199,65 @@ fn preflight(path: &Path) -> Result<i32, JournalError> {
     connection
         .busy_timeout(BUSY_TIMEOUT)
         .map_err(|error| JournalError::sqlite("preflight busy timeout", error))?;
-    let check: String = connection
-        .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
-        .map_err(|error| JournalError::sqlite("check journal integrity", error))?;
+    let check: String = match connection.query_row("PRAGMA quick_check(1)", [], |row| row.get(0)) {
+        Ok(check) => check,
+        Err(error) if needs_rollback(&error) => return Ok(Inspection::HotJournal),
+        Err(error) => return Err(JournalError::sqlite("check journal integrity", error)),
+    };
     if check != "ok" {
         return Err(JournalError::InvalidStore(format!(
             "integrity check: {check}"
         )));
     }
     validate_schema(&connection, version)?;
-    Ok(version)
+    Ok(Inspection::Verified(version))
+}
+
+/// A read-only connection cannot replay a hot rollback journal, so SQLite
+/// refuses every read with this extended code until a writer recovers it.
+fn needs_rollback(error: &rusqlite::Error) -> bool {
+    matches!(
+        error,
+        rusqlite::Error::SqliteFailure(failure, _)
+            if failure.extended_code == rusqlite::ffi::SQLITE_READONLY_ROLLBACK
+    )
+}
+
+/// Lets SQLite replay a hot rollback journal left by a crash mid-commit.
+///
+/// Only reached after the header identified this store as ours, so a foreign
+/// store with a hot journal is still refused byte-for-byte. Playback copies the
+/// journal's pages into the database, so the sidecar is held to the same
+/// private-file rules as the database itself: a journal planted by anyone else
+/// must not be able to rewrite the store.
+fn recover_hot_journal(path: &Path) -> Result<(), JournalError> {
+    let mut sidecar = path.as_os_str().to_owned();
+    sidecar.push("-journal");
+    drop(private_regular_file(
+        Path::new(&sidecar),
+        "rollback journal",
+    )?);
+    let connection = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| JournalError::sqlite("open journal for crash recovery", error))?;
+    connection
+        .busy_timeout(BUSY_TIMEOUT)
+        .map_err(|error| JournalError::sqlite("crash recovery busy timeout", error))?;
+    connection
+        .pragma_update(None, "synchronous", "FULL")
+        .map_err(|error| JournalError::sqlite("set crash recovery sync", error))?;
+    // The first read takes a shared lock, which is when SQLite plays back a
+    // hot journal and deletes it. No statement here writes anything else.
+    connection
+        .query_row("SELECT COUNT(*) FROM sqlite_schema", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .map_err(|error| JournalError::sqlite("replay hot rollback journal", error))?;
+    connection
+        .close()
+        .map_err(|(_, error)| JournalError::sqlite("close crash recovery", error))
 }
 
 fn normalized_sql(sql: &str) -> String {

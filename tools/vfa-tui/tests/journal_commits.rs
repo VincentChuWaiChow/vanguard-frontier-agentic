@@ -672,3 +672,236 @@ fn inconsistent_projection_and_retry_are_rejected_without_repair() {
         journal.close().unwrap();
     }
 }
+
+fn rollback_journal(database: &Path) -> std::path::PathBuf {
+    let mut sidecar = database.as_os_str().to_owned();
+    sidecar.push("-journal");
+    sidecar.into()
+}
+
+/// Leaves `target` as a crash mid-commit would: the database file already holds
+/// spilled pages of an uncommitted transaction, and its hot rollback journal holds
+/// the originals. SQLite's own crash tests build this state the same way, by
+/// copying the database and journal pair while the writer is mid-transaction.
+fn crash_copy_with_hot_journal(source: &Path, target: &Path, mutation: &str) {
+    let committed = fs::read(source).unwrap();
+    let writer = Connection::open(source).unwrap();
+    writer
+        .execute_batch("PRAGMA cache_size = 10; BEGIN IMMEDIATE;")
+        .unwrap();
+    writer.execute_batch(mutation).unwrap();
+    writer
+        .execute_batch(
+            "CREATE TABLE crash_scratch (payload BLOB);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 512)
+             INSERT INTO crash_scratch SELECT zeroblob(2048) FROM n;",
+        )
+        .unwrap();
+    let journal = rollback_journal(source);
+    assert!(
+        fs::metadata(&journal).unwrap().len() > 0,
+        "journal must be hot"
+    );
+    let torn = fs::read(source).unwrap();
+    assert_ne!(
+        torn, committed,
+        "the transaction must have spilled into the db"
+    );
+    fs::write(target, &torn).unwrap();
+    fs::copy(&journal, rollback_journal(target)).unwrap();
+    private_file(target);
+    private_file(&rollback_journal(target));
+    writer.execute_batch("ROLLBACK;").unwrap();
+}
+
+#[test]
+fn hot_rollback_journal_of_an_owned_store_is_recovered_not_refused() {
+    let (_source_fixture, source, source_owner) = fixture();
+    let journal = OperationJournal::open(source_owner).unwrap();
+    let receipt = journal.append(event(1, OperationStatus::Running)).unwrap();
+    journal.close().unwrap();
+
+    let (_fixture, paths, owner) = fixture();
+    crash_copy_with_hot_journal(
+        source.journal(),
+        paths.journal(),
+        "UPDATE journal_meta SET producer = 'uncommitted';",
+    );
+    let recovered = OperationJournal::open(owner).unwrap();
+    assert_eq!(
+        recovered.event(OPERATION, 1).unwrap().unwrap().receipt,
+        receipt,
+        "the committed event survives crash recovery"
+    );
+    recovered.close().unwrap();
+    assert!(
+        !rollback_journal(paths.journal()).exists(),
+        "SQLite deletes a DELETE-mode journal once it is played back"
+    );
+    let database = Connection::open(paths.journal()).unwrap();
+    let producer: String = database
+        .query_row("SELECT producer FROM journal_meta", [], |row| row.get(0))
+        .unwrap();
+    assert_ne!(
+        producer, "uncommitted",
+        "the uncommitted transaction is rolled back"
+    );
+    let scratch: i64 = database
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_schema WHERE name = 'crash_scratch'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(scratch, 0);
+}
+
+#[test]
+fn zero_length_store_left_by_a_crash_before_first_commit_is_initialized() {
+    // `open` reserves the file before SQLite's first commit writes page 1, so a
+    // crash in between leaves an empty private file. An empty file holds no
+    // foreign data; refusing it would brick the journal until manual deletion.
+    let (_fixture, paths, owner) = fixture();
+    fs::write(paths.journal(), b"").unwrap();
+    private_file(paths.journal());
+    let journal = OperationJournal::open(owner).unwrap();
+    journal.append(event(1, OperationStatus::Running)).unwrap();
+    journal.close().unwrap();
+    let database = Connection::open(paths.journal()).unwrap();
+    let application: i32 = database
+        .pragma_query_value(None, "application_id", |row| row.get(0))
+        .unwrap();
+    assert_eq!(application, APPLICATION_ID);
+    assert_eq!(count(&database, "operation_events"), 1);
+}
+
+fn header_application_id(path: &Path) -> i32 {
+    let header = fs::read(path).unwrap();
+    i32::from_be_bytes(header[68..72].try_into().unwrap())
+}
+
+#[test]
+fn hot_rollback_journal_of_a_foreign_store_is_refused_byte_for_byte() {
+    let scratch = tempfile::tempdir().unwrap();
+    let foreign = scratch.path().join("foreign.sqlite");
+    Connection::open(&foreign)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA application_id = 123; CREATE TABLE foreign_data (value TEXT);
+             INSERT INTO foreign_data VALUES ('keep');",
+        )
+        .unwrap();
+    let (_fixture, paths, owner) = fixture();
+    crash_copy_with_hot_journal(&foreign, paths.journal(), "DELETE FROM foreign_data;");
+    let before = hashes(&paths);
+    assert!(before.contains_key(&OsString::from("operations.sqlite-journal")));
+    assert!(matches!(
+        OperationJournal::open(owner),
+        Err(JournalError::ForeignStore { application: 123 })
+    ));
+    assert_eq!(hashes(&paths), before, "no playback into a foreign store");
+}
+
+/// Unix-only: the private-file predicate (owner, 0600, single link) is a unix
+/// permission contract. On Windows, privacy rests on the data root's inherited
+/// ACL, which `ProfilePaths` treats as a platform admission requirement.
+#[cfg(unix)]
+#[test]
+fn hot_journal_sidecar_must_be_private_before_it_may_rewrite_the_store() {
+    let (_source_fixture, source, source_owner) = fixture();
+    OperationJournal::open(source_owner)
+        .unwrap()
+        .close()
+        .unwrap();
+
+    // A sidecar readable by others is not one SQLite created for this store.
+    let (_fixture, paths, owner) = fixture();
+    crash_copy_with_hot_journal(source.journal(), paths.journal(), "SELECT 1;");
+    fs::set_permissions(
+        rollback_journal(paths.journal()),
+        fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+    let before = hashes(&paths);
+    let refused = OperationJournal::open(owner);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("rollback journal")),
+        "{:?}",
+        refused.err()
+    );
+    assert_eq!(
+        hashes(&paths),
+        before,
+        "a refused journal is not played back"
+    );
+
+    // A symlinked sidecar could point playback at bytes outside the profile.
+    {
+        let (_fixture, paths, owner) = fixture();
+        crash_copy_with_hot_journal(source.journal(), paths.journal(), "SELECT 1;");
+        let sidecar = rollback_journal(paths.journal());
+        let elsewhere = _fixture.path().join("planted-journal");
+        fs::rename(&sidecar, &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &sidecar).unwrap();
+        let database = fs::read(paths.journal()).unwrap();
+        let planted = fs::read(&elsewhere).unwrap();
+        let refused = OperationJournal::open(owner);
+        assert!(
+            matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("rollback journal")),
+            "{:?}",
+            refused.err()
+        );
+        assert_eq!(fs::read(paths.journal()).unwrap(), database);
+        assert_eq!(fs::read(&elsewhere).unwrap(), planted);
+        assert!(fs::symlink_metadata(&sidecar)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+    }
+}
+
+#[test]
+fn identity_is_rechecked_after_playback_not_trusted_from_the_torn_header() {
+    // A foreign store whose uncommitted transaction relabelled page 1 as ours.
+    // The btree pins page 1 for the whole transaction, so it only reaches the
+    // file during commit; patch it in as a crash just after that write would.
+    // The torn header passes the first inspection, playback restores the
+    // committed foreign page 1, and the second inspection must refuse it.
+    let scratch = tempfile::tempdir().unwrap();
+    let foreign = scratch.path().join("foreign.sqlite");
+    Connection::open(&foreign)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA application_id = 123; CREATE TABLE foreign_data (value TEXT);
+             INSERT INTO foreign_data VALUES ('keep');",
+        )
+        .unwrap();
+    let (_fixture, paths, owner) = fixture();
+    crash_copy_with_hot_journal(&foreign, paths.journal(), "SELECT 1;");
+    {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut torn = fs::OpenOptions::new()
+            .write(true)
+            .open(paths.journal())
+            .unwrap();
+        torn.seek(SeekFrom::Start(60)).unwrap();
+        torn.write_all(&2_i32.to_be_bytes()).unwrap(); // user_version
+        torn.seek(SeekFrom::Start(68)).unwrap();
+        torn.write_all(&APPLICATION_ID.to_be_bytes()).unwrap();
+    }
+    assert_eq!(header_application_id(paths.journal()), APPLICATION_ID);
+    assert!(matches!(
+        OperationJournal::open(owner),
+        Err(JournalError::ForeignStore { application: 123 })
+    ));
+    assert_eq!(
+        header_application_id(paths.journal()),
+        123,
+        "playback restored the committed foreign page 1"
+    );
+    let database = Connection::open(paths.journal()).unwrap();
+    let kept: String = database
+        .query_row("SELECT value FROM foreign_data", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(kept, "keep");
+}
