@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import importlib.util
 import json
 import os
@@ -27,10 +28,12 @@ GOOD = {
     "kiro-ide.agent.md": FM.format('tools:\n  - "read"\n', SENTENCE),
     "kiro-cli.agent.json": json.dumps({"name": "x", "tools": ["read"], "prompt": SENTENCE}),
     "codex.toml": 'name = "x"\n[features]\nshell_tool = false\n',
+    "copilot.agent.md": FM.format('tools:\n  - "read"\n  - "search"\n', ""),
 }
 KEYS = {"claude-code.agent.md": "claude-code", "gemini.agent.md": "gemini",
         "cursor.agent.md": "cursor", "kiro-ide.agent.md": "kiro-ide",
-        "kiro-cli.agent.json": "kiro-cli", "codex.toml": "codex"}
+        "kiro-cli.agent.json": "kiro-cli", "codex.toml": "codex",
+        "copilot.agent.md": "copilot"}
 EMPTY = {"skill_size": {}, "untiered": [], "static_grants": {}, "maestro_dispatch": {},
          "missing_skill_fail_closed": {}, "generator_base": {}}
 PROFILE_FILES = ("catalog/harness-profiles.json", "schemas/harness-profiles.schema.json")
@@ -131,6 +134,13 @@ class Grants(Synthetic):
             ("codex.toml", 'name = "x"\n[features]\nother = true\n', "shell_tool:not-false"),
             ("codex.toml", 'name = "x"\n[features]\nshell_tool = "false"\n',
              "shell_tool:not-false"),
+            ("copilot.agent.md", FM.format("", ""), "tools:omitted"),
+            ("copilot.agent.md", FM.format('tools:\n  - "read"\n  - "edit"\n', ""), "tool:edit"),
+            ("copilot.agent.md", FM.format('tools:\n  - "shell"\n', ""), "tool:shell"),
+            ("copilot.agent.md", FM.format('tools:\n  - "Read"\n', ""), "tool:Read"),
+            ("copilot.agent.md", FM.format('tools:\n  - "*"\n', ""), "tool:*"),
+            ("copilot.agent.md", FM.format('tools:\n  - "read"\nmcp-servers: {}\n', ""),
+             "key:mcp-servers"),
         ]
         for fname, text, code in cases:
             with self.subTest(fname=fname, code=code, text=text):
@@ -402,6 +412,50 @@ class GeneratorBase(Synthetic):
             with self.subTest(name):
                 self.assertEqual(VHR.generator_problems(head + line), ["grant:literal"])
 
+    def test_more_ways_to_write_a_grant_are_literals(self):
+        head = 'import harness_base\nharness_base.adapter("x")\nOUT = "codex.toml"\n'
+        for name, line in {
+                "subscript store": 'm = {}\nm["tools"] = ["read"]\n',
+                "setdefault": 'm = {}\nm.setdefault("readonly", True)\n',
+                "dotted toml key": 'T = "features.shell_tool = false"\n',
+                "inline toml table": 'T = "features = { shell_tool = false }"\n',
+                "single-quoted key": "T = \"'tools': [read]\"\n"}.items():
+            with self.subTest(name):
+                self.assertEqual(VHR.generator_problems(head + line), ["grant:literal"])
+
+    def test_a_docstring_is_prose_not_output(self):
+        self.assertEqual(VHR.generator_problems(
+            '"""Writes the adapter frontmatter\n  tools: Read, Grep\nfrom the profile."""\n'
+            'import harness_base\nharness_base.adapter("x")\nOUT = "codex.toml"\n'), [])
+
+    def test_any_rebinding_drops_the_base_adapter(self):
+        head = "from harness_base import adapter\n"
+        for name, line in {
+                "for target": "for adapter in []:\n    pass\n",
+                "with target": "with open('x') as adapter:\n    pass\n",
+                "walrus": "(adapter := 1)\n",
+                "tuple unpack": "(adapter, _) = (1, 2)\n",
+                "another import": "from other import adapter\n",
+                "parameter": "def f(adapter):\n    return adapter\n",
+                "except": "try:\n    pass\nexcept Exception as adapter:\n    pass\n"}.items():
+            with self.subTest(name):
+                self.assertIn("base:not-rendering", VHR.generator_problems(
+                    head + line + 'adapter("codex")\n'))
+        self.assertIn("base:not-rendering", VHR.generator_problems(
+            'import harness_base as hb\nhb.adapter = print\nhb.adapter("codex")\n'))
+        self.assertIn("base:not-imported", VHR.generator_problems(
+            'from evil.harness_base import adapter\nadapter("codex")\n'))
+
+    def test_a_non_python_script_with_escaped_newlines_is_checked(self):
+        self.generator("writer.mjs", 'writeFileSync("x/claude-code.agent.md", '
+                                     '"---\\nname: x\\ntools: Read, Bash\\n---\\n");\n')
+        self.generator("writer.sh", 'printf -- "tools: Read, Bash" > x/claude-code.agent.md\n')
+        self.assertEqual(VHR.collect(self.repo)["generator_base"],
+                         {"scripts/writer.mjs": ["grant:literal"],
+                          "scripts/writer.sh": ["grant:literal"]})
+        self.assertIn("a non-Python script cannot render through the base",
+                      " ".join(self.base_errors()))
+
     def test_a_javascript_script_that_names_an_adapter_is_checked_for_grants(self):
         self.generator("gen_x.mjs", 'const f = "claude-code.agent.md";\n'
                                     "const t = `---\ntools: Read, Bash\n---`;\n")
@@ -458,7 +512,6 @@ class ProfileSchemaConditions(Synthetic):
             "notice": lambda h: h["cursor"]["skill_export"].pop("notice"),
             "dir": lambda h: h["gemini"]["skill_export"].pop("dir"),
             "read_only_allowlist": lambda h: h["gemini"]["grant"].pop("read_only_allowlist"),
-            "checked_by": lambda h: h["copilot"]["grant"].pop("checked_by"),
             "read_on": lambda h: next(f for f in h["codex"]["facts"]
                                       if f["status"] == "observed").pop("read_on"),
         }
@@ -526,7 +579,7 @@ class BaseResolution(unittest.TestCase):
         with self.assertRaisesRegex(HB.ProfileError, "not within"):
             self.resolve(bad)
         bad = json.loads(json.dumps(self.harnesses))
-        bad["kiro-ide"]["extends"] = "codex"
+        bad["kiro-ide"]["extends"] = "gemini"
         with self.assertRaisesRegex(HB.ProfileError, "extends"):
             self.resolve(bad)
         for edit, needle in (
@@ -569,14 +622,27 @@ class BaseShape(unittest.TestCase):
             "notice must be a non-empty string": lambda d: d["harnesses"]["cursor"]
             ["skill_export"].update(notice=""),
             "cannot render a bool_true grant": lambda d: d["harnesses"]["cursor"]["adapter"]
-            .update(format="json"),
+            .update(format="json", file="cursor.agent.json", export_ext=".json"),
             "renderer writes markdown": lambda d: d["harnesses"]["gemini"]["adapter"]
-            .update(format="json"),
+            .update(format="json", file="gemini.agent.json", export_ext=".json"),
+            "file must end in '.json'": lambda d: d["harnesses"]["kiro-cli"]["adapter"]
+            .update(format="json", file="kiro-cli.agent.md"),
+            "missing harness claude-code": lambda d: d["harnesses"].pop("claude-code"),
+            "missing harness kiro-cli": lambda d: d["harnesses"].pop("kiro-cli"),
+            "forbidden_keys_exempt needs a documented 'parent-settings' fact":
+                lambda d: d["harnesses"]["gemini"].update(forbidden_keys_exempt=True),
         }
         for needle, edit in cases.items():
             with self.subTest(needle):
                 with self.assertRaisesRegex(HB.ProfileError, re.escape(needle)):
                     self.load(edit)
+
+    def test_invalid_json_is_a_profile_error(self):
+        tmp = Path(tempfile.mkdtemp(prefix="harness-shape-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "p.json").write_text("{nope")
+        with self.assertRaisesRegex(HB.ProfileError, "not valid JSON"):
+            HB.load_profiles(tmp / "p.json")
 
     def test_the_schema_agrees_on_empty_strings_and_format(self):
         schema = json.loads((ROOT / "schemas" / "harness-profiles.schema.json").read_text())
@@ -585,7 +651,10 @@ class BaseShape(unittest.TestCase):
         for name, edit in {
                 "empty notice": lambda h: h["cursor"]["skill_export"].update(notice=""),
                 "empty dir": lambda h: h["gemini"]["skill_export"].update(dir=""),
-                "json bool grant": lambda h: h["cursor"]["adapter"].update(format="json")}.items():
+                "json bool grant": lambda h: h["cursor"]["adapter"].update(format="json"),
+                "suffix": lambda h: h["kiro-cli"]["adapter"].update(format="markdown"),
+                "external check": lambda h: h["claude-code"]["grant"].update(check="external")
+                }.items():
             with self.subTest(name):
                 data = json.loads((ROOT / PROFILE_FILES[0]).read_text())
                 edit(data["harnesses"])
@@ -642,9 +711,16 @@ class RuleSync(unittest.TestCase):
         self.assertEqual(VHR.rule_sync_problems(), [])
 
     def test_the_rule_is_internal_not_shipped(self):
-        self.assertEqual(VHR.RULE_FILE.relative_to(VHR.REPO).parts[:2], (".claude", "rules"))
+        # package.json `files` is an allowlist: no entry, as npm reads it (a leading or
+        # trailing slash, a glob, the directory itself), may cover the rule file.
+        rel = VHR.RULE_FILE.relative_to(VHR.REPO)
+        self.assertEqual(rel.parts[:2], (".claude", "rules"))
+        targets = [rel.as_posix(), *(p.as_posix() for p in rel.parents if p != Path("."))]
         shipped = json.loads((ROOT / "package.json").read_text())["files"]
-        self.assertFalse([f for f in shipped if f.startswith(".claude/")])
+        covering = [f for f in shipped
+                    if any(fnmatch.fnmatchcase(t, f.strip("/")) for t in targets)
+                    or f.strip("/") in ("", "*", "**", ".*")]
+        self.assertEqual(covering, [])
 
     def test_a_missing_or_invented_id_is_reported(self):
         tmp = self._variant("(HR-DISPATCH)", "(HR-WISHFUL)")
@@ -655,9 +731,9 @@ class RuleSync(unittest.TestCase):
             "harness-authoring-rules.md does not define"])
 
     def test_a_stale_paths_glob_is_reported(self):
-        tmp = self._variant('"scripts/gen_*.py"', '"scripts/generators/*.py"')
+        tmp = self._variant('"tests/validate-harness-rules.py"', '"tests/validate-hr.py"')
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: paths glob 'scripts/generators/*.py' " +
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: paths glob 'tests/validate-hr.py' " +
             "matches no file"])
 
     def test_an_extra_frontmatter_key_is_reported(self):
@@ -665,6 +741,32 @@ class RuleSync(unittest.TestCase):
         self.assertEqual(VHR.rule_sync_problems(tmp), [
             "HR-RULE .claude/rules/.tmp-rule-sync.md: frontmatter must hold `paths` and " +
             "nothing else"])
+
+    def test_globs_match_like_claude_code_on_every_python(self):
+        files = ["agents/a/metadata.json", "scripts/gen_x.py", "scripts/lib/y.mjs"]
+        for glob, hit in {"agents/**": True, "scripts/*.py": True, "scripts/*.mjs": False,
+                          "scripts/**/*.mjs": True, "scripts/gen_*.{py,mjs}": True,
+                          "skills/**": False}.items():
+            with self.subTest(glob):
+                self.assertEqual(any(VHR._glob_regex(glob).match(f) for f in files), hit)
+
+    def test_globs_must_stay_inside_the_repository(self):
+        for glob in ("/etc/passwd", "../outside/*"):
+            with self.subTest(glob):
+                tmp = self._variant('"agents/**"', repr(glob).replace("'", '"'))
+                self.assertIn("must stay inside the repository",
+                              " ".join(VHR.rule_sync_problems(tmp)))
+
+    def test_bom_malformed_yaml_and_uncited_comments_are_reported(self):
+        tmp = VHR.RULE_FILE.parent / ".tmp-rule-sync.md"
+        self.addCleanup(lambda: tmp.unlink(missing_ok=True))
+        text = VHR.RULE_FILE.read_text(encoding="utf-8")
+        tmp.write_bytes(b"\xef\xbb\xbf" + text.encode())
+        self.assertIn("byte-order mark", " ".join(VHR.rule_sync_problems(tmp)))
+        tmp.write_text(text.replace("paths:\n", "paths: [\n", 1), encoding="utf-8")
+        self.assertIn("malformed frontmatter", " ".join(VHR.rule_sync_problems(tmp)))
+        tmp.write_text(text.replace("(HR-DISPATCH)", "<!-- (HR-DISPATCH) -->"), encoding="utf-8")
+        self.assertIn("does not cite HR-DISPATCH", " ".join(VHR.rule_sync_problems(tmp)))
 
     def test_a_symlinked_rule_is_reported(self):
         tmp = VHR.RULE_FILE.parent / ".tmp-rule-link.md"

@@ -37403,7 +37403,7 @@
     },
     {
       "tree": "schemas",
-      "aggregate_sha256": "f537383d456546aa8532c234fde475d05a3bcfce711bfd0c26a27845dac71346",
+      "aggregate_sha256": "294bbe56741c63683e18c575820a37075a16c602003c17ad43900edbb62e5716",
       "files": [
         {
           "path": "schemas/AGENTS.md",
@@ -37442,8 +37442,8 @@
         },
         {
           "path": "schemas/harness-profiles.schema.json",
-          "sha256": "be36332ee41ed5083a78881e8642a8b41d34e74d0ad2f4b7e029a169bf4e4334",
-          "bytes": 10310
+          "sha256": "35632df8aa8ed15360f779f2008d8ad10b2ecea36cde8c94b515439ede7dadec",
+          "bytes": 11695
         },
         {
           "path": "schemas/istio-review-contract.schema.json",
@@ -37489,7 +37489,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "f1b31531134399cdddcb8aa0280e2aacbc81f931122dadfbcf56cd480c47c7bd",
+      "aggregate_sha256": "5011cfba3b6d832d66edb497e985ed45235602383d5f386c4e6c428c2500a104",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37503,8 +37503,8 @@
         },
         {
           "path": "catalog/harness-profiles.json",
-          "sha256": "9d76ea8be9c9f151762a67996f6334cec8e1a7f03b3820c0ec923b2fba9d902f",
-          "bytes": 10737
+          "sha256": "b5f49da8c8fe7f7a5e8c794887b92a0b39e3b96b07542566d9c75ae7afd03fd8",
+          "bytes": 12377
         },
         {
           "path": "catalog/index.json",
@@ -37565,7 +37565,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "0e07be14c7139f1d3711a089f64fa7e109515b6a23244612fc529292eae44730",
+      "aggregate_sha256": "af2fe1d5aafa6bac0ea833d9622491da226bf86486ab3ef21923e9ed446f3e3a",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37909,8 +37909,8 @@
         },
         {
           "path": "scripts/lib/harness_base.py",
-          "sha256": "eadda8a94b0a888c3dbc8d2567b167be139d7e7d46d1912e71c60c2796080559",
-          "bytes": 15677
+          "sha256": "cbe8162a68e7cadc5c477ea8a7a131f0deda271e499c20f34f4430e6d318d247",
+          "bytes": 16657
         },
         {
           "path": "scripts/model-policy.mjs",
@@ -38902,7 +38902,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "1b8aa3cd4e491e569d0a7ace42912224535aeb320fa7418bd4a48b57dc01a538",
+      "aggregate_sha256": "7d0fe1c574a6a8cc3bfdf63bdb904d13e96b7766983de06d698a7227843682f7",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -53701,8 +53701,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "27604795ceddd791a9b3e1ddf537479ae9eab3c07e242c4ef02c737f667d6e62",
-          "bytes": 36717
+          "sha256": "fa4ff21c1edee9c233b0c7ab471d7c9458f61f1eeaa14f4c483c951e5de5e8ac",
+          "bytes": 43188
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -53826,8 +53826,8 @@
         },
         {
           "path": "tests/validate-agent-tool-tiers.py",
-          "sha256": "6133f23b35d542170e4926aefb200a230c890282097b5166a955ca0d2a7c6e94",
-          "bytes": 13607
+          "sha256": "a76070ab5ea81ccbfe83e283364ce96454c27e5c65a66b7863b1b1c736bd6d79",
+          "bytes": 13915
         },
         {
           "path": "tests/validate-asset-integrity.py",
@@ -53881,8 +53881,8 @@
         },
         {
           "path": "tests/validate-harness-rules.py",
-          "sha256": "49b915ddc335d2943cb17f496862c249b15534092d0a688b37bdc5fc1472b9a0",
-          "bytes": 34519
+          "sha256": "4234c72e32537cf06c9b317b5d00e72e6e53ef1b64573bae4152da4b0183ee9a",
+          "bytes": 40871
         },
         {
           "path": "tests/validate-kiro-powers.py",
@@ -54030,8 +54030,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "d7c12f2895de17a3f04c9055a5e8cbeab3ede11a7961c2a25965da964e3fd112",
-      "bytes": 28442
+      "sha256": "2f0cdf3768822b21cde2b10cac52f6d5937cf1a4157597be5ebfcb32e30187a5",
+      "bytes": 28574
     },
     {
       "path": "AGENTS.md",
@@ -54054,5 +54054,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "33f39dc32dc8ef35f8d4dc6131d5ef58cc0de8527bc912fea1dbba95187cdf09"
+  "aggregate_sha256": "dcc93ecc8274dbee27bcf4f591ed2982be296895e0b21c7db973fbb15e0b0e25"
 }

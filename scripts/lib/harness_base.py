@@ -44,15 +44,22 @@ GRANT_REQUIRES = {
     "tool_list": ("field", "style", "read_only_allowlist", "static_review"),
     "bool_true": ("field",),
     "toml_feature_false": ("field",),
-    "external": ("field", "style", "static_review", "checked_by"),
 }
 SKILL_EXPORT_REQUIRES = {"shipped": ("dir",), "not-implemented": ("native_dir", "notice")}
 BASE_REQUIRES = ("missing_skill_sentence", "forbidden_keys")
 # Required keys whose value is a list of names; every other required key is a non-empty string.
 LIST_KEYS = frozenset({"variant_keys", "read_only_allowlist", "static_review", "forbidden_keys"})
 # The grant checks each adapter format's renderer can draw.
-FORMAT_CHECKS = {"markdown": ("tool_list", "bool_true", "external"), "json": ("tool_list",),
+FORMAT_CHECKS = {"markdown": ("tool_list", "bool_true"), "json": ("tool_list",),
                  "toml": ("toml_feature_false",)}
+# The file suffix each adapter format is written to (adapter file and export extension).
+FORMAT_SUFFIX = {"markdown": ".md", "json": ".json", "toml": ".toml"}
+# Harnesses a consumer names directly: the gate reads claude-code's dispatch tools, and the
+# exporter's composite `kiro` platform writes both Kiro adapters.
+REQUIRED_HARNESSES = ("claude-code", "kiro-ide", "kiro-cli")
+# forbidden_keys_exempt drops the base ban; only a harness that documents that agent-file
+# session settings cannot widen the parent may claim it, and the fact must say so.
+EXEMPT_FACT = "parent-settings"
 TOML_FEATURE = re.compile(r"^([a-z_]+)\.([a-z_]+)$")
 
 
@@ -87,6 +94,10 @@ def _check(name: str, merged: dict) -> None:
         raise ProfileError(f"{name}: unknown grant check {grant['check']!r}")
     _require(name, f"grant ({grant['check']})", grant, GRANT_REQUIRES[grant["check"]])
     fmt = merged["adapter"]["format"]
+    for key in ("file", "export_ext"):
+        if not merged["adapter"][key].endswith(FORMAT_SUFFIX.get(fmt, "\0")):
+            raise ProfileError(f"{name}: a {fmt!r} adapter's {key} must end in "
+                               f"{FORMAT_SUFFIX.get(fmt)!r}")
     if grant["check"] not in FORMAT_CHECKS.get(fmt, ()):
         raise ProfileError(f"{name}: a {fmt!r} adapter cannot render a {grant['check']} grant")
     if name in _CLASSES and fmt != "markdown":
@@ -99,6 +110,11 @@ def _check(name: str, merged: dict) -> None:
     if allow is not None and not set(grant["static_review"]) <= set(allow):
         raise ProfileError(f"{name}: static_review grant {grant['static_review']} is not "
                            f"within {allow}")
+    if merged.get("forbidden_keys_exempt") and not any(
+            isinstance(f, dict) and f.get("id") == EXEMPT_FACT and f.get("status") == "documented"
+            for f in merged["facts"]):
+        raise ProfileError(f"{name}: forbidden_keys_exempt needs a documented "
+                           f"{EXEMPT_FACT!r} fact")
     _require(name, "skill_export", export, ("status",))
     if export["status"] not in SKILL_EXPORT_REQUIRES:
         raise ProfileError(f"{name}: unknown skill_export status {export['status']!r}")
@@ -124,6 +140,9 @@ def _resolve(base: dict, harnesses: dict) -> dict:
         merged.setdefault("facts", [])
         _check(name, merged)
         resolved[name] = merged
+    missing = [h for h in REQUIRED_HARNESSES if h not in resolved]
+    if missing:
+        raise ProfileError(f"missing harness {', '.join(missing)}, which a consumer names")
     files = [h["adapter"]["file"] for h in resolved.values()]
     keys = [k for h in resolved.values() for k in h["adapter"]["variant_keys"]]
     if len(files) != len(set(files)) or len(keys) != len(set(keys)):
@@ -133,7 +152,10 @@ def _resolve(base: dict, harnesses: dict) -> dict:
 
 def load_profiles(path: Path = PROFILES_PATH) -> tuple[dict, dict]:
     """Return (base, resolved harness profiles keyed by harness name)."""
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ProfileError(f"not valid JSON: {exc}") from exc
     if not isinstance(raw, dict) or not isinstance(raw.get("harnesses"), dict):
         raise ProfileError("the file must hold a base and a harnesses object")
     _require("catalog/harness-profiles.json", "base", raw.get("base"), BASE_REQUIRES)
@@ -211,7 +233,7 @@ class GeminiAdapter(MarkdownAdapter):
 
 
 class CopilotAdapter(MarkdownAdapter):
-    # static-review tier: read/search only (tests/validate-agent-tool-tiers.py).
+    # Copilot's frontmatter order: description first.
     def head(self, spec: AgentSpec) -> list[str]:
         return [f"description: {y(spec.summary)}", f"name: {y(spec.name)}"]
 
@@ -290,17 +312,11 @@ def _grant_cell(grant: dict) -> str:
         table, key = toml_feature(field)
         return f"`[{table}] {key} = false`"
     text = f"`{field}`: {_code(grant['static_review'])}"
-    if check == "external":
-        return f"{text} (checked by `{grant['checked_by']}`)"
     extra = [t for t in grant["read_only_allowlist"] if t not in grant["static_review"]]
     return f"{text}; also allowed: {_code(extra)}" if extra else text
 
 
 def _keys_cell(p: dict) -> str:
-    # Show only what tests/validate-harness-rules.py enforces: a harness whose grant is
-    # checked elsewhere gets no forbidden-key check from that gate.
-    if p["grant"]["check"] == "external":
-        return f"not checked (the grant is checked by `{p['grant']['checked_by']}`)"
     keys = _code(p["forbidden_keys"])
     if p.get("forbidden_keys_exempt"):
         keys = "exempt from the base list (session settings come from the parent)" + (

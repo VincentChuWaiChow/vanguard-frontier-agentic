@@ -112,8 +112,7 @@
               "enum": [
                 "tool_list",
                 "bool_true",
-                "toml_feature_false",
-                "external"
+                "toml_feature_false"
               ]
             },
             "field": {
@@ -132,10 +131,6 @@
             "static_review": {
               "$ref": "#/$defs/names",
               "minItems": 1
-            },
-            "checked_by": {
-              "type": "string",
-              "minLength": 1
             }
           },
           "allOf": [
@@ -170,22 +165,6 @@
                   }
                 }
               }
-            },
-            {
-              "if": {
-                "properties": {
-                  "check": {
-                    "const": "external"
-                  }
-                }
-              },
-              "then": {
-                "required": [
-                  "style",
-                  "static_review",
-                  "checked_by"
-                ]
-              }
             }
           ]
         },
@@ -197,7 +176,7 @@
         },
         "forbidden_keys_exempt": {
           "type": "boolean",
-          "description": "true when the harness documents that agent-file session settings cannot widen the parent (Codex)."
+          "description": "true only with a documented fact whose id is parent-settings: the harness documents that session settings in an agent file cannot widen the parent (Codex)."
         },
         "forbidden_unless_false": {
           "$ref": "#/$defs/names"
@@ -395,9 +374,89 @@
                   "check": {
                     "enum": [
                       "tool_list",
-                      "bool_true",
-                      "external"
+                      "bool_true"
                     ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "json"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "file": {
+                    "pattern": "\\.json$"
+                  },
+                  "export_ext": {
+                    "pattern": "\\.json$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "toml"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "file": {
+                    "pattern": "\\.toml$"
+                  },
+                  "export_ext": {
+                    "pattern": "\\.toml$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "markdown"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "file": {
+                    "pattern": "\\.md$"
+                  },
+                  "export_ext": {
+                    "pattern": "\\.md$"
                   }
                 }
               }

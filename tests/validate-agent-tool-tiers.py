@@ -65,8 +65,12 @@ REPO = Path(__file__).resolve().parent.parent
 AGENTS = REPO / "agents"
 
 # Tools that let an agent run a command. Anything matching these is an execution grant.
+# Copilot tool aliases are case insensitive, and `execute` is also `shell`, `Bash` and
+# `powershell`; `*` enables every tool
+# (https://docs.github.com/en/copilot/reference/custom-agents-configuration#tool-aliases).
 EXEC_PREFIXES = ("execute/",)
-EXEC_EXACT = {"run_terminal_command", "runCommands", "terminal"}
+EXEC_EXACT = {"run_terminal_command", "runcommands", "terminal",
+              "execute", "shell", "bash", "powershell", "*"}
 
 # read-only-runtime agents whose documented purpose is to RUN a read-only command.
 # Each entry needs a one-line justification tied to the agent's own contract.
@@ -97,7 +101,8 @@ _ENTRY_RE = re.compile(r'^[ \t]+- "([^"]*)"[ \t]*$')
 
 
 def is_exec_tool(tool: str) -> bool:
-    return tool.startswith(EXEC_PREFIXES) or tool in EXEC_EXACT
+    folded = tool.lower()
+    return folded.startswith(EXEC_PREFIXES) or folded in EXEC_EXACT
 
 
 def default_tools(tier: str, agent_id: str) -> list[str]:

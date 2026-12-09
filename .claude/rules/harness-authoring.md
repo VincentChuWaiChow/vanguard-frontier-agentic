@@ -2,12 +2,11 @@
 paths:
   - "agents/**"
   - "skills/**"
+  - ".claude/skills/**"
+  - "plugins/**/SKILL.md"
+  - "templates/**"
   - "powers/**/POWER.md"
-  - "scripts/gen_*.py"
-  - "scripts/lib/harness_base.py"
-  - "scripts/lib/harness-profiles.mjs"
-  - "scripts/harness-profiles-doc.py"
-  - "scripts/export-marketplace-agents.mjs"
+  - "scripts/**"
   - "catalog/harness-profiles.json"
   - "schemas/harness-profiles.schema.json"
   - "tests/validate-harness-rules.py"
@@ -17,12 +16,12 @@ paths:
 
 # Harness Authoring Rule
 
-Claude Code loads this file when it reads or edits a path listed above (`.claude/rules/`,
-`paths:` scoping). Follow it whenever you create or change an agent, a skill, a board
-generator or a harness fact in this repository, whichever harness you run in. Each line
-names the rule in `docs/harness-authoring-rules.md` that holds its evidence and says how
-it is enforced. Run `npm run validate:harness-rules`
-before you finish, and never add a baseline entry to go green.
+Claude Code loads this file when it reads, writes or edits a path listed above
+(`.claude/rules/`, `paths:` scoping). Follow it whenever you create or change an agent, a
+skill, a board generator or a harness fact in this repository, whichever harness you run
+in. Each line cites the rules in `docs/harness-authoring-rules.md` that hold its evidence
+and say how each is enforced. Run `npm run validate:harness-rules` before you finish, and
+never add a baseline entry to go green.
 
 ## Every role
 
@@ -35,9 +34,10 @@ before you finish, and never add a baseline entry to go green.
 
 ## When you write an agent
 
-- Declare `execution_tier` (HR-TIER). A `static-review` agent gets an explicit read-only
-  grant in every adapter, from that harness's profile allowlist, and none of its forbidden
-  keys (HR-GRANT). Omitting the grant is never least privilege.
+- Declare `execution_tier` (HR-TIER). A `static-review` agent gets the explicit read-only
+  grant its harness profile names in every adapter (a tool list drawn from the allowlist,
+  Cursor's `readonly: true`, Codex's `shell_tool = false`) and none of its forbidden keys
+  (HR-GRANT). Omitting the grant is never least privilege.
 - A maestro holds no dispatch tool on any harness; it returns a dispatch plan (HR-DISPATCH).
 - An agent with a companion skill carries the fail-closed sentence wherever the skill is not
   exported (HR-SKILL).
@@ -57,8 +57,10 @@ before you finish, and never add a baseline entry to go green.
 ## When you write a board generator
 
 - Supply id, name, summary and body, and render through `adapter(harness).render(...)` from
-  `scripts/lib/harness_base.py`; spell no grant of your own (HR-BASE). Moving a legacy
-  generator onto the base must leave `agents/` and `skills/` byte-identical.
+  `scripts/lib/harness_base.py`; spell no grant of your own, in Python or any other script
+  (HR-BASE). Moving a legacy generator onto the base must leave `agents/` and `skills/`
+  byte-identical. HR-BASE scans source, so passing it proves nothing about the output:
+  HR-GRANT, which parses every shipped adapter, is the check that holds.
 
 ## When you review
 

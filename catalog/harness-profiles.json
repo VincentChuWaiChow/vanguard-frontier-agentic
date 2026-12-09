@@ -83,9 +83,15 @@
     },
     "copilot": {
       "adapter": {"file": "copilot.agent.md", "format": "markdown", "variant_keys": ["copilot"], "export_dir": ".github/agents", "export_ext": ".agent.md"},
-      "grant": {"check": "external", "field": "tools", "style": "list", "static_review": ["read", "search", "search/codebase"], "checked_by": "tests/validate-agent-tool-tiers.py"},
+      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "read/problems", "read/terminalLastCommand", "read/terminalSelection", "search", "search/codebase", "web/fetch", "web/githubRepo"], "static_review": ["read", "search", "search/codebase"]},
+      "forbidden_keys": ["mcp-servers"],
       "skill_export": {"status": "shipped", "dir": ".github/skills"},
-      "facts": []
+      "facts": [
+        {"id": "omitted-grant", "status": "documented", "claim": "Omitting tools, or tools: [\"*\"], enables all available tools, MCP server tools included; an empty list disables all tools.", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"},
+        {"id": "tool-aliases", "status": "documented", "claim": "Tool aliases are case insensitive: execute is also shell, Bash and powershell; edit is also Edit, MultiEdit, Write and NotebookEdit; agent is also custom-agent and Task; web is also WebSearch and WebFetch.", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"},
+        {"id": "mcp-servers-field", "status": "documented", "claim": "The mcp-servers property configures MCP servers whose tools the custom agent can use.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/create-custom-agents"},
+        {"id": "read-only-allowlist", "status": "house-rule", "claim": "The allowlist is the documented read and search aliases plus the VS Code tool names in the read, search and web tool sets that this catalog's static-review agents already use. Each name is matched exactly, so any other alias, any case variant and * fail closed. The web names reach the network, which validate:agent-tool-tiers reports.", "source": "https://github.com/microsoft/vscode-copilot-chat/blob/main/assets/prompts/skills/agent-customization/references/agents.md"}
+      ]
     }
   }
 }

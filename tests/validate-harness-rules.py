@@ -17,7 +17,7 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                Keys that add tools or run commands outside the grant (hooks, MCP servers,
                permission modes, Claude Code agent memory, tool aliases) are violations
                too, and so are Kiro's MCP and Powers inclusion switches unless false.
-               Copilot grants are checked by tests/validate-agent-tool-tiers.py.
+               Copilot ``tools`` are checked against its exact allowlist the same way.
   HR-DISPATCH  A maestro (``*-maestro-agent``) holds no dispatch tool, whatever its tier:
                it returns a dispatch plan and the caller dispatches (ADR 0006, D-2). On
                Claude Code that means an explicit ``tools`` without ``Agent``/``Task``.
@@ -28,6 +28,14 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                1.2 core booleans and no duplicate keys, TOML, JSON), is UTF-8 without a
                BOM, and is the file metadata.json ``harness_variants`` names. These are
                never baselined: a broken adapter fails until it is fixed.
+  HR-BASE      A board generator renders through scripts/lib/harness_base.py and spells
+               no grant of its own. A source scan, so a drift check, not a boundary: the
+               grant a shipped adapter carries is what HR-GRANT parses and checks.
+  HR-PROFILE   catalog/harness-profiles.json matches its schema and the base's checks,
+               and the generated block in the rules page is current. Never baselined.
+  HR-RULE      .claude/rules/harness-authoring.md cites exactly the rule ids the rules
+               page defines, its ``paths`` globs each match a file, and it is a regular
+               file. Never baselined.
 
 Adapters are resolved the way the exporter resolves them, through metadata.json
 ``harness_variants``; companion skills the way it pairs them (explicit
@@ -78,7 +86,10 @@ def profile_schema_errors(repo: Path = REPO) -> list[str]:
     import jsonschema  # tests/requirements-ci.txt
 
     schema = json.loads((repo / "schemas" / "harness-profiles.schema.json").read_text())
-    data = json.loads((repo / "catalog" / "harness-profiles.json").read_text())
+    try:
+        data = json.loads((repo / "catalog" / "harness-profiles.json").read_text())
+    except json.JSONDecodeError as exc:
+        return [f"HR-PROFILE catalog/harness-profiles.json: not valid JSON: {exc}"]
     validator = jsonschema.Draft202012Validator(schema)
     return [f"HR-PROFILE catalog/harness-profiles.json: {'/'.join(map(str, e.absolute_path))}"
             f": {e.message}" for e in sorted(validator.iter_errors(data), key=str)]
@@ -123,49 +134,100 @@ FORBIDDEN_UNLESS_FALSE = {f: tuple(p["forbidden_unless_false"])
                           for f, p in PROFILE_BY_FILE.items()}
 CLAUDE_DISPATCH = set(PROFILES["claude-code"]["dispatch_tools"])
 
-# Harnesses whose static-review grant this gate checks. Copilot's is checked by
-# tests/validate-agent-tool-tiers.py (grant.check == "external").
-GRANT_HARNESSES = tuple(f for f, p in PROFILE_BY_FILE.items()
-                        if p["grant"]["check"] != "external")
+# Every harness's static-review grant is checked here, against its own profile.
+GRANT_HARNESSES = tuple(PROFILE_BY_FILE)
 
 # HR-RULE: the rule our own agents load must cite exactly the rule ids the rules page
 # defines (HR-GRANT-* count as one family), so neither can drift from the other. It lives in
-# .claude/rules/, which Claude Code loads and npm never ships; rules/ is the consumer catalog.
-# Its `paths:` globs must each match a file (a rename would silently stop it loading), `paths`
-# is its only frontmatter key (Claude Code ignores any other without an error), and it is a
-# regular file: a symlink checked out with core.symlinks=false becomes a file holding a path.
+# .claude/rules/, which Claude Code loads and package.json `files` leaves out; rules/ is
+# the consumer catalog. Its `paths:` globs must each match a file in the repository (a
+# rename would silently stop it loading), `paths` is its only frontmatter key (Claude Code
+# ignores any other without an error) and a YAML list (a house rule: the documented
+# comma-separated string is ambiguous beside brace globs), and it is a regular UTF-8 file
+# without a BOM: a symlink checked out with core.symlinks=false becomes a file holding a path.
 RULE_FILE = REPO / ".claude" / "rules" / "harness-authoring.md"
 RULES_DOC = REPO / "docs" / "harness-authoring-rules.md"
 DOC_RULE_ID = re.compile(r"^\| (HR-[A-Z-]+) \||\*\*(HR-[A-Z-]+)\*\*", re.M)
 CITED_RULE_ID = re.compile(r"\bHR-[A-Z]+(?:-[A-Z]+)*\b")
+SKIP_DIRS = frozenset({".git", "node_modules", "target", "_site", "__pycache__"})
 
 
 def _family(rule_id: str) -> str:
     return "HR-GRANT" if rule_id.startswith("HR-GRANT") else rule_id
 
 
-def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC) -> list[str]:
-    """HR-RULE: ids cited by the always-on rule versus ids defined on the rules page."""
+def _glob_regex(pattern: str) -> re.Pattern:
+    """A `paths` glob as Claude Code reads it: `**` spans directories, `*` and `?` stay
+    within one, `{a,b}` is an alternation. Python's own glob differs across versions."""
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?"); i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*"); i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*"); i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]"); i += 1
+        elif pattern[i] == "{" and "}" in pattern[i:]:
+            end = pattern.index("}", i)
+            out.append("(?:" + "|".join(re.escape(a) for a in pattern[i + 1:end].split(","))
+                       + ")"); i = end + 1
+        else:
+            out.append(re.escape(pattern[i])); i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def repo_files(repo: Path = REPO) -> list[str]:
+    """Every file in the working tree, as a posix path relative to the repository."""
+    files = []
+    for root, dirs, names in os.walk(repo):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        rel = Path(root).relative_to(repo)
+        files += [(rel / n).as_posix() for n in names]
+    return files
+
+
+def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC,
+                       files: list[str] | None = None) -> list[str]:
+    """HR-RULE: the path-scoped rule versus the rules page, and its `paths` globs."""
     rel = rule_file.relative_to(REPO)
     if rule_file.is_symlink():
         return [f"HR-RULE {rel}: is a symlink; keep the rule a regular file"]
     if not rule_file.is_file():
         return [f"HR-RULE {rel}: missing"]
-    text = rule_file.read_text(encoding="utf-8")
+    raw = rule_file.read_bytes()
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return [f"HR-RULE {rel}: starts with a byte-order mark; save it as UTF-8 without one"]
+    text = raw.decode("utf-8")
     problems = []
     match = re.match(r"---\n(.*?)\n---\n", text, re.S)
-    front = yaml.safe_load(match.group(1)) if match else None
+    try:
+        front = yaml.safe_load(match.group(1)) if match else None
+    except yaml.YAMLError as exc:
+        return [f"HR-RULE {rel}: malformed frontmatter: {exc}"]
+    body = text[match.end():] if match else text
     if not isinstance(front, dict) or set(front) != {"paths"}:
         problems.append(f"HR-RULE {rel}: frontmatter must hold `paths` and nothing else")
     else:
         globs = front["paths"]
-        if not (isinstance(globs, list) and globs and all(isinstance(g, str) for g in globs)):
-            problems.append(f"HR-RULE {rel}: `paths` must be a non-empty list of globs")
+        if not (isinstance(globs, list) and globs and all(isinstance(g, str) and g
+                                                          for g in globs)):
+            problems.append(f"HR-RULE {rel}: `paths` must be a non-empty YAML list of globs")
         else:
-            problems += [f"HR-RULE {rel}: paths glob {g!r} matches no file"
-                         for g in globs if not any(p.is_file() for p in REPO.glob(g))]
+            files = repo_files() if files is None else files
+            for g in globs:
+                if g.startswith("/") or ".." in g.split("/"):
+                    problems.append(f"HR-RULE {rel}: paths glob {g!r} must stay inside the "
+                                    "repository (no leading / and no ..)")
+                elif not any(_glob_regex(g).match(f) for f in files):
+                    problems.append(f"HR-RULE {rel}: paths glob {g!r} matches no file")
+    # Only a bullet cites a rule: an id in a comment or in prose does not count.
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    bullets = "\n".join(l for l in body.splitlines() if l.lstrip().startswith("- ")
+                        or (l.startswith("  ") and l.strip()))
     defined = {_family(a or b) for a, b in DOC_RULE_ID.findall(doc.read_text(encoding="utf-8"))}
-    cited = {_family(m) for m in CITED_RULE_ID.findall(text)}
+    cited = {_family(m) for m in CITED_RULE_ID.findall(bullets)}
     return (problems
             + [f"HR-RULE {rel}: does not cite {i}, which {doc.name} defines"
                for i in sorted(defined - cited)]
@@ -178,15 +240,34 @@ RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
 
 # HR-BASE. A board generator is any script under scripts/ (outside scripts/lib/) that
 # spells an adapter file name from the profiles. It must import harness_base, render
-# through adapter(...), and spell no grant of its own. Read through the AST, so a comment
-# or docstring satisfies nothing. Detection is by name: a generator that assembles an
-# adapter file name from pieces escapes it, which review must catch.
+# through adapter(...), and spell no grant of its own. This is a source scan, so it is a
+# drift check, not a security boundary: a determined author can always hide a grant from
+# it. The boundary is HR-GRANT, which parses every shipped adapter whatever wrote it.
 ADAPTER_FILES = tuple(PROFILE_BY_FILE)
-# A grant spelled by hand: a YAML/TOML/JSON line in any letter case (`readonly: True`,
-# `"tools": [...]`, `tools :`), or a dict literal or keyword naming a grant field.
-GRANT_LITERAL = re.compile(
-    r'(?im)^\s*(?:"?readonly"?\s*:\s*true\b|"?shell_tool"?\s*=\s*false\b|"?tools"?\s*:)')
-GRANT_KEYS = frozenset({"tools", "readonly", "shell_tool"})
+
+
+def _grant_spelling() -> tuple[frozenset, re.Pattern]:
+    """Grant field names and their hand-written spellings, from the profiles."""
+    lists, bools, toml = set(), set(), set()
+    for prof in PROFILES.values():
+        grant = prof["grant"]
+        if grant["check"] == "tool_list":
+            lists.add(grant["field"])
+        elif grant["check"] == "bool_true":
+            bools.add(grant["field"])
+        else:
+            toml.add(toml_feature(grant["field"])[1])
+
+    def key(names):
+        return r"[\"']?(?:" + "|".join(sorted(map(re.escape, names))) + r")[\"']?"
+    # YAML/JSON keys open a line or a quoted string; a TOML key may also sit in a dotted
+    # key or an inline table.
+    return frozenset(lists | bools | toml), re.compile(
+        rf"(?im)(?:^|[\"'`])\s*(?:{key(lists)}\s*:|{key(bools)}\s*:\s*true\b)"
+        rf"|(?:^|[\s.{{,])\s*{key(toml)}\s*=\s*false\b")
+
+
+GRANT_KEYS, GRANT_LITERAL = _grant_spelling()
 # The generators that predated HR-BASE, seeded with the rule. The baseline may only hold a
 # subset: a new generator starts on the base, so its debt can never be baselined.
 HR_BASE_SEED = frozenset({
@@ -302,30 +383,67 @@ def tool_list(tools):
     return None
 
 
+BASE_MODULES = ("harness_base", "lib.harness_base", "scripts.lib.harness_base")
+
+
 def _base_bindings(tree: ast.Module) -> tuple[set[str], set[str]]:
-    """Names bound to harness_base.adapter, and names bound to the harness_base module."""
-    funcs, modules = set(), set()
+    """Names bound to harness_base.adapter, and names bound to the harness_base module.
+
+    A name the script binds any other way (def, class, assignment of any shape, loop or
+    with target, walrus, except or match capture, parameter, another import) is dropped,
+    and so is a module alias whose ``adapter`` attribute the script replaces.
+    """
+    funcs, modules, other = set(), set(), set()
     for n in ast.walk(tree):
-        if isinstance(n, ast.ImportFrom) and n.module and n.module.split(".")[-1] == "harness_base":
-            funcs |= {a.asname or a.name for a in n.names if a.name == "adapter"}
-        elif isinstance(n, ast.ImportFrom):
-            modules |= {a.asname or a.name for a in n.names if a.name == "harness_base"}
+        if isinstance(n, ast.ImportFrom):
+            if n.module in BASE_MODULES:
+                funcs |= {a.asname or a.name for a in n.names if a.name == "adapter"}
+                other |= {a.asname or a.name for a in n.names if a.name != "adapter"}
+            elif n.module in ("lib", "scripts.lib"):
+                modules |= {a.asname or a.name for a in n.names if a.name == "harness_base"}
+            else:
+                other |= {a.asname or a.name for a in n.names}
         elif isinstance(n, ast.Import):
-            modules |= {a.asname or a.name for a in n.names if a.name == "harness_base"}
-    # A name the generator rebinds itself (def, class, assignment) is not the base's.
+            for a in n.names:
+                bound = a.asname or a.name.split(".")[0]
+                (modules if a.name in BASE_MODULES and a.asname else other).add(bound)
+                if a.name == "harness_base" and not a.asname:
+                    modules.add(bound); other.discard(bound)
     rebound = {n.name for n in ast.walk(tree)
                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
-    rebound |= {t.id for n in ast.walk(tree) if isinstance(n, (ast.Assign, ast.AnnAssign))
-                for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
-                if isinstance(t, ast.Name)}
-    return funcs - rebound, modules - rebound
+    rebound |= {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)
+                and isinstance(n.ctx, (ast.Store, ast.Del))}
+    rebound |= {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg)}
+    rebound |= {n.name for n in ast.walk(tree)
+                if isinstance(n, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and n.name}
+    patched = {n.value.id for n in ast.walk(tree)
+               if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+               and n.attr == "adapter" and isinstance(n.value, ast.Name)}
+    patched |= {n.args[0].id for n in ast.walk(tree)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                and n.func.id == "setattr" and n.args and isinstance(n.args[0], ast.Name)}
+    return funcs - rebound - other, modules - rebound - other - patched
 
 
 def _grant_key(node: ast.AST) -> bool:
-    """A dict literal or keyword that spells a grant field (built, then dumped)."""
+    """A grant field set by key: a dict literal, a keyword, a subscript store or setdefault."""
     if isinstance(node, ast.Dict):
         return any(isinstance(k, ast.Constant) and k.value in GRANT_KEYS for k in node.keys)
-    return isinstance(node, ast.keyword) and node.arg in GRANT_KEYS
+    if isinstance(node, ast.keyword):
+        return node.arg in GRANT_KEYS
+    if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store):
+        return isinstance(node.slice, ast.Constant) and node.slice.value in GRANT_KEYS
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("setdefault", "__setitem__") and node.args):
+        return isinstance(node.args[0], ast.Constant) and node.args[0].value in GRANT_KEYS
+    return False
+
+
+def _docstrings(tree: ast.Module) -> set[int]:
+    """ids of string statements (docstrings and bare strings): prose, not output."""
+    return {id(n.value) for n in ast.walk(tree)
+            if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)
+            and isinstance(n.value.value, str)}
 
 
 def generator_problems(source: str) -> list[str]:
@@ -334,8 +452,10 @@ def generator_problems(source: str) -> list[str]:
         warnings.simplefilter("ignore", SyntaxWarning)
         tree = ast.parse(source)
     funcs, modules = _base_bindings(tree)
-    imported = bool(funcs or modules) or any(
-        isinstance(n, ast.ImportFrom) and n.module and n.module.split(".")[-1] == "harness_base"
+    imported = any(
+        (isinstance(n, ast.ImportFrom) and (n.module in BASE_MODULES or (
+            n.module in ("lib", "scripts.lib") and any(a.name == "harness_base" for a in n.names))))
+        or (isinstance(n, ast.Import) and any(a.name in BASE_MODULES for a in n.names))
         for n in ast.walk(tree))
     renders = any(
         isinstance(n, ast.Call) and (
@@ -343,8 +463,10 @@ def generator_problems(source: str) -> list[str]:
             or (isinstance(n.func, ast.Attribute) and n.func.attr == "adapter"
                 and isinstance(n.func.value, ast.Name) and n.func.value.id in modules))
         for n in ast.walk(tree))
+    prose = _docstrings(tree)
     literal = any((isinstance(n, ast.Constant) and isinstance(n.value, str)
-                   and GRANT_LITERAL.search(n.value)) or _grant_key(n) for n in ast.walk(tree))
+                   and id(n) not in prose and GRANT_LITERAL.search(n.value))
+                  or _grant_key(n) for n in ast.walk(tree))
     return ([] if imported else ["base:not-imported"]) + \
         ([] if renders else ["base:not-rendering"]) + (["grant:literal"] if literal else [])
 
@@ -352,21 +474,26 @@ def generator_problems(source: str) -> list[str]:
 def generators_off_base(repo: Path = REPO, errors: list | None = None) -> dict[str, list[str]]:
     """HR-BASE: board generators that render adapters or grants outside the shared base.
 
-    Python generators are read through the AST. A JavaScript script cannot import the
-    Python base, so one that names an adapter file is checked textually for a grant literal
-    only; if it writes adapters at all, review must ask why it is not a Python generator.
+    A Python script is read through the AST. Any other script cannot import the Python
+    base, so one that names an adapter file is checked for a grant literal only, in its
+    text and with string escapes such as \\n read as newlines; review must ask why it
+    writes adapters at all.
     """
     out: dict[str, list[str]] = {}
     scripts = repo / "scripts"
-    for path in sorted(p for p in scripts.rglob("*") if p.suffix in (".py", ".mjs", ".js")):
+    for path in sorted(p for p in scripts.rglob("*") if p.is_file()):
         if path.relative_to(scripts).parts[0] == "lib":
             continue
         rel = path.relative_to(repo).as_posix()
-        source = path.read_text(encoding="utf-8")
+        try:
+            source = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
         if not any(f in source for f in ADAPTER_FILES):
             continue
         if path.suffix != ".py":
-            if GRANT_LITERAL.search(source):
+            if GRANT_LITERAL.search(source) or GRANT_LITERAL.search(
+                    source.replace("\\n", "\n").replace("\\t", "\t")):
                 out[rel] = ["grant:literal"]
             continue
         try:
@@ -586,8 +713,10 @@ def compare(found: dict, base: dict) -> list[str]:
     now = {(f, p) for f, probs in found["generator_base"].items() for p in probs}
     then = {(f, p) for f, probs in base["generator_base"].items() for p in probs}
     for rel, problem in sorted(now - then):
-        errors.append(f"HR-BASE {rel}: {problem}: not in baseline; import harness_base, "
-                      "render through adapter(...) and spell no grant of your own")
+        fix = ("import harness_base, render through adapter(...) and spell no grant of your "
+               "own" if rel.endswith(".py") else "a non-Python script cannot render through "
+               "the base: move adapter writing into a Python generator")
+        errors.append(f"HR-BASE {rel}: {problem}: not in baseline; {fix}")
     for rel, problem in sorted(then - now):
         errors.append(f"HR-BASE {rel}: {problem}: stale baseline entry; run --prune")
 
@@ -683,7 +812,7 @@ def main() -> int:
         return 0
     if args.prune:
         if found["errors"]:
-            print("FAIL: fix the HR-PARSE errors before pruning:", file=sys.stderr)
+            print("FAIL: fix the HR-PARSE and HR-PROFILE errors before pruning:", file=sys.stderr)
             for e in found["errors"]:
                 print(f"  {e}", file=sys.stderr)
             return 1
