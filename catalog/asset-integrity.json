@@ -38947,7 +38947,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "89b23ef40c395f13c09b873dc2d340e6b1fd540639d79b4cf09b09245ca068b1",
+      "aggregate_sha256": "e5c632e086c62dd62bbe9e9370ef28a4732493924725903919c0e6047552e366",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -38966,8 +38966,8 @@
         },
         {
           "path": "tests/agentic-board-suite/_build_harnesses.py",
-          "sha256": "f319d0ea27aa4dfc8887587e9c9b2e5b1087c283efaa0761892aff85566c6994",
-          "bytes": 1158
+          "sha256": "d840070b316a241b7cc3db8a29a453922f70c930d3fb8681843b56f6aaac8f28",
+          "bytes": 1215
         },
         {
           "path": "tests/agentic-board-suite/agentic_board_rules.py",
@@ -54099,5 +54099,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "e4a610e682a424b78bedb9af348214f1dace137e88195e2ead74515f8dcde050"
+  "aggregate_sha256": "9cd583a627d04052b09d8bc77da555eb3aa1d2088acbad181bbfed1c89f6d158"
 }
