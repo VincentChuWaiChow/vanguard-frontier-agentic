@@ -1,0 +1,13 @@
+{
+  "prompt": "v2.7.0 migrates session state at startup. Our rollback plan is to redeploy the previous image. Is that enough?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "migration-2.7.0.txt": "Runs automatically at startup, forward-only:\n1. ALTER TABLE jobs ADD COLUMN priority SMALLINT NOT NULL DEFAULT 0;\n2. Rewrites every session file as SessionV2 using bincode (new field `region` inserted before `expires_at`).",
+    "v2.6 reader": "let s: SessionV1 = bincode::deserialize(&bytes)?;",
+    "runbook.txt": "Rollback: redeploy previous image. Not rehearsed."
+  }
+}

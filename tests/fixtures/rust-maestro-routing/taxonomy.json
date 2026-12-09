@@ -1,0 +1,160 @@
+{
+  "provider": "rust",
+  "domains": {
+    "architecture-evolution": {
+      "agent": "rust-architecture-evolution-agent",
+      "keywords": [
+        "adopt Rust",
+        "rewrite in Rust",
+        "rewriting in Rust",
+        "crate boundaries",
+        "workspace layout",
+        "strangler",
+        "dependency direction",
+        "retain the existing",
+        "Rust pilot"
+      ]
+    },
+    "domain-api-correctness": {
+      "agent": "rust-domain-api-correctness-agent",
+      "keywords": [
+        "invariant",
+        "newtype",
+        "overflow",
+        "checked_add",
+        "serde",
+        "semver",
+        "breaking change",
+        "non_exhaustive",
+        "idempotency",
+        "rounding",
+        "enum variant"
+      ]
+    },
+    "unsafe-ffi-soundness": {
+      "agent": "rust-unsafe-ffi-soundness-agent",
+      "keywords": [
+        "unsafe",
+        "FFI",
+        "extern \"C\"",
+        "repr(C)",
+        "raw pointer",
+        "C-unwind",
+        "Box::into_raw",
+        "callback",
+        "transmute",
+        "MaybeUninit"
+      ]
+    },
+    "async-concurrency": {
+      "agent": "rust-async-concurrency-agent",
+      "keywords": [
+        "tokio",
+        "JoinHandle",
+        "spawn_blocking",
+        "select!",
+        "timeout",
+        "Semaphore",
+        "unbounded_channel",
+        "deadlock",
+        "backpressure",
+        "JoinSet",
+        "cancellation"
+      ]
+    },
+    "application-security": {
+      "agent": "rust-application-security-agent",
+      "keywords": [
+        "authorization",
+        "tenant",
+        "SSRF",
+        "path traversal",
+        "secret leak",
+        "auth middleware",
+        "Command::new",
+        "body limit",
+        "injection",
+        "IDOR"
+      ]
+    },
+    "supply-chain-trust": {
+      "agent": "rust-supply-chain-trust-agent",
+      "keywords": [
+        "cargo vet",
+        "cargo audit",
+        "cargo deny",
+        "proc-macro",
+        "advisory",
+        "git dependency",
+        "new crate",
+        "license policy",
+        "RUSTSEC",
+        "exemptions"
+      ]
+    },
+    "performance-economics": {
+      "agent": "rust-performance-economics-agent",
+      "keywords": [
+        "benchmark",
+        "criterion",
+        "latency",
+        "throughput",
+        "flamegraph",
+        "allocation",
+        "p99",
+        "profiling",
+        "slow path",
+        "cost per request"
+      ]
+    },
+    "verification": {
+      "agent": "rust-verification-agent",
+      "keywords": [
+        "Miri",
+        "Loom",
+        "Kani",
+        "proptest",
+        "fuzz",
+        "cargo-fuzz",
+        "property test",
+        "mutation testing",
+        "test oracle",
+        "proof"
+      ]
+    },
+    "build-release": {
+      "agent": "rust-build-release-agent",
+      "keywords": [
+        "MSRV",
+        "rust-version",
+        "--all-features",
+        "--no-default-features",
+        "target triple",
+        "cross-compile",
+        "reproducible",
+        "provenance",
+        "SLSA",
+        "cargo publish",
+        "release artifact"
+      ]
+    },
+    "operational-reliability": {
+      "agent": "rust-operational-reliability-agent",
+      "keywords": [
+        "readiness",
+        "liveness",
+        "rollback",
+        "roll back",
+        "drain",
+        "rollout",
+        "SIGTERM",
+        "health check",
+        "panic = \"abort\"",
+        "production incident"
+      ]
+    }
+  },
+  "live_guards": [],
+  "gate_mode": "live-guard-gate",
+  "parallel_threshold": 0.8
+}

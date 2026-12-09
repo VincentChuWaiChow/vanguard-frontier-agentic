@@ -3,6 +3,11 @@ name: "css-architecture-agent"
 display_name: "CSS Architecture & Design Systems"
 description: "Reviews CSS specificity, cascade-layer strategy, custom-property/design-token architecture, and responsive/container-query patterns for maintainability and design-system consistency, preventing specificity wars and token drift across large component libraries."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # CSS Architecture & Design Systems

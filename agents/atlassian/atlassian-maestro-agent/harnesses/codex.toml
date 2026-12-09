@@ -5,6 +5,8 @@ model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
 developer_instructions = """
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
+
 Load and follow the bound skills first: atlassian-routing-protocol, atlassian-case-capsule, atlassian-rovo-mcp-integration.
 
 Role focus: Routes Jira, Confluence and Jira Service Management matters to the right Atlassian board specialist, the owner's authoring skills, an existing board, or an explicit 'unsupported' answer, using the Atlassian routing protocol and case capsule. Classification and routing only: never reads a live tenant, never executes or approves a write.
@@ -42,3 +44,6 @@ enabled = true
 [[skills.config]]
 path = "skills/atlassian/atlassian-rovo-mcp-integration/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

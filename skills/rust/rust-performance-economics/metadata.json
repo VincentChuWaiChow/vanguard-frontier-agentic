@@ -1,0 +1,28 @@
+{
+  "id": "rust-performance-economics",
+  "name": "rust-performance-economics",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of Rust performance and cost claims: whether the workload is representative, whether a baseline, profile, and controlled before/after comparison exist, whether the optimized code is semantically equivalent, how the system saturates, and what each successful business operation costs. Rejects optimizations without bottleneck evidence. Reads source, Cargo.toml profiles, benchmark code, and user-supplied measurements only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://nnethercote.github.io/perf-book/benchmarking.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-bench.html",
+    "https://doc.rust-lang.org/cargo/reference/profiles.html",
+    "https://doc.rust-lang.org/std/hint/fn.black_box.html",
+    "https://doc.rust-lang.org/cargo/reference/resolver.html"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.toml profiles, benchmark harness code, and measurements the user supplies; never builds, benchmarks, profiles, or load-tests anything (compilation executes build scripts and proc macros) and never contacts a live system. User-supplied numbers are labelled as the user's measured results. Never requests production traffic captures containing customer data; synthetic or anonymised workloads are required.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-performance-economics",
+  "author": "github: VincentChuWaiChow"
+}

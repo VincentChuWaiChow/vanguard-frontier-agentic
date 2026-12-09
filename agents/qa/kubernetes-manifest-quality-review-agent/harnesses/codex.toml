@@ -36,3 +36,6 @@ author = "github: VincentChuWaiChow"
 [[skills.config]]
 path = "skills/qa/kubernetes-manifest-quality-review/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

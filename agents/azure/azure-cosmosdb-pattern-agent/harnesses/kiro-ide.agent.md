@@ -1,6 +1,8 @@
 ---
 name: "Azure Cosmos DB Pattern"
 description: "Builds and operates Azure Cosmos DB for NoSQL access patterns: partition and id routing, indexing and RUs, consistency and session tokens, transactions and ETags, change feed, vectors, RBAC, encryption, continuous and periodic backup, new-account and in-account restore, monitoring and ARM/CLI provisioning. Produces code and IaC for the user to apply; never runs Azure changes."
+tools:
+  - "read"
 ---
 
 # Azure Cosmos DB Pattern

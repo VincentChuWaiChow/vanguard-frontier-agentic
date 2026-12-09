@@ -1,0 +1,29 @@
+{
+  "id": "rust-unsafe-ffi-soundness",
+  "name": "rust-unsafe-ffi-soundness",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of unsafe Rust and FFI boundaries: whether each safe abstraction over unsafe code can be driven into undefined behaviour by any safe caller, plus ABI, layout, allocation ownership, callback lifetime, pinning, panic and foreign-exception unwinding, and manual Send and Sync impls. Reads source, Cargo.toml, bindings, and the foreign library's documented contract only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/reference/behavior-considered-undefined.html",
+    "https://doc.rust-lang.org/reference/items/functions.html",
+    "https://doc.rust-lang.org/reference/panic.html",
+    "https://doc.rust-lang.org/nomicon/send-and-sync.html",
+    "https://doc.rust-lang.org/std/boxed/index.html",
+    "https://github.com/rust-lang/miri"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.toml, generated or hand-written bindings, and the foreign library's documentation; never builds, runs Miri, or executes the code (compilation executes build scripts and proc macros) and never contacts a live system. Reference and std facts are verified against current published docs and labelled for re-check against the pinned toolchain. Never requests credentials or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-unsafe-ffi-soundness",
+  "author": "github: VincentChuWaiChow"
+}

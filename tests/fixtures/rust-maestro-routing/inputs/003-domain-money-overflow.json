@@ -1,0 +1,7 @@
+{
+  "name": "003-domain-money-overflow",
+  "task": "Our Money newtype uses u64 cents; is checked_add enough to keep the invariant at the overflow boundary?",
+  "tags": [
+    "happy-path"
+  ]
+}

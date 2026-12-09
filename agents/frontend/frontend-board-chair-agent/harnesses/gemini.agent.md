@@ -3,6 +3,11 @@ name: "frontend-board-chair-agent"
 display_name: "Frontend Board Chair"
 description: "Final governance authority for the frontend review board: sequences specialist reviews per workflow type, resolves conflicting verdicts under hard-gate rules, and issues binding approve/conditional-approve/reject decisions with a full evidence trail and handoff record."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Frontend Board Chair

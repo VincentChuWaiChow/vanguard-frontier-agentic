@@ -9,6 +9,8 @@ keywords:
   - sharing-model
   - external-identity
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Experience Cloud Agent

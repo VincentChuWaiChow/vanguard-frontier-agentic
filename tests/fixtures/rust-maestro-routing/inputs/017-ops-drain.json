@@ -1,0 +1,7 @@
+{
+  "name": "017-ops-drain",
+  "task": "On SIGTERM the service exits immediately; how should readiness and drain work during deploys?",
+  "tags": [
+    "happy-path"
+  ]
+}

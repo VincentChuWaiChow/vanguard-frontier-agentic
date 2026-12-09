@@ -1,6 +1,8 @@
 ---
 name: "Routing & Navigation"
 description: "Designs and reviews route-tree structure, data-loading strategy (loaders/actions), code-splitting boundaries, and navigation-blocking/guard logic to prevent broken deep links, unprotected routes, and route-level bundle bloat."
+tools:
+  - "read"
 ---
 
 # Routing & Navigation

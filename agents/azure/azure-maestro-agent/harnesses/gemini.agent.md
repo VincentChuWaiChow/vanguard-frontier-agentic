@@ -2,9 +2,16 @@
 name: "azure-maestro-agent"
 display_name: "Azure Maestro"
 description: "Route Azure work to the narrowest specialist or bounded specialist team, preserving live-guard approval gates and evidence labels."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Azure Maestro
+
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
 
 > Agent for `azure-maestro`. Route Azure work to the narrowest specialist or bounded specialist team, preserving live-guard approval gates and evidence labels.
 

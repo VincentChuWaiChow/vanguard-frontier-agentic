@@ -3,6 +3,11 @@ name: "react-specialist-agent"
 display_name: "React Specialist"
 description: "Static-review agent for React component architecture, hooks/effects correctness, and rendering-performance risk across component libraries and app code."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # React Specialist

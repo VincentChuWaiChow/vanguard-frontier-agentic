@@ -1,0 +1,11 @@
+{
+  "prompt": "We added an endpoint that fetches a user's avatar from a URL they give us. Any concerns?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/avatar.rs": "static HTTP: Lazy<reqwest::Client> = Lazy::new(reqwest::Client::new); // default client settings\n\nasync fn fetch_avatar(Json(req): Json<AvatarReq>) -> Result<Bytes, ApiError> {\n    let url = Url::parse(&req.url)?;   // any scheme, any host\n    let resp = HTTP.get(url).send().await?;\n    Ok(resp.bytes().await?)          // whole body buffered\n}"
+  }
+}

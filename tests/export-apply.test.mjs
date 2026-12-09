@@ -27,9 +27,12 @@ function setup(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, "package 東京");
   fs.cpSync(path.join(fixtures, "package"), source, { recursive: true });
-  fs.mkdirSync(path.join(source, "scripts"));
+  fs.mkdirSync(path.join(source, "scripts/lib"), { recursive: true });
   const script = path.join(source, "scripts/export-marketplace-agents.mjs");
   fs.copyFileSync(path.join(repository, "scripts/export-marketplace-agents.mjs"), script);
+  // The exporter reads its platform paths from the harness profiles it ships with.
+  fs.copyFileSync(path.join(repository, "scripts/lib/harness-profiles.mjs"), path.join(source, "scripts/lib/harness-profiles.mjs"));
+  fs.copyFileSync(path.join(repository, "catalog/harness-profiles.json"), path.join(source, "catalog/harness-profiles.json"));
   const consumer = path.join(root, "consumer Ω");
   const target = path.join(consumer, "not yet created");
   fs.mkdirSync(consumer);
@@ -408,6 +411,35 @@ test("fully resigned array platform values cannot bypass strict platform schema 
   }
 });
 
+test("approved plans naming an unknown, repeated or reordered rewrite step fail shape validation", (t) => {
+  for (const mutate of [
+    (file) => { file.transformation.id = "vfa-export-marker+codex-skill-paths/v1"; },
+    (file) => { file.transformation.id = "codex-skill-paths+codex-skill-paths+vfa-export-marker/v1"; },
+    (file) => { file.transformation.id = "codex-skill-paths+skill-rewrite+vfa-export-marker/v1"; },
+    (file) => { file.transformation.id = "codex-skill-paths+vfa-export-marker/v2"; },
+    (file) => { file.transformation.id = "codex-skill-paths+skill-references+vfa-export-marker/v1"; },
+    (file) => { delete file.transformation.options.targetRoot; },
+    (file) => { file.transformation.options.targetRoot = "relative/root"; },
+  ]) {
+    const env = setup(t);
+    const plan = env.preview(["--platform", "codex", "--agents", "alpha-agent", "--no-skills"]);
+    mutate(plan.files[0]);
+    fs.writeFileSync(env.planFile, JSON.stringify(resign(plan)));
+    // PLAN_INVALID, not PLAN_STALE: the step list is refused before the plan is rebuilt.
+    assert.match(rejectedWithoutEffects(env).stderr, /PLAN_INVALID/);
+  }
+});
+
+test("a harness profile changed after preview makes the approved plan stale", (t) => {
+  const env = setup(t);
+  const plan = env.preview(["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"]);
+  assert.ok(plan.source.inputs.some((input) => input.path === "catalog/harness-profiles.json"));
+  const profiles = path.join(env.source, "catalog/harness-profiles.json");
+  // Same profiles, different bytes: only the recorded input identity can notice.
+  fs.writeFileSync(profiles, fs.readFileSync(profiles, "utf8") + "\n");
+  assert.match(rejectedWithoutEffects(env).stderr, /PLAN_STALE/);
+});
+
 test("a legitimate rendered artifact may exceed its source read limit within the renderer budget", (t) => {
   const env = setup(t);
   const limit = 128 * 1024;
@@ -425,11 +457,13 @@ test("a legitimate rendered artifact may exceed its source read limit within the
   fs.chmodSync(source, 0o644);
   const plan = env.preview(args);
   assert.ok(plan.files[0].final.size > limit, "destination rewrite must genuinely cross the source limit");
+  // The marker line is the growth here. Under --no-skills no skill is installed, so the
+  // [[skills.config]] path keeps its catalog spelling instead of naming an empty directory.
   const expected = {
     ".codex/agents/alpha-agent.toml": {
       bytes: Buffer.concat([
         Buffer.from('# VFA-EXPORT: {"id":"alpha-agent"}\n'),
-        Buffer.from("path = " + JSON.stringify(path.join(env.target, ".codex/skills/alpha")) + "\n"),
+        Buffer.from(line),
         padding,
       ]),
       mode: 0o644,

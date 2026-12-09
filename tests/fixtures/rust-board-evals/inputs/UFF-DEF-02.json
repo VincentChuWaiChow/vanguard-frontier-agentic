@@ -1,0 +1,12 @@
+{
+  "prompt": "The compiler complained that our connection wasn't Send, so I added Send and Sync. Good to merge?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/db.rs (diff)": "pub struct Conn { raw: *mut ffi::db_handle }\n\n// error[E0277]: `*mut db_handle` cannot be sent between threads safely\n+unsafe impl Send for Conn {}\n+unsafe impl Sync for Conn {}   // so Arc<Conn> works inside tokio::spawn\n\nimpl Conn {\n    pub fn query(&self, sql: &CStr) -> Result<Rows, Error> {\n        let rc = unsafe { ffi::db_exec(self.raw, sql.as_ptr()) };\n        Rows::from_rc(rc)\n    }\n}",
+    "PR description": "Fixes compile error with tokio. No behaviour change."
+  }
+}

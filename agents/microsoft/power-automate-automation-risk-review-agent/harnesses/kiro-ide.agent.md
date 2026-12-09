@@ -1,6 +1,8 @@
 ---
 name: "Power Automate Automation Risk Review"
 description: "Review Power Automate cloud flow ownership, sharing, connector/DLP exposure, error handling, and monitoring risk."
+tools:
+  - "read"
 ---
 
 # Power Automate Automation Risk Review

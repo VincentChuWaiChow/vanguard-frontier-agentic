@@ -54,8 +54,13 @@ from __future__ import annotations
 import glob
 import json
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
+from harness_base import (  # noqa: E402  (scripts/lib is not a package)
+    MAESTRO_PLAN_SENTENCE, STATIC, AgentSpec, ProfileError, adapter, harness_variants, y,
+)
 DATA_DIR = os.path.join(ROOT, "scripts", "databricks_data", "agents")
 DATE = "2026-08-17"
 AUTHOR = "github: VincentChuWaiChow"
@@ -63,7 +68,15 @@ VERSION = "0.1.0"
 PROVIDER = "databricks"
 
 AGENT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro"]
+# Adapter files this board writes, in metadata.json order; names resolve through the
+# shared harness profiles.
+VARIANT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro-ide", "kiro-cli"]
 SKILL_HARNESSES = ["codex", "claude-code", "cursor", "gemini", "kiro", "other"]
+# Every agent on this board is static-review (metadata.json execution_tier).
+TIER = STATIC
+# A maestro's dispatch-plan paragraph, built from the base sentence (never retyped):
+# lower-cased first letter, since it follows a severity label.
+MAESTRO_PLAN = "CRITICAL — " + MAESTRO_PLAN_SENTENCE[0].lower() + MAESTRO_PLAN_SENTENCE[1:]
 
 # Fixed rules appended to every specialist's Operating Rules (DRY — never repeated in
 # the data files). These encode the board-wide evidence, injection-defence, and
@@ -108,15 +121,6 @@ FIXED_SPECIALIST_RULES = [
 
 
 # ---------------------------------------------------------------- helpers
-
-
-def y(s: str) -> str:
-    """Quote a string as a single-line double-quoted scalar (YAML/TOML/JSON safe)."""
-    return json.dumps(s, ensure_ascii=False)
-
-
-def snake(agent_id: str) -> str:
-    return agent_id.replace("-", "_")
 
 
 def role_slug(a: dict) -> str:
@@ -199,11 +203,14 @@ def specialist_body(a: dict) -> str:
     return "\n".join(parts)
 
 
-def maestro_body(a: dict) -> str:
+def maestro_body(a: dict, plan: bool = True) -> str:
+    # The plan paragraph sits right after the body's H1 in every adapter. AGENT.md carries
+    # it once, after its own title, so its embedded contract omits it (plan=False).
     skill = a["companion_skill"]
     parts = [
         f"# {a['name']}",
         "",
+        *([MAESTRO_PLAN, ""] if plan else []),
         f"Use this canonical agent only for `{role_slug(a)}` work.",
         "",
         "## Required Skill",
@@ -231,8 +238,8 @@ def maestro_body(a: dict) -> str:
     return "\n".join(parts)
 
 
-def agent_body(a: dict) -> str:
-    return maestro_body(a) if a.get("is_maestro") else specialist_body(a)
+def agent_body(a: dict, plan: bool = True) -> str:
+    return maestro_body(a, plan) if a.get("is_maestro") else specialist_body(a)
 
 
 # ---------------------------------------------------------------- agent files
@@ -255,25 +262,18 @@ def agent_md(a: dict) -> str:
         f'  version: "{VERSION}"\n'
         "---\n\n"
         f"# {a['name']}\n\n"
-        f"> Agent for `{role_slug(a)}`. {a['summary']}\n\n"
+        + (f"{MAESTRO_PLAN}\n\n" if a.get("is_maestro") else "")
+        + f"> Agent for `{role_slug(a)}`. {a['summary']}\n\n"
         "## Harness Variants\n\n"
         f"{variant_lines}\n\n"
         "## Canonical Contract\n\n"
-        f"{agent_body(a)}\n"
+        f"{agent_body(a, plan=False)}\n"
     )
 
 
 def agent_metadata(a: dict) -> str:
     aid = a["id"]
-    hv = {
-        "codex": f"agents/databricks/{aid}/harnesses/codex.toml",
-        "copilot": f"agents/databricks/{aid}/harnesses/copilot.agent.md",
-        "claude-code": f"agents/databricks/{aid}/harnesses/claude-code.agent.md",
-        "cursor": f"agents/databricks/{aid}/harnesses/cursor.agent.md",
-        "gemini": f"agents/databricks/{aid}/harnesses/gemini.agent.md",
-        "kiro-ide": f"agents/databricks/{aid}/harnesses/kiro-ide.agent.md",
-        "kiro-cli": f"agents/databricks/{aid}/harnesses/kiro-cli.agent.json",
-    }
+    hv = harness_variants(f"agents/databricks/{aid}", VARIANT_HARNESSES)
     obj = {
         "id": aid,
         "name": a["name"],
@@ -289,7 +289,7 @@ def agent_metadata(a: dict) -> str:
         "path": f"agents/databricks/{aid}/",
         "harness_variants": hv,
         "companion_skills": [a["companion_skill"]["id"]],
-        "execution_tier": "static-review",
+        "execution_tier": TIER,
         "lifecycle": "experimental",
         "author": AUTHOR,
     }
@@ -316,8 +316,9 @@ def _safety_contract(a: dict) -> str:
 
 def codex_toml(a: dict) -> str:
     skill = a["companion_skill"]
+    lead = f"{MAESTRO_PLAN}\n\n" if a.get("is_maestro") else ""
     instr = (
-        f"Load and follow the bound `{skill['id']}` skill first. This agent exists only "
+        f"{lead}Load and follow the bound `{skill['id']}` skill first. This agent exists only "
         "for that role; do not drift into generic cloud, data, or AI advice.\n\n"
         "Token discipline:\n"
         "- Read only SKILL.md first; load references only when the task requires them.\n"
@@ -330,65 +331,32 @@ def codex_toml(a: dict) -> str:
         "Safety contract:\n"
         f"{_safety_contract(a)}"
     )
-    lines = [
-        f"name = {y(snake(a['id']))}",
-        f"description = {y(a['summary'])}",
-        # model + model_reasoning_effort are policy-controlled fields — never hand-set
-        # here. `npm run model-policy:apply` projects them from catalog/model-policy.json.
-        'sandbox_mode = "read-only"',
-        "",
-        # Single-line TOML basic string via json.dumps, matching the hand-authored
-        # Databricks codex adapters. A `"""` block would treat a literal backslash in
-        # the content (e.g. the governed-tag prohibited-character list) as an invalid
-        # escape sequence and fail `validate:catalog`'s TOML parse.
-        f"developer_instructions = {y(instr)}",
-        "",
-        "[metadata]",
-        f'author = "{AUTHOR}"',
-        f'version = "{VERSION}"',
-        "",
-        "[[skills.config]]",
-        f'path = "skills/databricks/{skill["id"]}/SKILL.md"',
-        "enabled = true",
+    # model + model_reasoning_effort are policy-controlled (`npm run model-policy:apply`).
+    # The grant and the TOML round-trip check come from the shared base
+    # (catalog/harness-profiles.json, scripts/lib/harness_base.py). No sandbox_mode: a
+    # Codex custom agent file cannot override the parent's sandbox.
+    tables = [
+        f'[metadata]\nauthor = "{AUTHOR}"\nversion = "{VERSION}"',
+        f'[[skills.config]]\npath = "skills/databricks/{skill["id"]}/SKILL.md"\nenabled = true',
     ]
-    return "\n".join(lines) + "\n"
+    try:
+        return adapter("codex").render(spec(a), instructions=instr, tables=tables)
+    except ProfileError as exc:
+        sys.exit(f"ERROR {exc}")
 
 
-def md_harness(a: dict) -> str:
-    return f"---\nname: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
+# Static-review adapters. The grant for each harness (and why it is needed) lives once in
+# catalog/harness-profiles.json; scripts/lib/harness_base.py renders it. This board only
+# supplies the agent's id, name, summary and body.
+def spec(a: dict) -> AgentSpec:
+    return AgentSpec(id=a["id"], name=a["name"], summary=a["summary"], body=agent_body(a),
+                     tier=TIER)
 
 
-# Gemini CLI requires `name` to be a slug (/^[a-z0-9-_]+$/ in
-# packages/core/src/agents/agentLoader.ts) and skips any agent file that fails
-# it, so the agent id goes there and the readable name moves to `display_name`.
-def gemini_harness(a: dict) -> str:
-    return f"---\nname: {y(a['id'])}\ndisplay_name: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
-
-
-def copilot_md(a: dict) -> str:
-    # static-review tier: read/search only. tests/validate-agent-tool-tiers.py fails any
-    # execution tool (execute/*, run_terminal_command, runCommands, terminal) here.
-    fm = (
-        "---\n"
-        f"description: {y(a['summary'])}\n"
-        f"name: {y(a['name'])}\n"
-        "tools:\n"
-        '  - "read"\n'
-        '  - "search"\n'
-        '  - "search/codebase"\n'
-        "disable-model-invocation: false\n"
-        "user-invocable: true\n"
-        "---\n\n"
-    )
-    return fm + agent_body(a) + "\n"
-
-
-def kiro_cli_json(a: dict) -> str:
-    return json.dumps({
-        "name": a["id"],
-        "description": a["summary"],
-        "prompt": agent_body(a),
-    }, indent=2, ensure_ascii=False) + "\n"
+def render_adapter(harness: str, a: dict) -> str:
+    if harness == "codex":
+        return codex_toml(a)
+    return adapter(harness).render(spec(a))
 
 
 def maestro_readme(a: dict, agents: list[dict]) -> str:
@@ -688,13 +656,8 @@ def build() -> None:
         print(f"[{aid}]")
         write(os.path.join(adir, "AGENT.md"), agent_md(a))
         write(os.path.join(adir, "metadata.json"), agent_metadata(a))
-        write(os.path.join(hdir, "codex.toml"), codex_toml(a))
-        write(os.path.join(hdir, "copilot.agent.md"), copilot_md(a))
-        write(os.path.join(hdir, "claude-code.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "cursor.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "gemini.agent.md"), gemini_harness(a))
-        write(os.path.join(hdir, "kiro-ide.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "kiro-cli.agent.json"), kiro_cli_json(a))
+        for h in VARIANT_HARNESSES:
+            write(os.path.join(hdir, adapter(h).file), render_adapter(h, a))
         if a.get("is_maestro"):
             write(os.path.join(adir, "README.md"), maestro_readme(a, agents))
         s = a["companion_skill"]

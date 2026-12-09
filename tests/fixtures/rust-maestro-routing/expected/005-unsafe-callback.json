@@ -1,0 +1,6 @@
+{
+  "route": [
+    "rust-unsafe-ffi-soundness-agent"
+  ],
+  "mode": "single"
+}

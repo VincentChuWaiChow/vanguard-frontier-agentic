@@ -1,0 +1,7 @@
+{
+  "name": "001-async-timeout-detach",
+  "task": "Our handler wraps a tokio JoinHandle in a timeout; after the timeout the task still writes to Postgres.",
+  "tags": [
+    "happy-path"
+  ]
+}

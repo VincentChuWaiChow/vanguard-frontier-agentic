@@ -1,0 +1,11 @@
+{
+  "prompt": "We share this raw-pointer wrapper across tokio tasks with `unsafe impl Send`. Is that sound?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/arena.rs": "pub struct ArenaRef { ptr: NonNull<Arena> }\nunsafe impl Send for ArenaRef {}\n// moved into tokio::spawn closures; Arena is freed when the server shuts down"
+  }
+}

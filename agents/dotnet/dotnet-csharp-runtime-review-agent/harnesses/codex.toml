@@ -37,3 +37,6 @@ author = "github: VincentChuWaiChow"
 [[skills.config]]
 path = "skills/dotnet/dotnet-csharp-runtime-review/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

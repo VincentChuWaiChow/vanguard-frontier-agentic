@@ -235,8 +235,8 @@
       "--provider",
       "aws"
     ],
-    "stdout": "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\ninstalled\tskill:alpha\tclaude-code\t.claude/skills/alpha\ninstalled\tskill:gamma\tclaude-code\t.claude/skills/gamma\ninstalled\tskill:shared-ref\tclaude-code\t.claude/skills/shared-ref\n",
-    "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
+    "stdout": "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\ninstalled\tskill:alpha\tclaude-code\t.claude/skills/alpha\ninstalled\tskill:gamma\tclaude-code\t.claude/skills/gamma\ninstalled\tskill:rival\tclaude-code\t.claude/skills/rival\ninstalled\tskill:shared-ref\tclaude-code\t.claude/skills/shared-ref\n",
+    "stderr": "[vfa] --provider aws: bundling 1 skill(s) owned by another provider, because their agents declare or name them:\n  alpha-agent -> rival (azure)\n[vfa] Bundled 4 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
     "files": {
       ".claude/agents/alpha-agent.md": {
         "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
@@ -270,6 +270,14 @@
         "base64": "eyJpZCI6ImdhbW1hIiwicHJvdmlkZXIiOiJhd3MifQo=",
         "mode": 420
       },
+      ".claude/skills/rival/SKILL.md": {
+        "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "mode": 420
+      },
+      ".claude/skills/rival/metadata.json": {
+        "base64": "eyJpZCI6InJpdmFsIiwicHJvdmlkZXIiOiJhenVyZSJ9Cg==",
+        "mode": 420
+      },
       ".claude/skills/shared-ref/SKILL.md": {
         "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
         "mode": 420
@@ -280,8 +288,8 @@
       }
     },
     "overwrite": {
-      "stdout": "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\ninstalled\tskill:alpha\tclaude-code\t.claude/skills/alpha\ninstalled\tskill:gamma\tclaude-code\t.claude/skills/gamma\ninstalled\tskill:shared-ref\tclaude-code\t.claude/skills/shared-ref\n",
-      "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
+      "stdout": "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\ninstalled\tskill:alpha\tclaude-code\t.claude/skills/alpha\ninstalled\tskill:gamma\tclaude-code\t.claude/skills/gamma\ninstalled\tskill:rival\tclaude-code\t.claude/skills/rival\ninstalled\tskill:shared-ref\tclaude-code\t.claude/skills/shared-ref\n",
+      "stderr": "[vfa] --provider aws: bundling 1 skill(s) owned by another provider, because their agents declare or name them:\n  alpha-agent -> rival (azure)\n[vfa] Bundled 4 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
       "files": {
         ".claude/agents/alpha-agent.md": {
           "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
@@ -315,6 +323,14 @@
           "base64": "eyJpZCI6ImdhbW1hIiwicHJvdmlkZXIiOiJhd3MifQo=",
           "mode": 420
         },
+        ".claude/skills/rival/SKILL.md": {
+          "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "mode": 420
+        },
+        ".claude/skills/rival/metadata.json": {
+          "base64": "eyJpZCI6InJpdmFsIiwicHJvdmlkZXIiOiJhenVyZSJ9Cg==",
+          "mode": 420
+        },
         ".claude/skills/shared-ref/SKILL.md": {
           "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
           "mode": 420
@@ -335,8 +351,8 @@
       "aws",
       "--all"
     ],
-    "stdout": "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\ninstalled\tgamma-agent\tclaude-code\t.claude/agents/gamma-agent.md\ninstalled\tskill:alpha\tclaude-code\t.claude/skills/alpha\ninstalled\tskill:gamma\tclaude-code\t.claude/skills/gamma\ninstalled\tskill:shared-ref\tclaude-code\t.claude/skills/shared-ref\n",
-    "stderr": "[vfa] Bundled 3 companion skill(s) alongside 2 agent(s). Use --no-skills to opt out.\n",
+    "stdout": "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\ninstalled\tgamma-agent\tclaude-code\t.claude/agents/gamma-agent.md\ninstalled\tskill:alpha\tclaude-code\t.claude/skills/alpha\ninstalled\tskill:gamma\tclaude-code\t.claude/skills/gamma\ninstalled\tskill:rival\tclaude-code\t.claude/skills/rival\ninstalled\tskill:shared-ref\tclaude-code\t.claude/skills/shared-ref\n",
+    "stderr": "[vfa] --provider aws: bundling 1 skill(s) owned by another provider, because their agents declare or name them:\n  alpha-agent -> rival (azure)\n[vfa] Bundled 4 companion skill(s) alongside 2 agent(s). Use --no-skills to opt out.\n",
     "files": {
       ".claude/agents/alpha-agent.md": {
         "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
@@ -374,6 +390,14 @@
         "base64": "eyJpZCI6ImdhbW1hIiwicHJvdmlkZXIiOiJhd3MifQo=",
         "mode": 420
       },
+      ".claude/skills/rival/SKILL.md": {
+        "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "mode": 420
+      },
+      ".claude/skills/rival/metadata.json": {
+        "base64": "eyJpZCI6InJpdmFsIiwicHJvdmlkZXIiOiJhenVyZSJ9Cg==",
+        "mode": 420
+      },
       ".claude/skills/shared-ref/SKILL.md": {
         "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
         "mode": 420
@@ -384,8 +408,8 @@
       }
     },
     "overwrite": {
-      "stdout": "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\ninstalled\tgamma-agent\tclaude-code\t.claude/agents/gamma-agent.md\ninstalled\tskill:alpha\tclaude-code\t.claude/skills/alpha\ninstalled\tskill:gamma\tclaude-code\t.claude/skills/gamma\ninstalled\tskill:shared-ref\tclaude-code\t.claude/skills/shared-ref\n",
-      "stderr": "[vfa] Bundled 3 companion skill(s) alongside 2 agent(s). Use --no-skills to opt out.\n",
+      "stdout": "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\ninstalled\tgamma-agent\tclaude-code\t.claude/agents/gamma-agent.md\ninstalled\tskill:alpha\tclaude-code\t.claude/skills/alpha\ninstalled\tskill:gamma\tclaude-code\t.claude/skills/gamma\ninstalled\tskill:rival\tclaude-code\t.claude/skills/rival\ninstalled\tskill:shared-ref\tclaude-code\t.claude/skills/shared-ref\n",
+      "stderr": "[vfa] --provider aws: bundling 1 skill(s) owned by another provider, because their agents declare or name them:\n  alpha-agent -> rival (azure)\n[vfa] Bundled 4 companion skill(s) alongside 2 agent(s). Use --no-skills to opt out.\n",
       "files": {
         ".claude/agents/alpha-agent.md": {
           "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
@@ -423,6 +447,14 @@
           "base64": "eyJpZCI6ImdhbW1hIiwicHJvdmlkZXIiOiJhd3MifQo=",
           "mode": 420
         },
+        ".claude/skills/rival/SKILL.md": {
+          "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "mode": 420
+        },
+        ".claude/skills/rival/metadata.json": {
+          "base64": "eyJpZCI6InJpdmFsIiwicHJvdmlkZXIiOiJhenVyZSJ9Cg==",
+          "mode": 420
+        },
         ".claude/skills/shared-ref/SKILL.md": {
           "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
           "mode": 420
@@ -455,20 +487,92 @@
       "--agents",
       "alpha-agent"
     ],
-    "stdout": "installed\talpha-agent\tcursor\t.cursor/agents/alpha-agent.md\n",
-    "stderr": "[vfa] Skill export is not supported on Cursor. Cursor uses Project Rules (.cursor/rules/*.mdc), not skills. The semantics (style guides, glob-based triggers) differ significantly from our multi-section operating playbooks; this is a permanent design decision, not a pending TODO. See docs/cross-harness-skills.md for the full rationale.\n",
+    "stdout": "installed\talpha-agent\tcursor\t.cursor/agents/alpha-agent.md\ninstalled\tskill:alpha\tcursor\t.cursor/skills/alpha\ninstalled\tskill:rival\tcursor\t.cursor/skills/rival\ninstalled\tskill:shared-ref\tcursor\t.cursor/skills/shared-ref\n",
+    "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
     "files": {
       ".cursor/agents/alpha-agent.md": {
         "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjdXJzb3INCg==",
         "mode": 420
+      },
+      ".cursor/skills/alpha/SKILL.md": {
+        "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "mode": 420
+      },
+      ".cursor/skills/alpha/blob.bin": {
+        "base64": "AP8KgEE=",
+        "mode": 420
+      },
+      ".cursor/skills/alpha/metadata.json": {
+        "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
+        "mode": 420
+      },
+      ".cursor/skills/alpha/references/nested/note.txt": {
+        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+        "mode": 420
+      },
+      ".cursor/skills/alpha/scripts/helper.sh": {
+        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+        "mode": 493
+      },
+      ".cursor/skills/rival/SKILL.md": {
+        "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "mode": 420
+      },
+      ".cursor/skills/rival/metadata.json": {
+        "base64": "eyJpZCI6InJpdmFsIiwicHJvdmlkZXIiOiJhenVyZSJ9Cg==",
+        "mode": 420
+      },
+      ".cursor/skills/shared-ref/SKILL.md": {
+        "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
+        "mode": 420
+      },
+      ".cursor/skills/shared-ref/metadata.json": {
+        "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
+        "mode": 420
       }
     },
     "overwrite": {
-      "stdout": "installed\talpha-agent\tcursor\t.cursor/agents/alpha-agent.md\n",
-      "stderr": "[vfa] Skill export is not supported on Cursor. Cursor uses Project Rules (.cursor/rules/*.mdc), not skills. The semantics (style guides, glob-based triggers) differ significantly from our multi-section operating playbooks; this is a permanent design decision, not a pending TODO. See docs/cross-harness-skills.md for the full rationale.\n",
+      "stdout": "installed\talpha-agent\tcursor\t.cursor/agents/alpha-agent.md\ninstalled\tskill:alpha\tcursor\t.cursor/skills/alpha\ninstalled\tskill:rival\tcursor\t.cursor/skills/rival\ninstalled\tskill:shared-ref\tcursor\t.cursor/skills/shared-ref\n",
+      "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
       "files": {
         ".cursor/agents/alpha-agent.md": {
           "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjdXJzb3INCg==",
+          "mode": 420
+        },
+        ".cursor/skills/alpha/SKILL.md": {
+          "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "mode": 420
+        },
+        ".cursor/skills/alpha/blob.bin": {
+          "base64": "AP8KgEE=",
+          "mode": 420
+        },
+        ".cursor/skills/alpha/metadata.json": {
+          "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
+          "mode": 420
+        },
+        ".cursor/skills/alpha/references/nested/note.txt": {
+          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+          "mode": 420
+        },
+        ".cursor/skills/alpha/scripts/helper.sh": {
+          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+          "mode": 493
+        },
+        ".cursor/skills/rival/SKILL.md": {
+          "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "mode": 420
+        },
+        ".cursor/skills/rival/metadata.json": {
+          "base64": "eyJpZCI6InJpdmFsIiwicHJvdmlkZXIiOiJhenVyZSJ9Cg==",
+          "mode": 420
+        },
+        ".cursor/skills/shared-ref/SKILL.md": {
+          "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
+          "mode": 420
+        },
+        ".cursor/skills/shared-ref/metadata.json": {
+          "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
           "mode": 420
         }
       }
@@ -482,28 +586,100 @@
       "--agents",
       "alpha-agent"
     ],
-    "stdout": "installed\talpha-agent\tkiro-ide\t.kiro/agents/alpha-agent.md\ninstalled\talpha-agent\tkiro-cli\t.kiro/agents/alpha-agent.json\n",
-    "stderr": "[vfa] Skill export is not supported on Kiro. Kiro uses Steering files (.kiro/steering/*.md), not skills. Steering is single-file guidance with plural-by-default inclusion; our SKILL packages bundle scripts/ and references/ siblings that Steering cannot accommodate. This is a permanent design decision, not a pending TODO. See docs/cross-harness-skills.md for the full rationale.\n",
+    "stdout": "installed\talpha-agent\tkiro-ide\t.kiro/agents/alpha-agent.md\ninstalled\talpha-agent\tkiro-cli\t.kiro/agents/alpha-agent.json\ninstalled\tskill:alpha\tkiro\t.kiro/skills/alpha\ninstalled\tskill:rival\tkiro\t.kiro/skills/rival\ninstalled\tskill:shared-ref\tkiro\t.kiro/skills/shared-ref\n",
+    "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
     "files": {
       ".kiro/agents/alpha-agent.json": {
-        "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0Ka2lyby1jbGkNCg==",
+        "base64": "ewogICJuYW1lIjogImFscGhhLWFnZW50IiwKICAicHJvbXB0IjogImFscGhhLWFnZW50IOKAlCBjYWbDqSDmnbHkuqxcclxua2lyby1jbGkiLAogICJyZXNvdXJjZXMiOiBbCiAgICAic2tpbGw6Ly8ua2lyby9za2lsbHMvYWxwaGEvU0tJTEwubWQiLAogICAgInNraWxsOi8vLmtpcm8vc2tpbGxzL3JpdmFsL1NLSUxMLm1kIiwKICAgICJza2lsbDovLy5raXJvL3NraWxscy9zaGFyZWQtcmVmL1NLSUxMLm1kIgogIF0KfQo=",
         "mode": 420
       },
       ".kiro/agents/alpha-agent.md": {
-        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpraXJvLWlkZQ0K",
+        "base64": "LS0tCiMgVkZBLUVYUE9SVDogeyJpZCI6ImFscGhhLWFnZW50In0KbmFtZTogYWxwaGEtYWdlbnQKcmVzb3VyY2VzOgogIC0gInNraWxsOi8vLmtpcm8vc2tpbGxzL2FscGhhL1NLSUxMLm1kIgogIC0gInNraWxsOi8vLmtpcm8vc2tpbGxzL3JpdmFsL1NLSUxMLm1kIgogIC0gInNraWxsOi8vLmtpcm8vc2tpbGxzL3NoYXJlZC1yZWYvU0tJTEwubWQiCi0tLQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpraXJvLWlkZQ0K",
+        "mode": 420
+      },
+      ".kiro/skills/alpha/SKILL.md": {
+        "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "mode": 420
+      },
+      ".kiro/skills/alpha/blob.bin": {
+        "base64": "AP8KgEE=",
+        "mode": 420
+      },
+      ".kiro/skills/alpha/metadata.json": {
+        "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
+        "mode": 420
+      },
+      ".kiro/skills/alpha/references/nested/note.txt": {
+        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+        "mode": 420
+      },
+      ".kiro/skills/alpha/scripts/helper.sh": {
+        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+        "mode": 493
+      },
+      ".kiro/skills/rival/SKILL.md": {
+        "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "mode": 420
+      },
+      ".kiro/skills/rival/metadata.json": {
+        "base64": "eyJpZCI6InJpdmFsIiwicHJvdmlkZXIiOiJhenVyZSJ9Cg==",
+        "mode": 420
+      },
+      ".kiro/skills/shared-ref/SKILL.md": {
+        "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
+        "mode": 420
+      },
+      ".kiro/skills/shared-ref/metadata.json": {
+        "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
         "mode": 420
       }
     },
     "overwrite": {
-      "stdout": "installed\talpha-agent\tkiro-ide\t.kiro/agents/alpha-agent.md\ninstalled\talpha-agent\tkiro-cli\t.kiro/agents/alpha-agent.json\n",
-      "stderr": "[vfa] Skill export is not supported on Kiro. Kiro uses Steering files (.kiro/steering/*.md), not skills. Steering is single-file guidance with plural-by-default inclusion; our SKILL packages bundle scripts/ and references/ siblings that Steering cannot accommodate. This is a permanent design decision, not a pending TODO. See docs/cross-harness-skills.md for the full rationale.\n",
+      "stdout": "installed\talpha-agent\tkiro-ide\t.kiro/agents/alpha-agent.md\ninstalled\talpha-agent\tkiro-cli\t.kiro/agents/alpha-agent.json\ninstalled\tskill:alpha\tkiro\t.kiro/skills/alpha\ninstalled\tskill:rival\tkiro\t.kiro/skills/rival\ninstalled\tskill:shared-ref\tkiro\t.kiro/skills/shared-ref\n",
+      "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
       "files": {
         ".kiro/agents/alpha-agent.json": {
-          "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0Ka2lyby1jbGkNCg==",
+          "base64": "ewogICJuYW1lIjogImFscGhhLWFnZW50IiwKICAicHJvbXB0IjogImFscGhhLWFnZW50IOKAlCBjYWbDqSDmnbHkuqxcclxua2lyby1jbGkiLAogICJyZXNvdXJjZXMiOiBbCiAgICAic2tpbGw6Ly8ua2lyby9za2lsbHMvYWxwaGEvU0tJTEwubWQiLAogICAgInNraWxsOi8vLmtpcm8vc2tpbGxzL3JpdmFsL1NLSUxMLm1kIiwKICAgICJza2lsbDovLy5raXJvL3NraWxscy9zaGFyZWQtcmVmL1NLSUxMLm1kIgogIF0KfQo=",
           "mode": 420
         },
         ".kiro/agents/alpha-agent.md": {
-          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpraXJvLWlkZQ0K",
+          "base64": "LS0tCiMgVkZBLUVYUE9SVDogeyJpZCI6ImFscGhhLWFnZW50In0KbmFtZTogYWxwaGEtYWdlbnQKcmVzb3VyY2VzOgogIC0gInNraWxsOi8vLmtpcm8vc2tpbGxzL2FscGhhL1NLSUxMLm1kIgogIC0gInNraWxsOi8vLmtpcm8vc2tpbGxzL3JpdmFsL1NLSUxMLm1kIgogIC0gInNraWxsOi8vLmtpcm8vc2tpbGxzL3NoYXJlZC1yZWYvU0tJTEwubWQiCi0tLQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpraXJvLWlkZQ0K",
+          "mode": 420
+        },
+        ".kiro/skills/alpha/SKILL.md": {
+          "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "mode": 420
+        },
+        ".kiro/skills/alpha/blob.bin": {
+          "base64": "AP8KgEE=",
+          "mode": 420
+        },
+        ".kiro/skills/alpha/metadata.json": {
+          "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
+          "mode": 420
+        },
+        ".kiro/skills/alpha/references/nested/note.txt": {
+          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+          "mode": 420
+        },
+        ".kiro/skills/alpha/scripts/helper.sh": {
+          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+          "mode": 493
+        },
+        ".kiro/skills/rival/SKILL.md": {
+          "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "mode": 420
+        },
+        ".kiro/skills/rival/metadata.json": {
+          "base64": "eyJpZCI6InJpdmFsIiwicHJvdmlkZXIiOiJhenVyZSJ9Cg==",
+          "mode": 420
+        },
+        ".kiro/skills/shared-ref/SKILL.md": {
+          "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
+          "mode": 420
+        },
+        ".kiro/skills/shared-ref/metadata.json": {
+          "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
           "mode": 420
         }
       }

@@ -1,6 +1,7 @@
 ---
 name: "salesforce-agentforce-ai-agent"
 description: "Adversarial static reviewer for Agentforce AI agent configuration, prompt grounding, retrieval, action safety, hallucination containment, human handoff, and model-risk controls — rejects ungrounded automation and unsafe autonomous actions."
+readonly: true
 ---
 
 # Salesforce Agentforce AI Agent

@@ -3,6 +3,11 @@ name: "enterprise-red-team-review-agent"
 display_name: "Enterprise Red Team Review"
 description: "Adversarial second-pass reviewer that actively tries to break Tier-1 specialist verdicts on security, accessibility, performance, and AI-generated frontend code before a change can reach the Board Chair, enforcing the security and a11y HARD gates."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Enterprise Red Team Review

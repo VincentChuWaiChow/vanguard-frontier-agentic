@@ -1,0 +1,11 @@
+{
+  "prompt": "The consumer service sometimes processes nothing for hours but stays healthy. Can you review startup and health?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/main.rs": "#[tokio::main]\nasync fn main() {\n    let cfg = Config::from_env().unwrap_or_default(); // missing DATABASE_URL -> \"postgres://localhost\"\n    tokio::spawn(async move {\n        if let Err(_e) = consume(cfg).await { /* ignored */ }\n    });\n    serve_health().await; // /readyz and /livez always return 200\n}"
+  }
+}

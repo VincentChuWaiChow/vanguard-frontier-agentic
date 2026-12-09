@@ -1,6 +1,11 @@
 ---
 name: "salesforce-session-governance-agent"
 description: "Reviews Salesforce session security settings, High Assurance session requirements, OAuth session policies, Connected App controls, and session hijacking risks from long-lived tokens."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Salesforce Session Governance Agent

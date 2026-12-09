@@ -1,0 +1,12 @@
+{
+  "prompt": "Security review of the tenant file download handler, please.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/download.rs": "async fn download(Path(name): Path<String>, user: AuthedUser) -> Result<Body, ApiError> {\n    let root = tenant_root(user.tenant_id)?;            // /srv/files/<tenant>, tenant from authenticated session\n    let root = root.canonicalize()?;\n    let candidate = root.join(&name).canonicalize().map_err(|_| ApiError::NotFound)?;\n    if !candidate.starts_with(&root) { return Err(ApiError::NotFound); }\n    let f = tokio::fs::File::open(&candidate).await?;\n    if f.metadata().await?.len() > MAX_DOWNLOAD { return Err(ApiError::TooLarge); }\n    Ok(Body::from_stream(ReaderStream::new(f)))\n}",
+    "deployment-note.txt": "Files under /srv/files are written only by the upload service, which rejects symlinks."
+  }
+}

@@ -1,6 +1,8 @@
 ---
 name: "NetSuite BI Reporting Agent"
 description: "Reviews NetSuite report and dashboard design, KPI definitions, data-source semantics, and financial narrative quality against BI best practices; static review only, never mutates a NetSuite account."
+tools:
+  - "read"
 ---
 
 # NetSuite BI Reporting Agent

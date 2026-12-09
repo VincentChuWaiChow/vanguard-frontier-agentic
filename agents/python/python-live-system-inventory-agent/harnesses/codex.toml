@@ -2,7 +2,6 @@ name = "python_live_system_inventory_agent"
 description = "Read-only discovery of Python runtimes, services, jobs, notebooks, packages, owners, environments, deployment revisions, service identities, and criticality. Produces asset and ownership evidence. Never retrieves raw credentials."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `python-live-system-inventory` skill first. This agent exists only for that role; do not drift outside it.

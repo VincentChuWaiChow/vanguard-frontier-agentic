@@ -1,6 +1,7 @@
 ---
 name: "Power Platform ALM & Pipelines"
 description: "Review Power Platform ALM health: managed vs. unmanaged solutions, Pipelines configuration, environment strategy, connection references, deployment gates, and rollback readiness."
+tools: "Read, Grep, Glob"
 ---
 
 # Power Platform ALM & Pipelines

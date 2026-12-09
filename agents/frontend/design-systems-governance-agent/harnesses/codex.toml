@@ -39,3 +39,6 @@ Escalation triggers: a text/background token pairing resolving below 4.5:1 (norm
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

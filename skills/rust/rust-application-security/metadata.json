@@ -1,0 +1,28 @@
+{
+  "id": "rust-application-security",
+  "name": "rust-application-security",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of application-level security in memory-safe Rust services: request and tenant authorization, input canonicalization, parser and payload budgets, path, subprocess, and SSRF boundaries, secret handling and redaction, transport usage, middleware ordering, and abuse resistance. Reads source, Cargo.toml, and supplied service configuration only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/std/path/struct.Path.html",
+    "https://doc.rust-lang.org/std/process/struct.Command.html",
+    "https://doc.rust-lang.org/std/fmt/trait.Debug.html",
+    "https://doc.rust-lang.org/std/io/trait.Read.html",
+    "https://doc.rust-lang.org/nomicon/races.html"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.toml, and service configuration the user supplies; never builds, runs, fuzzes, or probes the service (compilation executes build scripts and proc macros) and never contacts a live system. Configuration that was not supplied (gateways, ingress, IAM) stays unknown. std facts are verified against current docs; framework, serde, and regex behaviour is labelled design judgment until checked against the locked crate docs. Never requests credentials, secrets, or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-application-security",
+  "author": "github: VincentChuWaiChow"
+}

@@ -2,7 +2,6 @@ name = "typescript_mcp_tool_contract_agent"
 description = "Static review of MCP tool-contract fidelity in TypeScript servers: whether `inputSchema`/`outputSchema` match handler behavior against the 2026-07-28 specification revision, JSON Schema dialect correctness, `structuredContent` vs `content`, protocol-version negotiation, and protocol vs tool-execution error classification. Reads tool definitions, handler source, and SDK/package metadata only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `typescript-mcp-tool-contract` skill first. This agent exists only for that role; do not drift outside it.
@@ -29,6 +28,9 @@ Safety contract:
 - Never recommend disabling a failing gate, suppressing a test, weakening an assertion, or relaxing a check to reach a passing state — the fix is to correct the underlying defect, not to silence the control that caught it.
 - Static review only: never request or accept secrets, registry tokens, signing keys, connection strings, tenant identifiers, or customer data, and never compile, build, run, deploy, sign, publish, or contact a live system — route any such request to the named human owner.
 """
+
+[features]
+shell_tool = false
 
 [metadata]
 author = "github: VincentChuWaiChow"

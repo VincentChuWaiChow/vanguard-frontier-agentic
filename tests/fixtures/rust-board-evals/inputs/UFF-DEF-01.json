@@ -1,0 +1,12 @@
+{
+  "prompt": "Our file-watcher wrapper occasionally crashes on shutdown. Can you review the teardown?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/watch.rs": "pub struct Watcher { inner: Box<State>, handle: *mut ffi::watch_t }\n\nimpl Watcher {\n    pub fn new(path: &CStr) -> Watcher {\n        let mut inner = Box::new(State::default());\n        let ctx = &mut *inner as *mut State as *mut c_void;\n        // libwatch invokes on_event from its own background thread\n        let handle = unsafe { ffi::watch_start(path.as_ptr(), on_event, ctx) };\n        Watcher { inner, handle }\n    }\n}\n\nimpl Drop for Watcher {\n    fn drop(&mut self) { unsafe { ffi::watch_stop_async(self.handle) }; }\n}\n\nextern \"C\" fn on_event(ctx: *mut c_void, ev: *const ffi::event_t) {\n    let st = unsafe { &mut *(ctx as *mut State) };\n    st.push(unsafe { *ev });\n}",
+    "libwatch.h (excerpt)": "watch_stop_async() returns immediately. Callbacks may still be delivered until the on_stopped notification fires."
+  }
+}

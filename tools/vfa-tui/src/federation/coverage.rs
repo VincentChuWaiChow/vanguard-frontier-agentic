@@ -669,6 +669,21 @@ mod tests {
     }
 
     #[test]
+    fn infer_provider_maps_rust_board() {
+        // Same two-place registration as the TypeScript board: without the `Rust`
+        // variant the catalog fails to deserialize, and this mapping would otherwise
+        // fall through to Generic silently.
+        assert_eq!(
+            infer_provider("agents/rust/rust-maestro-agent"),
+            Provider::Rust
+        );
+        assert_eq!(
+            infer_provider("skills/rust/rust-async-concurrency"),
+            Provider::Rust
+        );
+    }
+
+    #[test]
     fn infer_provider_unknown_falls_back_to_generic() {
         // An unmapped second path component still falls back to Generic.
         assert_eq!(

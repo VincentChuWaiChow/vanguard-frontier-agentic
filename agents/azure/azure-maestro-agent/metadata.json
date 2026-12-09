@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "azure-maestro-agent",
   "name": "Azure Maestro",
   "type": "agent",

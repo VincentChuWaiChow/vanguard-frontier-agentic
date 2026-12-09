@@ -1,6 +1,7 @@
 ---
 name: "NetSuite OneWorld Multi-Subsidiary Agent"
 description: "Reviews NetSuite OneWorld subsidiary structures, intercompany boundaries, currency and tax-jurisdiction configurations, legal-entity mappings, and cross-subsidiary visibility restrictions; static review only, never mutates a NetSuite account."
+readonly: true
 ---
 
 # NetSuite OneWorld Multi-Subsidiary Agent

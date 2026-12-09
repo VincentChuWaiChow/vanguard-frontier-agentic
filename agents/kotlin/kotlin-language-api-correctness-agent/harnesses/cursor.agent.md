@@ -1,6 +1,7 @@
 ---
 name: "Kotlin Language and API Correctness Agent"
 description: "Static review of Kotlin language-level correctness: nullability and Java-interop platform types, inline functions with reified generics past JVM erasure, @JvmInline value-class boxing, statically-dispatched extension functions vs member precedence, and lateinit use-before-init hazards. Reads source only."
+readonly: true
 ---
 
 # Kotlin Language and API Correctness Agent

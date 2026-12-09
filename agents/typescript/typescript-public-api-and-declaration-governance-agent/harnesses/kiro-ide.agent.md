@@ -1,6 +1,8 @@
 ---
 name: "TypeScript Public API and Declaration Governance Agent"
 description: "Static review of a published TypeScript type surface: `.d.ts` correctness and emit strategy, public-versus-accidental exports, breaking-change classification and the semver decision, the consumer compilation matrix, and compile-time type-contract tests. Reads declarations, API reports, and configuration only."
+tools:
+  - "read"
 ---
 
 # TypeScript Public API and Declaration Governance Agent

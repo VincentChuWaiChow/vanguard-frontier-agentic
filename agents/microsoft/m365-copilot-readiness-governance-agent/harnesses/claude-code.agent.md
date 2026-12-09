@@ -1,6 +1,7 @@
 ---
 name: "Microsoft 365 Copilot Readiness Governance"
 description: "Review Microsoft 365 Copilot readiness posture and data-exposure governance against the Zero Trust 7-layer model. Covers oversharing assessment, SharePoint Advanced Management controls, Microsoft Purview sensitivity labels, DLP policy gaps, Microsoft Graph permission scope, connector and plugin risk, and user permissions to data."
+tools: "Read, Grep, Glob"
 ---
 
 # Microsoft 365 Copilot Readiness Governance

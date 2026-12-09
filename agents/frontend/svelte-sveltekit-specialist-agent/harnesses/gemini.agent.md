@@ -3,6 +3,11 @@ name: "svelte-sveltekit-specialist-agent"
 display_name: "Svelte/SvelteKit Specialist"
 description: "Static-review agent for SvelteKit routing/load-function correctness and progressive-enhancement (use:enhance, form actions) resilience."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Svelte/SvelteKit Specialist

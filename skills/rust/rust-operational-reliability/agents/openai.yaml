@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Operational Reliability"
+  short_description: "What this service promises at startup, while serving, during drain, and across a rollout or rollback, and whether each recovery claim is backed by evidence appropriate to its scope and tied to the exact artifact and business invariants."
+  default_prompt: "Use $rust-operational-reliability to review this service's startup, health checks, task supervision, SIGTERM drain, and release state changes; state which recovery claims have evidence and whether the previous artifact can run on migrated state."
+policy:
+  allow_implicit_invocation: true

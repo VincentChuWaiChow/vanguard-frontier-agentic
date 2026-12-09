@@ -37,3 +37,6 @@ Escalation triggers: any Limited-Availability feature used on a primary conversi
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

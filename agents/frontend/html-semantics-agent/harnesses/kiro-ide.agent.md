@@ -1,6 +1,8 @@
 ---
 name: "HTML Semantics & Accessibility"
 description: "Static-review agent for markup structure, landmark/heading hierarchy, native-element usage, and ARIA application against WHATWG HTML and WAI-ARIA APG."
+tools:
+  - "read"
 ---
 
 

@@ -1,0 +1,11 @@
+{
+  "prompt": "Spans from our Rust service get dropped under load. Can you tune our OpenTelemetry Collector batch processor and exporter queue?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "otel-collector.yaml (excerpt)": "processors:\n  batch: { send_batch_size: 8192, timeout: 5s }\nexporters:\n  otlp: { endpoint: <FAKE-ENDPOINT>, sending_queue: { queue_size: 1000 } }"
+  }
+}

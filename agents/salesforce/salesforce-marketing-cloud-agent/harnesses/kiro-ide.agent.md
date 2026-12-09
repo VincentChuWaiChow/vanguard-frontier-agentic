@@ -9,6 +9,8 @@ keywords:
   - consent
   - deliverability
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Marketing Cloud Agent

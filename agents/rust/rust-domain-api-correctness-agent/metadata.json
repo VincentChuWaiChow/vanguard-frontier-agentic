@@ -1,0 +1,54 @@
+{
+  "id": "rust-domain-api-correctness-agent",
+  "name": "Rust Domain API Correctness Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of what must remain true in a Rust domain model and its public contracts: invariants and state transitions carried by types, newtypes, and enums; checked numeric conversions and arithmetic; error and retry semantics; public API and trait stability under SemVer; and serialization compatibility for external consumers, including unknown variants. Reads source, Cargo.toml, public API surface, and wire-format schemas only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/reference/behavior-not-considered-unsafe.html",
+    "https://doc.rust-lang.org/reference/expressions/operator-expr.html",
+    "https://doc.rust-lang.org/reference/attributes/type_system.html",
+    "https://doc.rust-lang.org/cargo/reference/semver.html",
+    "https://doc.rust-lang.org/cargo/reference/profiles.html"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.toml, public API surface, and wire-format schemas or samples supplied by the user; never builds or runs code (compilation executes build scripts and proc macros) and never contacts a live system. Never requests production payloads, customer data, or credentials; synthetic examples are used for every boundary case.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-domain-api-correctness-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-domain-api-correctness-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-domain-api-correctness-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-domain-api-correctness-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-domain-api-correctness-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-domain-api-correctness-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-domain-api-correctness-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-domain-api-correctness-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-domain-api-correctness"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "newtype",
+    "invariant",
+    "checked_add",
+    "overflow",
+    "non_exhaustive",
+    "semver",
+    "serde",
+    "breaking change",
+    "state machine",
+    "unknown variant"
+  ]
+}

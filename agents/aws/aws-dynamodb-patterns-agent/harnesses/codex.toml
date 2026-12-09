@@ -21,3 +21,6 @@ Safety contract:
 [[skills.config]]
 path = "skills/aws/aws-dynamodb-patterns/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

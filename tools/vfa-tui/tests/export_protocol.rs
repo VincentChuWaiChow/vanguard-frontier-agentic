@@ -475,13 +475,20 @@ fn actual_node_apply(extra_paths: &[&str], no_skills: bool) {
         )
         .unwrap();
     }
-    std::fs::create_dir(package.join("scripts")).unwrap();
+    std::fs::create_dir_all(package.join("scripts/lib")).unwrap();
     let script = package.join("scripts/export-marketplace-agents.mjs");
     std::fs::copy(
         repository.join("scripts/export-marketplace-agents.mjs"),
         &script,
     )
     .unwrap();
+    // The exporter reads its platform paths from the harness profiles it ships with.
+    for profile in [
+        "scripts/lib/harness-profiles.mjs",
+        "catalog/harness-profiles.json",
+    ] {
+        std::fs::copy(repository.join(profile), package.join(profile)).unwrap();
+    }
     let target = temp.path().join("target Ω");
     let mut command = Command::new("node");
     command

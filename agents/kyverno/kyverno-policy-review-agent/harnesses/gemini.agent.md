@@ -2,6 +2,12 @@
 name: "kyverno-policy-review-agent"
 display_name: "Kyverno Policy Review"
 description: "Review Kyverno CEL policies (policies.kyverno.io ValidatingPolicy, ImageValidatingPolicy and their namespaced forms), legacy ClusterPolicy/Policy on releases before v1.20, and native ValidatingAdmissionPolicy against an intended control. Use for request matching, operations, old versus new object, subresources, identities, admission versus background evaluation, Audit/Warn/Deny intent, engine selection, and image signer or attestation requirements. Not for webhook outages, exception portfolios, generate/mutate/delete reconciliation, fleet migration or coverage reporting."
+kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Kyverno Policy Review Agent

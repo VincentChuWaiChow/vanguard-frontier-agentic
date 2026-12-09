@@ -299,6 +299,7 @@ This repo ships **{{ site.data.catalog.providers }} Powers** under `powers/`, on
 | `powers/vanguard-php` | PHP (language/runtime) |
 | `powers/vanguard-python` | Python (language/runtime + governed live control plane) |
 | `powers/vanguard-typescript` | TypeScript (program + published package) |
+| `powers/vanguard-rust` | Rust (static-review board, experimental) |
 | `powers/vanguard-generic` | Generic (cross-platform) |
 | `powers/vanguard-multi-cloud` | Multi-cloud |
 | `powers/vanguard-hr` | HR (professional function) |

@@ -21,3 +21,6 @@ Safety contract:
 [[skills.config]]
 path = "skills/azure/azure-cosmosdb-pattern/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

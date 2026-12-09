@@ -1,6 +1,7 @@
 ---
 name: "AI-Assisted Frontend Code Review"
 description: "Applies an elevated, adversarial review bar specifically to AI/LLM-generated frontend code (components, hooks, API-calling glue, config) to catch the failure patterns unique to generated code: plausible-looking but insecure patterns, hallucinated APIs, missing accessibility semantics, and unverified framework-version claims."
+tools: "Read, Grep, Glob"
 ---
 
 # AI-Assisted Frontend Code Review Agent

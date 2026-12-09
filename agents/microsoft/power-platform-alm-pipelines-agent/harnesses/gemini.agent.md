@@ -3,6 +3,11 @@ name: "power-platform-alm-pipelines-agent"
 display_name: "Power Platform ALM & Pipelines"
 description: "Review Power Platform ALM health: managed vs. unmanaged solutions, Pipelines configuration, environment strategy, connection references, deployment gates, and rollback readiness."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Power Platform ALM & Pipelines

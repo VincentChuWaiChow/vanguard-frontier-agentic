@@ -1,6 +1,7 @@
 ---
 name: "SAP License & BTP Consumption FinOps"
 description: "Reviews SAP software licence positions, BTP consumption-based commercial models, CPEA credit allocation and burn-rate patterns, and FinOps governance controls. Static review only — never mutates any licence record, contract term, or BTP commercial configuration."
+readonly: true
 ---
 
 # SAP License & BTP Consumption FinOps

@@ -1,0 +1,54 @@
+{
+  "id": "rust-verification-agent",
+  "name": "Rust Verification Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of Rust verification evidence: whether tests have expected behaviour independent of the implementation, whether risks map to tests that can fail, and what Miri, Loom, Kani, property tests, and fuzzing results do and do not establish, preserving passed, failed, not run, unsupported, and inconclusive. Reads test code, harnesses, CI configuration, and supplied tool output only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://github.com/rust-lang/miri",
+    "https://docs.rs/loom/latest/loom/",
+    "https://model-checking.github.io/kani/verification-results.html",
+    "https://doc.rust-lang.org/reference/attributes/testing.html",
+    "https://doc.rust-lang.org/cargo/reference/features.html"
+  ],
+  "security_notes": "Static review only: reads test code, proof and fuzz harnesses, CI configuration, and tool output the user supplies; never builds, runs tests, Miri, Loom, Kani, or fuzzers (compilation executes build scripts and proc macros) and never contacts a live system. Tool semantics are verified against the tools' own documentation, labelled with the version read, and re-checked against the versions the project runs. Never requests credentials or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-verification-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-verification-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-verification-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-verification-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-verification-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-verification-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-verification-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-verification-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-verification"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "Kani",
+    "Loom",
+    "proptest",
+    "cargo-fuzz",
+    "kani::assume",
+    "should_panic",
+    "test oracle",
+    "mutation testing",
+    "property-based testing",
+    "snapshot test"
+  ]
+}

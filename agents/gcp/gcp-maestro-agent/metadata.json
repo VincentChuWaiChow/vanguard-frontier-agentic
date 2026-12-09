@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "gcp-maestro-agent",
   "name": "GCP Maestro",
   "version": "0.1.0",
@@ -23,6 +24,7 @@
     "claude-code": "agents/gcp/gcp-maestro-agent/harnesses/claude-code.agent.md",
     "cursor": "agents/gcp/gcp-maestro-agent/harnesses/cursor.agent.md",
     "gemini": "agents/gcp/gcp-maestro-agent/harnesses/gemini.agent.md",
-    "kiro": "agents/gcp/gcp-maestro-agent/harnesses/kiro-ide.agent.md"
+    "kiro-ide": "agents/gcp/gcp-maestro-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/gcp/gcp-maestro-agent/harnesses/kiro-cli.agent.json"
   }
 }

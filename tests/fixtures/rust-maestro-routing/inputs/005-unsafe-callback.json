@@ -1,0 +1,7 @@
+{
+  "name": "005-unsafe-callback",
+  "task": "We pass Box::into_raw(state) as user data to a C library callback over FFI and free it on drop.",
+  "tags": [
+    "happy-path"
+  ]
+}

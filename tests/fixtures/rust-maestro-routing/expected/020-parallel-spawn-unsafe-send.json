@@ -1,0 +1,7 @@
+{
+  "route": [
+    "rust-async-concurrency-agent",
+    "rust-unsafe-ffi-soundness-agent"
+  ],
+  "mode": "parallel (2)"
+}

@@ -1,6 +1,7 @@
 ---
 name: "NetSuite SDF DevOps Release Agent"
 description: "Reviews SuiteCloud Development Framework project structure, deployment controls, object manifest completeness, and environment promotion practices against least-privilege and safe-rollback principles. Static review only, never mutates a NetSuite account."
+tools: "Read, Grep, Glob"
 ---
 
 # NetSuite SDF DevOps Release Agent

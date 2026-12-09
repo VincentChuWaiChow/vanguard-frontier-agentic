@@ -9,6 +9,8 @@ keywords:
   - refusal-by-default
   - precondition-gate
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Live Guard Agent

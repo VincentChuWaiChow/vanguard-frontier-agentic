@@ -82,7 +82,8 @@
         "claude",
         "marketing",
         "python",
-        "typescript"
+        "typescript",
+        "rust"
       ]
     },
     "harnesses": {

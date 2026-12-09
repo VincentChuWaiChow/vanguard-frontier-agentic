@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Architecture Evolution"
+  short_description: "Whether Rust is the right response to a stated constraint at all — compared with the smallest viable change and with retaining the current implementation — and, if it is, which boundary to introduce it at, in which order, with which success and abandonment criteria."
+  default_prompt: "Use $rust-architecture-evolution to review this Rust adoption or migration proposal against retaining the current implementation and a smaller change; check boundaries, dependency direction, migration steps, rollback, and pilot success and abandonment criteria."
+policy:
+  allow_implicit_invocation: true

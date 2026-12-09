@@ -1,0 +1,7 @@
+{
+  "name": "012-verify-kani",
+  "task": "Our Kani harness passes but uses many kani::assume calls; does that count as a proof?",
+  "tags": [
+    "happy-path"
+  ]
+}

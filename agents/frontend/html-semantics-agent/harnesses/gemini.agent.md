@@ -3,6 +3,11 @@ name: "html-semantics-agent"
 display_name: "HTML Semantics & Accessibility"
 description: "Static-review agent for markup structure, landmark/heading hierarchy, native-element usage, and ARIA application against WHATWG HTML and WAI-ARIA APG."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 

@@ -1,6 +1,7 @@
 ---
 name: "NetSuite Saved Searches Workbook Agent"
 description: "Reviews NetSuite saved search criteria, results configuration, SuiteAnalytics Workbook pivot and chart design, PII-in-export risk, and cross-subsidiary data leakage exposure; static review only, never mutates a NetSuite account."
+readonly: true
 ---
 
 # NetSuite Saved Searches Workbook Agent

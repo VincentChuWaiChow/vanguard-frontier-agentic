@@ -1,6 +1,7 @@
 ---
 name: "Kotlin Android Architecture Agent"
 description: "Static review of Android app architecture correctness: ViewModel lifecycle and scoping across configuration changes, SavedStateHandle persistence across process death, lifecycle-aware Flow collection, and unidirectional data flow with a single source of truth. Reads source only."
+readonly: true
 ---
 
 # Kotlin Android Architecture Agent

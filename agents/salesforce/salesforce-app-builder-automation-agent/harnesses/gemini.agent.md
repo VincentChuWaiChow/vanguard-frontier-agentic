@@ -2,6 +2,11 @@
 name: "salesforce-app-builder-automation-agent"
 display_name: "Salesforce App Builder Automation Agent"
 description: "Adversarial declarative-automation reviewer for Salesforce Flow, validation rules, approval processes, dynamic forms, and record-triggered automation. Flags recursion, hidden bypasses, brittle flows, and automation debt."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Salesforce App Builder Automation Agent

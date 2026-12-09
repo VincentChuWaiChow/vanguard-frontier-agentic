@@ -1,0 +1,505 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/schemas/harness-profiles.schema.json",
+  "title": "Harness profiles",
+  "description": "One base every harness extends: adapter file and format, read-only grant, forbidden keys, skill export and sourced facts. Read by tests/validate-harness-rules.py, scripts/export-marketplace-agents.mjs and the board generators through scripts/lib/harness_base.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "base",
+    "harnesses"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "missing_skill_sentence",
+        "maestro_plan_sentence",
+        "forbidden_keys"
+      ],
+      "properties": {
+        "missing_skill_sentence": {
+          "type": "string",
+          "minLength": 20
+        },
+        "maestro_plan_sentence": {
+          "type": "string",
+          "minLength": 20
+        },
+        "forbidden_keys": {
+          "$ref": "#/$defs/names"
+        }
+      }
+    },
+    "harnesses": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/harness"
+      }
+    }
+  },
+  "$defs": {
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "harness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adapter"
+      ],
+      "properties": {
+        "extends": {
+          "type": "string",
+          "description": "Another harness whose fields this one inherits (shallow, key by key); adapter and facts are never inherited."
+        },
+        "adapter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "format",
+            "variant_keys",
+            "export_dir",
+            "export_ext"
+          ],
+          "properties": {
+            "file": {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]+$"
+            },
+            "format": {
+              "enum": [
+                "markdown",
+                "json",
+                "toml"
+              ]
+            },
+            "variant_keys": {
+              "$ref": "#/$defs/names"
+            },
+            "export_dir": {
+              "type": "string",
+              "pattern": "^\\.[a-z]+/[a-z]+$"
+            },
+            "export_ext": {
+              "type": "string",
+              "pattern": "^\\.[a-z.]+$"
+            }
+          }
+        },
+        "grant": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "check",
+            "field"
+          ],
+          "properties": {
+            "check": {
+              "enum": [
+                "tool_list",
+                "bool_true",
+                "toml_feature_false"
+              ]
+            },
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "style": {
+              "enum": [
+                "csv",
+                "list"
+              ]
+            },
+            "read_only_allowlist": {
+              "$ref": "#/$defs/names"
+            },
+            "static_review": {
+              "$ref": "#/$defs/names",
+              "minItems": 1
+            },
+            "capabilities": {
+              "type": "object",
+              "description": "Named tool groups a board asks for by name (AgentSpec.grants); a static-review agent only for groups inside read_only_allowlist.",
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/names",
+                "minItems": 1
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "check": {
+                    "const": "tool_list"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "style",
+                  "read_only_allowlist",
+                  "static_review"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "check": {
+                    "const": "toml_feature_false"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "field": {
+                    "pattern": "^[a-z_]+\\.[a-z_]+$"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "dispatch_tools": {
+          "$ref": "#/$defs/names"
+        },
+        "forbidden_keys": {
+          "$ref": "#/$defs/names"
+        },
+        "forbidden_keys_exempt": {
+          "type": "boolean",
+          "description": "true only with a documented fact whose id is parent-settings: the harness documents that session settings in an agent file cannot widen the parent (Codex)."
+        },
+        "forbidden_unless_false": {
+          "$ref": "#/$defs/names"
+        },
+        "skill_export": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "shipped",
+                "not-implemented"
+              ]
+            },
+            "dir": {
+              "type": "string",
+              "minLength": 1
+            },
+            "native_dir": {
+              "type": "string",
+              "minLength": 1
+            },
+            "notice": {
+              "type": "string",
+              "minLength": 1
+            },
+            "resource_scheme": {
+              "enum": [
+                "skill"
+              ],
+              "description": "How an exported agent lists its bundled skills: skill means skill://<dir>/<name>/SKILL.md entries in its resources field."
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "shipped"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "dir"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "not-implemented"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "native_dir",
+                  "notice"
+                ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "resource_scheme"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "status": {
+                    "const": "shipped"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "status",
+              "claim",
+              "source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "status": {
+                "enum": [
+                  "documented",
+                  "observed",
+                  "house-rule",
+                  "unverified"
+                ],
+                "description": "documented: an official page says it. observed: source code read on read_on. house-rule: this repository's deliberate choice, with its reason in claim. unverified: needs a live install to settle."
+              },
+              "claim": {
+                "type": "string",
+                "minLength": 10
+              },
+              "source": {
+                "type": "string",
+                "pattern": "^https://"
+              },
+              "read_on": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "Date the source code was read (observed facts)."
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "observed"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "read_on"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "grant"
+            ],
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "json"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "grant": {
+                "properties": {
+                  "check": {
+                    "const": "tool_list"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "grant"
+            ],
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "toml"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "grant": {
+                "properties": {
+                  "check": {
+                    "const": "toml_feature_false"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "grant"
+            ],
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "markdown"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "grant": {
+                "properties": {
+                  "check": {
+                    "enum": [
+                      "tool_list",
+                      "bool_true"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "json"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "file": {
+                    "pattern": "\\.json$"
+                  },
+                  "export_ext": {
+                    "pattern": "\\.json$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "toml"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "file": {
+                    "pattern": "\\.toml$"
+                  },
+                  "export_ext": {
+                    "pattern": "\\.toml$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "markdown"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "file": {
+                    "pattern": "\\.md$"
+                  },
+                  "export_ext": {
+                    "pattern": "\\.md$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

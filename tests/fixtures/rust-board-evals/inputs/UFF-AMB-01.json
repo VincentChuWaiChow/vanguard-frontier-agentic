@@ -1,0 +1,13 @@
+{
+  "prompt": "Miri is green on our lock-free ring buffer tests, so it's sound, right?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "miri-output.txt (user-supplied)": "test ring::tests::push_pop ... ok\ntest ring::tests::wraparound ... ok\ntest result: ok. 2 passed",
+    "src/ring.rs (excerpt; pop() and Sync impl not supplied)": "pub fn push(&self, v: T) -> Result<(), T> {\n    let t = self.tail.load(Relaxed);\n    if t.wrapping_sub(self.head.load(Acquire)) == CAP { return Err(v); }\n    unsafe { (*self.buf[t % CAP].get()).write(v) };\n    self.tail.store(t.wrapping_add(1), Relaxed); // consumer loads tail with Acquire\n    Ok(())\n}",
+    "tests.txt": "Both tests are single-threaded."
+  }
+}

@@ -1,6 +1,7 @@
 ---
 name: "D365 Field Service to Cash"
 description: "Review Dynamics 365 Field Service work orders, scheduling (URS/RSO), technician mobile execution, inventory, and work-order-to-invoice billing."
+tools: "Read, Grep, Glob"
 ---
 
 # D365 Field Service to Cash

@@ -1,6 +1,19 @@
 ---
-name: "Azure Live AKS Rollout Guard"
 description: "Guard AKS deployment rollouts with PDB audit, maxUnavailable and surge check, replica health, rollback posture, and explicit approval before any live action."
+name: "Azure Live AKS Rollout Guard"
+tools:
+  - "read"
+  - "search"
+  - "search/codebase"
+  - "web/githubRepo"
+  - "web/fetch"
+  - "read/problems"
+  - "execute/runInTerminal"
+  - "execute/getTerminalOutput"
+  - "read/terminalLastCommand"
+  - "read/terminalSelection"
+disable-model-invocation: false
+user-invocable: true
 ---
 
 # Azure Live AKS Rollout Guard

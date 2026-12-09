@@ -1,6 +1,7 @@
 ---
 name: "State Management & Data Flow"
 description: "Reviews and designs client/server state boundaries, store shape, normalization, and re-render performance to prevent state-duplication bugs, stale-data incidents, and unnecessary re-render cascades."
+tools: "Read, Grep, Glob"
 ---
 
 # State Management & Data Flow

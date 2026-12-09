@@ -1,0 +1,7 @@
+{
+  "name": "009-supply-vet",
+  "task": "cargo vet passes but most crates sit in exemptions and one git dependency is a private fork.",
+  "tags": [
+    "happy-path"
+  ]
+}

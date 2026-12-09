@@ -27,9 +27,12 @@ function setup(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, "package 東京");
   fs.cpSync(path.join(fixtures, "package"), source, { recursive: true });
-  fs.mkdirSync(path.join(source, "scripts"));
+  fs.mkdirSync(path.join(source, "scripts/lib"), { recursive: true });
   const script = path.join(source, "scripts/export-marketplace-agents.mjs");
   fs.copyFileSync(path.join(repository, "scripts/export-marketplace-agents.mjs"), script);
+  // The exporter reads its platform paths from the harness profiles it ships with.
+  fs.copyFileSync(path.join(repository, "scripts/lib/harness-profiles.mjs"), path.join(source, "scripts/lib/harness-profiles.mjs"));
+  fs.copyFileSync(path.join(repository, "catalog/harness-profiles.json"), path.join(source, "catalog/harness-profiles.json"));
   const target = path.join(root, "consumer Ω", "not yet created");
   function run(args, options = {}) {
     const result = spawnSync(process.execPath, [script, ...args, "--repo", target], {
@@ -101,6 +104,10 @@ function verifyFixedPlan(plan, env, contract) {
   assert.equal(plan.source.root, env.source);
   assert.equal(plan.source.sha256, hash(canonical(plan.source.inputs)));
   for (const input of plan.source.inputs) assert.equal(input.sha256, hash(fs.readFileSync(path.join(env.source, input.path))));
+  // Platform paths, skill directories and resource schemes come from the harness profiles.
+  for (const profile of ["catalog/harness-profiles.json", "scripts/lib/harness-profiles.mjs"]) {
+    assert.ok(plan.source.inputs.some((input) => input.path === profile), `${profile} is a plan input`);
+  }
   assert.deepEqual(plan.source.catalogs.map((item) => [item.path, item.exists]), [
     ["catalog/agents.json", true], ["catalog/skills.json", true],
     ["catalog/install-roles.json", true], ["catalog/skill-manifest.json", false],
@@ -111,8 +118,9 @@ function verifyFixedPlan(plan, env, contract) {
   assert.deepEqual(plan.options, { platform, force: false, noSkills: contract.name === "no-skills" });
   const agents = contract.name === "provider" ? ["alpha-agent", "gamma-agent"] : ["alpha-agent"];
   assert.deepEqual(plan.selection.agents, agents);
-  const skills = contract.name === "role-provider" ? ["alpha", "gamma", "shared-ref"] : contract.name === "provider" ? ["alpha", "gamma", "shared-ref"] : ["alpha", "rival", "shared-ref"];
-  assert.deepEqual(plan.selection.skills, ["cursor", "kiro", "no-skills"].includes(contract.name) ? [] : skills);
+  // alpha-agent declares rival (azure) as a companion, so it ships with --provider aws too.
+  const skills = ["role-provider", "provider"].includes(contract.name) ? ["alpha", "gamma", "rival", "shared-ref"] : ["alpha", "rival", "shared-ref"];
+  assert.deepEqual(plan.selection.skills, contract.name === "no-skills" ? [] : skills);
   const expected = expectedFiles(contract, env.target);
   assert.deepEqual(plan.files.map((file) => file.destination.relative).sort(), Object.keys(expected).sort());
   for (const file of plan.files) {
@@ -130,10 +138,13 @@ function verifyFixedPlan(plan, env, contract) {
       // Agent artifacts carry the `# VFA-EXPORT:` marker, except `.json` (kiro-cli).
       // The fixture agents declare no version, so the marker payload is the id alone.
       const marker = { assetId: file.id, version: null };
+      // Kiro agents list every bundled companion as a skill:// resource.
+      const resources = { skillsDirectory: ".kiro/skills", resourceScheme: "skill", resourceSkills: ["alpha", "rival", "shared-ref"] };
       assert.deepEqual(file.transformation, platform === "codex" ? {
         id: "codex-skill-paths+vfa-export-marker/v1",
         options: { ...marker, targetRoot: env.target, skillsDirectory: ".codex/skills" },
-      } : file.variant === "kiro-cli" ? { id: "identity/v1", options: {} }
+      } : file.variant === "kiro-cli" ? { id: "skill-resources/v1", options: resources }
+        : file.variant === "kiro-ide" ? { id: "skill-resources+vfa-export-marker/v1", options: { ...resources, ...marker } }
         : { id: "vfa-export-marker/v1", options: marker });
     } else {
       const provider = file.id === "rival" ? "azure" : file.id === "shared-ref" ? "shared" : "aws";
@@ -332,6 +343,23 @@ test("fixed semantic and canonical-digest oracles reject negative mutations even
   const changed = structuredClone(plan);
   changed.options.force = true;
   assert.notEqual(changed.digest, digest(changed));
+});
+
+test("a Kiro adapter that cannot list its bundled skills is refused before any preview or write", (t) => {
+  const env = setup(t);
+  // Kiro agents load a skill only through a skill:// resource, which goes in YAML
+  // frontmatter; this adapter has none.
+  fs.writeFileSync(path.join(env.source, "agents/aws/alpha-agent/kiro.md"), "alpha-agent — café 東京\r\nkiro-ide\r\n");
+  for (const extra of [[], ["--dry-run"], ["--plan-json"]]) {
+    const result = env.run(["--platform", "kiro", "--agents", "alpha-agent", ...extra]);
+    assert.equal(result.status, 1, extra.join(" "));
+    assert.equal(result.stdout, "", extra.join(" "));
+    assert.equal(result.stderr, "alpha-agent (kiro-ide): Refusing to add skill resources: the agent has no YAML frontmatter. Nothing was written.\n");
+    assert.equal(fs.existsSync(path.dirname(env.target)), false, extra.join(" "));
+  }
+  // With no skill bundled there is nothing to list, so the same adapter still exports.
+  const plan = readPlan(env.run(["--platform", "kiro", "--agents", "alpha-agent", "--no-skills", "--plan-json"]));
+  assert.deepEqual(plan.files.map((file) => file.transformation.id), ["vfa-export-marker/v1", "identity/v1"]);
 });
 
 test("provider, role, fallback and no-pair companion rules also cover --all and no-skills", (t) => {

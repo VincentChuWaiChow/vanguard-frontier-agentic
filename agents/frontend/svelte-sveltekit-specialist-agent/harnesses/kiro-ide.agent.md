@@ -1,6 +1,8 @@
 ---
 name: "Svelte/SvelteKit Specialist"
 description: "Static-review agent for SvelteKit routing/load-function correctness and progressive-enhancement (use:enhance, form actions) resilience."
+tools:
+  - "read"
 ---
 
 # Svelte/SvelteKit Specialist

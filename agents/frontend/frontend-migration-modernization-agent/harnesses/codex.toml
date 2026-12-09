@@ -44,3 +44,6 @@ Handoff rules: hand off to legacy-jquery-to-modern-framework-review for surface-
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

@@ -1,6 +1,7 @@
 ---
 name: "Vue Specialist"
 description: "Static-review agent for Vue 3 Composition API architecture and SSR security posture (script/style injection, hydration-safe state)."
+tools: "Read, Grep, Glob"
 ---
 
 # Vue Specialist

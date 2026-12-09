@@ -59,6 +59,7 @@ pub enum Provider {
     Php,
     Python,
     Typescript,
+    Rust,
 }
 
 impl std::fmt::Display for Provider {

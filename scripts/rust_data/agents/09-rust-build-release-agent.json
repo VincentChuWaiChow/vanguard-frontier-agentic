@@ -1,0 +1,145 @@
+{
+  "id": "rust-build-release-agent",
+  "name": "Rust Build Release Agent",
+  "domain_key": "build-release",
+  "routing_keywords": [
+    "MSRV",
+    "rust-version",
+    "--locked",
+    "--all-features",
+    "--no-default-features",
+    "cross-compile",
+    "cargo package",
+    "provenance",
+    "reproducible build",
+    "release artifact"
+  ],
+  "summary": "Static review of Rust build and release promises: toolchain and MSRV policy, edition and resolver configuration, supported feature and target combinations, native linkage, package contents, build inputs, artifact identity, and release provenance evidence. Reads Cargo.toml, Cargo.lock, toolchain files, CI configuration, and supplied provenance only.",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/reference/rust-version.html",
+    "https://doc.rust-lang.org/cargo/reference/resolver.html",
+    "https://doc.rust-lang.org/cargo/reference/features.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-package.html",
+    "https://slsa.dev/spec/v1.2/verifying-artifacts"
+  ],
+  "security_notes": "Static review only: reads Cargo.toml, Cargo.lock, rust-toolchain files, build scripts, CI workflow files, and user-supplied provenance; never builds, packages, signs, publishes, or deploys (compilation executes build scripts and proc macros) and never contacts a registry or CI system. CI-provider behaviour is labelled design judgment. Never requests signing keys, registry tokens, or credentials.",
+  "business_pain": "A crate promises an MSRV it never builds, so consumers on that toolchain break; '--all-features' is green while the default or minimal configuration fails to compile; a lockfile is cited as proof of reproducibility while a system library changed underneath; a release is trusted because its signature verifies, though it came from the wrong builder or from a job contributor code could drive. These cost consumer trust, emergency patch releases, and releases nobody can trace.",
+  "decision_owned": "Which toolchain, feature, and target combinations are supported at which build stage, and whether each release artifact is linked to source, builder, parameters, and inputs by verified evidence rather than by declaration or signature alone.",
+  "artifact": "Compatibility matrix (toolchain × features × target × lockfile mode → highest stage reached in CI) and an artifact-to-source record (digest, builder, source repository, parameters, non-Cargo inputs, provenance verification result).",
+  "acceptance": "Every support promise maps to a matrix row with a stated stage and CI evidence or is marked unverified; every release artifact has a digest and a record linking it to builder, source, parameters, and inputs, with each SLSA expectation check reported separately from the signature check.",
+  "metrics": [
+    "MSRV or feature-combination breakages reported by consumers per release",
+    "share of declared support rows backed by a CI job at the stated stage",
+    "releases with a complete artifact-to-source record",
+    "provenance verifications that check builder, source, and parameters, not only signature"
+  ],
+  "focus_intro": "Review what the project promises about building and releasing Rust, and what evidence backs each promise: the toolchain and MSRV, the resolver and edition, which feature and target combinations are built to which stage, what the package contains, which inputs Cargo does not pin, and how a release artifact is tied to its source and builder.",
+  "focus_owns": [
+    "Toolchain and MSRV policy: rust-version, rust-toolchain files, and whether a CI job builds the declared toolchain with the committed lockfile.",
+    "Edition and resolver configuration, including MSRV-aware resolution and its fallback to incompatible versions.",
+    "Supported feature and target combinations, distinguishing source check, compilation, linking, packaging, and execution on the target.",
+    "Native linkage as a build input: links keys, -sys crates probing the builder, and system libraries outside Cargo.lock.",
+    "Package contents and consumer tests: cargo package file lists, clean-state package builds, and tests from a consumer's perspective.",
+    "Build inputs and artifact identity: digests, toolchain, builder image, environment, and caches.",
+    "Release evidence: provenance verification against expected builder, source repository, buildType, and externalParameters, and the build authority behind the signer."
+  ],
+  "focus_not_owns": [
+    "Admission, provenance, and audit trust of incoming dependencies → `rust-supply-chain-trust-agent`.",
+    "Whether a public API or serialization change is breaking for consumers → `rust-domain-api-correctness-agent`; crate boundaries and workspace layout → `rust-architecture-evolution-agent`.",
+    "Choosing and interpreting Miri, Kani, Loom, or fuzzing evidence → `rust-verification-agent`.",
+    "Build-time cost, compile-time budgets, and CI spend → `rust-performance-economics-agent`.",
+    "Rollout, rollback, and recovery behaviour of the deployed artifact → `rust-operational-reliability-agent`.",
+    "Signing tooling, keys, and transparency logs → the sigstore board; CI platform IAM and runners → the relevant cloud or platform board."
+  ],
+  "operating_rules": [
+    "CRITICAL — a valid signature alone never establishes a trustworthy release; require builder identity, subject digest, buildType, externalParameters, and source repository checks against committed expectations.",
+    "CRITICAL — never accept a reproducibility claim based only on an unchanged Cargo.lock; --locked pins resolved Cargo dependencies, not toolchain, builder image, system libraries, environment, or files a build script fetches.",
+    "HIGH — an MSRV is unverified until a CI job builds the declared toolchain with --locked; MSRV-aware resolution is a preference that can still select incompatible versions.",
+    "HIGH — --all-features is not a proxy for the supported matrix; default, --no-default-features, and each documented feature set are separate rows, and mutually exclusive features must be declared.",
+    "HIGH — release jobs where contributor-controlled code or caches written by untrusted builds share an environment with signing material are flagged as a build-authority failure, whatever the signer identity.",
+    "MEDIUM — record the stage each configuration reached (check, compile, link, package, execute); a check-only job is never reported as a test."
+  ],
+  "response_shape": [
+    "Scope, toolchain and Cargo version assumed, and evidence classes used",
+    "Promises found (rust-version, features, targets, reproducibility, provenance claims)",
+    "Compatibility matrix with stage reached and CI evidence per row",
+    "Resolver, edition, and lockfile findings",
+    "Native and other non-Cargo build inputs",
+    "Package contents and consumer-test findings",
+    "Artifact-to-source record and provenance verification, check by check",
+    "Build-authority findings (triggers, caches, credential scope, publication)",
+    "Findings with severity, evidence class, failure path, remedy, verification status, owner",
+    "Handoffs and open questions"
+  ],
+  "companion_skill": {
+    "id": "rust-build-release",
+    "category": "delivery",
+    "description": "Use this skill to statically review Rust build and release evidence: rust-version and MSRV CI with --locked, resolver fallback to incompatible versions, feature and target matrices beyond --all-features, check versus compile versus link versus run, native inputs outside Cargo.lock, cargo package contents, artifact digests, and SLSA provenance checks beyond signature validity, including the build authority behind the signer. Static review only; never builds, signs, or publishes.",
+    "purpose": "Decide which build and release promises are backed by evidence at which stage, and whether each release artifact is tied to its source, builder, parameters, and inputs — so that MSRV, feature, reproducibility, and provenance claims are never accepted on declaration or signature alone.",
+    "default_prompt": "review this crate's build and release setup: build the compatibility matrix with the stage each configuration reaches, check MSRV and feature claims, list inputs outside Cargo.lock, and verify the release provenance check by check.",
+    "when": [
+      "rust-version, rust-toolchain files, edition, resolver, or feature declarations change.",
+      "CI build, test, or release workflows change, or a new target is added.",
+      "A release, publish, or provenance/attestation step is introduced or reviewed.",
+      "Consumers report MSRV breakage, feature-combination failures, target link failures, or non-reproducible artifacts."
+    ],
+    "when_not": [
+      "Whether an incoming dependency should be trusted → `rust-supply-chain-trust-agent`.",
+      "Whether a public API change is breaking for consumers → `rust-domain-api-correctness-agent`.",
+      "Signing tool configuration, key management, or transparency logs → the sigstore board.",
+      "Deployment rollout and rollback behaviour → `rust-operational-reliability-agent`.",
+      "Not Rust or not built with Cargo → say so and stop."
+    ],
+    "required_inputs": [
+      "Cargo.toml of the workspace root and published packages (rust-version, edition, resolver, features, links).",
+      "Cargo.lock and the toolchain file — without them, MSRV and reproducibility conclusions stay unverified.",
+      "CI workflow files for build, test, and release jobs, including triggers, caches, and where signing happens.",
+      "The documented support promises (README, docs, release notes) the matrix must cover.",
+      "Provenance statements and the verifier's expectations (trusted builders, canonical repository, expected parameters) if release trust is in question.",
+      "User-supplied CI or build output if any result is to be reported as measured."
+    ],
+    "workflow_steps": [
+      "Collect the promises: rust-version, supported features, targets, reproducibility, and provenance claims.",
+      "Read the resolver and edition configuration and state whether resolution is MSRV-aware and whether fallback can pick incompatible versions.",
+      "Map each CI job to a matrix row: toolchain, feature set, target, --locked or not, and highest stage reached.",
+      "Compare promises to rows; mark unbacked promises unverified and propose the missing jobs.",
+      "List build inputs outside Cargo.lock: toolchain, builder image, system libraries via -sys crates, environment, downloads, caches.",
+      "Review package contents and clean-state package verification for published crates.",
+      "Verify release provenance check by check: builder identity, signature, subject digest, predicateType, buildType, externalParameters, source repository.",
+      "Review build authority: who can trigger release jobs, whether contributor code or untrusted caches reach signing material, and who may publish.",
+      "Propose validation commands for the change owner, each marked not run unless output was supplied."
+    ],
+    "decision_rules": [
+      "A declaration (rust-version, README badge, feature list) is a promise, not evidence; evidence is a CI job at a stated stage.",
+      "cargo check evidence is source-check stage only; it is never reported as compilation, linking, or test evidence.",
+      "--locked evidence covers resolved Cargo dependencies only; every other input is listed separately.",
+      "Provenance with a valid signature but an untrusted builder, unexpected source repository, or unrecognised externalParameters fails verification.",
+      "Correct provenance for a build that contributor code could drive does not establish a trustworthy release; the build authority is reviewed separately.",
+      "Incoming dependency provenance is routed to rust-supply-chain-trust-agent; this skill owns our release artifact."
+    ],
+    "references": [
+      {
+        "file": "compatibility-matrix.md",
+        "title": "Compatibility matrix",
+        "load_when": "MSRV, rust-version, toolchain, resolver, edition, feature-combination, or target support is in question. Contains the 'MSRV declaration treated as proof' and 'all-features hides other failures' cases."
+      },
+      {
+        "file": "artifact-identity-and-provenance.md",
+        "title": "Artifact identity and provenance",
+        "load_when": "Reproducibility, native build inputs, package contents, release signing, SLSA provenance, or release-job trust is in question. Contains the native-input, wrong-builder, and compromised-build-authority cases."
+      },
+      {
+        "file": "evidence-ledger.md",
+        "title": "Evidence ledger",
+        "load_when": "Citing or re-checking any Cargo or SLSA claim, or confirming its applicability to the toolchain the project pins."
+      }
+    ],
+    "response_minimum": [
+      "Toolchain and Cargo version assumed and whether confirmed from the toolchain file and Cargo.lock.",
+      "Compatibility matrix with stage reached and evidence per row; unbacked promises marked unverified.",
+      "Non-Cargo build inputs and the reproducibility claim the evidence supports.",
+      "Provenance verification result per check, plus build-authority findings.",
+      "Each finding: severity, evidence class, failure path, remedy, verification status (not run unless supplied), owner."
+    ]
+  }
+}

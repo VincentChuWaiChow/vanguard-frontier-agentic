@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Supply Chain Trust"
+  short_description: "Whether each dependency, source, version, or feature change is admitted, on which evidence for which of the separate supply-chain questions, with which owned exceptions, and which trust gaps remain visible to the accountable owner."
+  default_prompt: "Use $rust-supply-chain-trust to review this dependency change: list new crates and sources from Cargo.lock, flag build-time code and feature exposure, report audit and exemption gaps, and write the dependency decision record with an owner."
+policy:
+  allow_implicit_invocation: true

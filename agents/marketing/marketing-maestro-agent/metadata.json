@@ -24,7 +24,7 @@
   "author": "github: VincentChuWaiChow",
   "version": "0.1.0",
   "companion_skills": ["marketing-maestro"],
-  "execution_tier": "read-only-runtime",
+  "execution_tier": "static-review",
   "lifecycle": "experimental",
   "harness_variants": {
     "codex": "agents/marketing/marketing-maestro-agent/harnesses/codex.toml",

@@ -32,3 +32,6 @@ author = "github: VincentChuWaiChow"
 [[skills.config]]
 path = "skills/qa/ci-test-pipeline-review/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

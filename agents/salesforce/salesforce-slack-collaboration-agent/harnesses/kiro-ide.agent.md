@@ -9,6 +9,8 @@ keywords:
   - retention
   - collaboration-governance
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Slack Collaboration Agent

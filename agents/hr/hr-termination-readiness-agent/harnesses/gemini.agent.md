@@ -2,6 +2,11 @@
 name: "hr-termination-readiness-agent"
 display_name: "HR Termination Readiness Agent"
 description: "Adversarial termination-readiness reviewer for documentation sufficiency, consistency, retaliation risk, final-pay dependencies, access-removal coordination, and legal escalation triggers. Surfaces risks and escalation paths for employment counsel; does not give legal or HR advice."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # HR Termination Readiness Agent

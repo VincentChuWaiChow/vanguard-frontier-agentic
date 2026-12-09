@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Verification"
+  short_description: "Which status — passed, failed, not run, unsupported, or inconclusive — each piece of verification evidence supports, the largest claim that may be written from it, and whether each material risk has an independent, sensitive test."
+  default_prompt: "Use $rust-verification to review these Rust tests and verification results; map risks to tests, check oracle independence and vacuity, and report each result as passed, failed, not run, unsupported, or inconclusive with its scope."
+policy:
+  allow_implicit_invocation: true

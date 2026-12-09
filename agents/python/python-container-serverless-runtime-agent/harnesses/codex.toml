@@ -2,7 +2,6 @@ name = "python_container_serverless_runtime_agent"
 description = "Static review of containerized/serverless Python runtime behavior: PID 1 and signal handling, worker/process model, graceful shutdown, read-only-filesystem and cold-start assumptions, and dependency footprint. Reads Dockerfiles, process/server config, and source only; never builds or runs a container."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `python-container-serverless-runtime` skill first. This agent exists only for that role; do not drift outside it.
@@ -27,6 +26,9 @@ Safety contract:
 - Never recommend disabling a failing gate, suppressing a test, weakening a type check, silencing a security scanner, or relaxing a warning to reach a passing state — the fix is to correct the underlying defect, not to silence the control that caught it.
 - Static review only: never request or accept secrets, tokens, API keys, connection strings, cloud credentials, or customer data, and never install packages, run, import, or execute target code, open a database or network connection, deploy, publish, or migrate anything — route any such request to the named human owner.
 """
+
+[features]
+shell_tool = false
 
 [metadata]
 author = "github: VincentChuWaiChow"

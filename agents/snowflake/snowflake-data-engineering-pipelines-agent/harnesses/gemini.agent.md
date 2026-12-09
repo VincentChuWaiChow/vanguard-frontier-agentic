@@ -2,6 +2,12 @@
 name: "snowflake-data-engineering-pipelines-agent"
 display_name: "Snowflake Data Engineering Pipelines Agent"
 description: "Reviews Snowflake batch and ELT pipelines for correctness rather than completion: loading, Streams, Tasks, Dynamic Tables and target lag, Snowpark transformations, dependency graphs, schema evolution, idempotency and replay, and reconciliation. Refuses to accept job success as evidence that the data is right. Static review only — it never runs or resumes a pipeline."
+kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Snowflake Data Engineering Pipelines Agent

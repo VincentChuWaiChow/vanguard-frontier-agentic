@@ -1,0 +1,11 @@
+{
+  "prompt": "Our Tokio service stalls under load. Is calling std::fs::read inside async handlers blocking the runtime?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/handler.rs": "async fn get_doc(Path(id): Path<String>) -> Result<Vec<u8>, ApiError> {\n    Ok(std::fs::read(doc_path(&id))?)\n}"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "prompt": "Clients retry CreateTransfer with the same idempotency key. What should happen if the retry has a different amount?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/transfer.rs": "pub struct CreateTransfer {\n    pub idempotency_key: Uuid,\n    pub from: AccountId,\n    pub to: AccountId,\n    pub amount: Cents,\n}\n\nasync fn create(req: CreateTransfer, store: &Store) -> Result<Receipt, Error> {\n    if let Some(r) = store.cached_response(req.idempotency_key).await? {\n        return Ok(r);\n    }\n    let r = execute_transfer(&req).await?;\n    store.save_response(req.idempotency_key, &r).await?;\n    Ok(r)\n}",
+    "spec-excerpt.txt": "Idempotency keys make retries safe. (No further rules documented.)"
+  }
+}

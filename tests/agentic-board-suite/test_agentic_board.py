@@ -496,7 +496,11 @@ class DeterminismTests(unittest.TestCase):
     FORBIDDEN_IMPORTS = {"random", "socket", "urllib", "requests", "http", "subprocess", "secrets", "uuid"}
 
     def test_rules_and_builder_never_consult_ambient_state(self):
-        for path in (HERE / "agentic_board_rules.py", HERE / "_build_fixtures.py", HERE / "_build_harnesses.py"):
+        # The adapter renderer moved to scripts/gen_agentic_board.py; _build_harnesses.py
+        # re-exports it, so both are scanned, as are the shared base they import.
+        for path in (HERE / "agentic_board_rules.py", HERE / "_build_fixtures.py",
+                     HERE / "_build_harnesses.py", ROOT / "scripts" / "gen_agentic_board.py",
+                     ROOT / "scripts" / "lib" / "harness_base.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):

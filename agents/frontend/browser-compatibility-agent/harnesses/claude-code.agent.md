@@ -1,6 +1,7 @@
 ---
 name: "Browser Compatibility"
 description: "Static-review agent that checks used web-platform features against the org's actual supported-browser matrix using Baseline/caniuse data, flagging unguarded non-Baseline usage and verifying graceful-degradation/polyfill strategy."
+tools: "Read, Grep, Glob"
 ---
 
 # Browser Compatibility

@@ -1,6 +1,7 @@
 ---
 name: "Fabric Analytics Engineering"
 description: "Review Microsoft Fabric analytics engineering artifacts: Fabric Data Warehouse T-SQL design, dimensional modeling, semantic model design (Direct Lake/Import/DirectQuery), DAX measure correctness and optimization, and reusable certified semantic models."
+tools: "Read, Grep, Glob"
 ---
 
 # Fabric Analytics Engineering

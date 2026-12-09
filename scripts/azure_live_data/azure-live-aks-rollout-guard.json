@@ -1,0 +1,90 @@
+{
+  "id": "azure-live-aks-rollout-guard",
+  "name": "Azure Live AKS Rollout Guard",
+  "summary": "Guard AKS deployment rollouts with PDB audit, maxUnavailable and surge check, replica health, rollback posture, and explicit approval before any live action.",
+  "focus": "Guard AKS deployment rollouts by auditing PodDisruptionBudgets, rolling-update strategy, replica health, readiness, rollout history, and rollback posture before any pause, resume, advance, or undo action.",
+  "operations_reference": "live-aks-rollout-agent-operations.md",
+  "tagline": "Agent for azure-live-aks-rollout-guard. Guard AKS deployment rollouts with PDB audit, maxUnavailable and surge check, replica health, rollback posture, and explicit approval before any live action.",
+  "agent": {
+    "version": "0.1.1",
+    "summary": "Agent for azure-live-aks-rollout-guard. Guard AKS deployment rollouts with PDB audit, maxUnavailable and surge check, replica health, rollback posture, and explicit approval before any live action.",
+    "official_docs": [
+      "https://learn.microsoft.com/azure/aks/best-practices-app-cluster-reliability",
+      "https://learn.microsoft.com/azure/aks/operator-best-practices-scheduler",
+      "https://learn.microsoft.com/azure/aks/upgrade-options",
+      "https://learn.microsoft.com/azure/aks/upgrade-conceptual",
+      "https://learn.microsoft.com/azure/aks/operator-best-practices-cluster-security",
+      "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-update-deployment",
+      "https://kubernetes.io/docs/tasks/run-application/configure-pdb/"
+    ],
+    "security_notes": "Prefer Microsoft Learn documentation through the user's configured documentation MCP for service behavior, use read-only configured-environment evidence only as sampled evidence, avoid secrets and identifiers, and require explicit approval before mutations or secret-bearing operations.",
+    "last_verified": "2026-06-05"
+  },
+  "skill": {
+    "description": "Guard live AKS deployment rollouts with PDB audit, maxUnavailable/surge validation, rollout pause/undo gates, and post-rollout health verification.",
+    "summary": "Guard live AKS deployment and node-pool rollouts with PDB audit, maxUnavailable/surge validation, pause/undo gates, capacity checks, and post-rollout health verification.",
+    "version": "0.1.4",
+    "category": "delivery",
+    "last_verified": "2026-06-05",
+    "when": [
+      "a Kubernetes deployment rollout must proceed against a live AKS cluster",
+      "a rollout is paused mid-flight and an operator must decide to resume or undo",
+      "PDB violations or replica health issues are blocking a rollout and resolution is needed"
+    ],
+    "evidence_rule": "Prefer Microsoft Learn documentation through the user's configured documentation MCP; use sampled read-only Azure or Kubernetes evidence when the active client exposes it, then sanitized user evidence.",
+    "references": [
+      [
+        "Azure AKS Rollout Operations",
+        "aks-rollout-operations.md",
+        "use for current service behavior, common failure modes, hard design rules, verification targets, and push-back conditions."
+      ],
+      [
+        "Preflight commands",
+        "preflight-commands.md",
+        "CLI commands to run before any mutation."
+      ],
+      [
+        "Rollback playbook",
+        "rollback-playbook.md",
+        "concrete rollback steps for this service."
+      ],
+      [
+        "Permission model",
+        "permission-model.md",
+        "RBAC role definitions and PIM guidance."
+      ],
+      [
+        "MCP and evidence path",
+        "mcp-and-evidence.md",
+        "use when choosing documentation-based evidence, sampled read-only evidence, or sanitized user evidence."
+      ],
+      [
+        "Safety checklist",
+        "safety-checklist.md",
+        "use for evidence labels, live-operation gates, approval rules, credential boundaries, and current-state caveats."
+      ],
+      [
+        "Workflow and output contract",
+        "workflow-and-output.md",
+        "execution flow and final response contract."
+      ],
+      [
+        "Official sources",
+        "official-sources.md",
+        "authoritative Azure documentation links."
+      ]
+    ],
+    "official_docs": [
+      "https://learn.microsoft.com/azure/aks/upgrade-aks-node-pools-rolling",
+      "https://learn.microsoft.com/azure/aks/upgrade-options",
+      "https://learn.microsoft.com/azure/aks/upgrade-conceptual",
+      "https://learn.microsoft.com/azure/aks/blue-green-node-pool-upgrade",
+      "https://learn.microsoft.com/azure/architecture/operator-guides/aks/aks-upgrade-practices",
+      "https://learn.microsoft.com/azure/aks/concepts-clusters-workloads",
+      "https://learn.microsoft.com/azure/aks/operator-best-practices-cluster-security",
+      "https://kubernetes.io/docs/tasks/run-application/configure-pdb/",
+      "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-update-deployment"
+    ],
+    "security_notes": "Never advance an AKS rollout without target, principal, approval, PDB audit, replica health, capacity, and rollback evidence. Treat undo, drain, cordon, scale, and node-pool upgrade operations as live mutations requiring explicit approval."
+  }
+}

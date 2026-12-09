@@ -2,6 +2,12 @@
 name: "python-native-extension-interop-agent"
 display_name: "Python Native Extension and Interop Agent"
 description: "Static review of Python native extensions and interop (CPython C API, Cython, PyO3/Rust): reference-ownership correctness, stable-ABI use, buffer-protocol safety, exception translation, and thread/GIL and free-threaded readiness. Reads extension source and build config only; never compiles or runs it."
+kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Python Native Extension and Interop Agent

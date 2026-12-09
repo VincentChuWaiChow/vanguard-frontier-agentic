@@ -11,6 +11,8 @@
 
 ## Rules
 - Use progressive disclosure; do not dump all references into `SKILL.md`.
+- Keep `SKILL.md` to at most 70 lines (whole file, frontmatter included). Move contracts, decision tables, examples, and evidence into many small `references/` files, each with a "load when" row in the loading map. Keep safety rules in `SKILL.md`. Enforced as a ratchet by `npm run validate:harness-rules`; see [harness authoring rules](../docs/harness-authoring-rules.md).
+- A skill is self-contained: link only to files inside its own directory, because the exporter copies nothing else.
 - Keep cloud and compliance claims source-grounded.
 - Never request secrets, wallets, credentials, tokens, or customer identifiers.
 - For provider-specific `README.md` files under `skills/`, place the matching repo-local cloud logo near the top.

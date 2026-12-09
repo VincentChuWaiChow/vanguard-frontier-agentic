@@ -9,3 +9,6 @@ developer_instructions = "Load and follow the bound `huawei-geminidb-architect` 
 [[skills.config]]
 path = "skills/huawei/huawei-geminidb-architect/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

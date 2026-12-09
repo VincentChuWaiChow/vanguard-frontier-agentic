@@ -2,7 +2,6 @@ name = "kyverno_control_evidence_agent"
 description = "Quantify Kyverno control coverage from supplied inventories, PolicyReports, exception lists, admission metrics and event streams. Use for coverage percentages, compliance assertions, empty or stale reports, excluded workloads, blocked-request counts, evidence packs and pilot business measures. Not for designing the policy, diagnosing a webhook incident or approving exceptions."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 # Kyverno Control Evidence Agent
@@ -41,8 +40,10 @@ Return a board outcome (`supported`, `conditional`, `blocked`, `indeterminate`) 
 
 - Why a cohort has no results goes to `kyverno-policy-review-agent` (matching) or `kyverno-admission-reliability-agent` (controller health).
 - Route explicit live change requests to `kubernetes-live-admission-policy-guard-agent` with target, diff, blast radius, rollback and verification plan; never auto-dispatch it or create a competing live operator.
-
 """
+
+[features]
+shell_tool = false
 
 [[skills.config]]
 path = "skills/kyverno/kyverno-control-evidence/SKILL.md"

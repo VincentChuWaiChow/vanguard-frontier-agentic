@@ -68,3 +68,6 @@ enabled = true
 [[skills.config]]
 path = "skills/cross-functional/legal-hr-risk-taxonomy/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

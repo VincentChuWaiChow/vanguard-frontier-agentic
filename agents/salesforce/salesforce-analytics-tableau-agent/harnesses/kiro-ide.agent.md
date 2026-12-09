@@ -9,6 +9,8 @@ keywords:
   - kpi-governance
   - einstein-discovery
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Analytics and Tableau Agent

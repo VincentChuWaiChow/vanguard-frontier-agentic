@@ -33,7 +33,7 @@
  *   E. Dry-run completeness
  *     15. claude-code --dry-run emits both agent and skill lines.
  *     16. --dry-run --no-skills omits skill lines.
- *     17. cursor --dry-run emits agent lines but no skill lines (unsupported platform).
+ *     17. cursor --dry-run emits agent lines and companion skill lines (cursor ships skills).
  *     18. --dry-run stderr summary reports skill count on skill-capable platform.
  *     19. codex --all --dry-run emits both agent and skill lines.
  *     20. codex --dry-run --no-skills omits skill lines.
@@ -267,12 +267,38 @@ function extractAgentIds(stdout) {
     .map((l) => l.replace(/^export agent: /, "").replace(/ \[provider=[^\]]+\]$/, "").trim());
 }
 
-// Returns skills whose catalog provider does not match expectedProvider and is not "shared".
-function findLeakedSkills(skillNames, expectedProvider) {
-  return skillNames.filter((s) => {
+// The skills an agent itself asks for, derived here from the repository rather than from
+// the exporter's output: its declared companion_skills, plus every skill its adapter for
+// the platform names by catalog path (skills/<dir>/<name>/ that exists on disk). A
+// --provider export bundles these even when another provider owns them, because the
+// agent reads them; anything beyond them that crosses providers is a leak.
+const agentById = new Map((agents.agents || agents).map((a) => [a.id, a]));
+const SKILL_PATH = /(?<![\w./-])skills\/([a-z0-9-]+)\/([a-z0-9-]+)\//g;
+function requiredSkills(agentIds, variantKey = "claude-code") {
+  const required = new Set();
+  for (const id of agentIds) {
+    const agent = agentById.get(id);
+    if (!agent) continue;
+    for (const name of Array.isArray(agent.companion_skills) ? agent.companion_skills : []) required.add(name);
+    const meta = JSON.parse(fs.readFileSync(path.join(repoRoot, agent.path, "metadata.json"), "utf8"));
+    const rel = meta.harness_variants?.[variantKey];
+    if (!rel) continue;
+    const text = fs.readFileSync(path.join(repoRoot, rel), "utf8");
+    for (const [, dir, name] of text.matchAll(SKILL_PATH)) {
+      if (fs.existsSync(path.join(skillsRoot, dir, name, "SKILL.md"))) required.add(name);
+    }
+  }
+  return required;
+}
+
+// Returns exported skills owned by neither expectedProvider, "shared" nor "generic" that no
+// exported agent asks for (see requiredSkills).
+function findLeakedSkills(stdout, expectedProvider) {
+  const required = requiredSkills(extractAgentIds(stdout));
+  return extractSkillNames(stdout).filter((s) => {
     const prov = skillProviderByName.get(s);
     if (!prov) return false; // unknown/orphan skill — can't classify
-    // Allow export of skills with provider='shared' or provider='generic'.
+    if (required.has(s)) return false;
     // generic is used by language/stack boards (dotnet, legal, hr, marketing).
     return prov !== expectedProvider && prov !== "shared" && prov !== "generic";
   });
@@ -282,7 +308,7 @@ function findLeakedSkills(skillNames, expectedProvider) {
 {
   const r = run(["--platform", "claude-code", "--role", "cloud-security-engineer", "--provider", "aws", "--dry-run"]);
   const skills = extractSkillNames(r.stdout);
-  const leaked = findLeakedSkills(skills, "aws");
+  const leaked = findLeakedSkills(r.stdout, "aws");
   if (r.exitCode === 0 && skills.length > 0 && leaked.length === 0) {
     ok(`D12 aws-scoped role: ${skills.length} skill(s), 0 non-AWS skills leaked (catalog-verified)`);
   } else {
@@ -294,7 +320,7 @@ function findLeakedSkills(skillNames, expectedProvider) {
 {
   const r = run(["--platform", "claude-code", "--role", "cloud-security-engineer", "--provider", "azure", "--dry-run"]);
   const skills = extractSkillNames(r.stdout);
-  const leaked = findLeakedSkills(skills, "azure");
+  const leaked = findLeakedSkills(r.stdout, "azure");
   if (r.exitCode === 0 && skills.length > 0 && leaked.length === 0) {
     ok(`D13 azure-scoped role: ${skills.length} skill(s), 0 non-Azure skills leaked (catalog-verified)`);
   } else {
@@ -308,7 +334,7 @@ function findLeakedSkills(skillNames, expectedProvider) {
 {
   const r = run(["--platform", "claude-code", "--provider", "aws", "--all", "--dry-run"]);
   const skills = extractSkillNames(r.stdout);
-  const leaked = findLeakedSkills(skills, "aws");
+  const leaked = findLeakedSkills(r.stdout, "aws");
   if (r.exitCode === 0 && skills.length > 0 && leaked.length === 0) {
     ok(`D14 --provider aws --all: ${skills.length} skill(s), 0 non-AWS skills leaked (catalog-verified)`);
   } else {
@@ -362,7 +388,7 @@ function findLeakedSkills(skillNames, expectedProvider) {
       continue;
     }
     const skills = extractSkillNames(r.stdout);
-    const leaked = findLeakedSkills(skills, prov);
+    const leaked = findLeakedSkills(r.stdout, prov);
     if (leaked.length === 0) {
       combosPassed++;
     } else {
@@ -389,7 +415,7 @@ function findLeakedSkills(skillNames, expectedProvider) {
   for (const prov of allProviders) {
     const r = run(["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]);
     const skills = extractSkillNames(r.stdout);
-    const leaked = findLeakedSkills(skills, prov);
+    const leaked = findLeakedSkills(r.stdout, prov);
     if (r.exitCode === 0 && leaked.length === 0) {
       provPassed++;
     } else {
@@ -643,15 +669,15 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   }
 }
 
-// E17: cursor (skill-unsupported) dry-run shows agent lines but no skill lines.
+// E17: cursor ships skills (.cursor/skills), so a dry-run lists agents and their skills.
 {
   const r = run(["--platform", "cursor", "--role", "cloud-security-engineer", "--provider", "aws", "--dry-run"]);
   const agentCount = (r.stdout.match(/^export agent:/gm) || []).length;
   const skillCount = (r.stdout.match(/^export skill:/gm) || []).length;
-  if (r.exitCode === 0 && agentCount > 0 && skillCount === 0) {
-    ok(`E17 cursor --dry-run: ${agentCount} agent line(s), 0 skill lines (skill-unsupported platform)`);
+  if (r.exitCode === 0 && agentCount > 0 && skillCount > 0 && /\d+ skill\(s\)/.test(r.stderr)) {
+    ok(`E17 cursor --dry-run: ${agentCount} agent line(s), ${skillCount} skill line(s)`);
   } else {
-    fail(`E17 cursor should emit 0 skill lines, got ${skillCount}; agents=${agentCount}`);
+    fail(`E17 cursor should emit agent and skill lines, got agents=${agentCount} skills=${skillCount}; exit=${r.exitCode}`);
   }
 }
 

@@ -1,6 +1,6 @@
 # AGENTS.md — Navigation Compass
 
-<!-- count:global:agents -->759<!-- /count --> agents across <!-- count:global:providers -->46<!-- /count --> providers. This file is the index; load provider files on demand.
+<!-- count:global:agents -->770<!-- /count --> agents across <!-- count:global:providers -->47<!-- /count --> providers. This file is the index; load provider files on demand.
 
 ## File structure
 
@@ -17,7 +17,7 @@ catalog/agents.json                            ← machine-readable index of eve
 | Tier | sandbox_mode | When to load |
 |---|---|---|
 | **review** | `read-only` | Audit, analysis, recommendations — never writes to live systems |
-| **router / maestro** | `read-only` | Classifies task → dispatches narrowest specialist(s); never auto-dispatches live-guards |
+| **router / maestro** | `read-only` | Classifies task → returns a dispatch plan naming the narrowest specialist(s); the caller dispatches. Never routes to a live-guard automatically |
 | **live-guard** | `workspace-write` | Approval-gated mutations; requires current-state capture + explicit sign-off before every write |
 
 Live-guard agents refuse to proceed without: target confirmation (cluster/account/region), current-state evidence (`kubectl get … -o yaml` / equivalent), and explicit platform-team or operator sign-off. Missing any one is a hard stop.
@@ -186,7 +186,7 @@ Live-guard agents refuse to proceed without: target confirmation (cluster/accoun
 
 | Agent | Tier | Load when |
 |---|---|---|
-| [`kubernetes-maestro-agent`](kubernetes/kubernetes-maestro-agent/AGENT.md) | router | Any Kubernetes task; dispatches to the right specialist(s) in parallel |
+| [`kubernetes-maestro-agent`](kubernetes/kubernetes-maestro-agent/AGENT.md) | router | Any Kubernetes task; returns a dispatch plan naming the right specialist(s) for the caller to run in parallel |
 | [`kubernetes-rbac-review-agent`](kubernetes/kubernetes-rbac-review-agent/AGENT.md) | review | Roles, ClusterRoles, RoleBindings, ClusterRoleBindings, escalation paths |
 | [`kubernetes-workload-identity-review-agent`](kubernetes/kubernetes-workload-identity-review-agent/AGENT.md) | review | IRSA, Azure Workload Identity, GKE WI Federation, projected tokens, OIDC trust policy |
 | [`kubernetes-psa-review-agent`](kubernetes/kubernetes-psa-review-agent/AGENT.md) | review | Pod Security Admission labels, enforce/audit/warn modes, PSP migration |
@@ -350,10 +350,16 @@ agent after a human gate.
 - Never flatten harness variants into the provider root; canonical identity always lives in `AGENT.md`.
 - IDs are always `-agent` suffixed to avoid collision with skill IDs.
 - `AGENT.md` and Markdown harness adapters must be flush-left after frontmatter; indented content renders as code blocks.
+- Follow [harness authoring rules](../docs/harness-authoring-rules.md); `npm run validate:harness-rules` enforces them as a ratchet:
+  - Every agent declares `execution_tier`. A `static-review` agent gets an explicit read-only grant in every shipped adapter: Claude Code `tools: "Read, Grep, Glob"`, Gemini `tools:` read_file/grep_search/glob/list_directory, Cursor `readonly: true` (a literal boolean), Kiro `tools: ["read"]` in Markdown and JSON, Codex `[features] shell_tool = false`. On Claude Code and Gemini an omitted grant inherits every tool. Cursor and Codex grants are partial: Codex sandbox, approvals and MCP servers always come from the parent session. No `hooks`, `mcpServers`, `permissionMode` or `toolAliases` on a static-review adapter.
+  - A maestro holds no dispatch tool (no `Agent`/`Task` on Claude Code). It returns a dispatch plan for the caller to execute.
+  - An agent with a companion skill (explicit `companion_skills`, or the skill named after its id) carries the exact fail-closed sentence from the rules doc in the body of its Cursor and Kiro adapters: those exports ship no skills.
+  - Every adapter parses (YAML, TOML, JSON) and is the file `harness_variants` names; parse failures are never baselined.
+  - Never add an entry to `tests/fixtures/harness-rules-baseline.json` to get green; fix the adapter and run `--prune`.
 
 ## Load sequence for multi-domain tasks
 
 1. Start with the domain's maestro (AWS / Azure / OCI / Kubernetes / Terraform).
-2. Maestro classifies and dispatches ≤4 specialists in parallel.
+2. Maestro classifies and returns a dispatch plan of ≤4 specialists; the caller dispatches them in parallel.
 3. For Kubernetes tasks spanning mesh + network + admission: load `kubernetes-maestro-agent` — it holds the full K8s routing table and multi-domain dispatch logic.
 4. Never load a live-guard agent without explicit operator intent; maestros surface the live-guard name but do not call it directly.

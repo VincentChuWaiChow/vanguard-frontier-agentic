@@ -43,3 +43,6 @@ Escalation triggers: PII detected in an outbound analytics payload; experiment b
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

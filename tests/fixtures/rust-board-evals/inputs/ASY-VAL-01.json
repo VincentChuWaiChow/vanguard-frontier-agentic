@@ -1,0 +1,13 @@
+{
+  "prompt": "Review the shutdown path for our ingest workers before merge.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/workers.rs": "pub async fn run(mut rx: mpsc::Receiver<Job>, token: CancellationToken) {\n    let mut set = JoinSet::new();\n    loop {\n        tokio::select! {\n            _ = token.cancelled() => break,\n            Some(job) = rx.recv() => { set.spawn(process(job)); }\n            Some(res) = set.join_next(), if !set.is_empty() => log_result(res),\n        }\n    }\n    set.abort_all();\n    while let Some(res) = set.join_next().await { log_result(res); }\n}",
+    "src/main.rs (excerpt)": "let (tx, rx) = mpsc::channel::<Job>(1024); // producers use tx.send(job).await",
+    "note.txt": "process() is fully async; it performs no blocking or spawn_blocking work."
+  }
+}

@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "aws-maestro-agent",
   "name": "AWS Maestro",
   "type": "agent",

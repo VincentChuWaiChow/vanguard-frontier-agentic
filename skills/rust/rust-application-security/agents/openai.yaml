@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Application Security"
+  short_description: "Where authority comes from on each request path, which boundary enforces it, whether any attacker-controlled value can widen what a request touches, whether every input has a budget at every stage, and whether any secret can reach a log, error, panic, or response."
+  default_prompt: "Use $rust-application-security to review this Rust service for application security; build the threat-to-control map covering authorization and tenant scoping, path, subprocess, and SSRF boundaries, input budgets, and secret exposure, with a negative test per control."
+policy:
+  allow_implicit_invocation: true

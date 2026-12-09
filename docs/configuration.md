@@ -16,7 +16,7 @@ The `package.json` defines all build, validation, and generation commands.
 
 ### Validation Gates (run via `npm run validate`)
 
-These <!-- count:global:gates -->42<!-- /count --> `validate:*` gates run sequentially in CI and must all pass, in the order `npm run validate` invokes them (the table also lists `manifest:check`, which runs in the same sequence but is not a `validate:*` script):
+These <!-- count:global:gates -->44<!-- /count --> `validate:*` gates run sequentially in CI and must all pass, in the order `npm run validate` invokes them (the table also lists `manifest:check`, which runs in the same sequence but is not a `validate:*` script):
 
 | # | Script | Command | Purpose |
 |---|--------|---------|---------|
@@ -81,7 +81,7 @@ These <!-- count:global:gates -->42<!-- /count --> `validate:*` gates run sequen
 | `test:marketplace-validators` | Marketplace validator unit tests |
 | `test:copilot-bundling` | Copilot skill bundling tests |
 | `test:gemini-bundling` | Gemini skill bundling tests |
-| `test:cursor-kiro-notices` | Cursor/Kiro notice export tests |
+| `test:skill-references` | Exported agents name the skills the export installed (Kiro also as `skill://` resources) |
 | `test:codex-plugin-marketplace-install` | Codex install path tests |
 
 ### Lint Scripts

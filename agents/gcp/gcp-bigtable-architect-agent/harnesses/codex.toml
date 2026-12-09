@@ -9,3 +9,6 @@ developer_instructions = "Load and follow the bound `gcp-bigtable-architect` ski
 [[skills.config]]
 path = "skills/gcp/gcp-bigtable-architect/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

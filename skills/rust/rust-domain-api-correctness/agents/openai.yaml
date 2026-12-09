@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Domain API Correctness"
+  short_description: "Which domain invariants, numeric boundaries, state transitions, error and retry semantics, and public API and serialization contracts must hold, how each is carried by the types or checked at runtime, and whether a change preserves them for every external consumer."
+  default_prompt: "Use $rust-domain-api-correctness to review this Rust domain model and public API for invariants, numeric boundaries and overflow, retry semantics, SemVer impact on external consumers, and serialization compatibility with unknown variants."
+policy:
+  allow_implicit_invocation: true

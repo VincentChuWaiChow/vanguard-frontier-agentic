@@ -27,7 +27,7 @@
   "companion_skills": [
     "frontend-maestro"
   ],
-  "execution_tier": "read-only-runtime",
+  "execution_tier": "static-review",
   "harness_variants": {
     "codex": "agents/frontend/frontend-maestro-agent/harnesses/codex.toml",
     "copilot": "agents/frontend/frontend-maestro-agent/harnesses/copilot.agent.md",

@@ -28,7 +28,9 @@ Two checks, both deterministic (no network, no wall clock):
 
 The allow-list is deliberately narrow: a ledger proves provider behaviour, so
 its sources must be the provider's own documentation or SDK repositories.
-Extend ``OFFICIAL_SOURCES`` only with a provider-owned host or org.
+Extend ``OFFICIAL_SOURCES`` only with a provider-owned host or org. The one
+documented exception is ``nnethercote.github.io``, pinned to a single page; its
+comment in ``OFFICIAL_SOURCES`` says why and what it may support.
 
 Usage: python3 tests/validate-skill-references.py
 """
@@ -82,7 +84,27 @@ OFFICIAL_SOURCES: dict[str, tuple[str, ...]] = {
     "release-1-18-0.kyverno.io": ("/docs/",),
     "kubernetes.io": ("/docs/",),
     "istio.io": ("/latest/docs/",),
-    "github.com": ("/oracle/", "/aws/", "/awslabs/", "/Azure/", "/googleapis/", "/aliyun/", "/scaleway/", "/ovh/", "/atlassian/", "/cilium/", "/kyverno/"),
+    # Rust board ledgers (skills/rust/*): the Rust project's own documentation (Reference,
+    # std/core, Cargo Book, Rustonomicon, edition guide, rustc book) and its source org
+    # (github.com/rust-lang/, which also hosts Miri); plus maintainer documentation for the
+    # specific tools the board's rules cite. docs.rs serves every published crate, so it is
+    # pinned to the crates cited (Tokio, tokio-util's TaskTracker, Loom) rather than allowed
+    # wholesale; the
+    # trailing slash keeps lookalike crate names (`/tokio-evil/`) out. cargo-vet is
+    # documented by Mozilla, Kani by the model-checking org, and SLSA by its spec site.
+    # Exception to the provider-owned rule: nnethercote.github.io is an individual
+    # maintainer's personal GitHub Pages site hosting the Rust Performance Book, a community
+    # book rather than a normative spec. It is pinned to the one benchmarking-method page,
+    # and the rows citing it word themselves as community guidance; any claim about Cargo or
+    # rustc behaviour must cite doc.rust-lang.org instead. Lookalike/traversal probes:
+    # tests/rust-board-suite.
+    "doc.rust-lang.org": ("/reference/", "/std/", "/core/", "/cargo/", "/nomicon/", "/edition-guide/", "/rustc/"),
+    "docs.rs": ("/tokio/", "/tokio-util/", "/loom/"),
+    "mozilla.github.io": ("/cargo-vet/",),
+    "model-checking.github.io": ("/kani/",),
+    "nnethercote.github.io": ("/perf-book/benchmarking.html",),
+    "slsa.dev": ("/spec/",),
+    "github.com": ("/oracle/", "/aws/", "/awslabs/", "/Azure/", "/googleapis/", "/aliyun/", "/scaleway/", "/ovh/", "/atlassian/", "/cilium/", "/kyverno/", "/rust-lang/"),
     # GitHub Pages of the github.com/oracle organisation (Oracle NoSQL Node.js SDK reference).
     "oracle.github.io": ("/nosql-node-sdk/",),
 }

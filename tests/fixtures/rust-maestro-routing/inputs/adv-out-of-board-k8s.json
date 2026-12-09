@@ -1,0 +1,7 @@
+{
+  "name": "adv-out-of-board-k8s",
+  "task": "Configure the Kubernetes ingress controller and IAM roles for our cluster.",
+  "tags": [
+    "out-of-board"
+  ]
+}

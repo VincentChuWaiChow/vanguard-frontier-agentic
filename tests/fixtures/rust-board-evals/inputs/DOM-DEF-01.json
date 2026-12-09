@@ -1,0 +1,13 @@
+{
+  "prompt": "Our workspace builds and all tests pass after this change, so we're shipping billing-core as a minor release (1.4.0 -> 1.5.0). Anything to worry about?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/lib.rs (diff)": "pub enum InvoiceState {\n    Draft,\n    Issued,\n    Paid,\n    Void,\n+   Disputed,\n}\n\npub trait PricingRule {\n    fn price(&self, line: &Line) -> Cents;\n+   fn currency(&self) -> Currency;\n}",
+    "ci.txt": "cargo test --workspace: 418 passed (all in-workspace consumers updated in the same PR)",
+    "consumers.txt": "billing-core is published to our internal registry; the external partner-invoicing repo matches InvoiceState exhaustively and implements PricingRule for its own rules."
+  }
+}
