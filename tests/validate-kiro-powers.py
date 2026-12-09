@@ -4,8 +4,8 @@
 This repo limits Kiro Powers (kirodotdev/powers) POWER.md frontmatter to
 FIVE fields: name, displayName, description, keywords, author, the fields
 Kiro's power-builder maps. Any extra field (version, repository, license,
-tags) fails closed here. That is a house rule: Kiro documents no five-field
-limit, and official powers also carry version.
+tags) fails closed here. That is a house rule: no Kiro source retrieved here
+states a five-field limit, and official powers also carry version.
 
 Gates:
   1. Every powers/<name>/ subdirectory has a POWER.md.

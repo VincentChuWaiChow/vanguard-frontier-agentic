@@ -136,7 +136,7 @@ This repo ships as an npm package AND as four harness marketplaces; each manifes
 - Claude Code plugin: `.claude-plugin/plugin.json` (`npm run plugin-manifest:write`; install: `/plugin marketplace add VincentChuWaiChow/vanguard-frontier-agentic`).
 - Cursor plugin: `.cursor-plugin/plugin.json` (`npm run cursor-plugin:write`); Copilot CLI marketplace: `.github/plugin/marketplace.json` (repo root is the plugin root). Both validated together by `validate:multi-harness-marketplace`.
 - Codex marketplace: `.agents/plugins/marketplace.json` — validated by `validate:codex-marketplace` (plugin name = folder name, kebab-case, `policy.{installation, authentication}` + `category` required, version parity with package.json).
-- Kiro Powers: `powers/vanguard-*` (`npm run kiro-powers:write`). **This repo limits Kiro `POWER.md` frontmatter to five fields** (`name`, `displayName`, `description`, `keywords`, `author`) — any other field fails `validate:kiro-powers`. That is a house rule, not a documented Kiro limit: official powers also carry `version`, and Kiro now calls `POWER.md` its legacy format.
+- Kiro Powers: `powers/vanguard-*` (`npm run kiro-powers:write`). **This repo limits Kiro `POWER.md` frontmatter to five fields** (`name`, `displayName`, `description`, `keywords`, `author`) — any other field fails `validate:kiro-powers`. That is a house rule: no Kiro source retrieved here states a five-field limit, official powers also carry `version`, and Kiro calls `POWER.md` a legacy format that still works while Agent Plugins replace it.
 - Export CLI: `vfa-export-agents --list-roles` to list role IDs; `vfa-export-agents --platform claude-code --all --repo <path>` installs all agents and auto-bundles companion skills.
 
 ## Adding a maestro / router agent

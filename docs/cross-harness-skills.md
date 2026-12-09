@@ -130,8 +130,9 @@ The conclusion up front:
   read its skill's path.
 - Export target, if enabled: `.cursor/skills/<skill-id>/`, with the agent's
   skill path rewritten to match.
-- Sources: Cursor docs, "Agent Skills" <https://cursor.com/docs/skills> and
-  "Rules" <https://cursor.com/docs/rules>, retrieved through Context7.
+- Sources: Cursor docs, "Agent Skills" <https://cursor.com/docs/skills>,
+  retrieved through Context7. The Rules facts are from the 2026-05-05 review of
+  <https://cursor.com/docs/rules> and were not re-checked.
 
 ### Kiro — native Agent Skills (re-checked 2026-12-09)
 

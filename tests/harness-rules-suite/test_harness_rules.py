@@ -157,6 +157,11 @@ class Grants(Synthetic):
             ("kiro-ide.agent.md", FM.format('tools:\n  - read\nincludePowers: "false"\n',
                                             SENTENCE),
              "key:includePowers"),
+            ("kiro-ide.agent.md", FM.format("tools:\n  - read\nincludeMcpJson: true\n", SENTENCE),
+             "key:includeMcpJson"),
+            ("kiro-cli.agent.json", json.dumps({"tools": ["read"], "prompt": SENTENCE,
+                                                "includePowers": "false"}),
+             "key:includePowers"),
         ]
         for fname, text, code in cases:
             with self.subTest(fname=fname, code=code):
@@ -164,7 +169,7 @@ class Grants(Synthetic):
                 self.assertIn(f"HR-GRANT a-agent/{fname}: {code}: violation not in baseline",
                               self.errors())
 
-    def test_kiro_inclusion_switches_pass_only_when_false(self):
+    def test_kiro_inclusion_switches_set_to_false_pass(self):
         self.agent("a-agent", **{
             "kiro-cli.agent.json": json.dumps({"tools": ["read"], "prompt": SENTENCE,
                                                "includeMcpJson": False,

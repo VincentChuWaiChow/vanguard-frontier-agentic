@@ -67,7 +67,8 @@ A `static-review` adapter also carries no key that adds tools, runs commands or 
 permission checks outside its grant. The gate rejects:
 
 - **Claude Code:** `hooks`, `mcpServers`, `permissionMode` and `memory`. With `memory`
-  set, "it also gets Read, Write, and Edit", even when `tools` lists them
+  set, "it also gets Read, Write, and Edit", even when an explicit `tools` list leaves them
+  out
   ([tools reference](https://code.claude.com/docs/en/tools-reference)). The field has no effect
   when the user turns auto memory off, which the adapter cannot control. Plugin installs ignore
   the first three keys but honour `memory`; an agent exported to `.claude/agents/` honours all
@@ -86,17 +87,15 @@ permission checks outside its grant. The gate rejects:
   and that CLI V3 no longer applies
   ([configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/)).
 
-Codex is not on the list. Its documentation says that "other session settings, including
-`sandbox_mode`, `approval_policy`, `model_provider`, and `mcp_servers`", do not override the
-parent when placed in a custom agent file.
+Codex is not on the list. Its documentation says: "Other session settings, including
+`sandbox_mode`, `approval_policy`, `model_provider`, and `mcp_servers`, don't override the
+parent configuration when placed in a custom agent file."
 
 | ID | Harness | Required grant | Evidence |
 |---|---|---|---|
 | HR-GRANT-CC | Claude Code | `tools:` drawn from `Read, Grep, Glob, WebFetch, WebSearch` | Documented fact: an omitted `tools` field "inherits every tool available to subagents" ([sub-agents](https://code.claude.com/docs/en/sub-agents)) |
 | HR-GRANT-GEM | Gemini CLI | `tools:` drawn from `read_file, grep_search, glob, list_directory` | Documented fact: "If omitted, it inherits all tools from the parent session" ([subagents](https://geminicli.com/docs/core/subagents/)). The four names are listed with kind `Read` or `Search` in the [tools reference](https://geminicli.com/docs/reference/tools/). Other tool names are added only with a cited source |
-| HR-GRANT-CX | Codex | `[features]` with `shell_tool = false`. Never rely on `sandbox_mode` | **Partial.** Documented fact: "To reduce a custom agent's capabilities, set supported feature keys to `false`", and `features.shell_tool` is one of them. That removes the shell tool only: in
-the Codex source (`spec_plan.rs`) the `apply_patch` edit tool is registered by model, not by
-`shell_tool`, so file edits stay possible unless the parent session is read-only. "Subagents inherit the parent turn's current sandbox and approval settings", MCP servers come from the parent too, and agent instructions "don't create a separate read-only sandbox" ([subagents](https://developers.openai.com/codex/subagents), which now redirects to learn.chatgpt.com) |
+| HR-GRANT-CX | Codex | `[features]` with `shell_tool = false`. Never rely on `sandbox_mode` | **Partial.** Documented fact: "To reduce a custom agent's capabilities, set supported feature keys to `false`", and `features.shell_tool` is one of them. That removes the shell tool only: in the Codex source (`spec_plan.rs`) the `apply_patch` edit tool is registered by model, not by `shell_tool`, so file edits stay possible unless the parent session is read-only. "Subagents inherit the parent turn's current sandbox and approval settings", MCP servers come from the parent too, and agent instructions "don't create a separate read-only sandbox" ([subagents](https://developers.openai.com/codex/subagents), which now redirects to learn.chatgpt.com) |
 | HR-GRANT-CUR | Cursor | `readonly: true`, as a YAML boolean. The string `"true"` fails, and so do YAML 1.1 forms such as `yes` and `on` | **Partial.** Documented fact: `readonly` is an optional boolean that defaults to `false`; `true` means "restricted write permissions (no file edits, no state-changing shell commands)". "Subagents inherit all tools from the parent, including MCP tools from configured servers" ([subagents](https://cursor.com/docs/subagents), retrieved through Context7 on 2026-12-09; the live URL now redirects to docs.grok.com). So an omitted `readonly` leaves every parent tool, with write access. The docs do not say that `readonly: true` removes inherited MCP tools, so the grant stays partial |
 | HR-GRANT-KIRO | Kiro | `tools:` drawn from `read, web` in both adapters (`kiro-ide.agent.md` frontmatter and `kiro-cli.agent.json`). Never `write`, `shell`, `subagent`, `@builtin` or `*` | Documented fact: `tools` "lists all tools that the agent can potentially use" ([configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/)). Documented fact: agent files come in JSON and Markdown, and "Both support identical fields" ([custom agents](https://kiro.dev/docs/custom-agents/)). Not verified: what an omitted field grants, and Markdown parity in a live install. So the rule requires the field in both. ADR 0006 calls the Cilium board's Kiro adapters prompt-only; that remains true of adapters without `tools` |
 | HR-GRANT-COP | Copilot | `tools:` read and search aliases only | Gated by `validate:agent-tool-tiers` |
@@ -120,7 +119,7 @@ but a static-review Gemini adapter that lists either fails until one is added wi
 | HR-MODEL | Never hand-edit `model`, `model_reasoning_effort`, `model_provider` or `effort` lines. Set them in `catalog/model-policy.json` and run `npm run model-policy:apply`. | gated by `validate:model-policy` |
 | HR-ID | Agent and skill ids are slugs (`[a-z0-9][a-z0-9-]*`). A skill category is read from the enum in `schemas/skill.frontmatter.schema.json`, never retyped. A generator rejects any other value before it writes a path. | Ids: `validate:catalog`. Skill name: `validate:skill-schema`. Generator rejection: only in `scripts/gen_rust_agents.py` |
 | HR-EVAL | An eval input holds only what the agent would see: the prompt, the execution context and the supplied evidence. Case ids, agent ids, expected kinds and every other grading label live in the manifest. | The Rust board suite checks that no case id, agent id or expected kind appears in an input; other labels are review |
-| HR-KIRO-POWER | Kiro Power (`POWER.md`) frontmatter has exactly five fields: `name`, `displayName`, `description`, `keywords` and `author`. This is a house rule: those are the fields Kiro's power-builder maps, but Kiro documents no five-field limit and official powers also carry `version`. Kiro now calls `POWER.md` its legacy format, replaced by Agent Plugins ([kirodotdev/powers](https://github.com/kirodotdev/powers)). | gated by `validate:kiro-powers` |
+| HR-KIRO-POWER | Kiro Power (`POWER.md`) frontmatter has exactly five fields: `name`, `displayName`, `description`, `keywords` and `author`. This is a house rule: those are the fields Kiro's power-builder maps ([kirodotdev/powers](https://github.com/kirodotdev/powers)), no Kiro source retrieved here states a five-field limit, and official powers also carry `version`. Kiro calls `POWER.md` its legacy format, being replaced by Agent Plugins; legacy powers continue to work ([create powers](https://kiro.dev/docs/powers/create/)). | gated by `validate:kiro-powers` |
 
 ## Known gaps (not yet fixed)
 
@@ -130,8 +129,8 @@ but a static-review Gemini adapter that lists either fails until one is added wi
   compatibility from `.claude/skills/` and `.codex/skills/`
   ([skills](https://cursor.com/docs/skills)). Kiro loads Agent Skills from `.kiro/skills/`
   ([skills](https://kiro.dev/docs/skills/)), but custom agents do not load skills by default:
-  they list them in `resources` with `skill://` URIs
-  ([context](https://kiro.dev/docs/cli/chat/context.md)). Not verified: whether a Cursor subagent
+  they list them in `resources` with `skill://` URIs (same page; the URI scheme is described
+  in [managing context](https://kiro.dev/docs/cli/chat/context.md)). Not verified: whether a Cursor subagent
   discovers skills on its own, and how either harness treats our `allowed-tools` key. Kiro
   caps `description` at 1024 characters, which some skills exceed. Until the exporter ships
   skills there, HR-SKILL makes the adapters fail closed.

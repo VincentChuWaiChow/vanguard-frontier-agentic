@@ -38877,7 +38877,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "f43ec002879fd7d38e2c6aa8fea89e6e27d811321605fe92fe297f91ad7cd168",
+      "aggregate_sha256": "cf9cfe89968a8d2ac9278ff7110cd455241921950abb8ae3b1e637bf987d2fd5",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -53676,8 +53676,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "b523dece199dad6a14f9daf4aa7e03fca1fa45a6205b2ca2f9f4deb138e08645",
-          "bytes": 17923
+          "sha256": "3db8e7599cd2580988394d2d7b36f87fc437dd345e2bf65158b065c44f226a4b",
+          "bytes": 18253
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -53861,8 +53861,8 @@
         },
         {
           "path": "tests/validate-kiro-powers.py",
-          "sha256": "c119fc20a83ac1cd88393fedf69ce2c9e63cc1882fb5ff2c7afe80495f83acae",
-          "bytes": 8185
+          "sha256": "6ebc5ab70ee2593312dce8e96c463f3efb8e619a02ab9671c2044d104af1a40b",
+          "bytes": 8206
         },
         {
           "path": "tests/validate-links.py",
@@ -54005,8 +54005,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "46545a2109fbdf986dd3c66d89c29ba28d39c2a9c4635c36f37d11dcde601431",
-      "bytes": 26652
+      "sha256": "68afb6d9f18a10caabcd22d030afa9c3b1fda8d596382a596406ea0d34cc1c9e",
+      "bytes": 26722
     },
     {
       "path": "AGENTS.md",
@@ -54029,5 +54029,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "bc6eee6538ca9607fdb6bac8f0a55bcc3e1a0c645cb6dbce6b10a3ccac9e9cef"
+  "aggregate_sha256": "cc1759d3164039934db7344b5c74c8446a40b3ce565e8c13afce3bb38629d9c0"
 }
