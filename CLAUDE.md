@@ -76,6 +76,7 @@ These are the behaviors that make the difference between passable and trustworth
 - If `skills/**` changed intentionally, also refresh `catalog/skill-manifest.json` with `npm run manifest:write`.
 - Every `SKILL.md` must declare an `allowed-tools` field (least-privilege baseline) and conform to `schemas/skill.frontmatter.schema.json`.
 - For agents that have a 1:1 companion skill, declare it explicitly via `companion_skills: [<skill-id>]` in the agent's `metadata.json`.
+- Follow `docs/harness-authoring-rules.md` for every new agent and skill: `SKILL.md` at most 70 lines with detail in `references/`, a declared `execution_tier` on every agent, explicit read-only grants per harness for `static-review` agents, no dispatch tool on a maestro, and a fail-closed line for a missing companion skill. `validate:harness-rules` enforces these as a ratchet over `tests/fixtures/harness-rules-baseline.json`, which may only shrink — never add an entry to go green.
 
 ## Definition of done
 

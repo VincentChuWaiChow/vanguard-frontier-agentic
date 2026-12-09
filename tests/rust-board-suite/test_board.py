@@ -40,10 +40,14 @@ TEN_SECTIONS = [
     "## 9. Recovery implications", "## 10. Sources and evidence limits",
 ]
 SKILL_SECTIONS = [
-    "## Purpose", "## Business Failure This Agent Makes Harder To Ship",
-    "## Trigger conditions", "## Exclusions and handoffs", "## Required inputs",
-    "## Workflow", "## Decision rules", "## Board operating rules",
-    "## Reference loading map", "## Response minimum",
+    "## Purpose", "## Trigger conditions", "## Exclusions and handoffs",
+    "## Workflow", "## Board operating rules", "## Reference loading map",
+]
+# Moved out of SKILL.md (70-line limit, docs/harness-authoring-rules.md HR-SIZE) into the
+# generated references/review-contract.md, which the loading map marks "Always".
+CONTRACT_SECTIONS = [
+    "## Business Failure This Agent Makes Harder To Ship", "## Required inputs",
+    "## Decision rules", "## Response minimum",
 ]
 REQUIRED_SCENARIOS = [f"S{n:02d}" for n in range(1, 20)]  # S20 is the executed export test
 KINDS = {"valid", "defective", "ambiguous", "out-of-scope"}
@@ -134,6 +138,25 @@ ROUTING = _load(ROOT / "scripts" / "gen_rust_routing_fixtures.py", "gen_rust_rou
 VSR = _load(ROOT / "tests" / "validate-skill-references.py", "vsr")
 
 
+# Frontmatter keys that `npm run model-policy:apply` projects into Markdown adapters
+# (HARNESS_CAPABILITIES in scripts/model-policy.mjs). The model-policy gate owns them, so
+# the regeneration check ignores them, as it ignores codex.toml's model lines.
+POLICY_MD_KEYS = {"claude-code.agent.md": ("model", "effort"), "cursor.agent.md": ("model",)}
+
+
+def strip_policy_fields(fname: str, text: str) -> str:
+    """Drop policy-owned lines from a Markdown adapter's frontmatter only."""
+    keys = POLICY_MD_KEYS.get(fname)
+    if not keys or not text.startswith("---\n"):
+        return text
+    end = text.find("\n---", 4)
+    if end < 0:
+        return text
+    head = [ln for ln in text[4:end].split("\n")
+            if not re.match(rf"^({'|'.join(keys)}):", ln)]
+    return "---\n" + "\n".join(head) + text[end:]
+
+
 def agents_data() -> list[dict]:
     return GEN.load_agents()
 
@@ -169,6 +192,7 @@ class ArtifactIntegrity(unittest.TestCase):
                 adir / "harnesses" / "kiro-ide.agent.md": GEN.kiro_ide_md(a),
                 adir / "harnesses" / "kiro-cli.agent.json": GEN.kiro_cli_json(a),
                 sdir / "SKILL.md": GEN.skill_md(a),
+                sdir / "references" / GEN.CONTRACT_FILE: GEN.review_contract_md(a),
                 sdir / "metadata.json": GEN.skill_metadata(a),
                 sdir / "agents" / "openai.yaml": GEN.openai_yaml(a),
             }
@@ -181,8 +205,29 @@ class ArtifactIntegrity(unittest.TestCase):
                         # everything except those policy-owned lines.
                         on_disk = "\n".join(l for l in on_disk.splitlines() if not re.match(
                             r"^(model|model_reasoning_effort|model_provider)\s*=", l)) + "\n"
+                    on_disk = strip_policy_fields(path.name, on_disk)
                     self.assertEqual(on_disk, content if content.endswith("\n") else content + "\n",
                                      "stale; run scripts/gen_rust_agents.py")
+
+    def test_policy_projected_markdown_fields_are_ignored_but_nothing_else(self):
+        a = agents_data()[0]
+        cc = GEN.claude_code_md(a)
+        projected = cc.replace("\n---\n", '\nmodel: "claude-x"\neffort: "high"\n---\n', 1)
+        self.assertNotEqual(projected, cc)
+        self.assertEqual(strip_policy_fields("claude-code.agent.md", projected), cc)
+        cur = GEN.cursor_md(a)
+        self.assertEqual(strip_policy_fields("cursor.agent.md",
+                         cur.replace("\n---\n", '\nmodel: "x"\n---\n', 1)), cur)
+        # Negative probes: Cursor has no effort field, other keys are never stripped, and
+        # a body line that looks like a key is untouched.
+        for fname, text, injected in (
+                ("cursor.agent.md", cur, 'effort: "high"'),
+                ("claude-code.agent.md", cc, 'tools: "Read, Bash"'),
+                ("gemini.agent.md", GEN.gemini_harness(a), 'model: "x"')):
+            bad = text.replace("\n---\n", f"\n{injected}\n---\n", 1)
+            self.assertNotEqual(strip_policy_fields(fname, bad), text, (fname, injected))
+        body = cc + "model: not frontmatter\n"
+        self.assertEqual(strip_policy_fields("claude-code.agent.md", body), body)
 
     def test_every_agent_has_all_harnesses_and_static_tier(self):
         for a in agents_data():
@@ -284,6 +329,20 @@ class ArtifactIntegrity(unittest.TestCase):
             self.assertNotIn(-1, pos, f"{a['id']}: missing section")
             self.assertEqual(pos, sorted(pos), f"{a['id']}: sections out of order")
 
+    def test_skill_entry_points_stay_short_and_load_the_contract_first(self):
+        for a in agents_data():
+            sdir = ROOT / "skills" / "rust" / a["companion_skill"]["id"]
+            text = (sdir / "SKILL.md").read_text()
+            self.assertLessEqual(len(text.splitlines()), 70, a["id"])
+            table = text[text.index("## Reference loading map"):]
+            first_row = [ln for ln in table.splitlines() if ln.startswith("| [")][0]
+            self.assertIn("references/review-contract.md", first_row, a["id"])
+            self.assertIn("Always", first_row, a["id"])
+            contract = (sdir / "references" / "review-contract.md").read_text()
+            pos = [contract.find(h) for h in CONTRACT_SECTIONS]
+            self.assertNotIn(-1, pos, f"{a['id']}: contract section missing")
+            self.assertEqual(pos, sorted(pos), f"{a['id']}: contract sections out of order")
+
     def test_references_are_substantive_and_ten_sectioned(self):
         for a in agents_data():
             sdir = ROOT / "skills" / "rust" / a["companion_skill"]["id"] / "references"
@@ -338,6 +397,10 @@ class ArtifactIntegrity(unittest.TestCase):
                        "Retry", "reconcil", "Waiting stops on time",
                        "Work termination", "abort()` alone is not one"):
             self.assertIn(needle, text, f"worked example lacks: {needle}")
+        corrected = text[text.index("## 6. Corrected"):text.index("## 7.")]
+        code = corrected[corrected.index("```rust"):corrected.index("```", corrected.index("```rust") + 7)]
+        self.assertIn("state.inflight.spawn(", code, "register with the supervisor at spawn")
+        self.assertNotIn("tokio::spawn(", code, "a bare spawn detaches if the handler is dropped")
 
 
 class InstallationIntegrity(unittest.TestCase):
@@ -477,12 +540,14 @@ class SourceAllowlist(unittest.TestCase):
             "https://doc.rust-lang.org/reference/behavior-considered-undefined.html",
             "https://doc.rust-lang.org/cargo/reference/resolver.html",
             "https://docs.rs/tokio/latest/tokio/time/fn.timeout.html",
+            "https://docs.rs/tokio-util/latest/tokio_util/task/struct.TaskTracker.html",
             "https://mozilla.github.io/cargo-vet/first-party-code.html",
             "https://github.com/rust-lang/miri",
             "https://nnethercote.github.io/perf-book/benchmarking.html",
         ]
         reject = [
             "https://docs.rs/tokio-evil/latest/x",                  # lookalike crate path
+            "https://docs.rs/tokio-utils/latest/x",                 # lookalike of tokio-util
             "https://doc.rust-lang.org.attacker.example/reference/",  # lookalike host
             "https://doc-rust-lang.org/reference/",                 # lookalike host
             "https://doc.rust-lang.org/reference/../../x",          # traversal

@@ -113,17 +113,17 @@ A corrected design makes the effect idempotent and reports only what it knows:
 async fn charge(state: AppState, req: ChargeRequest) -> Result<ChargeOutcome, ApiError> {
     // 1. The caller supplies the idempotency key; the DB enforces uniqueness on it.
     let key = req.idempotency_key.clone();
-    let mut handle = tokio::spawn(insert_charge_once(state.db.clone(), req));
+    // 2. Register the task with the process-level supervisor (a TaskTracker) when it is
+    //    spawned, not after the timeout. Tracking travels with the spawned future, so if
+    //    this handler future is dropped mid-await (client disconnect, an enclosing
+    //    select!), the charge is still tracked for graceful drain.
+    let mut handle = state.inflight.spawn(insert_charge_once(state.db.clone(), req));
 
     match tokio::time::timeout(Duration::from_secs(2), &mut handle).await {
         Ok(joined) => Ok(ChargeOutcome::Done(joined.map_err(ApiError::internal)??)),
-        Err(_elapsed) => {
-            // 2. Stop waiting, but keep ownership. Let the task finish (or be reconciled):
-            //    the effect is idempotent, so finishing is safe and aborting gains nothing.
-            state.inflight.track(key.clone(), handle);
-            // 3. Report the outcome we actually know.
-            Ok(ChargeOutcome::Pending { status_url: format!("/charges/{key}") })
-        }
+        // 3. Stop waiting; the supervisor still tracks the task. The effect is idempotent,
+        //    so letting it finish is safe and aborting gains nothing. Report what we know.
+        Err(_elapsed) => Ok(ChargeOutcome::Pending { status_url: format!("/charges/{key}") }),
     }
 }
 ```
@@ -134,9 +134,24 @@ Required properties of this design (each is a reviewable claim, not a given):
   the store's equivalent) inside the same transaction as the charge, so a retry with the same
   key cannot create a second charge. **Design judgment** — the exact statement depends on
   the database.
-- `inflight.track` keeps the handle owned, bounded in size, and awaited or reported at
-  shutdown. Otherwise graceful drain cannot wait for in-flight charges (hand off drain
-  semantics to `rust-operational-reliability-agent`).
+- `inflight` is a `tokio_util::task::TaskTracker` owned by the process, not the request.
+  `TaskTracker::spawn` is equivalent to `tokio::spawn(tracker.track_future(task))`, and the
+  tracker counts a task until it exits [RS-ASY-E16]. `spawn` exists only with tokio-util's
+  `rt` feature [RS-ASY-E16]. Tracking is therefore attached to the
+  spawned future, not to the handler's `JoinHandle`. Registering *after* the timeout, as an
+  earlier draft of this example did, is a defect: if the handler future is dropped while
+  awaiting, the handle is dropped first, the task is detached, and drain cannot wait for it
+  [RS-ASY-E01].
+- At shutdown the supervisor first stops admitting requests and lets in-flight handlers
+  finish, then calls `close()` and awaits `wait()`. `wait()` returns only when the tracker
+  is closed and every tracked task has exited, and `close()` does not stop new spawns
+  [RS-ASY-E16]. Closing while handlers still run lets `wait()` return during a brief
+  closed-and-empty moment, and a charge spawned after that is never awaited. Bound the
+  wait with a drain deadline, and hand drain semantics to
+  `rust-operational-reliability-agent`.
+- A tracker does not bound how many charges are in flight. Admission control (for example
+  a semaphore permit acquired before `spawn`) is a separate, reviewable bound. **Design
+  judgment.**
 - The status endpoint reads the durable record by key. That record is the reconciliation
   source of truth, not task state in memory.
 
@@ -153,7 +168,7 @@ Two separate properties need two separate tests:
 | Property | Test | Expected |
 |---|---|---|
 | Waiting stops on time | Inject a store that blocks for longer than the deadline; call the handler | Handler returns `Pending` within the deadline plus a small scheduling margin |
-| Work termination / effect outcome | Same injected store, released after the timeout; await the tracked handle | Exactly one durable charge row for the key; a second request with the same key returns the existing receipt |
+| Work termination / effect outcome | Same injected store, released after the timeout; stop admission, then `inflight.close()` and await `inflight.wait()` | `wait()` returns only after the charge task exits; exactly one durable charge row for the key; a second request with the same key returns the existing receipt |
 | Retry safety | Fire two concurrent requests with one key | One row; both responses reference the same receipt |
 | Non-yielding work | Replace the store with CPU work that never awaits | The timeout may not fire on time. Record the observed latency; do not assume the deadline held [RS-ASY-E05] |
 
@@ -216,6 +231,9 @@ while the competing branch fires.
 - `write_all`/`read_exact` are not cancel safe in `select!`: [RS-ASY-E11]. A cancelled
   `write_all` may leave a partial write and restarts from the buffer start: [RS-ASY-E13].
 - Safe Rust prevents data races but not general race conditions: [RS-ASY-E10].
+- `TaskTracker` spawn, `close` and `wait` semantics, and the `rt` feature that `spawn`
+  needs: [RS-ASY-E16]. Read from `docs.rs/tokio-util/latest`; no resolved tokio-util
+  version was recorded, so re-check against the project's locked version.
 - Not established by any source here: driver rollback-on-drop behaviour, the exact
   idempotency SQL for a given database, and HTTP status semantics for a pending outcome.
   These are design judgments or project-specific unknowns.

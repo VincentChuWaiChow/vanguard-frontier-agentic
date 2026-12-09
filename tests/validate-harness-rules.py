@@ -1,0 +1,516 @@
+#!/usr/bin/env python3
+"""Gate: per-harness agent rules and the skill size limit, enforced as a ratchet.
+
+The rules themselves, with their documentation sources, live in
+docs/harness-authoring-rules.md. This gate enforces the mechanically checkable ones:
+
+  HR-SIZE      Every SKILL.md under skills/, .claude/skills/, plugins/ and templates/ is
+               at most 70 lines, whole file, frontmatter included. Detail belongs in
+               references/.
+  HR-TIER      Every agent declares ``execution_tier``. HR-GRANT keys off the tier, so an
+               agent without one would escape it.
+  HR-GRANT     A static-review agent carries an explicit read-only grant in every shipped
+               adapter whose grant this repo controls: Claude Code ``tools``, Gemini
+               ``tools``, Cursor ``readonly: true``, Kiro ``tools`` (IDE Markdown and CLI
+               JSON), and Codex ``[features] shell_tool = false``. An omitted grant
+               inherits every tool on Claude Code and Gemini, so omission is a violation.
+               Keys that add tools or run commands outside the grant (hooks, MCP servers,
+               permission modes, tool aliases) are violations too. Copilot grants are
+               checked by tests/validate-agent-tool-tiers.py.
+  HR-DISPATCH  A maestro (``*-maestro-agent``) holds no dispatch tool, whatever its tier:
+               it returns a dispatch plan and the caller dispatches (ADR 0006, D-2). On
+               Claude Code that means an explicit ``tools`` without ``Agent``/``Task``.
+  HR-SKILL     An agent with a companion skill carries the full fail-closed sentence in the
+               body of every shipped adapter whose export ships no skills (Cursor, Kiro IDE,
+               Kiro CLI): scripts/export-marketplace-agents.mjs skips skills there.
+  HR-PARSE     Every shipped adapter parses with the parser its harness uses (YAML with
+               1.2 core booleans and no duplicate keys, TOML, JSON), is UTF-8 without a
+               BOM, and is the file metadata.json ``harness_variants`` names. These are
+               never baselined: a broken adapter fails until it is fixed.
+
+Adapters are resolved the way the exporter resolves them, through metadata.json
+``harness_variants``; companion skills the way it pairs them (explicit
+``companion_skills``, else the ``<id minus -agent>`` skill directory under skills/).
+
+Ratchet: violations that existed when the gate landed are listed, problem by problem, in
+tests/fixtures/harness-rules-baseline.json. The gate fails on
+
+  * a violation, or a problem within a baselined file, that is not in the baseline,
+  * a baselined SKILL.md that grew past its recorded line count,
+  * a baseline entry that is fixed or gone (stale: run --prune),
+  * a baseline entry whose rule no longer applies to an agent that still exists (it was
+    re-tiered or unpaired). --prune keeps those: debt is never laundered by relabelling.
+
+``--prune`` only removes fixed entries and lowers recorded line counts. Nothing in this
+script adds to the baseline; adding debt is a reviewed hand edit, never a side effect.
+The gate reads only committed files and never consults the clock.
+
+Usage:
+    python3 tests/validate-harness-rules.py           # check (CI)
+    python3 tests/validate-harness-rules.py --prune   # shrink the baseline after fixes
+    python3 tests/validate-harness-rules.py --report  # counts per rule, always exit 0
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parent.parent
+BASELINE = REPO / "tests" / "fixtures" / "harness-rules-baseline.json"
+SKILL_ROOTS = ("skills", ".claude/skills", "plugins", "templates")
+MAX_SKILL_LINES = 70
+STATIC = "static-review"
+
+# The sentence every Cursor/Kiro adapter of an agent with a companion skill must carry,
+# matched whole (whitespace-normalised) in the adapter body, never in frontmatter or an
+# HTML comment.
+MISSING_SKILL_SENTENCE = (
+    "If that skill is not installed in this workspace (some harness exports ship the "
+    "agent without its companion skill), say so and stop: never substitute a review "
+    "from memory."
+)
+NO_SKILL_EXPORT = ("cursor.agent.md", "kiro-ide.agent.md", "kiro-cli.agent.json")
+
+# harness_variants key -> the only file name it may point at. "kiro" is the older key a
+# few agents still use for the Kiro IDE adapter.
+VARIANT_FILES = {
+    "claude-code": "claude-code.agent.md", "gemini": "gemini.agent.md",
+    "cursor": "cursor.agent.md", "kiro-ide": "kiro-ide.agent.md",
+    "kiro": "kiro-ide.agent.md", "kiro-cli": "kiro-cli.agent.json",
+    "codex": "codex.toml", "copilot": "copilot.agent.md",
+}
+
+# Read-only allowlists. A name outside the list is a violation (fail closed); extend a
+# list only with a tool name cited from that harness's official documentation.
+CLAUDE_READ = {"Read", "Grep", "Glob", "WebFetch", "WebSearch"}
+GEMINI_READ = {"read_file", "grep_search", "glob", "list_directory"}
+KIRO_READ = {"read", "web"}
+CLAUDE_DISPATCH = {"Agent", "Task"}
+
+# Keys that add tools, run commands or lift permission checks outside the grant. A
+# static-review adapter carries none of them. Codex is absent on purpose: its docs say
+# mcp_servers and sandbox_mode in a custom agent file do not override the parent.
+FORBIDDEN_KEYS = {
+    "claude-code.agent.md": ("hooks", "mcpServers", "permissionMode"),
+    "gemini.agent.md": ("hooks", "mcpServers"),
+    "kiro-ide.agent.md": ("hooks", "mcpServers", "toolAliases"),
+    "kiro-cli.agent.json": ("hooks", "mcpServers", "toolAliases"),
+}
+
+GRANT_HARNESSES = ("claude-code.agent.md", "gemini.agent.md", "cursor.agent.md",
+                   "kiro-ide.agent.md", "kiro-cli.agent.json", "codex.toml")
+
+RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
+         "missing_skill_fail_closed")
+
+
+class ParseError(ValueError):
+    """An adapter the harness could not read the way this gate reads it."""
+
+
+class StrictLoader(yaml.SafeLoader):
+    """YAML 1.2 core booleans only (``yes``/``on`` stay strings) and no duplicate keys."""
+
+
+StrictLoader.yaml_implicit_resolvers = {
+    ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:bool"]
+    for ch, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+StrictLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
+    list("tTfF"))
+
+
+def _no_duplicate_keys(loader, node, deep=False):
+    seen = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        try:
+            duplicate = key in seen
+        except TypeError as exc:
+            raise yaml.constructor.ConstructorError(
+                None, None, "unhashable mapping key", key_node.start_mark) from exc
+        if duplicate:
+            raise yaml.constructor.ConstructorError(
+                None, None, f"duplicate key {key!r}", key_node.start_mark)
+        seen.add(key)
+    return loader.construct_mapping(node, deep=deep)
+
+
+StrictLoader.add_constructor("tag:yaml.org,2002:map", _no_duplicate_keys)
+
+
+def read_text(path: Path) -> str:
+    """A file's text: UTF-8, no BOM. Raises ParseError otherwise."""
+    if path.is_symlink():
+        raise ParseError("is a symlink")
+    if not path.is_file():
+        raise ParseError("is not a regular file")
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ParseError(f"unreadable as UTF-8: {exc}") from exc
+    if text.startswith("﻿"):
+        raise ParseError("starts with a UTF-8 byte-order mark")
+    return text
+
+
+def split_frontmatter(text: str) -> tuple[dict, str]:
+    """(frontmatter mapping, body). Raises ParseError when either is malformed."""
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].rstrip("\r\n") != "---":
+        raise ParseError("no YAML frontmatter")
+    for i in range(1, len(lines)):
+        if lines[i].rstrip() == "---":
+            break
+    else:
+        raise ParseError("unterminated YAML frontmatter")
+    try:
+        data = yaml.load("".join(lines[1:i]), Loader=StrictLoader)  # noqa: S506 - SafeLoader subclass
+    except yaml.YAMLError as exc:
+        raise ParseError("malformed YAML frontmatter: "
+                         + str(exc).replace("\n", " ")) from exc
+    if not isinstance(data, dict):
+        raise ParseError("frontmatter is not a mapping")
+    return data, "".join(lines[i + 1:])
+
+
+def parse_adapter(fname: str, text: str) -> tuple[dict, str]:
+    """(config mapping, instruction body) for an adapter. Raises ParseError."""
+    if fname.endswith(".json"):
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ParseError(f"unparsable JSON: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ParseError("JSON is not an object")
+        prompt = data.get("prompt")
+        return data, prompt if isinstance(prompt, str) else ""
+    if fname.endswith(".toml"):
+        try:
+            data = tomllib.loads(text)
+        except tomllib.TOMLDecodeError as exc:
+            raise ParseError(f"unparsable TOML: {exc}") from exc
+        body = data.get("developer_instructions")
+        return data, body if isinstance(body, str) else ""
+    return split_frontmatter(text)
+
+
+def tool_list(tools):
+    """A tools value as a list of names: comma string or list of strings; else None."""
+    if isinstance(tools, str):
+        names = [t.strip() for t in tools.split(",")]
+        return names if all(names) else None
+    if isinstance(tools, list) and tools and all(isinstance(t, str) and t.strip()
+                                                 for t in tools):
+        return [t.strip() for t in tools]
+    return None
+
+
+def grant_problems(fname: str, data: dict) -> list[str]:
+    """Problem codes for a static-review adapter's grant; empty when it is read-only."""
+    problems = [f"key:{k}" for k in FORBIDDEN_KEYS.get(fname, ()) if k in data]
+    if fname == "codex.toml":
+        features = data.get("features")
+        if not isinstance(features, dict) or features.get("shell_tool") is not False:
+            problems.append("shell_tool:not-false")
+        return problems
+    if fname == "cursor.agent.md":
+        if data.get("readonly") is not True:
+            problems.append("readonly:not-true")
+        return problems
+    allowed = {"claude-code.agent.md": CLAUDE_READ, "gemini.agent.md": GEMINI_READ,
+               "kiro-ide.agent.md": KIRO_READ, "kiro-cli.agent.json": KIRO_READ}[fname]
+    if "tools" not in data:
+        return problems + ["tools:omitted"]
+    tools = tool_list(data["tools"])
+    if tools is None:
+        return problems + ["tools:malformed"]
+    return problems + [f"tool:{t}" for t in sorted(set(tools) - allowed)]
+
+
+def dispatch_problems(data: dict) -> list[str]:
+    """Problem codes for a maestro's Claude Code adapter; empty when it cannot dispatch."""
+    if "tools" not in data:
+        return ["tools:omitted"]
+    tools = tool_list(data["tools"])
+    if tools is None:
+        return ["tools:malformed"]
+    return sorted({f"tool:{t.split('(')[0].strip()}" for t in tools
+                   if t.split("(")[0].strip() in CLAUDE_DISPATCH})
+
+
+def carries_missing_skill_sentence(fname: str, body: str) -> bool:
+    if fname.endswith(".md"):
+        body = re.sub(r"<!--.*?-->", " ", body, flags=re.S)
+    return " ".join(MISSING_SKILL_SENTENCE.split()) in " ".join(body.split())
+
+
+def _skill_files(repo: Path, errors: list[str]):
+    for root in SKILL_ROOTS:
+        base = repo / root
+        if not base.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            here = Path(dirpath)
+            for name in sorted(dirnames + filenames):
+                if (here / name).is_symlink():
+                    errors.append(f"HR-PARSE {(here / name).relative_to(repo).as_posix()}: "
+                                  "symlink under a skill root (the gate cannot see past it)")
+            dirnames[:] = sorted(d for d in dirnames
+                                 if not (here / d).is_symlink() and d != "node_modules")
+            if "SKILL.md" in dirnames:
+                errors.append(f"HR-PARSE {(here / 'SKILL.md').relative_to(repo).as_posix()}"
+                              ": is a directory")
+            if "SKILL.md" in filenames and not (here / "SKILL.md").is_symlink():
+                yield here / "SKILL.md"
+
+
+def collect(repo: Path = REPO) -> dict:
+    """Every current violation, keyed by rule, in a deterministic shape.
+
+    ``errors`` holds HR-PARSE failures, which are never baselined. ``agents`` maps each
+    agent id to what decides which rules apply to it, so that an entry whose rule stopped
+    applying to a live agent is reported rather than pruned.
+    """
+    found: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
+                   "maestro_dispatch": {}, "missing_skill_fail_closed": {},
+                   "errors": [], "agents": {}}
+    errors = found["errors"]
+    for path in _skill_files(repo, errors):
+        rel = path.relative_to(repo).as_posix()
+        try:
+            lines = len(read_text(path).splitlines())
+        except ParseError as exc:
+            errors.append(f"HR-PARSE {rel}: {exc}")
+            continue
+        if lines > MAX_SKILL_LINES:
+            found["skill_size"][rel] = lines
+    skill_dirs = {p.name for p in (repo / "skills").glob("*/*")
+                  if p.is_dir() and (p / "SKILL.md").is_file()}
+
+    for meta_path in sorted((repo / "agents").glob("*/*/metadata.json")):
+        adir = meta_path.parent
+        rel_dir = adir.relative_to(repo).as_posix()
+        try:
+            meta = json.loads(read_text(meta_path))
+        except (ParseError, json.JSONDecodeError) as exc:
+            errors.append(f"HR-PARSE {rel_dir}/metadata.json: {exc}")
+            continue
+        if not isinstance(meta, dict):
+            errors.append(f"HR-PARSE {rel_dir}/metadata.json: not a JSON object")
+            continue
+        agent_id = adir.name
+        if meta.get("id") != agent_id:
+            errors.append(f"HR-PARSE {rel_dir}/metadata.json: id {meta.get('id')!r} does "
+                          "not match its directory")
+            continue
+        tier = meta.get("execution_tier")
+        companions = meta.get("companion_skills")
+        if isinstance(companions, list):
+            paired = bool(companions)
+        else:
+            stem = agent_id[:-len("-agent")] if agent_id.endswith("-agent") else agent_id
+            paired = stem in skill_dirs
+        maestro = agent_id.endswith("-maestro-agent")
+        found["agents"][agent_id] = {"tier": tier, "companion": paired, "maestro": maestro}
+        if tier is None:
+            found["untiered"].append(agent_id)
+
+        variants = meta.get("harness_variants")
+        if not isinstance(variants, dict):
+            errors.append(f"HR-PARSE {rel_dir}/metadata.json: harness_variants is not an "
+                          "object")
+            continue
+        adapters: dict[str, tuple[dict, str]] = {}
+        for key, rel in sorted(variants.items()):
+            fname = VARIANT_FILES.get(key)
+            if fname is None:
+                errors.append(f"HR-PARSE {rel_dir}: unknown harness_variants key {key!r}")
+                continue
+            expected = f"{rel_dir}/harnesses/{fname}"
+            if rel != expected:
+                errors.append(f"HR-PARSE {rel_dir}: harness_variants[{key!r}] is {rel!r}; "
+                              f"it must be {expected!r}")
+                continue
+            if fname in adapters:
+                continue
+            try:
+                adapters[fname] = parse_adapter(fname, read_text(repo / rel))
+            except ParseError as exc:
+                errors.append(f"HR-PARSE {expected}: {exc}")
+
+        if tier == STATIC:
+            bad = {f: probs for f in GRANT_HARNESSES if f in adapters
+                   and (probs := grant_problems(f, adapters[f][0]))}
+            if bad:
+                found["static_grants"][agent_id] = bad
+        if maestro and "claude-code.agent.md" in adapters:
+            probs = dispatch_problems(adapters["claude-code.agent.md"][0])
+            if probs:
+                found["maestro_dispatch"][agent_id] = probs
+        if paired:
+            bad_files = [f for f in NO_SKILL_EXPORT if f in adapters
+                         and not carries_missing_skill_sentence(f, adapters[f][1])]
+            if bad_files:
+                found["missing_skill_fail_closed"][agent_id] = bad_files
+    return found
+
+
+def load_baseline(path: Path = BASELINE) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {k: data.get(k, [] if k == "untiered" else {}) for k in RULES}
+
+
+def _applies(rule: str, info: dict | None) -> bool:
+    if info is None:
+        return False
+    return {"static_grants": info["tier"] == STATIC,
+            "maestro_dispatch": info["maestro"],
+            "missing_skill_fail_closed": info["companion"]}[rule]
+
+
+def _flat(rule: str, data: dict) -> set[tuple[str, str, str]]:
+    out: set[tuple[str, str, str]] = set()
+    for agent_id, value in data.items():
+        if rule == "static_grants":
+            out |= {(agent_id, f, p) for f, probs in value.items() for p in probs}
+        elif rule == "maestro_dispatch":
+            out |= {(agent_id, "claude-code.agent.md", p) for p in value}
+        else:
+            out |= {(agent_id, f, "sentence:missing") for f in value}
+    return out
+
+
+def compare(found: dict, base: dict) -> list[str]:
+    """Gate failures: parse errors, new debt, growth, and stale baseline entries."""
+    errors: list[str] = list(found["errors"])
+    for path, lines in found["skill_size"].items():
+        if path not in base["skill_size"]:
+            errors.append(f"HR-SIZE {path}: {lines} lines > {MAX_SKILL_LINES}; move detail "
+                          "into references/")
+        elif lines > base["skill_size"][path]:
+            errors.append(f"HR-SIZE {path}: grew to {lines} lines (baseline "
+                          f"{base['skill_size'][path]}); a baselined skill may only shrink")
+    for path in base["skill_size"]:
+        if path not in found["skill_size"]:
+            errors.append(f"HR-SIZE {path}: stale baseline entry (now within the limit or "
+                          "gone); run --prune")
+    for agent_id in sorted(set(found["untiered"]) - set(base["untiered"])):
+        errors.append(f"HR-TIER {agent_id}: metadata.json declares no execution_tier")
+    for agent_id in sorted(set(base["untiered"]) - set(found["untiered"])):
+        errors.append(f"HR-TIER {agent_id}: stale baseline entry; run --prune")
+
+    labels = {"static_grants": "HR-GRANT", "maestro_dispatch": "HR-DISPATCH",
+              "missing_skill_fail_closed": "HR-SKILL"}
+    for rule, label in labels.items():
+        now, then = _flat(rule, found[rule]), _flat(rule, base[rule])
+        for agent_id, f, p in sorted(now - then):
+            errors.append(f"{label} {agent_id}/{f}: {p}: violation not in baseline")
+        for agent_id, f, p in sorted(then - now):
+            info = found["agents"].get(agent_id)
+            if info is not None and not _applies(rule, info):
+                errors.append(
+                    f"{label} {agent_id}/{f}: {p}: the rule no longer applies to this "
+                    "agent (re-tiered or unpaired) while its debt is baselined; --prune "
+                    "keeps it. Fix the adapter, or remove the entry in a reviewed hand edit "
+                    "whose commit says why the agent changed")
+            else:
+                errors.append(f"{label} {agent_id}/{f}: {p}: stale baseline entry; run "
+                              "--prune")
+    return errors
+
+
+def prune(found: dict, base: dict) -> dict:
+    """The baseline shrunk to current debt: never adds an entry or raises a count.
+
+    An entry is dropped only when it is fixed or its agent is gone. An entry whose rule
+    stopped applying to a live agent is kept, so relabelling cannot launder debt.
+    """
+    out: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
+                 "maestro_dispatch": {}, "missing_skill_fail_closed": {}}
+    for path, lines in base["skill_size"].items():
+        if path in found["skill_size"]:
+            out["skill_size"][path] = min(lines, found["skill_size"][path])
+    out["untiered"] = sorted(set(base["untiered"]) & set(found["untiered"]))
+    for rule in ("static_grants", "maestro_dispatch", "missing_skill_fail_closed"):
+        for agent_id, value in sorted(base[rule].items()):
+            info = found["agents"].get(agent_id)
+            if info is not None and not _applies(rule, info):
+                out[rule][agent_id] = value
+                continue
+            now = found[rule].get(agent_id)
+            if not now:
+                continue
+            if rule == "static_grants":
+                kept = {f: sorted(set(probs) & set(now.get(f, [])))
+                        for f, probs in sorted(value.items())}
+                kept = {f: p for f, p in kept.items() if p}
+            else:
+                kept = sorted(set(value) & set(now))
+            if kept:
+                out[rule][agent_id] = kept
+    return out
+
+
+def dump(data: dict) -> str:
+    ordered: dict = {"_comment": [
+        "Ratchet baseline for tests/validate-harness-rules.py; rules in",
+        "docs/harness-authoring-rules.md. Entries may only be removed or lowered",
+        "(run --prune after a fix). Never add an entry to make the gate pass.",
+    ]}
+    ordered["skill_size"] = dict(sorted(data["skill_size"].items()))
+    ordered["untiered"] = sorted(data["untiered"])
+    ordered["static_grants"] = {
+        a: {f: sorted(p) for f, p in sorted(files.items())}
+        for a, files in sorted(data["static_grants"].items())}
+    ordered["maestro_dispatch"] = {a: sorted(p) for a, p in
+                                   sorted(data["maestro_dispatch"].items())}
+    ordered["missing_skill_fail_closed"] = {
+        a: sorted(f) for a, f in sorted(data["missing_skill_fail_closed"].items())}
+    return json.dumps(ordered, indent=2) + "\n"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--prune", action="store_true")
+    ap.add_argument("--report", action="store_true")
+    args = ap.parse_args()
+    found = collect()
+    base = load_baseline()
+    if args.report:
+        for rule in RULES:
+            print(f"{rule}: {len(found[rule])} current, {len(base[rule])} baselined")
+        print(f"parse errors (never baselined): {len(found['errors'])}")
+        return 0
+    if args.prune:
+        if found["errors"]:
+            print("FAIL: fix the HR-PARSE errors before pruning:", file=sys.stderr)
+            for e in found["errors"]:
+                print(f"  {e}", file=sys.stderr)
+            return 1
+        BASELINE.write_text(dump(prune(found, base)), encoding="utf-8")
+        print(f"OK: pruned {BASELINE.relative_to(REPO)}")
+        return 0
+    errors = compare(found, base)
+    if errors:
+        print("FAIL: harness rules (docs/harness-authoring-rules.md)", file=sys.stderr)
+        for e in errors:
+            print(f"  {e}", file=sys.stderr)
+        return 1
+    debt = sum(len(found[k]) for k in RULES)
+    print(f"OK: harness rules hold; {debt} baselined item(s) of legacy debt remain "
+          "(--report for counts)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

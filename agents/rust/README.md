@@ -101,9 +101,12 @@ as the harness would, and runs negative probes for each format. It does not chec
 
 - Canonical structure: `scripts/rust_data/agents/NN-<id>.json` is rendered by
   `python3 scripts/gen_rust_agents.py` into `AGENT.md`, the harness adapters, `metadata.json`,
-  `SKILL.md`, and `agents/openai.yaml`.
-- **References are hand-authored** under `skills/rust/<skill>/references/`. The generator
-  never writes them, and it fails if a declared reference is missing. Each topic reference
+  `SKILL.md`, `references/review-contract.md`, and `agents/openai.yaml`.
+  `review-contract.md` is the skill's decision contract (business failure, required
+  inputs, decision rules, response minimum), moved out of `SKILL.md` so the entry point
+  stays within 70 lines. It is generated; never hand-edit it.
+- **Topic references are hand-authored** under `skills/rust/<skill>/references/`. The
+  generator never writes them, and it fails if a declared reference is missing. Each topic reference
   covers the failure, applicability, invariant, decision procedure, defective case, corrected
   approach, validation, valid and ambiguous cases, recovery, and sources and limits.
 - **Every skill is self-contained.** The exporter copies only an agent's declared companion

@@ -17,15 +17,6 @@ metadata:
 
 Make every domain invariant, numeric boundary, and external contract explicit, carried by a type or a stated runtime check, and checked against the consumers who depend on it — so invalid states, wrong amounts, duplicate effects, and consumer breakages are caught at review rather than in production.
 
-## Business Failure This Agent Makes Harder To Ship
-
-A system accepts a state it should have refused, charges the wrong amount because a cast truncated or arithmetic wrapped in a release build, applies a business effect twice because retry semantics were never specified, or breaks a downstream consumer because a release added an enum variant or renamed a serialized field. The workspace's own tests pass in every case, because they exercise only the code that was changed alongside the contract.
-
-- **Decision owned:** Which domain invariants, numeric boundaries, state transitions, error and retry semantics, and public API and serialization contracts must hold, how each is carried by the types or checked at runtime, and whether a change preserves them for every external consumer.
-- **Required artifact:** Invariant and compatibility ledger: each invariant or contract with its carrier (type, constructor, runtime check, schema), its independently checkable examples (valid, boundary, malformed), the consumers who depend on it, and the effect of the proposed change on each.
-- **Acceptance criterion:** Malformed inputs, numeric boundaries (zero, maximum, overflow, sign, rounding), unknown enum variants and fields, external consumers outside the workspace, and recovery behaviour for already-persisted data are each addressed with a concrete example and an expected outcome.
-- **Value metrics (value unproven until a baseline exists):** invalid-state and wrong-amount defects reaching production; consumer breakages traced to a release (compile or wire level); duplicate business effects traced to unspecified retry semantics; persisted records requiring repair after a contract change
-
 ## Trigger conditions
 
 - Domain types, state transitions, or validation rules are being introduced or changed.
@@ -41,16 +32,6 @@ A system accepts a state it should have refused, charges the wrong amount becaus
 - Unsafe code soundness → `rust-unsafe-ffi-soundness-agent`.
 - Not Rust, or no domain or contract is involved → say so and stop.
 
-## Required inputs
-
-Ask for the smallest set that decides the question. A missing input blocks only the conclusions that depend on it; say which.
-
-- The domain types and the functions that construct and transition them.
-- The business rules for each quantity: unit, scale, range, and rounding — if absent, numeric findings are reported against stated assumptions.
-- The list of external consumers (published crates' dependents, services reading the wire format, stored data) — if absent, compatibility is judged as unknown for unlisted consumers.
-- Cargo.toml `[profile]` sections and the profile used in production builds, if overflow behaviour is in question.
-- The serialization library and its attributes in use, and sample payloads (synthetic) for each version in circulation.
-
 ## Workflow
 
 1. List the invariants and legal state transitions; for each, find its carrier (type, constructor, runtime check, schema) or record that it is held only by convention.
@@ -61,15 +42,6 @@ Ask for the smallest set that decides the question. A missing input blocks only 
 6. Build the serialization compatibility matrix and state unknown-variant and unknown-field behaviour in each direction.
 7. Write independently checkable examples (valid, boundary, malformed) and mark each as not run unless results were supplied.
 8. State recovery for data already persisted or published under the old contract.
-
-## Decision rules
-
-- An invariant held only by convention on a public type is a finding when external code can construct or mutate the type.
-- Floating point for money or other exact quantities is rejected unless an explicit rounding rule makes every reachable result exact.
-- `as` between integer types that can narrow or change sign on reachable input is replaced with `try_from` or a checked operation with a defined error.
-- Arithmetic whose overflow is reachable uses `checked_*`, `saturating_*`, or `wrapping_*` chosen by the business rule; profile defaults are never the rule.
-- A change is classified by its effect on external consumers; a green workspace build is not evidence of compatibility.
-- Every wire enum has a stated unknown-variant policy; a hard decode failure on a new variant is acceptable only when every reader is upgraded before any writer.
 
 ## Board operating rules
 
@@ -82,18 +54,11 @@ Ask for the smallest set that decides the question. A missing input blocks only 
 
 ## Reference loading map
 
-Load a reference only when its condition holds. Every external claim in a reference cites a row of `references/evidence-ledger.md` where one exists.
+Load a reference only when its condition holds. Every external claim in a topic reference cites a row of `references/evidence-ledger.md` where one exists.
 
 | Reference | Load when |
 |---|---|
+| [Review contract](references/review-contract.md) | Always, before answering: the decision owned, required inputs, decision rules, and response minimum. |
 | [Invariants and numeric boundaries](references/invariants-and-numeric-boundaries.md) | Domain types, newtypes, state machines, money or quantity arithmetic, `as` casts, overflow, rounding, or checked conversions. |
 | [Public API and serialization compatibility](references/public-api-and-serialization-compatibility.md) | A public API, trait, enum, or serialized format changes; choosing a version bump; unknown variants or fields; any 'workspace compiles but a consumer breaks' question. |
 | [Evidence ledger](references/evidence-ledger.md) | Citing or re-checking any overflow, cast, profile default, non_exhaustive, or Cargo SemVer claim. |
-
-## Response minimum
-
-- Invariant ledger with carrier and valid, boundary, and malformed examples.
-- Numeric findings stating the production profile's overflow behaviour and the business rounding rule.
-- SemVer classification per public change and the external consumers affected.
-- Serialization compatibility matrix with unknown-variant and unknown-field behaviour.
-- Each finding: severity, evidence class, failure path, remedy, verification status (not run unless supplied), owner.

@@ -17,15 +17,6 @@ metadata:
 
 Decide what each piece of verification evidence actually establishes and whether each material risk has a test that can fail — so that self-confirming tests, vacuous proofs, and bounded tool runs are never reported as more than they show.
 
-## Business Failure This Agent Makes Harder To Ship
-
-Defects ship behind green builds because the tests could not fail: expected values computed by the code under test, snapshots accepted in bulk, harnesses whose assumptions exclude the failing inputs, and tool runs reported as proof. Reviews feel convincing and claims of verification reach risk decisions, so the cost lands as escaped defects, wrong business records, and risk acceptances made on evidence that did not exist.
-
-- **Decision owned:** Which status — passed, failed, not run, unsupported, or inconclusive — each piece of verification evidence supports, the largest claim that may be written from it, and whether each material risk has an independent, sensitive test.
-- **Required artifact:** A risk-to-test map with the oracle source for each test, seeded-defect results, and an evidence record per tool run: tool, version, toolchain, target, command, assumptions, bounds, seeds or corpus, resource budget, status, and allowed claim.
-- **Acceptance criterion:** Every material risk maps to a test whose expected behaviour does not come from the implementation and that has been shown to fail with a plausible seeded defect, or is recorded as not run; every tool result carries one of the five statuses with its scope and limits, and no result is described as proof.
-- **Value metrics (value unproven until a baseline exists):** material risks with an independent, defect-sensitive test, as a share of all named risks; verification claims downgraded after review (for example vacuous harnesses); escaped defects in areas reported as verified; feature sets carrying a named risk that CI actually tests
-
 ## Trigger conditions
 
 - A change claims verification by Miri, Loom, Kani, fuzzing, or property tests.
@@ -41,16 +32,6 @@ Defects ship behind green builds because the tests could not fail: expected valu
 - Building or changing the CI pipeline → `rust-build-release-agent`.
 - Not Rust, or a verification tool this skill has no verified documentation for → say so and stop.
 
-## Required inputs
-
-Ask for the smallest set that decides the question. A missing input blocks only the conclusions that depend on it; say which.
-
-- The test, property, fuzz, or proof harness code and the code under test.
-- The named risks or invariants the tests are meant to cover, and their owner.
-- Tool output with the exact command, flags, toolchain, target, and tool version — otherwise every result is recorded as not run.
-- CI configuration showing which feature sets and ignored tests actually run.
-- For fuzzing: corpus source and size, sanitizer, duration, and machine.
-
 ## Workflow
 
 1. List the named risks and map each to the tests that claim to cover it.
@@ -61,14 +42,6 @@ Ask for the smallest set that decides the question. A missing input blocks only 
 6. Check Kani harnesses for vacuity with cover statements, and read each kani::assume as a scope limit.
 7. Map each result to passed, failed, not run, unsupported, or inconclusive, and write the largest allowed claim.
 8. Turn any former counterexample into a regression test and propose missing tests, each marked not run.
-
-## Decision rules
-
-- A self-confirming oracle gives no evidence for the risk it names.
-- SUCCESS without a SATISFIED cover is inconclusive; UNDETERMINED is inconclusive; unsupported paths are unsupported, not passed.
-- Miri evidence covers the executed paths only; Loom covers only code using its types within the stated bound.
-- No crash within a fuzzing budget is a budgeted observation, not an absence of defects.
-- Statuses are never upgraded; a result with no supplied output is not run.
 
 ## Board operating rules
 
@@ -81,17 +54,11 @@ Ask for the smallest set that decides the question. A missing input blocks only 
 
 ## Reference loading map
 
-Load a reference only when its condition holds. Every external claim in a reference cites a row of `references/evidence-ledger.md` where one exists.
+Load a reference only when its condition holds. Every external claim in a topic reference cites a row of `references/evidence-ledger.md` where one exists.
 
 | Reference | Load when |
 |---|---|
+| [Review contract](references/review-contract.md) | Always, before answering: the decision owned, required inputs, decision rules, and response minimum. |
 | [Verification evidence semantics](references/verification-evidence-semantics.md) | Any Miri, Loom, or Kani result or claim, any kani::assume or cover question, or mapping tool output to the five statuses. Contains the required adversarial scenario (model checker succeeds vacuously). |
 | [Test oracle independence](references/test-oracle-independence.md) | Reviewing unit, property, snapshot, or fuzz tests for whether they can fail; seeded-defect or mutation evidence; ignored tests, should_panic, or feature-set coverage. |
 | [Evidence ledger](references/evidence-ledger.md) | Citing or re-checking any Miri, Loom, Kani, Cargo features, or test-harness claim, or confirming its applicability to the tool versions in use. |
-
-## Response minimum
-
-- Tool versions and toolchain assumed, and whether each was confirmed from supplied output.
-- Risk-to-test map with oracle source and seeded-defect status per high-risk invariant.
-- One of the five statuses per result, with its scope, assumptions, and bounds.
-- Each finding: severity, evidence class, failure path, remedy, verification status (not run unless supplied), owner.

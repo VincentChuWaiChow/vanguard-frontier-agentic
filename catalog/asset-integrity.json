@@ -34,12 +34,12 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "0c5cbf3c167870958e42ecec158baed68117eacf26caf3f1f24eec1b957034da",
+      "aggregate_sha256": "62bfc59e57ea216c0acf85b9a990524c2a228cfad96a00fb55db85a683fc81c0",
       "files": [
         {
           "path": "agents/AGENTS.md",
-          "sha256": "87aa362b3e4fbbdf8471055d97761a23c221c94536d4547863dd5e6148480ecf",
-          "bytes": 28065
+          "sha256": "19a15bf68c0bbb75328adeb7d091909a681eb65204b51c5022b95070a9275170",
+          "bytes": 29560
         },
         {
           "path": "agents/README.md",
@@ -30333,8 +30333,8 @@
         },
         {
           "path": "agents/rust/README.md",
-          "sha256": "264681694724b8106ccda3766c833dc80349d6b262b091a8d4b813bb2d1a6203",
-          "bytes": 13126
+          "sha256": "4801a4ebafc6b9a78fd44c5fbf2562b5e9bb99905391897e28cb310549c72d55",
+          "bytes": 13399
         },
         {
           "path": "agents/rust/rust-application-security-agent/AGENT.md",
@@ -31033,8 +31033,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-app-builder-automation-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "42656dd620421d7f06db6236ac876857442db6f242e2dfeac9185aafb20f038a",
-          "bytes": 3375
+          "sha256": "6292487123ede0d738560f1af57154878eaddb682268c8a48113c71d3daca935",
+          "bytes": 3376
         },
         {
           "path": "agents/salesforce/salesforce-app-builder-automation-agent/harnesses/kiro-ide.agent.md",
@@ -31083,8 +31083,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-business-analyst-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "fc678c386ed3fc1ea22f698dad957f746eb5e476395955a21a27263499c8ffdb",
-          "bytes": 3190
+          "sha256": "8aed71c9dfb628ba6e7666eddb3d3f3e49bd22c5a8c0ef934fc0bf1816489925",
+          "bytes": 3191
         },
         {
           "path": "agents/salesforce/salesforce-business-analyst-agent/harnesses/kiro-ide.agent.md",
@@ -31383,8 +31383,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-data-architecture-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "36e9c5c4e4275098b5900655742e021e2c1fba8c9d7cbb7c4b1e505524b823de",
-          "bytes": 3662
+          "sha256": "b47abe0352c9572fd5fd8561db5fe07623af2bb1e4d85d6eb7fab3021cbaefe3",
+          "bytes": 3664
         },
         {
           "path": "agents/salesforce/salesforce-data-architecture-agent/harnesses/kiro-ide.agent.md",
@@ -31433,8 +31433,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-development-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "3bcfd6f25424cef32bf59754fcfa667185972511faa57dc11ff84d1daa4c5b36",
-          "bytes": 3552
+          "sha256": "c181e64619c4c8c00b9e99be304fdb9f07a8612e2532ccb9a7f333269ef7e76f",
+          "bytes": 3553
         },
         {
           "path": "agents/salesforce/salesforce-development-agent/harnesses/kiro-ide.agent.md",
@@ -31483,8 +31483,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-devops-release-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "d05c48c73dd2c7588b0e5b797f10bee16427b40fb862bb7fa6a4f039a14e3893",
-          "bytes": 3717
+          "sha256": "dbac51ad550d948afa1f60a2c021c8e5ca455d538c3417a5aa0d950a3d8d06e5",
+          "bytes": 3718
         },
         {
           "path": "agents/salesforce/salesforce-devops-release-agent/harnesses/kiro-ide.agent.md",
@@ -31733,8 +31733,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-integration-mulesoft-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "643e096bf7c80af4d4ab7c9235ce68b5b46a013942eac50488d9bd9d8dbd9565",
-          "bytes": 3567
+          "sha256": "2decd16d4f5a6bc7e34b8865c49a1b098bac5d33201c37919a4c7d1bd35ae6c7",
+          "bytes": 3568
         },
         {
           "path": "agents/salesforce/salesforce-integration-mulesoft-agent/harnesses/kiro-ide.agent.md",
@@ -31988,8 +31988,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-platform-admin-review-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "6d6fbeb90b03d202b96956dc4e5d22a1d419866113398b4f8bf1c5527ddc7657",
-          "bytes": 3567
+          "sha256": "38caf515cbe130894b1efef95b214fc8beac988fd5beb6084b379abd51a984a2",
+          "bytes": 3568
         },
         {
           "path": "agents/salesforce/salesforce-platform-admin-review-agent/harnesses/kiro-ide.agent.md",
@@ -32038,8 +32038,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-sales-cloud-revenue-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "fdeebb5499513c4375bb0cb17fe6f0eb8bc54dfa9762d9342fa5bb5d70d75ec5",
-          "bytes": 3761
+          "sha256": "68bdf5b2a38c89b4884d2af29ee36ef9f14d9e4b644752f0378f837fde253d79",
+          "bytes": 3762
         },
         {
           "path": "agents/salesforce/salesforce-sales-cloud-revenue-agent/harnesses/kiro-ide.agent.md",
@@ -32188,8 +32188,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-security-identity-access-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "9cda639873bf9976925210083b126230e5e74e849616b9b0fc1c3f0d70a3cecb",
-          "bytes": 3896
+          "sha256": "8a39cabdf48f9e2d8cba763a8c20b2e353c2670b529c9309cd5ee859f60753b5",
+          "bytes": 3897
         },
         {
           "path": "agents/salesforce/salesforce-security-identity-access-agent/harnesses/kiro-ide.agent.md",
@@ -32238,8 +32238,8 @@
         },
         {
           "path": "agents/salesforce/salesforce-service-field-service-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "31abe941626fda8b1518efa76b41911967d7fb9124c72886245fc3c106511b47",
-          "bytes": 3920
+          "sha256": "2832ec664e9004c20d0c384a8166fed173bd902665daae7238dc5453f0f65d32",
+          "bytes": 3921
         },
         {
           "path": "agents/salesforce/salesforce-service-field-service-agent/harnesses/kiro-ide.agent.md",
@@ -37484,7 +37484,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "21b39c4399b2473b0a02d7b67237859a2714e055e97b8f9faa9dfdf0c43b0c35",
+      "aggregate_sha256": "fc68bd9a843867292f9d37531d6ec819a94bcc758ee89e5eaba9780e7f58f615",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37538,8 +37538,8 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "ba84d39f60f38efc4176a203a8c4999f05a43323e2b5260027565d041ee7c3a5",
-          "bytes": 1248797
+          "sha256": "e2130141618ece2a366a15e46a9bdb0e683724004c76b399763c9f99c7ea9cf6",
+          "bytes": 1251211
         },
         {
           "path": "catalog/skills.json",
@@ -37555,7 +37555,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "cd0b5716594c3477b2fddab10f0d26833d5971d4f0eef92e06305b50201bafc0",
+      "aggregate_sha256": "06876023f6ab93ca228d73af2c93dbfcaa1e6d4f1005b5cfe73d70e4f8c05d59",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37709,8 +37709,8 @@
         },
         {
           "path": "scripts/gen_rust_agents.py",
-          "sha256": "98006372f17ee15e8b7bee9c9b17a17f632ef05c81bc0e02ab2618b65141cf2e",
-          "bytes": 24240
+          "sha256": "d4de6f091db912de47f9411b72dc49b960ab1c8057b6675f4620489ab8c75288",
+          "bytes": 26359
         },
         {
           "path": "scripts/gen_rust_routing_fixtures.py",
@@ -38877,7 +38877,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "b98b0f31f2fdb86f5bf7b1eaf2cfdca85e8ef0032e1fb88d2ae3b4e72320bd2f",
+      "aggregate_sha256": "5d9d23cfe9c16a77f1642c76815942b2ac6d51cedfa95cb822cd8d1c41979808",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39916,7 +39916,7 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "02735120bdd99042845f6ba462fab9bb4b9df3b0ed24c4cea7100ef71aeba792",
+          "sha256": "57bf929d327810eb36e3918fda9772bf4bf9e1815fde8886f98f614903fe3cde",
           "bytes": 3698
         },
         {
@@ -45223,6 +45223,11 @@
           "path": "tests/fixtures/gcp-maestro-routing/taxonomy.json",
           "sha256": "7550b5365a262a944433117507ca5b4833cef314e2fa7068919ce86f02e7393d",
           "bytes": 14033
+        },
+        {
+          "path": "tests/fixtures/harness-rules-baseline.json",
+          "sha256": "c34af6a76fccef07ea3077a54489b1a6169b7201b6acc2bb25c49eb4e78eab8f",
+          "bytes": 276698
         },
         {
           "path": "tests/fixtures/hetzner-maestro-routing/expected/001-happy-capacity-planner.json",
@@ -53670,6 +53675,11 @@
           "bytes": 20364
         },
         {
+          "path": "tests/harness-rules-suite/test_harness_rules.py",
+          "sha256": "d78e92c67228b568f77f30bb55750a07d8f8e9122d3b0d9d497cf70bca6a8a1c",
+          "bytes": 16748
+        },
+        {
           "path": "tests/integration/rbac-pre-flight/README.md",
           "sha256": "18eb6f6adf1e37a381ad0bf810ee2edf656516b90a71587d719f6169414ab4c7",
           "bytes": 8491
@@ -53756,8 +53766,8 @@
         },
         {
           "path": "tests/rust-board-suite/test_board.py",
-          "sha256": "30761c5d9549462f3cb00c46a5ad1a71797e90e02dc3913b0e034ca06a6d7a1a",
-          "bytes": 27411
+          "sha256": "85ae378409e7cef692fb78740a058bfb3f84a4af5186cee54e53f2f4f88483c0",
+          "bytes": 31264
         },
         {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
@@ -53843,6 +53853,11 @@
           "path": "tests/validate-frontend-security-detection.py",
           "sha256": "3b5aa412cc1a5d3f6da3d007f6ac0c9ddfd23852c80dc2c376780b78047082ee",
           "bytes": 9371
+        },
+        {
+          "path": "tests/validate-harness-rules.py",
+          "sha256": "8c0d51f2fd93fefea4bd98e1e0a4710c3eeb85637e019029055bd72394a5c718",
+          "bytes": 23573
         },
         {
           "path": "tests/validate-kiro-powers.py",
@@ -53946,8 +53961,8 @@
         },
         {
           "path": "tests/validate-skill-references.py",
-          "sha256": "87ae42bf07a770b0a35cc413a4873446cae86547f899016bc61be197dc22a823",
-          "bytes": 16026
+          "sha256": "8908db1d134d462298e7405a40c6d518481f90fa39abca6c9a3897fa0c4d6b40",
+          "bytes": 16070
         },
         {
           "path": "tests/validate-skill-yaml-strict.py",
@@ -53990,8 +54005,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "36ea53695c1578850d689504c68b2dfde680169455bd5bbe4fe41cac5c728f9f",
-      "bytes": 26017
+      "sha256": "367fb9a078e3397c35401b80beb4d1680bb4a5a01609d26923669f1d36f457fa",
+      "bytes": 26506
     },
     {
       "path": "AGENTS.md",
@@ -54005,8 +54020,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "c381b06c52b3384fbfd5634e6e33e2244db6524d288da12ce8e0bf2e3637e52b",
-      "bytes": 9993
+      "sha256": "05ca5456e58c4e17ce996d14f3985eb6e2f3bc24317bf78808c191d0d37ef6ae",
+      "bytes": 10178
     },
     {
       "path": ".releaserc.js",
@@ -54014,5 +54029,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "ce7a6af5608992192cac4df00e738bb629e0bc7d3c7c4495dd7551eb9ec6c548"
+  "aggregate_sha256": "4d1b4c1783d3a2aa66efd8a860195565ce9a3cd496b922614e5dd19fceefda11"
 }

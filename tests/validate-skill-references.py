@@ -88,7 +88,8 @@ OFFICIAL_SOURCES: dict[str, tuple[str, ...]] = {
     # std/core, Cargo Book, Rustonomicon, edition guide, rustc book) and its source org
     # (github.com/rust-lang/, which also hosts Miri); plus maintainer documentation for the
     # specific tools the board's rules cite. docs.rs serves every published crate, so it is
-    # pinned to the two crates cited (Tokio, Loom) rather than allowed wholesale; the
+    # pinned to the crates cited (Tokio, tokio-util's TaskTracker, Loom) rather than allowed
+    # wholesale; the
     # trailing slash keeps lookalike crate names (`/tokio-evil/`) out. cargo-vet is
     # documented by Mozilla, Kani by the model-checking org, and SLSA by its spec site.
     # Exception to the provider-owned rule: nnethercote.github.io is an individual
@@ -98,7 +99,7 @@ OFFICIAL_SOURCES: dict[str, tuple[str, ...]] = {
     # rustc behaviour must cite doc.rust-lang.org instead. Lookalike/traversal probes:
     # tests/rust-board-suite.
     "doc.rust-lang.org": ("/reference/", "/std/", "/core/", "/cargo/", "/nomicon/", "/edition-guide/", "/rustc/"),
-    "docs.rs": ("/tokio/", "/loom/"),
+    "docs.rs": ("/tokio/", "/tokio-util/", "/loom/"),
     "mozilla.github.io": ("/cargo-vet/",),
     "model-checking.github.io": ("/kani/",),
     "nnethercote.github.io": ("/perf-book/benchmarking.html",),

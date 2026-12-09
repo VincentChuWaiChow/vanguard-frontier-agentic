@@ -6,7 +6,8 @@ cited, or a source is not an allow-listed host. `VERIFIED` means the section was
 the retrieval date and supports the claim as worded. It is documentation verification, not a
 behavioural test. Tokio rows were read from `docs.rs/tokio/latest` (floating; it resolved to
 tokio 1.54.1 on the retrieval date). They do not prove the behaviour of an older pinned Tokio.
-Re-check against the project's locked version.
+Re-check against the project's locked version. The tokio-util row (E16) was read from
+`docs.rs/tokio-util/latest`; its resolved version was not recorded.
 
 | ID | Claim | Source | Section | Retrieved | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -25,3 +26,4 @@ Re-check against the project's locked version.
 | RS-ASY-E13 | If write_all loses a select! race, the buffer may have been partially written, and future write_all calls start over from the beginning of the buffer | <https://docs.rs/tokio/latest/tokio/io/trait.AsyncWriteExt.html> | write_all; Cancel safety | 2026-12-08 | VERIFIED |
 | RS-ASY-E14 | A blocking operation in a task on a thread that also runs other tasks blocks the entire thread, preventing other tasks from running | <https://docs.rs/tokio/latest/tokio/task/index.html> | Blocking and Yielding | 2026-12-08 | VERIFIED |
 | RS-ASY-E15 | A completed JoinSet task is removed from the set when poll_join_next returns it; try_join_next joins a completed task without waiting and returns None if none has completed | <https://docs.rs/tokio/latest/tokio/task/join_set/struct.JoinSet.html> | poll_join_next; try_join_next | 2026-12-08 | VERIFIED |
+| RS-ASY-E16 | TaskTracker::spawn is equivalent to tokio::spawn(tracker.track_future(task)), tracks the task until it exits, and requires the rt feature; wait returns only once the tracker is closed and every tracked task has exited; close allows wait to complete but does not prevent spawning new tasks | <https://docs.rs/tokio-util/latest/tokio_util/task/struct.TaskTracker.html> | Struct TaskTracker; spawn; close; wait | 2026-12-09 | VERIFIED |

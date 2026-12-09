@@ -239,8 +239,8 @@ interchangeable — be precise about which one is doing the work:
 | `claude-code` `.agent.md` | optional `tools:` allowlist | Yes when present — a Claude Code subagent with no `tools:` inherits every available tool ([sub-agents docs](https://code.claude.com/docs/en/sub-agents)); most adapters here omit it, the agentic board's carry `Read, Grep, Glob` |
 | `cursor` `.agent.md` | optional `readonly: true` | Partially — restricts file edits and state-changing shell commands ([subagents docs](https://cursor.com/docs/subagents)) |
 | `gemini` `.agent.md` | optional `tools:` allowlist | **Yes, when present** (vendor documentation: the subagent "only has access to the tools you explicitly grant it"; not tested live here) — an omitted `tools` field inherits every parent tool ([Gemini CLI subagents](https://geminicli.com/docs/core/subagents/)); the agentic-board agents carry `read_file`, `grep_search`, `glob`, `list_directory` ([Gemini CLI tools reference](https://geminicli.com/docs/reference/tools/)). Most catalog agents omit it. |
-| `kiro-ide` `.agent.md` | `name` + `description` only | **No** — carried by the agent's operating rules, not a tool grant |
-| `harnesses/kiro-cli.agent.json` | no tools key | **No** — same as above |
+| `kiro-ide` `.agent.md` | optional `tools:` list (`read`, `web`, …) | **Documented, not tested live here** — Kiro's [configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/) says `tools` "lists all tools that the agent can potentially use". It does not say what an omitted field grants, and this repo has not verified that the IDE's Markdown frontmatter honours the field the way the JSON configuration does. Most catalog adapters omit it and carry posture only in their operating rules (prompt-only); the Rust board's carry `tools: [read]` |
+| `harnesses/kiro-cli.agent.json` | optional `tools` array | Same source and caveats as the row above; most catalog adapters omit it |
 
 The Copilot adapter is therefore the one **agent-level** tool grant every tiered agent must carry, and
 `tests/validate-agent-tool-tiers.py` (`npm run validate:agent-tool-tiers`) enforces that

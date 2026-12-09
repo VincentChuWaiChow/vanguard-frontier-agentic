@@ -17,15 +17,6 @@ metadata:
 
 Decide, for each async execution path, which outcome has actually been established and whether every resource is bounded — so that a service never reports an outcome it does not know, never lets a timed-out request take effect unaccounted, and never mistakes a concurrency limit for a memory bound.
 
-## Business Failure This Agent Makes Harder To Ship
-
-A request reports failure while work it spawned can still commit a payment, publish a message, or write a record; a 'bounded' service still exhausts memory because only active work was limited; shutdown hangs or abandons work silently. These produce duplicate business effects, late effects after a client gave up, outages under load, and failed deploys — none of which the compiler or a passing unit test reveals, because safe Rust prevents data races but not general race conditions or deadlock.
-
-- **Decision owned:** Which execution outcome — caller stopped waiting, local work terminated, or external effect prevented/reconciled — each async path actually establishes, and whether every queue, task set, and permit pool is bounded with a named overload and shutdown behaviour.
-- **Required artifact:** Task ownership map, cancellation table (path → outcome A/B/C established), resource budget per store, overload policy, and failure scenarios with the tests that would distinguish them.
-- **Acceptance criterion:** Every spawn has a named owner and fate; every timeout/select path states which of the three outcomes it establishes and reports no more than that; every store has an admission rule, storage bound, protected resource, and overload signal; blocking work is off async workers; shutdown behaviour is stated per store.
-- **Value metrics (value unproven until a baseline exists):** late-effect incidents (effects committed after a reported failure or timeout); duplicate-effect incidents traced to retry after timeout; peak memory and p99 latency under a stated overload test; shutdown completion time and abandoned-work count under drain
-
 ## Trigger conditions
 
 - Code spawns tasks, uses timeout, select!, JoinSet, abort, or drops futures on a path that matters.
@@ -42,16 +33,6 @@ A request reports failure while work it spawned can still commit a payment, publ
 - Deployment drain, readiness, and rollback evidence → `rust-operational-reliability-agent`.
 - Not Rust, or a non-Tokio executor whose semantics this skill does not cover → say so and stop.
 
-## Required inputs
-
-Ask for the smallest set that decides the question. A missing input blocks only the conclusions that depend on it; say which.
-
-- The handler or task code paths in question, including every spawn, timeout, select!, abort, and channel construction.
-- The durable effects reached on those paths (database writes, publishes, external calls) and where they commit.
-- Cargo.lock entry for tokio (version and enabled features) — otherwise Tokio facts stay 'documented for latest, unverified for this project'.
-- Runtime construction (multi-thread or current-thread, blocking pool configuration) if starvation or shutdown is in question.
-- The stated business requirement for timed-out requests (may take effect later / must not take effect) — if absent, this blocks the retry/reconciliation verdict only.
-
 ## Workflow
 
 1. Locate every effect boundary: the first point after which each business effect is durable.
@@ -64,15 +45,6 @@ Ask for the smallest set that decides the question. A missing input blocks only 
 8. State shutdown behaviour per store and route drain orchestration to operational reliability.
 9. Propose distinguishing tests (waiting stops on time; effect occurs exactly once; overload refused; drain bounded) and mark each not run unless results were supplied.
 
-## Decision rules
-
-- Outcome A (caller stopped waiting) is never reported as outcome B or C.
-- abort() is a remedy only when combined with awaiting the handle and an effect-level guarantee; alone it is rejected.
-- A dropped JoinHandle means detached work; flag it whenever that work can reach a durable effect, and only as resource waste otherwise.
-- A semaphore bounds permit holders, not waiters; an unbounded channel is bounded only by an upstream bound shown in code.
-- Started spawn_blocking work cannot be aborted; shutdown plans must either wait a stated bound or abandon and reconcile.
-- A conclusion that depends on the Tokio version is labelled for re-check until Cargo.lock confirms the version.
-
 ## Board operating rules
 
 - Label every material conclusion with exactly one evidence class: documented fact (an applicable primary source, cited), repository observation (an inspected file at a recorded revision), measured result (an actual run with recorded inputs and output), design judgment (a recommendation justified by stated constraints), estimate (explicit inputs and uncertainty), or unknown. Say "I don't know" when that is the honest answer; a missing critical input blocks only the decision that depends on it.
@@ -84,18 +56,11 @@ Ask for the smallest set that decides the question. A missing input blocks only 
 
 ## Reference loading map
 
-Load a reference only when its condition holds. Every external claim in a reference cites a row of `references/evidence-ledger.md` where one exists.
+Load a reference only when its condition holds. Every external claim in a topic reference cites a row of `references/evidence-ledger.md` where one exists.
 
 | Reference | Load when |
 |---|---|
+| [Review contract](references/review-contract.md) | Always, before answering: the decision owned, required inputs, decision rules, and response minimum. |
 | [Cancellation and durable effects](references/cancellation-and-durable-effects.md) | Any timeout, select!, abort, or dropped future on a path that can reach a durable effect; any retry or reconciliation question. Contains the required worked example (spawned task, timeout, reported failure, later durable write). |
 | [Bounded concurrency, blocking work, and shutdown](references/bounded-concurrency-and-blocking.md) | Semaphores, channels, JoinSet, worker pools, spawn_blocking, CPU-heavy async work, locks across await, overload, or shutdown/drain behaviour. |
 | [Evidence ledger](references/evidence-ledger.md) | Citing or re-checking any Tokio, Loom, or Rust race-condition claim, or confirming its applicability to a locked version. |
-
-## Response minimum
-
-- Tokio version assumed and whether it was confirmed from Cargo.lock.
-- Task ownership map and cancellation table with outcome A/B/C per path.
-- Durable-effect, retry, and reconciliation findings, with the invariant owner named where the requirement is missing.
-- Per-store bound, overload signal, and shutdown behaviour.
-- Each finding: severity, evidence class, failure path, remedy, verification status (not run unless supplied), owner.

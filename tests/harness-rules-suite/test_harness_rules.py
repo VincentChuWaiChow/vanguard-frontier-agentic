@@ -1,0 +1,323 @@
+"""Positive and negative probes for tests/validate-harness-rules.py on a synthetic repo."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location("vhr", ROOT / "tests" / "validate-harness-rules.py")
+VHR = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(VHR)
+
+SENTENCE = VHR.MISSING_SKILL_SENTENCE
+FM = '---\nname: "x"\ndescription: "x"\n{}---\n\n# X\n\n{}\n'
+GOOD = {
+    "claude-code.agent.md": FM.format('tools: "Read, Grep, Glob"\n', SENTENCE),
+    "gemini.agent.md": FM.format("tools:\n  - read_file\n  - glob\n", ""),
+    "cursor.agent.md": FM.format("readonly: true\n", SENTENCE),
+    "kiro-ide.agent.md": FM.format('tools:\n  - "read"\n', SENTENCE),
+    "kiro-cli.agent.json": json.dumps({"name": "x", "tools": ["read"], "prompt": SENTENCE}),
+    "codex.toml": 'name = "x"\n[features]\nshell_tool = false\n',
+}
+KEYS = {"claude-code.agent.md": "claude-code", "gemini.agent.md": "gemini",
+        "cursor.agent.md": "cursor", "kiro-ide.agent.md": "kiro-ide",
+        "kiro-cli.agent.json": "kiro-cli", "codex.toml": "codex"}
+EMPTY = {"skill_size": {}, "untiered": [], "static_grants": {}, "maestro_dispatch": {},
+         "missing_skill_fail_closed": {}}
+
+
+class Synthetic(unittest.TestCase):
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="harness-rules-"))
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+
+    def agent(self, agent_id: str, tier="static-review", skills=("s",), **overrides):
+        adir = self.repo / "agents" / "p" / agent_id
+        shutil.rmtree(adir, ignore_errors=True)
+        (adir / "harnesses").mkdir(parents=True)
+        files = {**GOOD, **overrides}
+        data = {"id": agent_id,
+                "harness_variants": {KEYS[f]: f"agents/p/{agent_id}/harnesses/{f}"
+                                     for f in files}}
+        if tier is not None:
+            data["execution_tier"] = tier
+        if skills is not None:
+            data["companion_skills"] = list(skills)
+        (adir / "metadata.json").write_text(json.dumps(data))
+        for fname, text in files.items():
+            (adir / "harnesses" / fname).write_text(text)
+        return adir
+
+    def skill(self, rel: str, lines: int):
+        path = self.repo / rel / "SKILL.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x\n" * lines)
+
+    def errors(self, base=EMPTY):
+        return VHR.compare(VHR.collect(self.repo), base)
+
+    def assertFails(self, needle: str, base=EMPTY):
+        errs = self.errors(base)
+        self.assertTrue(any(needle in e for e in errs), f"{needle!r} not in {errs}")
+
+
+class SkillSize(Synthetic):
+    def test_compliant_repo_passes(self):
+        self.agent("ok-agent")
+        self.agent("p-maestro-agent")
+        self.skill("skills/p/ok", 70)
+        self.assertEqual(self.errors(), [])
+
+    def test_limit_is_inclusive_and_every_skill_root_is_covered(self):
+        self.skill("skills/p/long", 71)
+        self.assertFails("HR-SIZE skills/p/long/SKILL.md")
+        self.skill("skills/p/long", 70)
+        self.assertEqual(self.errors(), [])
+        for root in (".claude/skills/project", "plugins/x/skills/install", "templates/t"):
+            with self.subTest(root=root):
+                self.skill(root, 71)
+                self.assertFails(f"HR-SIZE {root}/SKILL.md")
+
+    def test_baselined_skill_may_shrink_but_not_grow_and_stale_entry_fails(self):
+        base = {**EMPTY, "skill_size": {"skills/p/old/SKILL.md": 90}}
+        self.skill("skills/p/old", 90)
+        self.assertEqual(self.errors(base), [])
+        self.skill("skills/p/old", 85)
+        self.assertEqual(self.errors(base), [])
+        self.skill("skills/p/old", 91)
+        self.assertFails("grew", base)
+        self.skill("skills/p/old", 60)
+        self.assertFails("stale", base)
+
+    def test_symlinks_and_unreadable_skills_fail(self):
+        target = self.repo / "elsewhere"
+        target.mkdir()
+        (target / "SKILL.md").write_text("x\n" * 200)
+        (self.repo / "skills" / "p").mkdir(parents=True)
+        os.symlink(target, self.repo / "skills" / "p" / "linked")
+        self.assertFails("HR-PARSE skills/p/linked: symlink")
+        (self.repo / "skills" / "p" / "linked").unlink()
+        (self.repo / "skills" / "p" / "bad").mkdir()
+        (self.repo / "skills" / "p" / "bad" / "SKILL.md").write_bytes(b"\xff\xfe\n")
+        self.assertFails("HR-PARSE skills/p/bad/SKILL.md: unreadable as UTF-8")
+
+
+class Grants(Synthetic):
+    def test_wide_or_missing_grants_fail_for_static_review(self):
+        cases = [
+            ("claude-code.agent.md", FM.format("", ""), "tools:omitted"),
+            ("gemini.agent.md", FM.format("tools:\n  - run_shell_command\n", ""),
+             "tool:run_shell_command"),
+            ("cursor.agent.md", FM.format('readonly: "true"\n', SENTENCE), "readonly:not-true"),
+            ("cursor.agent.md", FM.format("readonly: yes\n", SENTENCE), "readonly:not-true"),
+            ("cursor.agent.md", FM.format("readonly: on\n", SENTENCE), "readonly:not-true"),
+            ("kiro-ide.agent.md", FM.format('tools:\n  - "*"\n', SENTENCE), "tool:*"),
+            ("kiro-cli.agent.json", json.dumps({"tools": ["read", "shell"], "prompt": SENTENCE}),
+             "tool:shell"),
+            ("codex.toml", 'name = "x"\n', "shell_tool:not-false"),
+            ("codex.toml", 'name = "x"\n[features]\nother = true\n', "shell_tool:not-false"),
+            ("codex.toml", 'name = "x"\n[features]\nshell_tool = "false"\n',
+             "shell_tool:not-false"),
+        ]
+        for fname, text, code in cases:
+            with self.subTest(fname=fname, code=code, text=text):
+                self.agent("a-agent", **{fname: text})
+                self.assertIn(f"HR-GRANT a-agent/{fname}: {code}: violation not in baseline",
+                              self.errors())
+
+    def test_keys_that_widen_reach_fail_even_with_a_read_only_tools_list(self):
+        hook = "hooks:\n  PreToolUse:\n    - command: x\n"
+        cases = [
+            ("claude-code.agent.md", FM.format('tools: "Read"\n' + hook, SENTENCE), "key:hooks"),
+            ("claude-code.agent.md", FM.format('tools: "Read"\nmcpServers:\n  - s\n', SENTENCE),
+             "key:mcpServers"),
+            ("claude-code.agent.md",
+             FM.format('tools: "Read"\npermissionMode: bypassPermissions\n', SENTENCE),
+             "key:permissionMode"),
+            ("gemini.agent.md", FM.format("tools:\n  - read_file\nmcpServers: {}\n", ""),
+             "key:mcpServers"),
+            ("kiro-ide.agent.md", FM.format("tools:\n  - read\ntoolAliases: {}\n", SENTENCE),
+             "key:toolAliases"),
+            ("kiro-cli.agent.json", json.dumps({"tools": ["read"], "prompt": SENTENCE,
+                                                "hooks": {"agentSpawn": [{"command": "x"}]}}),
+             "key:hooks"),
+        ]
+        for fname, text, code in cases:
+            with self.subTest(fname=fname, code=code):
+                self.agent("a-agent", **{fname: text})
+                self.assertIn(f"HR-GRANT a-agent/{fname}: {code}: violation not in baseline",
+                              self.errors())
+
+    def test_claude_code_grant_with_bash_write_or_agent_fails(self):
+        for tools, code in (('"Read, Bash"', "tool:Bash"), ("\n  - Read\n  - Write", "tool:Write"),
+                            ('"Read, Agent"', "tool:Agent"), ('"Read,"', "tools:malformed")):
+            with self.subTest(tools=tools):
+                self.agent("a-agent", **{"claude-code.agent.md": FM.format(
+                    f"tools: {tools}\n", SENTENCE)})
+                self.assertFails(f"HR-GRANT a-agent/claude-code.agent.md: {code}")
+
+    def test_non_static_tiers_are_not_grant_checked(self):
+        self.agent("live-agent", tier="read-only-runtime",
+                   **{"claude-code.agent.md": FM.format('tools: "Read, Bash"\n', SENTENCE)})
+        self.assertEqual(self.errors(), [])
+
+    def test_an_agent_without_a_tier_fails_unless_baselined(self):
+        self.agent("a-agent", tier=None)
+        self.assertFails("HR-TIER a-agent: metadata.json declares no execution_tier")
+        self.assertEqual(self.errors({**EMPTY, "untiered": ["a-agent"]}), [])
+
+    def test_a_new_problem_in_a_baselined_file_fails(self):
+        self.agent("a-agent", **{"claude-code.agent.md": FM.format('tools: "Read, Bash"\n',
+                                                                   SENTENCE)})
+        base = {**EMPTY, "static_grants": {"a-agent": {"claude-code.agent.md": ["tool:Bash"]}}}
+        self.assertEqual(self.errors(base), [])
+        self.agent("a-agent", **{"claude-code.agent.md": FM.format(
+            'tools: "Read, Bash, Write"\n', SENTENCE)})
+        self.assertFails("tool:Write: violation not in baseline", base)
+
+
+class Resolution(Synthetic):
+    def test_adapters_are_read_through_harness_variants_and_a_decoy_fails(self):
+        adir = self.agent("a-agent")
+        meta = json.loads((adir / "metadata.json").read_text())
+        (adir / "shipped.md").write_text(FM.format('tools: "Read, Bash"\n', ""))
+        meta["harness_variants"]["claude-code"] = "agents/p/a-agent/shipped.md"
+        (adir / "metadata.json").write_text(json.dumps(meta))
+        self.assertFails("HR-PARSE agents/p/a-agent: harness_variants['claude-code'] is "
+                         "'agents/p/a-agent/shipped.md'")
+
+    def test_unshipped_files_are_ignored_and_the_legacy_kiro_key_is_read(self):
+        adir = self.agent("a-agent")
+        (adir / "harnesses" / "unshipped.agent.md").write_text("anything")
+        meta = json.loads((adir / "metadata.json").read_text())
+        meta["harness_variants"]["kiro"] = meta["harness_variants"].pop("kiro-ide")
+        (adir / "metadata.json").write_text(json.dumps(meta))
+        self.assertEqual(self.errors(), [])
+        (adir / "harnesses" / "kiro-ide.agent.md").write_text(
+            FM.format('tools:\n  - "write"\n', SENTENCE))
+        self.assertFails("HR-GRANT a-agent/kiro-ide.agent.md: tool:write")
+
+    def test_parse_errors_fail_even_when_the_file_is_baselined(self):
+        cases = [
+            ("kiro-cli.agent.json", '{"tools": ["read"], "prompt": "a"b"}', "unparsable JSON"),
+            ("codex.toml", 'name = "x\n', "unparsable TOML"),
+            ("cursor.agent.md", FM.format("readonly: true\nreadonly: false\n", SENTENCE),
+             "duplicate key 'readonly'"),
+            ("claude-code.agent.md", "﻿" + GOOD["claude-code.agent.md"], "byte-order mark"),
+            ("gemini.agent.md", "no frontmatter\n", "no YAML frontmatter"),
+        ]
+        base = {**EMPTY, "static_grants": {"a-agent": {f: ["tools:omitted"] for f in GOOD}}}
+        for fname, text, msg in cases:
+            with self.subTest(fname=fname, msg=msg):
+                self.agent("a-agent", **{fname: text})
+                self.assertFails(f"HR-PARSE agents/p/a-agent/harnesses/{fname}: ", base)
+                self.assertFails(msg, base)
+
+    def test_malformed_metadata_is_reported_not_raised(self):
+        adir = self.repo / "agents" / "p" / "b-agent"
+        adir.mkdir(parents=True)
+        for text, msg in (("[]", "not a JSON object"), ("{", "Expecting"),
+                          ('{"id": "other"}', "does not match its directory"),
+                          ('{"id": "b-agent", "harness_variants": []}', "not an object")):
+            with self.subTest(text=text):
+                (adir / "metadata.json").write_text(text)
+                self.assertFails(msg)
+
+
+class DispatchAndSkill(Synthetic):
+    def test_maestro_dispatch_fails_whatever_the_tier(self):
+        for tools in ("", 'tools: "Read, Agent"\n', 'tools: "Read, Agent(worker)"\n',
+                      'tools: "Read, Task"\n'):
+            with self.subTest(tools=tools):
+                self.agent("p-maestro-agent", tier="read-only-runtime",
+                           **{"claude-code.agent.md": FM.format(tools, SENTENCE)})
+                self.assertFails("HR-DISPATCH p-maestro-agent/claude-code.agent.md")
+
+    def test_the_sentence_is_required_with_an_explicit_or_conventional_companion(self):
+        no_sentence = {"cursor.agent.md": FM.format("readonly: true\n", "")}
+        self.agent("a-agent", **no_sentence)
+        self.assertFails("HR-SKILL a-agent/cursor.agent.md: sentence:missing")
+        # No companion_skills key: the exporter pairs <id minus -agent> by name.
+        self.agent("a-agent", skills=None, **no_sentence)
+        self.assertEqual(self.errors(), [])
+        self.skill("skills/p/a", 10)
+        self.assertFails("HR-SKILL a-agent/cursor.agent.md: sentence:missing")
+        # companion_skills: [] is an explicit no-pair, as in the exporter.
+        self.agent("a-agent", skills=(), **no_sentence)
+        self.assertEqual(self.errors(), [])
+
+    def test_the_sentence_counts_only_whole_and_only_in_the_body(self):
+        wrapped = SENTENCE.replace(" (some", "\n(some")
+        self.agent("a-agent", **{"cursor.agent.md": FM.format("readonly: true\n", wrapped)})
+        self.assertEqual(self.errors(), [])
+        fakes = [
+            FM.format(f"readonly: true\n# {SENTENCE}\n", "Answer from memory."),
+            FM.format("readonly: true\n", f"<!-- {SENTENCE} -->\nAnswer from memory."),
+            FM.format("readonly: true\n", "say so and stop: never substitute a review from memory"),
+        ]
+        for text in fakes:
+            with self.subTest(text=text):
+                self.agent("a-agent", **{"cursor.agent.md": text})
+                self.assertFails("HR-SKILL a-agent/cursor.agent.md: sentence:missing")
+
+
+class Ratchet(Synthetic):
+    def test_relabelling_cannot_launder_debt(self):
+        self.agent("a-agent", tier="read-only-runtime", **{"codex.toml": 'name = "x"\n'})
+        base = {**EMPTY, "static_grants": {"a-agent": {"codex.toml": ["shell_tool:not-false"]}}}
+        self.assertFails("the rule no longer applies to this agent", base)
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["static_grants"],
+                         base["static_grants"])
+        shutil.rmtree(self.repo / "agents" / "p" / "a-agent")
+        self.assertFails("stale baseline entry", base)
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["static_grants"], {})
+
+    def test_unpairing_cannot_launder_skill_debt(self):
+        self.agent("a-agent", skills=(), **{"cursor.agent.md": FM.format("readonly: true\n", "")})
+        base = {**EMPTY, "missing_skill_fail_closed": {"a-agent": ["cursor.agent.md"]}}
+        self.assertFails("the rule no longer applies to this agent", base)
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["missing_skill_fail_closed"],
+                         base["missing_skill_fail_closed"])
+
+    def test_prune_only_removes_and_lowers(self):
+        self.skill("skills/p/old", 80)
+        self.agent("a-agent", tier=None, **{"codex.toml": 'name = "x"\n'})
+        self.agent("b-agent", **{"codex.toml": 'name = "x"\n'})
+        base = {"skill_size": {"skills/p/old/SKILL.md": 90, "skills/p/gone/SKILL.md": 99},
+                "untiered": ["a-agent", "gone-agent"],
+                "static_grants": {"b-agent": {"codex.toml": ["shell_tool:not-false"],
+                                              "cursor.agent.md": ["readonly:not-true"]}},
+                "maestro_dispatch": {"fixed-maestro-agent": ["tools:omitted"]},
+                "missing_skill_fail_closed": {}}
+        found = VHR.collect(self.repo)
+        found["static_grants"]["new-agent"] = {"codex.toml": ["shell_tool:not-false"]}
+        found["untiered"].append("new-agent")
+        pruned = VHR.prune(found, base)
+        self.assertEqual(pruned["skill_size"], {"skills/p/old/SKILL.md": 80})
+        self.assertEqual(pruned["untiered"], ["a-agent"])
+        self.assertEqual(pruned["static_grants"],
+                         {"b-agent": {"codex.toml": ["shell_tool:not-false"]}})
+        self.assertEqual(pruned["maestro_dispatch"], {})
+
+
+class RealBaseline(unittest.TestCase):
+    def test_baseline_is_canonical(self):
+        text = VHR.BASELINE.read_text(encoding="utf-8")
+        self.assertEqual(text, VHR.dump(VHR.load_baseline()),
+                         "baseline must be in --prune's canonical form")
+
+    def test_rust_board_carries_no_legacy_debt(self):
+        base = VHR.load_baseline()
+        listed = (list(base["skill_size"]) + base["untiered"] + list(base["static_grants"])
+                  + list(base["maestro_dispatch"]) + list(base["missing_skill_fail_closed"]))
+        self.assertEqual([x for x in listed if x.startswith(("rust-", "skills/rust/"))], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
