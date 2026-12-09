@@ -33,9 +33,10 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                grant a shipped adapter carries is what HR-GRANT parses and checks.
   HR-PROFILE   catalog/harness-profiles.json matches its schema and the base's checks,
                and the generated block in the rules page is current. Never baselined.
-  HR-RULE      .claude/rules/harness-authoring.md cites exactly the rule ids the rules
+  HR-RULE      .agents/rules/harness-authoring.md cites exactly the rule ids the rules
                page defines, its ``paths`` globs each match a file, and it is a regular
-               file. Never baselined.
+               file; .claude/rules/ and .codex/rules/ hold committed symlinks to it, never
+               copies. Never baselined.
 
 Adapters are resolved the way the exporter resolves them, through metadata.json
 ``harness_variants``; companion skills the way it pairs them (explicit
@@ -139,14 +140,19 @@ CLAUDE_DISPATCH = set(PROFILES["claude-code"]["dispatch_tools"])
 GRANT_HARNESSES = tuple(PROFILE_BY_FILE)
 
 # HR-RULE: the rule our own agents load must cite exactly the rule ids the rules page
-# defines (HR-GRANT-* count as one family), so neither can drift from the other. It lives in
-# .claude/rules/, which Claude Code loads and package.json `files` leaves out; rules/ is
-# the consumer catalog. Its `paths:` globs must each match a file in the repository (a
+# defines (HR-GRANT-* count as one family), so neither can drift from the other. It lives
+# once in .agents/rules/, which package.json `files` excludes; rules/ is the consumer
+# catalog. Its `paths:` globs must each match a file in the repository (a
 # rename would silently stop it loading), `paths` is its only frontmatter key (Claude Code
 # ignores any other without an error) and a YAML list (a house rule: the documented
 # comma-separated string is ambiguous beside brace globs), and it is a regular UTF-8 file
 # without a BOM: a symlink checked out with core.symlinks=false becomes a file holding a path.
-RULE_FILE = REPO / ".claude" / "rules" / "harness-authoring.md"
+RULE_FILE = REPO / ".agents" / "rules" / "harness-authoring.md"
+# Each harness folder links to the one file, so the rule is written once (DRY). Claude Code
+# loads .claude/rules/ and follows symlinks there; Codex reads only regular *.rules files in
+# .codex/rules/ (execpolicy) and skips symlinks, so that link is a pointer, not a loader.
+RULE_LINKS = (REPO / ".claude" / "rules" / "harness-authoring.md",
+              REPO / ".codex" / "rules" / "harness-authoring.md")
 RULES_DOC = REPO / "docs" / "harness-authoring-rules.md"
 DOC_RULE_ID = re.compile(r"^\| (HR-[A-Z-]+) \||\*\*(HR-[A-Z-]+)\*\*", re.M)
 CITED_RULE_ID = re.compile(r"\bHR-[A-Z]+(?:-[A-Z]+)*\b")
@@ -229,6 +235,31 @@ def glob_problems(glob: str, files: list[str]) -> list[str]:
     if not any(_glob_regex(one).match(f) for one in expanded for f in files):
         return [f"paths glob {glob!r} matches no file"]
     return []
+
+
+def rule_link_problems(links: tuple[Path, ...] = RULE_LINKS, target: Path = RULE_FILE,
+                       repo: Path = REPO) -> list[str]:
+    """HR-RULE: every harness folder holds a relative symlink to the one rule file, committed
+    as a symlink (git mode 120000), never a copy."""
+    problems = []
+    for link in links:
+        rel = link.relative_to(repo).as_posix()
+        want = os.path.relpath(target, link.parent)
+        if not link.is_symlink():
+            problems.append(
+                f"HR-RULE {rel}: missing" if not link.exists() else
+                f"HR-RULE {rel}: is a regular file, not a symlink to "
+                f"{target.relative_to(repo).as_posix()}; a checkout with core.symlinks=false "
+                "writes links as text files (set core.symlinks true and check out again)")
+            continue
+        if os.readlink(link) != want or link.resolve() != target.resolve():
+            problems.append(f"HR-RULE {rel}: must link to {want!r}, found "
+                            f"{os.readlink(link)!r}")
+        index = subprocess.run(["git", "-C", str(repo), "ls-files", "-s", "--", rel],
+                               capture_output=True, text=True)
+        if index.returncode == 0 and index.stdout and not index.stdout.startswith("120000 "):
+            problems.append(f"HR-RULE {rel}: is committed as a regular file, not a symlink")
+    return problems
 
 
 def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC,
@@ -889,7 +920,7 @@ def main() -> int:
     errors = compare(found, base)
     if (problem := doc_block_problem()) is not None:
         errors.append(f"HR-PROFILE {problem}")
-    errors += rule_sync_problems()
+    errors += rule_sync_problems() + rule_link_problems()
     if errors:
         print("FAIL: harness rules (docs/harness-authoring-rules.md)", file=sys.stderr)
         for e in errors:

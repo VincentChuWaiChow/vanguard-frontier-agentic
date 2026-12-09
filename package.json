@@ -19,6 +19,7 @@
     "README.md",
     "LICENSE",
     ".agents/",
+    "!.agents/rules/",
     ".claude-plugin/",
     ".cursor-plugin/",
     ".github/plugin/",

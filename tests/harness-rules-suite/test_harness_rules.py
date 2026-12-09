@@ -728,31 +728,33 @@ class RuleSync(unittest.TestCase):
         # Ask npm itself: whatever spelling a package.json `files` entry uses ("./.claude",
         # "x/../.claude", a trailing space), the packed file list is the ground truth.
         rel = VHR.RULE_FILE.relative_to(VHR.REPO)
-        self.assertEqual(rel.parts[:2], (".claude", "rules"))
+        self.assertEqual(rel.parts[:2], (".agents", "rules"))
         packed = subprocess.run(["npm", "pack", "--dry-run", "--json", "--ignore-scripts"],
                                 cwd=ROOT, capture_output=True, text=True, check=True)
         files = {f["path"] for f in json.loads(packed.stdout)[0]["files"]}
         self.assertTrue(files, "npm pack listed no files")
-        self.assertEqual(sorted(f for f in files if f.startswith(".claude/")), [])
+        self.assertEqual(sorted(f for f in files
+                                if f.startswith((".agents/rules/", ".claude/", ".codex/"))), [])
+        self.assertIn(".agents/plugins/marketplace.json", files)  # the rest of .agents/ ships
 
     def test_a_missing_or_invented_id_is_reported(self):
         tmp = self._variant("(HR-DISPATCH)", "(HR-WISHFUL)")
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: does not cite HR-DISPATCH, which " +
+            "HR-RULE .agents/rules/.tmp-rule-sync.md: does not cite HR-DISPATCH, which " +
             "harness-authoring-rules.md defines",
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: cites HR-WISHFUL, which " +
+            "HR-RULE .agents/rules/.tmp-rule-sync.md: cites HR-WISHFUL, which " +
             "harness-authoring-rules.md does not define"])
 
     def test_a_stale_paths_glob_is_reported(self):
         tmp = self._variant('"tests/validate-harness-rules.py"', '"tests/validate-hr.py"')
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: paths glob 'tests/validate-hr.py' " +
+            "HR-RULE .agents/rules/.tmp-rule-sync.md: paths glob 'tests/validate-hr.py' " +
             "matches no file"])
 
     def test_an_extra_frontmatter_key_is_reported(self):
         tmp = self._variant("---\npaths:", "---\nalwaysApply: true\npaths:")
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: frontmatter must hold `paths` and " +
+            "HR-RULE .agents/rules/.tmp-rule-sync.md: frontmatter must hold `paths` and " +
             "nothing else"])
 
     def test_globs_match_like_claude_code_on_every_python(self):
@@ -806,8 +808,54 @@ class RuleSync(unittest.TestCase):
         self.addCleanup(lambda: tmp.unlink(missing_ok=True))
         tmp.symlink_to(VHR.RULE_FILE.name)
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-link.md: is a symlink; keep the rule a regular " +
+            "HR-RULE .agents/rules/.tmp-rule-link.md: is a symlink; keep the rule a regular " +
             "file"])
+
+
+class RuleLinks(unittest.TestCase):
+    """Each harness folder holds a symlink to the one rule file: written once, never copied."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="rule-links-"))
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        self.target = self.repo / ".agents" / "rules" / "r.md"
+        self.target.parent.mkdir(parents=True)
+        self.target.write_text("rule\n")
+        self.links = tuple(self.repo / d / "rules" / "r.md" for d in (".claude", ".codex"))
+        for link in self.links:
+            link.parent.mkdir(parents=True)
+            link.symlink_to("../../.agents/rules/r.md")
+
+    def problems(self):
+        return VHR.rule_link_problems(self.links, self.target, self.repo)
+
+    def test_the_real_links_hold(self):
+        self.assertEqual(VHR.rule_link_problems(), [])
+        for link in VHR.RULE_LINKS:
+            mode = subprocess.run(["git", "-C", str(VHR.REPO), "ls-files", "-s", "--",
+                                   link.relative_to(VHR.REPO).as_posix()],
+                                  capture_output=True, text=True, check=True).stdout
+            self.assertTrue(mode.startswith("120000 "), link)
+
+    def test_relative_links_to_the_one_file_pass(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_a_copy_is_reported(self):
+        self.links[0].unlink()
+        self.links[0].write_text("rule\n")
+        self.assertEqual(self.problems(), [
+            "HR-RULE .claude/rules/r.md: is a regular file, not a symlink to " +
+            ".agents/rules/r.md; a checkout with core.symlinks=false writes links as text " +
+            "files (set core.symlinks true and check out again)"])
+
+    def test_a_wrong_or_absolute_target_and_a_missing_link_are_reported(self):
+        self.links[0].unlink()
+        self.links[0].symlink_to(self.target)  # absolute: breaks on every other machine
+        self.links[1].unlink()
+        self.assertEqual(self.problems(), [
+            f"HR-RULE .claude/rules/r.md: must link to '../../.agents/rules/r.md', found " +
+            f"{str(self.target)!r}",
+            "HR-RULE .codex/rules/r.md: missing"])
 
 
 class RealBaseline(unittest.TestCase):

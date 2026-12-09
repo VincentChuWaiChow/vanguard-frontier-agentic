@@ -38902,7 +38902,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "9ecf3b4d5eda054fdb64b19ec7167f4d9306296915a480874cd86850390fedd9",
+      "aggregate_sha256": "738830833f932eee061e23c02331ef902ef7b1a8be155b7fee4abe5fcba97940",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -53701,8 +53701,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "495109375765524db5a0f9df247a9cedc035da4af1328a7901375d5d509edb29",
-          "bytes": 45764
+          "sha256": "13f4e7ccfb9eb9351767685275d3b651257a12a7fa62ea99d4827947f08a278e",
+          "bytes": 48087
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -53881,8 +53881,8 @@
         },
         {
           "path": "tests/validate-harness-rules.py",
-          "sha256": "b57914a76a806f228443e0fc8e3285056cf6a685d4065ae922671d2dd16cfa40",
-          "bytes": 44138
+          "sha256": "41101bef0e198cb6b99fcd28eec769d8806943be6bb88412012d26889ab7282c",
+          "bytes": 46047
         },
         {
           "path": "tests/validate-kiro-powers.py",
@@ -54030,8 +54030,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "c9801badb316a67f8223563e1eff563604398ee51f631bb046303a2a05148aa7",
-      "bytes": 28685
+      "sha256": "da064bfae76b1e903aa664a8a72e2cb4f3e9a8cfea153efcd31db8cdea26d1e2",
+      "bytes": 28773
     },
     {
       "path": "AGENTS.md",
@@ -54045,8 +54045,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "a2ed9c5faa5724043bf34bc35822b406e91b628498a386ad16392a61a97acf5c",
-      "bytes": 10306
+      "sha256": "5aa43912c50f8afde3f7921b4e57fd48cd8644ee4d1acd4d7306a02dfa6e2525",
+      "bytes": 10329
     },
     {
       "path": ".releaserc.js",
@@ -54054,5 +54054,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "f22543b972e5fde79bc40946e18c1d51c5b46df4e437c341f1311bd8df1af3a8"
+  "aggregate_sha256": "f38bdac6f298b59234df80d47eff2638e70fb3ed998b99c2d9a2c3774be8f5d2"
 }
