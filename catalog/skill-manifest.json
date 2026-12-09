@@ -23464,7 +23464,7 @@
     {
       "id": "rust-async-concurrency",
       "path": "skills/rust/rust-async-concurrency",
-      "aggregate_sha256": "36cc68316016f775df8d7ca90074b68786733ee69753dd96a8cf9a6771d83460",
+      "aggregate_sha256": "6653664170d9e1a2d2365f4d0499b19a07f1125db28107edf4450db63edfbc73",
       "files": [
         {
           "path": "skills/rust/rust-async-concurrency/SKILL.md",
@@ -23483,8 +23483,8 @@
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/bounded-concurrency-and-blocking.md",
-          "sha256": "51f5a8dcb41ca2d70f14ff4ef9ade31cad90b247dc00dede57f6722ee7a66ed6",
-          "bytes": 9950
+          "sha256": "05f56af414d78d1e3b180c75af01b9f5c1a9caa6332694ad33224963692de1af",
+          "bytes": 12699
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/cancellation-and-durable-effects.md",
@@ -23493,8 +23493,8 @@
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/evidence-ledger.md",
-          "sha256": "16216632a78b76e7c27e6a35820665fa1c777d16c6a14b7db1b5fb0d719f382c",
-          "bytes": 5356
+          "sha256": "5b732a1423b95ccc6d420669b935447e155c99430601da4ad1f440e7610a67bc",
+          "bytes": 6634
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/review-contract.md",

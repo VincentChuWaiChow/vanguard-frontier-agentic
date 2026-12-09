@@ -125,9 +125,32 @@ What the review still asks for (design judgment unless measured):
   `rust-performance-economics-agent` for the measurement protocol; do not invent numbers.
 - Blocking-pool capacity is a runtime setting. Name it explicitly rather than relying on a
   default the reviewer has not seen.
-- Because started blocking jobs cannot be aborted [RS-ASY-E02], shutdown must either wait for
-  at most `permits × max job duration` or accept that in-flight renders are abandoned and
-  reconciled. Hand the drain contract to `rust-operational-reliability-agent`.
+- Shutdown takes one of two declared paths, and both begin the same way. The consumer parks
+  in `rx.recv()` or in `acquire_owned()`, so put both awaits in a `select!` with a
+  cancellation token, or it never sees the signal. Then call `rx.close()`: further sends fail
+  [RS-ASY-E17], so `try_send` reports `ShuttingDown` instead of accepting work that may never
+  run. Started blocking jobs cannot be aborted on either path [RS-ASY-E02].
+  - **Drain:** after `close()`, `recv` still returns every buffered job before it returns
+    `None` [RS-ASY-E17], so the loop runs the queued jobs and the job it holds, not only the
+    running ones. With `try_send` producers no send permit is outstanding, so the jobs still
+    to run are fixed at the close: buffered, held by the consumer, and in flight. Estimate the
+    wait as `ceil(jobs remaining / m) × D` plus per-job dispatch overhead, where `m` is the
+    number of these jobs guaranteed to run at once and `D` is the worst job time measured with
+    `m` running. Two traps make the estimate optimistic. First, the permit count and the
+    pool's thread limit only cap concurrency; neither guarantees it. The blocking pool also
+    serves file-system operations, DNS lookups and stdio, and blocking tasks beyond its limit
+    wait in an unbounded queue [RS-ASY-E18], so `m` is the capacity reserved for these jobs,
+    not `min(permits, thread limit)`. Second, once `m` exceeds the CPU cores, CPU-bound jobs
+    share them and each runs longer than it does alone. This is design arithmetic, not a
+    documented guarantee: measure the drain under production-like load before trusting a
+    deadline built on it.
+  - **Stop:** after `close()`, keep calling `recv` until it returns `None` but run nothing:
+    record each buffered job, and the held one, as not run. `abort_all` on the `JoinSet` may
+    keep queued blocking tasks from starting, but is not guaranteed to [RS-ASY-E19], and
+    aborted tasks stay in the set until joined [RS-ASY-E20]. Join every entry and record a
+    cancelled result as not run. The wait still covers every job already running. An
+    in-memory queue does not survive the process (section 9).
+  - Hand the drain contract and its deadline to `rust-operational-reliability-agent`.
 
 ## 7. Validation steps and expected behaviour
 
@@ -136,7 +159,7 @@ What the review still asks for (design judgment unless measured):
 | Queue is bounded | Push `capacity + 1` jobs with a stalled consumer | The last `try_send` returns `Full`; resident memory stays flat |
 | Concurrency holds | Count simultaneous `render_pdf` entries with an atomic gauge | Peak equals the permit count and never exceeds it |
 | No worker starvation | Run a 10 ms `timeout` probe on the async runtime while blocking jobs saturate the pool | The probe fires within its deadline plus a scheduling margin |
-| Shutdown bound | Close the channel, then drain the `JoinSet` with a deadline | Drain finishes within the declared bound, or the test reports which jobs are abandoned |
+| Shutdown bound | Fill the channel, load the blocking pool as production does (file I/O and DNS alongside the jobs), then start shutdown with a deadline | Producers get `ShuttingDown` after the close. Drain path: every accepted job runs and drain finishes within the measured estimate. Stop path: buffered and held jobs are recorded as not run, and every `JoinSet` entry is joined. Otherwise the test reports which jobs were abandoned |
 
 Interleaving bugs in a hand-written synchronisation primitive need Loom. Loom only sees code
 that uses its replacement types, and it cannot model every relaxed-ordering
@@ -171,5 +194,10 @@ durability decision for the domain owner, not a concurrency fix.
 - Blocking a worker thread prevents other tasks on it from running: [RS-ASY-E14]. A late
   timer on a neighbouring task is an inference from that row, not a documented guarantee.
   `std::sync::MutexGuard` is `!Send`: [RS-ASY-E12].
-- No source here establishes the default blocking-pool size or specific capacity numbers.
-  Treat them as configuration to read, not facts to assume.
+- A closed receiver still drains buffered messages: [RS-ASY-E17]. Blocking tasks beyond the
+  pool's thread limit wait in its queue, the pool also serves file-system, DNS and stdio
+  work, and Tokio documents a default for that limit: [RS-ASY-E18]. Aborting a blocking task
+  that has not started may prevent it from starting, without a guarantee: [RS-ASY-E19].
+  `abort_all` leaves aborted tasks in the `JoinSet` until they are joined: [RS-ASY-E20]. A
+  project's runtime builder can override the limit, and no source here establishes capacity
+  numbers for a given project. Treat them as configuration to read, not facts to assume.
