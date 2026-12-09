@@ -1,3 +1,433 @@
+## 🛡️ v3.26.0 — *Provenance · Policy · Portability*
+_Released 2026-12-09_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **governance:** enforce harness authoring rules and a 70-line SKILL.md limit as a ratchet ([`00787d4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/00787d4fbc177f6b1e7590172e0ee0466058e06a))
+  Turn the per-harness defects found in the Rust board review into written rules
+  (docs/harness-authoring-rules.md) and a gate, validate:harness-rules:
+
+  - HR-SIZE: every SKILL.md under skills/, .claude/skills/, plugins/ and
+    templates/ is at most 70 lines, whole file.
+  - HR-TIER: every agent declares execution_tier.
+  - HR-GRANT: static-review adapters carry an explicit read-only grant per
+    harness (Claude Code, Gemini, Cursor, Kiro IDE/CLI, Codex) and no hooks,
+    mcpServers, permissionMode or toolAliases.
+  - HR-DISPATCH: a maestro's Claude Code adapter holds no Agent/Task tool.
+  - HR-SKILL: an agent with a companion skill carries the full fail-closed
+    sentence in the body of its Cursor and Kiro adapters.
+  - HR-PARSE: shipped adapters parse (YAML 1.2 booleans, no duplicate keys,
+    TOML, JSON), are UTF-8 without a BOM and are the files harness_variants
+    names. Never baselined.
+
+  The gate resolves adapters and companion skills the way the exporter does.
+  Its baseline records each problem separately, may only shrink, and --prune
+  refuses to drop debt from an agent that was re-tiered or unpaired. The
+  baseline was bootstrapped from the tree as it stands: 1755 items of
+  pre-existing debt on other boards, none on the Rust board. HR-SKILL debt
+  includes 126 agents paired by the exporter's name convention.
+
+  Fix the 10 Salesforce kiro-cli.agent.json adapters that were invalid JSON
+  (an unescaped quote in the prompt), so Kiro CLI can load them.
+
+  Rust board: SKILL.md files now stay within 70 lines. The decision contract
+  moves to a generated references/review-contract.md, which the board suite
+  checks against the generator. Also addresses review findings on 7bc4d7a:
+  the cancellation example registers the task with a TaskTracker before the
+  timeout (RS-ASY-E16) and stops admission before close() so drain cannot
+  miss a late charge, the regeneration test ignores only policy-owned
+  frontmatter fields, and multi-line strings concatenate explicitly.
+* **harness-base:** move every board generator onto the base and ship skills to Cursor and Kiro ([`1613089`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1613089f354dd03fec12aff1f83d40baa7cf89a4))
+  - harness_base: boards name per-harness capabilities from the profile
+    (AgentSpec.grants) instead of tool names; a static-review agent may name
+    read-only ones only. Copilot defines web-fetch, github-repo, terminal and
+    terminal-selection. Codex developer_instructions escape backslashes and
+    triple quotes and still round-trip.
+  - Migrate the azure-live, databricks, kotlin, kyverno, netsuite, python,
+    python-live, snowflake, terraform and typescript generators, and the cilium
+    and agentic builders, onto the base. Every adapter is parse-equivalent to
+    the previous output except the Copilot adapters of the AKS rollout and PIM
+    JIT live guards, which had no tools list (all tools on Copilot) and now
+    carry their sibling guards' explicit list.
+  - HR-BASE is never baselined: HR_BASE_SEED and the generator_base baseline
+    are removed, and a baseline carrying that key is rejected.
+  - Exporter: Cursor and Kiro ship skills; every exported agent's catalog skill
+    path points at the installed skill, and Kiro agents list skill:// resources.
+    tests/export-skill-references.test.mjs replaces the old notice test.
+* **harness-base:** move the oci-live generator onto the base and name agents through render arguments ([`78fb6a5`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/78fb6a550ef24600bea7890eb591d91755c9835e))
+  - gen_oci_live_guards.py renders every adapter through harness_base; its
+    hand edits are absorbed into generator data, and Copilot grants come
+    from named capabilities.
+  - CodexAdapter.render takes name= and description=, JsonAdapter.render
+    takes name=, so boards keep their catalog names without overriding
+    AgentSpec.id. azure-live, kyverno, cilium, agentic and oci-live use them.
+  - Adapters are parse-equivalent to 97c96800 except the azure-live
+    aks-rollout and pim-jit Copilot adapters, which gain an explicit tools
+    list (they had none, which on Copilot enables every tool).
+  - kyverno suite asserts shell_tool = false instead of the legacy
+    sandbox_mode; agentic determinism test also scans the generator and base.
+  - Regenerated manifests, board counts and asset integrity.
+* **harness-rules:** add internal harness-authoring rule under .claude/rules ([`79635dd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/79635dd12787281468c14fff21568cfb4b6ceefa))
+  Our own agents get a short form of docs/harness-authoring-rules.md, grouped by
+  role. It lives in .claude/rules/ rather than the shipped rules/ catalog: npm
+  never ships .claude/, and Claude Code loads it when a session touches a path
+  in its paths: frontmatter. Other harnesses reach it through the CLAUDE.md
+  pointer.
+
+  HR-RULE gates it, never baselined:
+  - the ids it cites equal the ids the doc defines;
+  - every paths glob matches a file;
+  - paths is its only frontmatter key;
+  - it is a regular file, not a symlink.
+* **harness-rules:** explicit read-only grants on every static-review agent and maestro ([`97c9680`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/97c96800f3d4cb414eb073653e44bc6a565d3a86))
+  Every static-review adapter now carries its harness profile's read-only grant (350
+  agents; 341 Claude Code adapters had no tools line and inherited every tool). Maestros
+  are static-review, hold no dispatch tool, and carry the base dispatch-plan sentence;
+  eight maestro Copilot grants lose execute/runInTerminal. Cursor and Kiro profiles now
+  ship skills (Kiro wires them as skill:// resources). The base renders a grant only for
+  static-review agents. HR-DISPATCH requires the plan sentence and the static-review tier.
+* **rust:** add architecture, domain-API, and performance specialist sources ([`12a8ecb`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/12a8ecb601b622fc29effa95772b0e2cf461f776))
+  Hand-authored references and evidence ledgers for three Rust board specialists;
+  pending orchestrator adversarial review and regeneration.
+* **rust:** add supply-chain, build-release, and operational-reliability specialist sources ([`aa2b7d1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/aa2b7d1e1dbbe6a1dbaa4902c6c64000217a938b))
+  Hand-authored references and per-skill evidence ledgers (RS-SCT, RS-BLD, RS-OPS);
+  pending orchestrator adversarial review.
+* **rust:** add unsafe/FFI, application-security, and verification specialist sources ([`6ec1717`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/6ec1717f7080b74d47061c436e082dad865aec2e))
+  Hand-authored references and evidence ledgers, including the recorded Nomicon vs
+  Reference unwinding CONFLICT row; pending orchestrator adversarial review.
+* **rust:** integrate the experimental Rust engineering board ([`18134a1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/18134a18a259a4710de1be8462bddf50d1b1be87))
+  Generate all 11 agents and companion skills, register them in the agent and skill
+  catalogs, project model policy, regenerate plugin manifests, Kiro power, docs data and
+  count markers, add the README tree line and installation-guide Powers row, and add the
+  hand-curated maestro routing fixtures and the independently authored eval corpus
+  (59 cases, all not-run).
+
+  Static-review tool grants are now enforced per harness instead of only stated in the
+  prompt. The previous adapters omitted tools in Claude Code and Gemini (which inherit
+  every parent tool, Bash included, when it is omitted) and relied on Codex
+  sandbox_mode, which a custom agent file cannot override. Adapters now set
+  tools "Read, Grep, Glob" (Claude Code), readonly: true (Cursor), a read-only tools
+  list (Gemini), and [features] shell_tool = false (Codex); skills add
+  disallowed-tools. The suite checks parsed grants with negative probes, replacing a
+  substring test that failed on prose.
+* **rust:** scaffold Rust engineering board provider, generator, and async exemplar ([`84f3640`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/84f3640960ef1d510fbb6ecb6f4bc61a3b52ecfc))
+  Work in progress: registers the rust provider (schemas, catalog validator, TUI enum,
+  docs taxonomy), adds a structure-only generator with hand-authored references, the
+  async-concurrency specialist end to end, maestro references, hand-curated routing
+  fixtures, install roles, and the rust-board validation suite. Remaining specialists,
+  catalog regeneration, and asset integrity follow.
+
+### 🐛 Bug Fixes
+
+* **exporter:** list every bundled companion as a Kiro resource and refuse before writing ([`3699fe1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3699fe1d229cbbe91c2546c3e0493ba035d4a644))
+  - Kiro agents now list each bundled companion skill (companion_skills, or
+    the <name>-agent pairing) as a skill:// resource, not only skills whose
+    catalog path the adapter spells. 17 agents that name their companion by
+    id (cilium, wordpress, php, composer, gcp agent-runtime, frontend) had
+    the skill installed but unreachable.
+  - Every transform runs before the collision check and before --dry-run
+    reports, so a refusal (an existing resources key, no frontmatter, bad
+    JSON) leaves the target untouched and --dry-run fails too.
+  - --help lists the skill directory of every platform from the harness
+    profiles instead of naming three.
+  - CodeQL cleanup: parenthesize wrapped strings in the azure-live and
+    oci-live generators (AST unchanged), drop an unused import and a double
+    unittest import, use assertLessEqual.
+* **exporter:** make --provider and --role exports install every skill their agents need ([`12d24a3`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/12d24a3ca0eda1b8b7ed3a9525e40e112d696abd))
+  A --provider export now bundles each skill a selected agent declares in
+  companion_skills or names by catalog path in its adapter, even when another
+  provider owns it, and lists those on stderr; role skills and the name-paired
+  fallback keep the provider scope. --role, like --provider and --all, skips
+  agents without the platform's harness variants and names them; --agents stays
+  strict. An unknown flag now suggests the nearest real one ("--jprovider" ->
+  "Did you mean --provider?").
+
+  The coverage test's leak check derives each exported agent's required skills
+  from the repository instead of trusting the exporter, so declared and named
+  dependencies are allowed and anything else crossing providers still fails.
+* **governance:** correct grounded wording and close Kiro switch test gaps ([`43f8995`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/43f8995a81acd348bdb1181565925e037b73d76a))
+  An adversarial review of 7f9b859f found:
+  - the HR-GRANT-CX table row was split by hard line breaks, so its evidence and
+    citation rendered as stray rows;
+  - the Claude Code memory clause reversed the documented condition;
+  - the Kiro "skills not loaded by default" claim and the POWER.md legacy wording
+    cited the wrong pages, and "replaced" overstated "being replaced";
+  - a quote was not verbatim, and the Cursor Rules page was wrongly described
+    as re-retrieved;
+  - the tests covered only half of the Kiro inclusion switch and file pairs.
+* **governance:** ground harness rules in Context7 and close two grant bypasses ([`7f9b859`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7f9b859fa24bfa6525594ce25380af07a253f1be))
+  A Context7 pass over docs/harness-authoring-rules.md, the open PR 260 threads
+  and the Rust async ledger found gaps that the refuters upheld:
+
+  - Claude Code `memory` adds Read, Write and Edit even to an explicit `tools`
+    list, and Gemini's loader reads `mcp_servers` while its docs say
+    `mcpServers`. validate:harness-rules now rejects both on static-review
+    adapters, plus Kiro `includeMcpJson`/`includePowers` unless false.
+  - Cursor and Kiro do have native Agent Skills. Correct the cross-harness
+    design doc and the exporter notices (still no skill export: an open
+    decision), and record Cursor's documented readonly default and tool
+    inheritance, Kiro's Markdown/JSON field parity, Codex apply_patch residual,
+    default subagent nesting on Claude Code, the Gemini/Antigravity scope and the
+    Kiro Power five-field limit as a house rule.
+  - Ledger: reword RS-ASY-E04, cite spawn_blocking for E19, fold the duplicate
+    E20 into E08.
+* **harness-rules:** close the Copilot-loads-Claude-adapters gap and harden HR-RULE ([`2e79a69`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2e79a69126da7efeabda28247dd7608ef5f73f6d))
+  A fourth adversarial review of the harness gates found:
+
+  - Copilot CLI looks for a legacy plugin manifest in .plugin/plugin.json,
+    plugin.json, .github/plugin/plugin.json and then .claude-plugin/plugin.json.
+    This repository ships only the last, so its Copilot marketplace install
+    loads claude-code.agent.md, where Copilot's own mcp-servers key went
+    unchecked. The claude-code profile now forbids mcp-servers too, with the
+    documented fact behind it.
+  - test_the_rule_is_internal_not_shipped matched raw strings, so files entries
+    such as "./.claude" shipped the rule while it passed. It now asserts on the
+    output of npm pack --dry-run.
+  - The paths glob matcher now follows Claude Code's documented semantics (a
+    glob with no slash matches at any depth, a leading / anchors to the root,
+    nested braces expand) and refuses forms it does not model (brackets,
+    backslashes, a ** inside a segment, . or .. segments) instead of reporting
+    "matches no file". It reads tracked and unignored files only, so ignored
+    build output can no longer make a glob pass on one machine.
+  - HR-BASE drops every adapter binding after a patch of the module attribute
+    or any rebinding the AST cannot follow (globals(), exec, sys.modules, ...).
+  - Docs no longer say HR-GRANT checks every adapter: it checks static-review
+    grants, and a runtime agent's grant is a review item. validate-agent-tool-
+    tiers folds case for network tools; execution-tiers.md lists the aliases.
+* **harness-rules:** close the gaps a second adversarial review found ([`3b7a84a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3b7a84a88dc1a1284119e045b7dea00b561dd4d8))
+  HR-BASE:
+  - adapter() counts only when it resolves through the harness_base import,
+    under any alias, and the script does not rebind the name;
+  - grant:literal also catches JSON keys, YAML booleans in any letter case,
+    and dict keys or keywords named tools/readonly/shell_tool;
+  - JavaScript scripts that name an adapter file are checked for grant
+    literals.
+
+  HR-PROFILE:
+  - the schema runs before the base loads, so a malformed file fails as
+    clean lines, not a traceback;
+  - the base checks types and empty strings, and that the adapter format can
+    render the grant check;
+  - the exporter refuses a composite platform (kiro) whose members disagree
+    on skill export.
+
+  Also drop the unused base.summary field and the quoted-list style, which
+  rendered the same as list. Adapter output is byte-identical.
+* **harness-rules:** gate Copilot grants and fix third-review findings ([`0bb368d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0bb368d23010cc58f108be837977b76dd799772a))
+  Copilot:
+  - static-review grants are checked by HR-GRANT against an exact allowlist,
+    with mcp-servers forbidden and sourced facts;
+  - the "external" grant check is gone, so no harness can switch HR-GRANT off;
+  - validate-agent-tool-tiers folds case and catches the documented execute
+    aliases (shell, Bash, powershell) and *.
+
+  HR-RULE:
+  - paths globs are matched as Claude Code reads them, so the gate no longer
+    fails on Python 3.11 and 3.12;
+  - a glob must stay inside the repository;
+  - a BOM, malformed YAML and an id cited only in a comment are reported;
+  - a test checks that no package.json files entry covers the rule;
+  - the rule's paths now cover every skill root and scripts/.
+
+  HR-BASE:
+  - grant spellings are derived from the profiles;
+  - docstrings are prose and no longer count as grant literals;
+  - subscript stores, setdefault, dotted TOML keys and inline tables count
+    as grant literals;
+  - every rebinding form drops the base adapter, and only harness_base
+    modules count as the base;
+  - every non-Python script that names an adapter file is checked;
+  - the doc calls HR-BASE a drift check; HR-GRANT is the boundary.
+
+  HR-PROFILE:
+  - invalid JSON, a missing harness that a consumer names, a file suffix
+    that disagrees with the format, and an unsourced forbidden_keys_exempt
+    are clean errors.
+* **harness-rules:** gate every shipped adapter and map the three maestros' kiro-cli files ([`3ce3c56`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3ce3c56186dfacdcc4f72eafbad8ded5aba64821))
+  The alibaba, gcp and huawei maestros mapped their Kiro IDE adapter under the
+  legacy "kiro" key and never mapped kiro-cli.agent.json, so that file shipped
+  ungated with no tools line and without the dispatch-plan sentence. Map both
+  Kiro adapters, give the kiro-cli files the read-only grant from the base and
+  the maestro plan sentence.
+
+  The gate now fails (HR-PARSE, never baselined) on any file in an agent's
+  harnesses/ directory that harness_variants does not name, and the legacy
+  "kiro" variant key is retired from the kiro-ide profile: no agent uses it.
+* **harness-rules:** reject a second copy of the rule and name each link fault ([`45851fe`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/45851fef93f9565beab7bf62a475ea8609fc0d73))
+  An adversarial review of the symlinked rule layout found four gaps in
+  rule_link_problems, all minor:
+
+  - a second copy of the rule, or a second link to it, in .claude/rules/ or
+    .codex/rules/ passed, so a stale copy could load unseen;
+  - a link on disk but not tracked by git passed;
+  - a folder symlinked whole was blamed on core.symlinks=false;
+  - the index check said "committed" when it reads the staging area.
+
+  Each case now fails with its own message, and the rule's header paragraph is
+  reflowed.
+* **harness-rules:** scan generators on the base, require a maestro AGENT.md body, name out-of-scope companions ([`ff823ec`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ff823ec633a0515dedbe5dd49a04226dc67fd53c))
+  - HR-BASE scans every script that imports the base, not only one that
+    spells an adapter file name: gen_agentic_board.py and gen_cilium_board.py
+    name files through adapter(h).file and were never read. A script that
+    imports the base without writing adapters is checked for grant literals
+    only. A script that is not UTF-8 is an HR-PARSE error instead of being
+    skipped; __pycache__ is skipped.
+  - HR-DISPATCH fails a maestro with no AGENT.md and reads the sentence from
+    the AGENT.md body only, as it already did for adapters.
+  - A --provider export now names each declared companion skill from another
+    provider that the provider-scope contract leaves out, instead of dropping
+    it silently; docs no longer claim every exported skill path resolves.
+  - Regression tests for each, shown to fail against the previous code.
+* **harness:** close the gaps a refuter round found in the profile base ([`5e9bc48`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5e9bc485536143971165f79a82303ae8bbaf6951))
+  - HR-BASE is now read through the AST and baselined per problem
+    (base:not-imported, base:not-rendering, grant:literal), so an unused
+    import or a docstring no longer retires debt. Detection covers every
+    script outside scripts/lib/ that names an adapter file, and the seeded
+    generators are frozen as HR_BASE_SEED so the baseline cannot grow.
+  - Profiles fail closed: schema if/then per grant check, skill-export status
+    and observed facts; harness_base raises a clean HR-PROFILE error at
+    import; the Node loader throws instead of silently falling back.
+  - The generated table no longer claims Copilot forbidden keys no gate
+    checks, shows Codex's own keys beside its exemption, and refuses
+    misordered markers. Prose points at the table instead of retyping lists.
+  - Facts: add house-rule status and read_on for observed facts; re-ground
+    the Codex apply_patch fact in spec_plan.rs; record Cursor's inherited
+    hooks/mcpServers ban; drop base fields no code read.
+  - validate:harness-rules now also runs the Cursor/Kiro skill-notice test.
+* **rust-ffi:** keep panic-payload and error drops inside the C-boundary guard ([`cea31f0`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/cea31f05db14fcbfb162fee95c30085eedad955e))
+  The corrected on_event callback dropped the catch_unwind result outside the
+  guard. Dropping a panic payload can itself panic (std catch_unwind docs), and
+  so can dropping the handler's error value; either second panic reaches the
+  extern "C" boundary and aborts. The error now drops inside the closure and
+  the payload is leaked with mem::forget. A validation row covers both cases.
+* **rust:** address code and security review findings on the Rust board ([`25fc615`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/25fc615548fc07a328cba07861c54b7c58018a78))
+  Security:
+  - Kiro adapters now declare `tools: [read]` (Kiro's documented read-only
+    selector) in both the CLI JSON and IDE frontmatter instead of relying on an
+    undocumented default; the grant checker now covers Kiro and parses every
+    adapter with a real YAML/TOML/JSON parser, closing a fail-open where a
+    comment or blank line inside a tools list hid later grants.
+  - Eval inputs no longer carry grading labels (case id, kind, skill, owning
+    agent); the manifest keeps them and a test fails if an input gains a field.
+  - SSRF guidance re-checks every redirect hop and normalises mapped address
+    forms; release guidance pins third-party CI steps by commit SHA or digest.
+  - The perf-book allowlist exception is documented and pinned to one page;
+    Cargo-behaviour claims now cite the Cargo Book.
+
+  Correctness:
+  - Generator fails closed on non-slug ids, unknown skill categories and any
+    codex.toml whose developer_instructions do not round-trip through TOML.
+  - Routing --check compares input files and rejects orphans; generic keywords
+    became phrases, with two hand-written negative cases.
+  - Kani example: covers moved inside the asserted branches and the vacuity
+    claim narrowed; ledger section columns corrected; axum capture syntax.
+  - README Powers count and list are generated and validated (adds the missing
+    vanguard-atlassian and vanguard-rust); Python-board prose no longer claims
+    sandbox_mode enforces the tier.
+  - Export tests clean up their temp directories.
+* **rust:** correct 41 source-audit findings in board references ([`e8c4180`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e8c4180504293444dd21e6087809ff0463822738))
+  An adversarial audit fetched every evidence-ledger source and checked each claim,
+  citation, and code snippet; independent refuters confirmed 41 findings (1 refuted).
+  Each fix was then re-checked against the primary source by a separate verifier.
+
+  High severity:
+  - verification: the "corrected" Kani harness was itself vacuous (a parser ignoring
+    the declared length passed it); it now asserts that truncated input returns Err
+    and covers the Err path.
+  - operational-reliability: the drain order ended in "return from main", which under
+    #[tokio::main] waits forever for started blocking work; it now shuts the runtime
+    down with shutdown_timeout after block_on.
+* **rust:** count queued jobs and shared pool capacity in the async shutdown drain ([`4b5f459`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4b5f459514e8315ee3fea4aea110d14660015aab))
+  The shutdown guidance bounded the drain by permits x max job duration, but the
+  consumer keeps receiving buffered jobs after shutdown starts, so every queued
+  job runs too. Replace it with two declared paths: drain (close the receiver,
+  estimate ceil(jobs remaining / reserved concurrency) x measured duration, and
+  name why the estimate is optimistic: the blocking pool is shared with fs, DNS
+  and stdio, and CPU-bound jobs slow down past the core count) or stop (close,
+  drain the buffer without running it, abort_all and join, record not-run jobs).
+  Cite Receiver::close, max_blocking_threads queue behaviour, spawn_blocking
+  abort limits and JoinSet::abort_all as RS-ASY-E17 to E20.
+* **rust:** fail closed on a missing companion skill and state the maestro dispatch contract ([`7bc4d7a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7bc4d7a312145578db420603f42fdbdb3b50b3df))
+  - Every Rust adapter now tells the agent to say so and stop when its companion
+    skill is not installed, instead of reviewing from memory. The exporter ships
+    Cursor and Kiro agents without skills, so those exports fail closed.
+  - The Rust maestro now states that it returns a dispatch plan for the caller to
+    execute and holds no dispatch tool, per ADR 0006 decision D-2; the skill
+    workflow says the caller dispatches.
+  - Tests pin both contracts across AGENT.md and the harness adapters.
+  - Update the yanked serde, serde_core and serde_derive 1.0.229 lock entries to
+    1.0.230 so cargo-deny passes.
+* **vfa-tui:** bump serde_json and pin-project-lite for RustSec advisories ([`b3d7c52`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/b3d7c52a3f1c36e28c4901a110c24d4e652ec7e0))
+  cargo-deny now flags serde_json 1.0.154 (RUSTSEC-2026-0649, -0650, -0659; fixed in
+  >=1.0.157) and a yanked pin-project-lite 0.2.17. Lockfile-only update of those two
+  crates; no other dependency moved. The Gate job is path-filtered, so master's unchanged
+  lockfile would fail the same check on its next run.
+
+### ♻️ Refactor
+
+* **harness-rules:** write the authoring rule once in .agents/rules and symlink it ([`0c2894f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0c2894fba22d8b05142299e2e3ba5d2b772cd8c9))
+  The rule now lives once at .agents/rules/harness-authoring.md (DRY).
+  .claude/rules/ and .codex/rules/ hold relative symlinks to it, committed with
+  git mode 120000. Claude Code follows symlinks in .claude/rules/ and loads the
+  rule through its link. Codex reads .codex/rules/ only for regular *.rules
+  execpolicy files and skips symlinks, so that link is a pointer: Codex still
+  reaches the rule through AGENTS.md and CLAUDE.md.
+
+  package.json `files` ships .agents/, so it now excludes .agents/rules/; the
+  not-shipped test checks the npm pack list for .agents/rules/, .claude/ and
+  .codex/. HR-RULE gains a link check: each harness link must exist, be a
+  committed symlink and resolve to the one file. A copy, a wrong or absolute
+  target, or a missing link fails, and a core.symlinks=false checkout is named.
+* **harness:** one profile base that the gate, exporter and Rust generator extend ([`5c507b6`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5c507b6b5aeff97a562811690f5db6b7934f1852))
+  Every per-harness fact (adapter file and format, static-review grant, forbidden
+  keys, skill-export path or notice, and the evidence behind each) now lives once
+  in catalog/harness-profiles.json, with a schema. A harness inherits `base` and
+  states only what differs; kiro-cli extends kiro-ide (never its adapter or facts).
+
+  - scripts/lib/harness_base.py resolves the profiles and renders static-review
+    adapters; scripts/gen_rust_agents.py renders through it. Regenerating the Rust
+    board changes no byte under agents/ or skills/.
+  - tests/validate-harness-rules.py derives every constant from the profiles with
+    identical problem codes (same 1755 legacy items, no new failures).
+  - scripts/export-marketplace-agents.mjs derives its platform, skill-dir and
+    notice maps via scripts/lib/harness-profiles.mjs; each equals the old literal.
+  - New rules for our own agents: HR-BASE (a scripts/gen_*.py that writes
+    harnesses/ must extend the base; gated ratchet, the 11 legacy generators
+    seeded once in this commit, which adds the rule) and HR-PROFILE (schema,
+    base consistency and the generated table in docs/harness-authoring-rules.md,
+    never baselined). CLAUDE.md states the rule for every session.
+
+### 📚 Documentation
+
+* **claude-md:** state the real asset-integrity coverage ([`4525b8b`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4525b8bc5f63cd4c328f0c6c131c9be1961efe75))
+  The canonical section claimed editing .github/workflows/release.yml needs
+  a manifest refresh and that any root-level file is hashed. Neither holds:
+  TREES/ROOT_FILES in tests/validate-asset-integrity.py hash 14 trees
+  (including scripts/, tests/, schemas/) and 10 named root files, and no
+  workflow. Probed: a release.yml or _config.yml edit leaves the gate green;
+  a tests/ edit fails it. Point at the script as the canonical list.
+* **rust:** state per-harness enforcement of static-review tool limits ([`5911971`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5911971795967eed465ba952bed63ef45300ba9f))
+  Record which harness restriction each adapter carries, the vendor evidence for it, and
+  where enforcement is partial (skills disallowed-tools, Cursor readonly) or prompt-only
+  (Kiro), so the board does not overclaim mechanical isolation.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.26.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.25.1...v3.26.0
+
 ## 🛡️ v3.25.1 — *Provenance · Policy · Portability*
 _Released 2026-12-01_
 
@@ -13544,7 +13974,7 @@ Collateral: regenerate asset-integrity.json, plugin manifests
 
 ## 🔴 v2.0.0 — *Zero-Trust Scope Enforcement* &mdash; 2026-05-16
 
-> _Provider-scoped exports are now strict and auditable. 759 agents · 796 skills · 46 providers · 77 roles_
+> _Provider-scoped exports are now strict and auditable. 770 agents · 807 skills · 47 providers · 81 roles_
 >
 > This release closes a class of privilege-escalation bugs in the export CLI and hardens the
 > entire provider-scope boundary from user input through to CI attestation.

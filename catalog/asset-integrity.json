@@ -38832,7 +38832,7 @@
     },
     {
       "tree": "plugins",
-      "aggregate_sha256": "bfa107f5609320158fbd7f49626ab4f059bbe904d97422fb481ea4de819727f5",
+      "aggregate_sha256": "d2b799cc10f20c39175731895c1453db2dc3d7bf849005ee319cd4b8615e0354",
       "files": [
         {
           "path": "plugins/cross-platform-agent-template/.codex-plugin/plugin.json",
@@ -38861,7 +38861,7 @@
         },
         {
           "path": "plugins/vanguard-frontier-agentic/.codex-plugin/plugin.json",
-          "sha256": "9587c582d190e48e7172c7e69bcc09c72ad8da91118c9b9663eb0b239c00b4dd",
+          "sha256": "16a077fc345fd9f241fbb2a06f9ed897fb4aa02a26effe2b424ccb0d196a0908",
           "bytes": 1926
         },
         {
@@ -38878,7 +38878,7 @@
     },
     {
       "tree": ".claude-plugin",
-      "aggregate_sha256": "74727308ae720078e12d4e9c5be270172315f5305acc66a005671a892031d0b5",
+      "aggregate_sha256": "30f66f9e12c919a7f3468a041a23dd8dd4803afa90a407b4d42fcab587867a91",
       "files": [
         {
           "path": ".claude-plugin/README.md",
@@ -38887,19 +38887,19 @@
         },
         {
           "path": ".claude-plugin/marketplace.json",
-          "sha256": "f5a0510246be26ea7e60323a0b20442653de6a754b27a667b2dc65f57729fad9",
+          "sha256": "ff8d0f8bf787ba5900aa8e24e50584bf8ed44e9913c2b5a92eb0445c22f94a44",
           "bytes": 855
         },
         {
           "path": ".claude-plugin/plugin.json",
-          "sha256": "61fd8ac22416f5273aa7a71abfa804e4cf95037ddebae7812ec70c19090d6aed",
+          "sha256": "012be0849ea86ef87d1be12c35dfc82e74ff224ffda09d53d3c912f387b5a032",
           "bytes": 70908
         }
       ]
     },
     {
       "tree": ".cursor-plugin",
-      "aggregate_sha256": "da92e9a7ef07704ce044a44100bd0d00d0d8028f7fdd94f4a13a4357874719a8",
+      "aggregate_sha256": "be2ae5cff619e77f946e640d6ea9caeadef7c40724c439890e84fa7955dae5ac",
       "files": [
         {
           "path": ".cursor-plugin/README.md",
@@ -38908,14 +38908,14 @@
         },
         {
           "path": ".cursor-plugin/plugin.json",
-          "sha256": "179d141c45de661aec83f4fd5da7b88fe96fecda53a59ce2b405f31fa4a6d2b5",
+          "sha256": "3ca8cfacd499802669668576906311d90b8e7e24ce85b4955ae2e9e326b9a11c",
           "bytes": 67034
         }
       ]
     },
     {
       "tree": ".github/plugin",
-      "aggregate_sha256": "3a2a43716bdaf81054c1f3de746b471df646ae77bb98d4246a3f7ee7733974c8",
+      "aggregate_sha256": "c2dfd57fbc8d46661895e911db6747bab7e9ce4175c0f4e6b037f092c8462a9a",
       "files": [
         {
           "path": ".github/plugin/README.md",
@@ -38924,7 +38924,7 @@
         },
         {
           "path": ".github/plugin/marketplace.json",
-          "sha256": "a21000db2a508d1ba64c3896563172f4d20f26a276e552876ac1582d42685108",
+          "sha256": "97f9d4cd89034540471b39af1de9886b05c5fbc17c32cca8fe86296fb8223773",
           "bytes": 791
         }
       ]
@@ -54055,7 +54055,7 @@
     },
     {
       "path": "SECURITY.md",
-      "sha256": "fa31ddcd22bf0b81ca404a1dc7b41eaefa855de4992289722b15fd0a54c71bcb",
+      "sha256": "9950e3fe94845f3e8efc433253afcfc0f97e0bafe931c2c32a7ce48d6ea04484",
       "bytes": 7111
     },
     {
@@ -54090,7 +54090,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "a7c7a69d69e27509ca96ee9a13fc662427640bcaa85b3e88559b008872ae08e7",
+      "sha256": "280750132c6e65c9df86d295f399b49449d660b62f556acbee7823e734e7a1ea",
       "bytes": 10310
     },
     {
@@ -54099,5 +54099,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "8bf473b7c2ce3c61401251548a188e7c15061eef886622681ba8e9d02f11be2b"
+  "aggregate_sha256": "1767a902a0bb06cd5ee959029a8cbf7fba35ff7c6394d1fa951e3c9d244e4f11"
 }
