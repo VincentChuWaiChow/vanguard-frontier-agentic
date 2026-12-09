@@ -38,15 +38,33 @@ pub fn format_date(at: OffsetDateTime) -> String {
 
 /// Parse an RFC 3339 timestamp with any offset and re-emit it in UTC with a `Z`
 /// suffix. Fractional seconds are omitted when zero and otherwise use the shortest
-/// of 3, 6 or 9 digits that is exact. Returns `None` for input that is not RFC 3339.
+/// of 3, 6 or 9 digits that is exact, so equivalent instants written with
+/// different offsets compare equal.
 ///
-/// This is the canonical form evidence and journal records have always stored
-/// (it matches chrono's `to_rfc3339_opts(SecondsFormat::AutoSi, true)`), so
-/// equivalent instants written with different offsets compare equal.
+/// Total and fail-closed: returns `None`, never panics, for anything outside this
+/// contract, and every `Some` value canonicalizes to itself.
+/// - The date/time separator must be `T`, `t` or a space (RFC 3339 section 5.6).
+///   The `time` parser alone accepts any byte there.
+/// - Leap seconds (`:60`) are rejected. `time` would turn them into
+///   `:59.999999999`, which aliases a different, real instant and drops any
+///   fraction. A UTC clock never produces them.
+/// - Instants whose UTC form falls outside years 0000-9999 are rejected,
+///   because RFC 3339 has no wider year field.
+///
+/// Outside those refusals the output matches the chrono form previously stored,
+/// `to_rfc3339_opts(SecondsFormat::AutoSi, true)`; a differential run over a grid
+/// of dates, separators, times, fractions and offsets found no other difference.
 pub fn canonical_rfc3339(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    if !matches!(bytes.get(10), Some(b'T' | b't' | b' ')) || bytes.get(17..19) == Some(b"60") {
+        return None;
+    }
     let at = OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
         .ok()?
-        .to_offset(time::UtcOffset::UTC);
+        .checked_to_offset(time::UtcOffset::UTC)?;
+    if !(0..=9999).contains(&at.year()) {
+        return None;
+    }
     let nanos = at.nanosecond();
     let fraction = if nanos == 0 {
         String::new()
@@ -159,8 +177,59 @@ mod tests {
             "2026-11-12T25:11:12Z",
             "1731406272",
             "not a time",
+            // Only T, t or space separate date and time.
+            "2026-11-12X10:11:12Z",
+            "2026-11-12_10:11:12Z",
+            "2026-11-12\n10:11:12Z",
+            "2026-11-12\u{0}10:11:12Z",
+            // Leap seconds are refused rather than smeared into :59.999999999.
+            "2016-12-31T23:59:60Z",
+            "2016-12-31T23:59:60.5Z",
+            "2026-11-12T10:11:60Z",
+            // UTC years outside 0000-9999 have no RFC 3339 form; these used to
+            // panic (past 9999) or emit a three-digit negative year.
+            "9999-12-31T23:30:00-01:00",
+            "0000-01-01T00:30:00+01:00",
         ] {
-            assert_eq!(canonical_rfc3339(input), None, "{input}");
+            assert_eq!(canonical_rfc3339(input), None, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn canonical_rfc3339_accepts_rfc_separators_and_the_full_year_range() {
+        let cases = [
+            ("2026-11-12t10:11:12Z", "2026-11-12T10:11:12Z"),
+            ("2026-11-12 10:11:12Z", "2026-11-12T10:11:12Z"),
+            ("0000-01-01T00:00:00Z", "0000-01-01T00:00:00Z"),
+            ("0000-01-01T00:30:00-01:00", "0000-01-01T01:30:00Z"),
+            (
+                "9999-12-31T23:59:59.999999999Z",
+                "9999-12-31T23:59:59.999999999Z",
+            ),
+            ("9999-12-31T23:30:00+01:00", "9999-12-31T22:30:00Z"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                canonical_rfc3339(input).as_deref(),
+                Some(expected),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn canonical_rfc3339_output_is_a_fixed_point() {
+        for input in [
+            "2026-11-12T12:11:12+02:00",
+            "2026-11-12 10:11:12.1234Z",
+            "0000-01-01T00:30:00-01:00",
+            "9999-12-31T23:30:00+01:00",
+        ] {
+            let canonical = canonical_rfc3339(input).expect(input);
+            assert_eq!(
+                canonical_rfc3339(&canonical).as_deref(),
+                Some(canonical.as_str())
+            );
         }
     }
 }
