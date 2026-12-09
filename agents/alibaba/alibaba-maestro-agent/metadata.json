@@ -24,6 +24,7 @@
     "claude-code": "agents/alibaba/alibaba-maestro-agent/harnesses/claude-code.agent.md",
     "cursor": "agents/alibaba/alibaba-maestro-agent/harnesses/cursor.agent.md",
     "gemini": "agents/alibaba/alibaba-maestro-agent/harnesses/gemini.agent.md",
-    "kiro": "agents/alibaba/alibaba-maestro-agent/harnesses/kiro-ide.agent.md"
+    "kiro-ide": "agents/alibaba/alibaba-maestro-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/alibaba/alibaba-maestro-agent/harnesses/kiro-cli.agent.json"
   }
 }

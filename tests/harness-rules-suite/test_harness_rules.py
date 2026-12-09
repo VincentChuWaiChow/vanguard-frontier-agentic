@@ -268,16 +268,17 @@ class Resolution(Synthetic):
         self.assertFails("HR-PARSE agents/p/a-agent: harness_variants['claude-code'] is "
                          "'agents/p/a-agent/shipped.md'")
 
-    def test_unshipped_files_are_ignored_and_the_legacy_kiro_key_is_read(self):
+    def test_an_unmapped_adapter_fails_and_the_legacy_kiro_key_is_unknown(self):
         adir = self.agent("a-agent")
+        self.assertEqual(self.errors(), [])
         (adir / "harnesses" / "unshipped.agent.md").write_text("anything")
+        self.assertFails("HR-PARSE agents/p/a-agent/harnesses/unshipped.agent.md: not "
+                         "named by harness_variants")
+        (adir / "harnesses" / "unshipped.agent.md").unlink()
         meta = json.loads((adir / "metadata.json").read_text())
         meta["harness_variants"]["kiro"] = meta["harness_variants"].pop("kiro-ide")
         (adir / "metadata.json").write_text(json.dumps(meta))
-        self.assertEqual(self.errors(), [])
-        (adir / "harnesses" / "kiro-ide.agent.md").write_text(
-            FM.format('tools:\n  - "write"\n', SENTENCE))
-        self.assertFails("HR-GRANT a-agent/kiro-ide.agent.md: tool:write")
+        self.assertFails("HR-PARSE agents/p/a-agent: unknown harness_variants key 'kiro'")
 
     def test_parse_errors_fail_even_when_the_file_is_baselined(self):
         cases = [

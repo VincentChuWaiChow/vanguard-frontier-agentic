@@ -133,8 +133,9 @@ PROFILE_BY_FILE = by_file()
 NO_SKILL_EXPORT = tuple(f for f, p in PROFILE_BY_FILE.items()
                         if p["skill_export"]["status"] == "not-implemented")
 
-# harness_variants key -> the only file name it may point at ("kiro" is the older key a
-# few agents still use for the Kiro IDE adapter).
+# harness_variants key -> the only file name it may point at. Every file in an agent's
+# harnesses/ directory must be named here: an unmapped adapter is never gated, yet it
+# still ships in the package and the plugin bundles.
 VARIANT_FILES = {k: p["adapter"]["file"] for p in PROFILES.values()
                  for k in p["adapter"]["variant_keys"]}
 
@@ -782,6 +783,13 @@ def collect(repo: Path = REPO) -> dict:
                 adapters[fname] = parse_adapter(fname, read_text(repo / rel))
             except ParseError as exc:
                 errors.append(f"HR-PARSE {expected}: {exc}")
+        mapped = {r.rsplit("/", 1)[-1] for r in variants.values()
+                  if isinstance(r, str)}
+        hdir = adir / "harnesses"
+        if hdir.is_dir():
+            for extra in sorted(p.name for p in hdir.iterdir() if p.name not in mapped):
+                errors.append(f"HR-PARSE {rel_dir}/harnesses/{extra}: not named by "
+                              "harness_variants, so no rule checks it; map it or delete it")
 
         if tier == STATIC:
             bad = {f: probs for f in GRANT_HARNESSES if f in adapters

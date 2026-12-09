@@ -24,6 +24,7 @@
     "claude-code": "agents/huawei/huawei-maestro-agent/harnesses/claude-code.agent.md",
     "cursor": "agents/huawei/huawei-maestro-agent/harnesses/cursor.agent.md",
     "gemini": "agents/huawei/huawei-maestro-agent/harnesses/gemini.agent.md",
-    "kiro": "agents/huawei/huawei-maestro-agent/harnesses/kiro-ide.agent.md"
+    "kiro-ide": "agents/huawei/huawei-maestro-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/huawei/huawei-maestro-agent/harnesses/kiro-cli.agent.json"
   }
 }

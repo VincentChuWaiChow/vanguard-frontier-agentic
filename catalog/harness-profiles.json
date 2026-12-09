@@ -52,7 +52,7 @@
       ]
     },
     "kiro-ide": {
-      "adapter": {"file": "kiro-ide.agent.md", "format": "markdown", "variant_keys": ["kiro-ide", "kiro"], "export_dir": ".kiro/agents", "export_ext": ".md"},
+      "adapter": {"file": "kiro-ide.agent.md", "format": "markdown", "variant_keys": ["kiro-ide"], "export_dir": ".kiro/agents", "export_ext": ".md"},
       "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "web"], "static_review": ["read"]},
       "forbidden_keys": ["toolAliases"],
       "forbidden_unless_false": ["includeMcpJson", "includePowers"],
