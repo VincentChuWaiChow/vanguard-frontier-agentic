@@ -10,7 +10,7 @@ import test from "node:test";
 // The exporter creates a new agent file under the umask it inherits (0o666 & ~umask, as
 // develop's open() did), and the fixed mode oracles below hold under 022: pin it, so the
 // gate does not depend on the runner's umask. A test that needs another umask sets it in
-// a shell wrapper around the exporter it runs (exportTo's mask).
+// the exporter it runs with a preload, without a shell (umaskPreload, exportTo's mask).
 process.umask(0o022);
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -920,12 +920,18 @@ test("JSON plan and help cannot report a successful human-only response", (t) =>
 // develop's direct-write exporter is the oracle for these: each expectation below was
 // compared byte for byte with develop's output on this fixture package.
 
+// Node arguments that run a child exporter under another umask without a shell: a module
+// given as a data: URL and preloaded with --import sets it before the exporter's first line
+// runs, and nothing is written to disk.
+function umaskPreload(mask) {
+  assert.match(mask, /^[0-7]{3}$/, "an octal umask");
+  return ["--import", `data:text/javascript,process.umask(0o${mask})`];
+}
 function exportTo(env, args, repo, { mask = null, ...options } = {}) {
-  const command = mask === null
-    ? [process.execPath, [env.script, ...args, "--repo", repo]]
-    // A wrapper sets the umask the exporter inherits; exec keeps the exit status.
-    : ["sh", ["-c", `umask ${mask} && exec "$0" "$@"`, process.execPath, env.script, ...args, "--repo", repo]];
-  const result = spawnSync(command[0], command[1], { cwd: env.root, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024, ...options });
+  const preload = mask === null ? [] : umaskPreload(mask);
+  const result = spawnSync(process.execPath, [...preload, env.script, ...args, "--repo", repo], {
+    cwd: env.root, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024, ...options,
+  });
   assert.ifError(result.error);
   assert.equal(result.signal, null, result.stderr);
   return result;
@@ -1000,6 +1006,91 @@ test("a --repo below a regular file is refused at that file in one line, with no
       assert.equal(result.stderr, `Refusing to use destination root: non-directory path ${file}\n`, label);
       assert.deepEqual(snapshot(env.root, true), before, label);
     }
+  }
+});
+
+test("a --repo link whose target climbs with '..' out of another link is resolved where the kernel leads", (t) => {
+  if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links");
+  const contract = contracts.find((item) => item.name === "codex");
+  const env = setup(t);
+  // base/link -> "a/../target" and base/a -> "../elsewhere/deep/dir". The kernel follows a
+  // first, so ".." climbs from elsewhere/deep/dir and the root is elsewhere/deep/target.
+  // Applying ".." to the text would name base/target instead: an empty decoy here.
+  const base = path.join(env.root, "base Ω");
+  const resolved = path.join(env.root, "elsewhere", "deep", "target 東京");
+  fs.mkdirSync(path.join(env.root, "elsewhere", "deep", "dir"), { recursive: true });
+  fs.mkdirSync(resolved);
+  fs.mkdirSync(path.join(base, "target 東京"), { recursive: true });
+  fs.symlinkSync(path.join("..", "elsewhere", "deep", "dir"), path.join(base, "a"), "dir");
+  // The target is spelled as text: path.join would fold "a/.." away before the link exists.
+  fs.symlinkSync("a/../target 東京", path.join(base, "link"), "dir");
+  const repo = path.join(base, "link");
+  const plan = readPlan(exportTo(env, [...contract.args, "--plan-json"], repo));
+  assert.equal(plan.destination.root, resolved);
+  for (const file of plan.files) assert.ok(file.destination.path.startsWith(resolved + path.sep), file.destination.path);
+  const result = exportTo(env, contract.args, repo);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, expectedStdout(contract.stdout));
+  assert.equal(result.stderr, contract.stderr);
+  assert.deepEqual(snapshot(resolved), expectedFiles(contract, resolved));
+  assert.deepEqual(fs.readdirSync(path.join(base, "target 東京")), [], "nothing is written at the textual spelling");
+});
+
+test("a link loop, or a link through a file, at or above the target root is refused in one line wherever it stands, with no writes", (t) => {
+  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  const env = setup(t);
+  const loop = path.join(env.root, "loop Ω");
+  const back = path.join(env.root, "loop back");
+  fs.symlinkSync(back, loop, "dir");
+  fs.symlinkSync(loop, back, "dir");
+  const through = path.join(env.root, "through Ω");
+  fs.writeFileSync(path.join(env.root, "file Ω"), "not a directory\n");
+  fs.symlinkSync(path.join(env.root, "file Ω", "sub"), through, "dir");
+  const before = snapshot(env.root, true);
+  // The link is the root itself, or an ancestor of a root that does not exist yet.
+  for (const [link, detail] of [[loop, "is a symbolic link loop"], [through, "is a symbolic link through a non-directory"]]) {
+    for (const repo of [link, path.join(link, "child"), path.join(link, "child", "grandchild")]) {
+      for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+        const result = exportTo(env, ["--platform", "claude-code", "--agents", "alpha-agent", ...mode], repo);
+        const label = `--repo ${path.relative(env.root, repo)} ${mode}`;
+        assert.equal(result.status, 1, `${label}: ${result.stdout}`);
+        assert.equal(result.stdout, "", label);
+        assert.equal(result.stderr, `Refusing to use destination root: '${link}' ${detail}. Remove or fix the symlink and retry.\n`, label);
+        assert.deepEqual(snapshot(env.root, true), before, label);
+      }
+    }
+  }
+});
+
+test("a --repo whose resolved path is longer than the system allows is refused in one line, with no writes", (t) => {
+  if (process.platform !== "linux") return t.skip("the layout is sized for Linux's 4096-byte PATH_MAX");
+  const env = setup(t);
+  // Each link is short and the kernel follows them one at a time, but the directory they
+  // reach has a full path of more than 5,600 bytes, so realpath fails with ENAMETOOLONG.
+  const segment = (index) => String(index).padStart(3, "0") + "x".repeat(197);
+  const first = Array.from({ length: 14 }, (_, index) => segment(index));
+  const second = Array.from({ length: 14 }, (_, index) => segment(index + 14));
+  const link = path.join(env.root, "l1");
+  fs.mkdirSync(path.join(env.root, "real", ...first), { recursive: true });
+  fs.symlinkSync(path.join(env.root, "real", ...first), link, "dir");
+  fs.mkdirSync(path.join(link, ...second), { recursive: true });
+  fs.symlinkSync(second.join("/"), path.join(link, "l2"), "dir");
+  const repo = path.join(link, "l2");
+  try {
+    assert.equal(fs.statSync(repo).isDirectory(), true, "precondition: the kernel reaches the directory");
+    const refusal = `Refusing to use destination root: '${repo}' leads to a directory whose full path is longer than ` +
+      "this system allows. Use a shorter path and retry.\n";
+    for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+      const result = exportTo(env, ["--platform", "claude-code", "--agents", "alpha-agent", ...mode], repo);
+      assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
+      assert.equal(result.stdout, "", String(mode));
+      assert.equal(result.stderr, refusal, String(mode));
+      assert.deepEqual(fs.readdirSync(repo), [], `${mode}: nothing written`);
+    }
+  } finally {
+    // A path below the long directory is too long from the temporary root, so remove that
+    // tree through the link before the root is removed.
+    fs.rmSync(path.join(link, second[0]), { recursive: true, force: true });
   }
 });
 
@@ -1093,14 +1184,25 @@ test("a link whose target's name is not valid UTF-8 is refused instead of being 
   }
 });
 
-test("stderr shows control and bidirectional characters in a resolved path as \\u escapes", (t) => {
+test("stderr shows control and bidirectional characters in a resolved path or an argument as \\u escapes", (t) => {
   if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links and control characters in names");
   const env = setup(t);
   // A directory the user reaches through a link they did not name: its name carries an OSC
-  // title, BEL, a screen clear, CR, DEL, a C1 CSI and a right-to-left override. A tab is
-  // shown as it is, like the newlines between message lines.
-  const name = "evil\u001b]0;PWNED\u0007\u001b[2J\r\u007f\u009b31m‮txt\tend";
-  const shown = "evil\\u001b]0;PWNED\\u0007\\u001b[2J\\u000d\\u007f\\u009b31m\\u202etxt\tend";
+  // title, BEL, a screen clear and a C1 CSI, then every other C0 and C1 control character
+  // but NUL, tab and newline, and every bidirectional formatting character. A tab is shown
+  // as it is, like the newlines between message lines.
+  const controls = [];
+  for (let code = 0x01; code <= 0x9f; code += 1) {
+    if (code !== 0x09 && code !== 0x0a && (code < 0x20 || code >= 0x7f)) controls.push(String.fromCharCode(code));
+  }
+  const bidi = ["\u061c", "\u200e", "\u200f", "\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069"];
+  const hidden = new Set([...controls, ...bidi]);
+  const show = (text) => [...text].map((character) =>
+    hidden.has(character) ? `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}` : character).join("");
+  const unsafe = new RegExp(`[${[...hidden].map((character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`).join("")}]`);
+  const payload = `\u001b]0;PWNED\u0007\u001b[2J\u009b31m${controls.join("")}${bidi.join("")}`;
+  const name = `evil${payload}\tend`;
+  const shown = show(name);
   const outside = path.join(env.root, "outside");
   const cwd = path.join(env.root, "cwd");
   fs.mkdirSync(outside);
@@ -1118,9 +1220,28 @@ test("stderr shows control and bidirectional characters in a resolved path as \\
     assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
     assert.equal(result.stdout, "", String(mode));
     assert.equal(result.stderr, expected, String(mode));
-    assert.doesNotMatch(result.stderr, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮]/, String(mode));
+    assert.doesNotMatch(result.stderr, unsafe, String(mode));
     assert.deepEqual(fs.readdirSync(outside), [], `${mode}: nothing written outside`);
   }
+  // The conflict lines --plan-json writes name the destination's full path.
+  const existing = path.join(env.root, name, ".claude", "agents", "alpha-agent.md");
+  fs.mkdirSync(path.dirname(existing), { recursive: true });
+  fs.writeFileSync(existing, "existing\n");
+  const conflict = exportTo(env, ["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills", "--plan-json"], "benign", { cwd });
+  assert.equal(conflict.status, 1, conflict.stderr);
+  assert.equal(conflict.stderr, `[vfa] Warning: --repo '${root}' is outside the current working directory.\n` +
+    "[vfa] Verify this is the intended target before continuing.\n" +
+    `Refusing to overwrite existing file without --force: ${path.join(root, ".claude", "agents", "alpha-agent.md")}\n`);
+  assert.equal(fs.readFileSync(existing, "utf8"), "existing\n", "the existing file is untouched");
+  // An argument the parser rejects, and a platform name, are shown the same way.
+  const unknown = exportTo(env, ["--platform", "claude-code", `--x${payload}`], "benign", { cwd });
+  assert.equal(unknown.status, 1, unknown.stdout);
+  assert.ok(unknown.stderr.startsWith(`Unknown option '--x${show(payload)}'\n`), unknown.stderr);
+  assert.doesNotMatch(unknown.stderr, unsafe);
+  const platform = exportTo(env, ["--platform", `x${payload}`, "--agents", "alpha-agent"], "benign", { cwd });
+  assert.equal(platform.status, 1, platform.stdout);
+  assert.ok(platform.stderr.includes(`\nUnsupported platform: x${show(payload)}\n`), platform.stderr);
+  assert.doesNotMatch(platform.stderr, unsafe);
 });
 
 test("the outside-the-working-directory warning tests and names the resolved root", (t) => {
@@ -1234,7 +1355,7 @@ except OSError as error:
     assert.equal(plan.files[0].final.mode, recorded, label);
     const planFile = path.join(env.root, "plan.json");
     fs.writeFileSync(planFile, canonical(plan) + "\n", { mode: 0o600 });
-    const apply = spawnSync("sh", ["-c", `umask ${mask} && exec "$0" "$@"`, process.execPath, env.script, "--apply-plan", planFile], {
+    const apply = spawnSync(process.execPath, [...umaskPreload(mask), env.script, "--apply-plan", planFile], {
       cwd: env.root, encoding: "utf8", timeout: 30000,
     });
     assert.equal(apply.status, 0, apply.stderr);
@@ -1280,7 +1401,7 @@ test("an unknown or malformed --role lists the valid roles; control bytes are es
   for (const [role, shown] of [
     ["unknown", "unknown"], ["constructor", "constructor"], ["toString", '"toString"'],
     ["Not-A-Role", '"Not-A-Role"'], ["__proto__", '"__proto__"'],
-    ["a\u001b[31mred\u009b‮", '"a\\u001b[31mred\\u009b\\u202e"'],
+    ["a\u001b[31mred\u009b\u202e", '"a\\u001b[31mred\\u009b\\u202e"'],
   ]) {
     for (const mode of [[], ["--dry-run"], ["--plan-json"]]) {
       const result = env.run(["--platform", "codex", "--role", role, ...mode]);

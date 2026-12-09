@@ -10,7 +10,8 @@ import { planFileLocation } from "../scripts/export-marketplace-agents.mjs";
 // The exporter creates a new agent file under the umask it inherits (0o666 & ~umask, as
 // develop's open() did), and the fixed mode oracles below hold under 022: pin it, so the
 // gate does not depend on the runner's umask. A test that needs another umask sets it in
-// a shell wrapper around the exporter it runs, as the umask test below does.
+// the exporter it runs with a preload, without a shell (umaskPreload), as the umask test
+// below does.
 process.umask(0o022);
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -304,6 +305,24 @@ test("a plan reached through a linked directory is read, as under macOS /tmp; a 
   assertSuccess(applied, plan, expected);
   assert.equal(applied.stderr, "");
   assertFiles(env, expected);
+  // A link whose target climbs with ".." out of another link is followed where the kernel
+  // leads: links/plans -> "a/../store" with links/a -> "../elsewhere/deep/dir" reaches
+  // elsewhere/deep/store. Applying ".." to the text would name links/store, an empty decoy.
+  const climbing = setup(t);
+  const climbingPlan = climbing.preview(contract.args);
+  const links = path.join(climbing.root, "links");
+  fs.mkdirSync(path.join(climbing.root, "elsewhere", "deep", "dir"), { recursive: true });
+  fs.mkdirSync(path.join(links, "store"), { recursive: true });
+  fs.renameSync(path.dirname(climbing.planFile), path.join(climbing.root, "elsewhere", "deep", "store"));
+  fs.symlinkSync(path.join("..", "elsewhere", "deep", "dir"), path.join(links, "a"), "dir");
+  // The target is spelled as text: path.join would fold "a/.." away before the link exists.
+  fs.symlinkSync("a/../store", path.join(links, "plans"), "dir");
+  const climbingExpected = expectedFiles(contract, climbing.target);
+  const climbed = climbing.run(["--apply-plan", path.join(links, "plans", path.basename(climbing.planFile))]);
+  assertSuccess(climbed, climbingPlan, climbingExpected);
+  assert.equal(climbed.stderr, "");
+  assertFiles(climbing, climbingExpected);
+  assert.deepEqual(fs.readdirSync(path.join(links, "store")), [], "the textual spelling is never read or written");
   // The resolved path is vetted again before the read: right after the plan directory's
   // identity lstat (the first bigint lstat of the resolved directory), move it aside and put
   // a link to it in its place. The plan file itself stays where it was.
@@ -851,9 +870,15 @@ test("the source/destination alias check still fires for device and inode number
 
 // ── Legacy-mode parity with develop: resolved root and recorded modes ────────
 
+// Node arguments that run a child exporter under another umask without a shell: a module
+// given as a data: URL and preloaded with --import sets it before the exporter's first line
+// runs, and nothing is written to disk.
+function umaskPreload(mask) {
+  assert.match(mask, /^[0-7]{3}$/, "an octal umask");
+  return ["--import", `data:text/javascript,process.umask(0o${mask})`];
+}
 function previewWithUmask(env, args, mask) {
-  // A wrapper sets the umask the exporter inherits; exec keeps the exit status.
-  const result = spawnSync("sh", ["-c", `umask ${mask} && exec "$0" "$@"`, process.execPath, env.script, ...args, "--plan-json"], {
+  const result = spawnSync(process.execPath, [...umaskPreload(mask), env.script, ...args, "--plan-json"], {
     cwd: env.root, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024,
   });
   assert.ifError(result.error);
@@ -906,7 +931,7 @@ test("apply writes the agent mode the plan recorded, whatever its own umask", (t
     assert.equal(plan.files.find((file) => file.kind === "agent").final.mode, mode, `preview under ${previewMask}`);
     const expected = expectedFiles(contract, env.target);
     expected[".codex/agents/alpha-agent.toml"].mode = mode;
-    const result = spawnSync("sh", ["-c", `umask ${applyMask} && exec "$0" "$@"`, process.execPath, env.script, "--apply-plan", env.planFile], {
+    const result = spawnSync(process.execPath, [...umaskPreload(applyMask), env.script, "--apply-plan", env.planFile], {
       cwd: env.root, encoding: "utf8", timeout: 30000,
     });
     assertSuccess(result, plan, expected);

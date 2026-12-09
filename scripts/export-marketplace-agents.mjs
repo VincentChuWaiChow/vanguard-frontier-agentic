@@ -117,7 +117,7 @@ function destinationRefusals(targetRoot, kind, skillDir = null) {
 
 // The destination root as the filesystem resolves it (R15.4: native path and symlink
 // identity are resolved before the operation scope is accepted). The longest existing
-// prefix of the requested path is resolved with fs.realpathSync and the components that
+// prefix of the requested path is resolved with realpath and the components that
 // do not exist yet are appended, so a --repo reached through a symbolic link (on macOS
 // /tmp and /var/folders are links into /private) is followed once, here, and every
 // destination, plan field and message names the canonical root. checkPath then vets the
@@ -128,11 +128,13 @@ function resolveDestinationRoot(requested, label = "use destination root") {
   const absolute = path.resolve(requested);
   const { root } = path.parse(absolute);
   const parts = absolute.slice(root.length).split(path.sep).filter(Boolean);
+  // The walk stops where the path cannot be followed: a component that does not exist, one
+  // below a non-directory, or one below a link loop (ELOOP). stat below names the cause.
   let existing = 0;
   while (existing < parts.length) {
     try { fs.lstatSync(path.join(root, ...parts.slice(0, existing + 1))); }
     catch (error) {
-      if (error.code === "ENOENT" || error.code === "ENOTDIR") break;
+      if (error.code === "ENOENT" || error.code === "ENOTDIR" || error.code === "ELOOP") break;
       throw error;
     }
     existing += 1;
@@ -148,16 +150,28 @@ function resolveDestinationRoot(requested, label = "use destination root") {
     if (detail) throw new Error(`Refusing to ${label}: '${prefix}' ${detail}. Remove or fix the symlink and retry.`);
     throw error;
   }
-  // fs.realpathSync reads each link's target as UTF-8 text, so a target name that is not
-  // valid UTF-8 (Linux allows one) comes back with U+FFFD in place of its bytes: a spelling
-  // that names nothing, or names another directory. Use the result only when it is the
-  // directory the kernel reached.
+  // On Linux and macOS the C library's realpath (fs.realpathSync.native) follows the links
+  // in the kernel's order, so a target that climbs with ".." out of another link climbs from
+  // where that link led; fs.realpathSync applies ".." to the text and names another
+  // directory, or none. Windows keeps fs.realpathSync, unchanged. Either result is decoded
+  // as UTF-8, so a name that is not valid UTF-8 (Linux allows one) comes back with U+FFFD in
+  // place of its bytes: a spelling that names nothing, or names another directory. Use the
+  // result only when it is the directory the kernel reached.
+  const realpath = process.platform === "win32" ? fs.realpathSync : fs.realpathSync.native;
   let resolved = null;
   let named = null;
   try {
-    resolved = fs.realpathSync(prefix);
+    resolved = realpath(prefix);
     named = fs.lstatSync(resolved, { bigint: true });
-  } catch { /* refused below */ }
+  } catch (error) {
+    // The kernel reaches the directory one link at a time, but its full path is longer than
+    // the system allows, so the planner has no absolute path to bind and write through.
+    if (error.code === "ENAMETOOLONG") {
+      throw new Error(`Refusing to ${label}: '${prefix}' leads to a directory whose full path is longer than ` +
+        "this system allows. Use a shorter path and retry.");
+    }
+    // Any other failure is refused below, as a spelling that names another directory is.
+  }
   if (named === null || named.dev !== reached.dev || named.ino !== reached.ino) {
     throw new Error(`Refusing to ${label}: '${prefix}' leads to a directory whose path cannot be ` +
       "spelled as UTF-8 text, or it changed while it was resolved. Rename that directory or retry.");
@@ -743,11 +757,12 @@ function displayValue(value) {
   return JSON.stringify(value).replace(/[^\x20-\x7e]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
-// Everything this CLI writes to stderr passes through here. A path in a message can come
-// from a link target the user never typed (the resolved --repo), so each control character
-// other than tab and newline (C0, DEL, C1) and each bidirectional formatting character is
-// shown as \uXXXX: none reaches the terminal as an escape sequence or reorders the line.
-// Text without one is written byte for byte as before.
+// Every message this CLI writes to stderr passes through here; only the usage text, which
+// holds no path or value from the command line, is printed directly. A path in a message
+// can come from a link target the user never typed (the resolved --repo), so each control
+// character other than tab and newline (C0, DEL, C1) and each bidirectional formatting
+// character is shown as \uXXXX: none reaches the terminal as an escape sequence or
+// reorders the line. Text without one is written byte for byte as before.
 const UNSAFE_DISPLAY = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 function writeStderr(text) {
   process.stderr.write(text.replace(UNSAFE_DISPLAY, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`));
