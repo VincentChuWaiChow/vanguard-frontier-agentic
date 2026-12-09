@@ -835,7 +835,9 @@ fn hot_journal_sidecar_must_be_private_before_it_may_rewrite_the_store() {
         "a refused journal is not played back"
     );
 
-    // A symlinked sidecar could point playback at bytes outside the profile.
+    // A symlinked sidecar. SQLite's unixOpen opens with O_NOFOLLOW, so it would
+    // refuse this anyway; only the InvalidStore("... rollback journal ...")
+    // match below shows our own sidecar check refused it first.
     {
         let (_fixture, paths, owner) = fixture();
         crash_copy_with_hot_journal(source.journal(), paths.journal(), "SELECT 1;");

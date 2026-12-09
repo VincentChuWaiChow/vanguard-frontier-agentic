@@ -19,7 +19,9 @@ fn copy(source: &Path, dest: &Path) {
 }
 fn fixture() -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("Ω 東京");
+    // select() canonicalizes the root and keys content hashes by that path, so
+    // a symlinked TMPDIR (macOS /var) would make every hash lookup miss.
+    let root = std::fs::canonicalize(temp.path()).unwrap().join("Ω 東京");
     copy(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/compatibility/core"),
         &root,

@@ -605,7 +605,7 @@ impl WorkspaceScanner {
             None => return false,
         };
         // These filters must match what `vfa-export-agents` actually writes
-        // (PLATFORM_CONFIG in scripts/export-marketplace-agents.mjs). Three of
+        // (the adapter paths in catalog/harness-profiles.json). Three of
         // them did not, so a correctly exported agent was filtered out before
         // any detection strategy ran: codex writes `.codex/agents/<id>.toml`
         // and never a plugin.json, kiro-cli writes `.kiro/agents/<id>.json`
