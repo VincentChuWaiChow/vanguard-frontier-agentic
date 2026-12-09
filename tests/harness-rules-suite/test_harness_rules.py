@@ -378,13 +378,13 @@ class GeneratorBase(Synthetic):
 
     def test_rendering_is_resolved_through_the_import_binding(self):
         cases = {
-            "alias": ("from harness_base import adapter as render_for\n"
+            "alias": ("from harness_base import adapter as render_for\n" +
                       'OUT = "codex.toml"\nrender_for("codex")\n', []),
-            "module alias": ('import harness_base as hb\nOUT = "codex.toml"\n'
+            "module alias": ('import harness_base as hb\nOUT = "codex.toml"\n' +
                              'hb.adapter("codex")\n', []),
-            "shadowed": ("from harness_base import BASE\ndef adapter(h):\n    return h\n"
+            "shadowed": ("from harness_base import BASE\ndef adapter(h):\n    return h\n" +
                          'OUT = "codex.toml"\nadapter("codex")\n', ["base:not-rendering"]),
-            "foreign attribute": ('import harness_base\nimport other\nOUT = "codex.toml"\n'
+            "foreign attribute": ('import harness_base\nimport other\nOUT = "codex.toml"\n' +
                                   'other.adapter("codex")\n', ["base:not-rendering"]),
         }
         for name, (text, want) in cases.items():
@@ -649,21 +649,21 @@ class RuleSync(unittest.TestCase):
     def test_a_missing_or_invented_id_is_reported(self):
         tmp = self._variant("(HR-DISPATCH)", "(HR-WISHFUL)")
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: does not cite HR-DISPATCH, which "
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: does not cite HR-DISPATCH, which " +
             "harness-authoring-rules.md defines",
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: cites HR-WISHFUL, which "
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: cites HR-WISHFUL, which " +
             "harness-authoring-rules.md does not define"])
 
     def test_a_stale_paths_glob_is_reported(self):
         tmp = self._variant('"scripts/gen_*.py"', '"scripts/generators/*.py"')
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: paths glob 'scripts/generators/*.py' "
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: paths glob 'scripts/generators/*.py' " +
             "matches no file"])
 
     def test_an_extra_frontmatter_key_is_reported(self):
         tmp = self._variant("---\npaths:", "---\nalwaysApply: true\npaths:")
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-sync.md: frontmatter must hold `paths` and "
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: frontmatter must hold `paths` and " +
             "nothing else"])
 
     def test_a_symlinked_rule_is_reported(self):
@@ -671,7 +671,7 @@ class RuleSync(unittest.TestCase):
         self.addCleanup(lambda: tmp.unlink(missing_ok=True))
         tmp.symlink_to(VHR.RULE_FILE.name)
         self.assertEqual(VHR.rule_sync_problems(tmp), [
-            "HR-RULE .claude/rules/.tmp-rule-link.md: is a symlink; keep the rule a regular "
+            "HR-RULE .claude/rules/.tmp-rule-link.md: is a symlink; keep the rule a regular " +
             "file"])
 
 

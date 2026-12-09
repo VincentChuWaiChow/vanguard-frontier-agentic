@@ -38902,7 +38902,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "7863473e0bf8035d605df870bb1b5dfb3a406c7570aace72a9181f03527fac72",
+      "aggregate_sha256": "1b8aa3cd4e491e569d0a7ace42912224535aeb320fa7418bd4a48b57dc01a538",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -53701,8 +53701,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "4d19aadacadc9006da9db1c55cd95170188643fce288fd572560cb2ac11cbd5c",
-          "bytes": 36699
+          "sha256": "27604795ceddd791a9b3e1ddf537479ae9eab3c07e242c4ef02c737f667d6e62",
+          "bytes": 36717
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -54054,5 +54054,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "f274fbdbd1cc1c5b64db784fc31be9de61467778ffa5aa2e38d654250e2d5999"
+  "aggregate_sha256": "33f39dc32dc8ef35f8d4dc6131d5ef58cc0de8527bc912fea1dbba95187cdf09"
 }
