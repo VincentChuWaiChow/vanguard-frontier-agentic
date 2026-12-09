@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from harness_base import adapter  # noqa: E402  (scripts/lib is not a package)
-from gen_agentic_board import AGENT_DIRS, main, render  # noqa: E402,F401  (re-exported)
+from gen_agentic_board import main, render  # noqa: E402,F401  (re-exported)
 
 # The Gemini CLI read-only allowlist the suite expects in every rendered gemini adapter,
 # read from the base, never restated here.

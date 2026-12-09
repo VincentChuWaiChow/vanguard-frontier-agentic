@@ -66,18 +66,18 @@ MARKDOWN_HARNESSES = ["claude-code", "cursor", "gemini", "kiro-ide", "copilot"]
 # ---------------------------------------------------------------- board-wide text
 
 OPERATING_RULES = [
-    "Prefer Microsoft Learn documentation through the user's configured documentation MCP "
-    "for Azure service behavior.",
-    "Use read-only configured-environment evidence only when available and label it as "
-    "sampled evidence.",
-    "Never ask for credentials, tokens, tenant identifiers, subscription identifiers, "
-    "connection strings, certificates, private keys, kubeconfigs, or customer data.",
-    "Require explicit approval before recommending or executing mutations, deletes, "
-    "privilege changes, secret-bearing reads, or production-impacting operations.",
-    "State what is unknown; documentation proves service behavior, not the user's "
-    "deployed state.",
-    "Challenge vague scope, broad privileges, destructive shortcuts, undocumented "
-    "production claims, and unsupported Azure service assumptions.",
+    ("Prefer Microsoft Learn documentation through the user's configured documentation MCP "
+    "for Azure service behavior."),
+    ("Use read-only configured-environment evidence only when available and label it as "
+    "sampled evidence."),
+    ("Never ask for credentials, tokens, tenant identifiers, subscription identifiers, "
+    "connection strings, certificates, private keys, kubeconfigs, or customer data."),
+    ("Require explicit approval before recommending or executing mutations, deletes, "
+    "privilege changes, secret-bearing reads, or production-impacting operations."),
+    ("State what is unknown; documentation proves service behavior, not the user's "
+    "deployed state."),
+    ("Challenge vague scope, broad privileges, destructive shortcuts, undocumented "
+    "production claims, and unsupported Azure service assumptions."),
 ]
 RESPONSE_SHAPE = ["Verdict", "Evidence level", "Blockers / risks", "Safe next actions",
                   "Open questions"]
@@ -88,28 +88,28 @@ AGENT_LONG_FORM = ["PERMISSIONS.md", "PREFLIGHT.md", "ROLLBACK.md"]
 
 CODEX_TOKEN_DISCIPLINE = [
     "Read only SKILL.md first; load references only when the task requires them.",
-    "Keep answers compact: verdict, evidence level, blockers, safe next actions, open "
-    "questions.",
+    ("Keep answers compact: verdict, evidence level, blockers, safe next actions, open "
+    "questions."),
     "Do not paste long docs, raw tool inventories, or command help unless requested.",
 ]
 # Codex safety contract: the first five operating rules, then two Codex-only lines.
 CODEX_SAFETY = OPERATING_RULES[:5] + [
-    "Label facts as sampled evidence, repo evidence, user-provided sanitized evidence, "
-    "documentation-based, or inference.",
-    "Use read-only discovery first and require explicit approval before mutation or "
-    "secret-bearing actions.",
+    ("Label facts as sampled evidence, repo evidence, user-provided sanitized evidence, "
+    "documentation-based, or inference."),
+    ("Use read-only discovery first and require explicit approval before mutation or "
+    "secret-bearing actions."),
 ]
 
 SKILL_ALLOWED = "Read Grep Glob WebFetch"
 # Lean rules every skill carries after its own evidence-order rule.
 SKILL_LEAN_RULES = [
-    "Do not execute a live Azure change until subscription, resource group, active "
-    "principal, and resource ownership are explicit.",
-    "Prefer what-if, preview, describe, status, dry-run, plan, and rollback evidence before "
-    "execution.",
+    ("Do not execute a live Azure change until subscription, resource group, active "
+    "principal, and resource ownership are explicit."),
+    ("Prefer what-if, preview, describe, status, dry-run, plan, and rollback evidence before "
+    "execution."),
     "If the request skips preview or rollback design, push back.",
-    "Never print secrets, access tokens, connection strings, or raw environment values. "
-    "Summarize sanitized evidence only.",
+    ("Never print secrets, access tokens, connection strings, or raw environment values. "
+    "Summarize sanitized evidence only."),
     "Load references only when needed.",
 ]
 SKILL_RESPONSE_MINIMUM = [

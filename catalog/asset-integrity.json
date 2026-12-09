@@ -37565,7 +37565,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "5f2d6e3f7fa64ac536850d6e918cbc2cbb02d251bdb22f3b358048eaec374549",
+      "aggregate_sha256": "17aad9742e9ec22bce6682a602cdd9a3806c87688eeaadf0cd26a1a7c4c6baaf",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37694,8 +37694,8 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "14d25c24e54426464fb8d39fd08bcf416f7fffb83c45eaef39c44a74e9fb88e9",
-          "bytes": 38713
+          "sha256": "1092e6fc004b0e1e63a455ec0daa061f2b21f55f3e3be4b8b25beeb76c8fd037",
+          "bytes": 40203
         },
         {
           "path": "scripts/gen_agentic_board.py",
@@ -37704,8 +37704,8 @@
         },
         {
           "path": "scripts/gen_azure_live_guards.py",
-          "sha256": "ceb3041cc167e9623e1ccce95ccdd21607a10e33aa204fcec95e73d2ecc80c53",
-          "bytes": 14814
+          "sha256": "b3eae615a13d9bf0285e62a3b4e25354a4234ea2f29251e05f8cbd8091605084",
+          "bytes": 14838
         },
         {
           "path": "scripts/gen_cilium_board.py",
@@ -37734,8 +37734,8 @@
         },
         {
           "path": "scripts/gen_oci_live_guards.py",
-          "sha256": "98b75d1fbcda2c9a515ccad2f491a82d4f9c42861bc4d7877f273a0e2f5c8aac",
-          "bytes": 112574
+          "sha256": "a5853b1d74f97b9dabc29ae40c630e2116c16c6c52e3fe1e178569f2ce2ac8c4",
+          "bytes": 112604
         },
         {
           "path": "scripts/gen_python_agents.py",
@@ -38947,7 +38947,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "c36f1117dc537348804967407df824dab65d178ec93767fa395841ad795a0d55",
+      "aggregate_sha256": "f7068366f5938060c31727a23e9dd423e3c6f82547ae1afc2410e741152e299c",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -38966,8 +38966,8 @@
         },
         {
           "path": "tests/agentic-board-suite/_build_harnesses.py",
-          "sha256": "84ef412826c2823ca1504b5fcb784ecc9c1dc57c14aac6747681117e5b829860",
-          "bytes": 1170
+          "sha256": "f319d0ea27aa4dfc8887587e9c9b2e5b1087c283efaa0761892aff85566c6994",
+          "bytes": 1158
         },
         {
           "path": "tests/agentic-board-suite/agentic_board_rules.py",
@@ -39981,8 +39981,8 @@
         },
         {
           "path": "tests/export-skill-references.test.mjs",
-          "sha256": "d2c40e3cbff4252874c1359dd6e25e11226c10789fb8f914b50ada929b7aa393",
-          "bytes": 6425
+          "sha256": "056ef9512ebbbe8d3bf7d8d4335bf033c6f53f06760894acb8f4b42fd3e89158",
+          "bytes": 7733
         },
         {
           "path": "tests/fixtures/README.md",
@@ -53746,8 +53746,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "18e3752addce5d0311ae0365f33c5e0cc4baac11b071d8dec296919fdf85f68a",
-          "bytes": 57433
+          "sha256": "625e14e72040abd8c51456b24838286479c5b193e6cf3732388759158effb16a",
+          "bytes": 57446
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -54099,5 +54099,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "a1e863ecee17af4b634c09bddd6213918b83d55dc50b5e4221d38b8a21525214"
+  "aggregate_sha256": "4ddf5eabe2dab7f77d91d97baae2ae457caf6ed705b6a3dcb7a7952a403d94e5"
 }

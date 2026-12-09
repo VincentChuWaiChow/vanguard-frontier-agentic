@@ -11,8 +11,8 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("vhr", ROOT / "tests" / "validate-harness-rules.py")
@@ -68,7 +68,7 @@ class Synthetic(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp(prefix="harness-rules-"))
         self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
-        patcher = mock.patch.object(VHR, "NO_SKILL_EXPORT", NO_EXPORT)
+        patcher = unittest.mock.patch.object(VHR, "NO_SKILL_EXPORT", NO_EXPORT)
         patcher.start()
         self.addCleanup(patcher.stop)
         for rel in PROFILE_FILES:
@@ -534,10 +534,10 @@ class GeneratorBase(Synthetic):
 
     def test_hr_base_is_never_baselined(self):
         self.generator("gen_kotlin_agents.py", "import harness_base\n" + HAND_ROLLED)
-        want = ["HR-BASE scripts/gen_kotlin_agents.py: base:not-rendering; import harness_base, "
-                "render through adapter(...) and spell no grant of your own",
-                "HR-BASE scripts/gen_kotlin_agents.py: grant:literal; import harness_base, "
-                "render through adapter(...) and spell no grant of your own"]
+        want = [("HR-BASE scripts/gen_kotlin_agents.py: base:not-rendering; import harness_base, "
+                 "render through adapter(...) and spell no grant of your own"),
+                ("HR-BASE scripts/gen_kotlin_agents.py: grant:literal; import harness_base, "
+                 "render through adapter(...) and spell no grant of your own")]
         self.assertEqual(self.base_errors(), want)
         self.assertNotIn("generator_base", VHR.prune(VHR.collect(self.repo), EMPTY))
 
@@ -778,7 +778,7 @@ class BaseRender(unittest.TestCase):
         data, _ = VHR.parse_adapter("copilot.agent.md", HB.adapter("copilot").render(spec))
         self.assertTrue(data["tools"])
         for tools in caps.values():
-            self.assertTrue(set(tools) <= set(data["tools"]))
+            self.assertLessEqual(set(tools), set(data["tools"]))
         gemini, _ = VHR.parse_adapter("gemini.agent.md", HB.adapter("gemini").render(spec))
         self.assertNotIn("tools", gemini)
 

@@ -31,11 +31,11 @@ const AGENT = "rust-maestro-agent";
 const SKILL = "rust-maestro";
 const CATALOG_REF = /(?<![\w./-])skills\/[a-z0-9-]+\/[a-z0-9-]+\//;
 
-function exportTo(platform, extra = []) {
+function exportTo(platform, extra = [], agent = AGENT) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vfa-skillref-"));
   const r = spawnSync(
     process.execPath,
-    [exporter, "--platform", platform, "--agents", AGENT, "--repo", dir, ...extra],
+    [exporter, "--platform", platform, "--agents", agent, "--repo", dir, ...extra],
     { encoding: "utf8", cwd: dir },
   );
   assert.equal(r.status, 0, `[${platform}] export failed:\n${r.stderr}`);
@@ -102,6 +102,31 @@ for (const platform of ["cursor", "kiro"]) {
       assert.ok(!text.includes("skill://"), `[${platform}] --no-skills added a resource`);
     }
     console.log(`PASS  ${platform} --no-skills: nothing bundled, nothing rewritten`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Kiro lists every bundled companion as a resource, even one the adapter names by id only
+// (it never spells the catalog path, so the rewrite alone finds nothing to list).
+{
+  const BY_ID = "wordpress-security-agent";
+  const catalog = JSON.parse(fs.readFileSync(path.join(repoRoot, "catalog", "agents.json"), "utf8"));
+  const entry = (Array.isArray(catalog) ? catalog : catalog.agents).find((a) => a.id === BY_ID);
+  assert.ok(entry?.companion_skills?.length, `${BY_ID} must declare companion_skills`);
+  const dir = exportTo("kiro", [], BY_ID);
+  try {
+    const files = agentFiles(dir);
+    assert.equal(files.length, 2, `[kiro] expected the kiro-ide and kiro-cli adapters, got ${files.length}`);
+    for (const file of files) {
+      const text = fs.readFileSync(file, "utf8");
+      for (const skill of entry.companion_skills) {
+        const uri = `skill://${DIRS.kiro}/${skill}/SKILL.md`;
+        assert.ok(text.includes(JSON.stringify(uri)), `[kiro] ${path.basename(file)} does not list ${uri}`);
+        assert.ok(fs.existsSync(path.join(dir, DIRS.kiro, skill, "SKILL.md")), `[kiro] ${skill} not installed`);
+      }
+    }
+    console.log(`PASS  kiro: ${BY_ID} lists every companion skill as a resource`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

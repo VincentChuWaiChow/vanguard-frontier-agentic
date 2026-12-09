@@ -1779,54 +1779,54 @@ COPILOT_GRANTS = {"copilot": ("github-repo", "web-fetch", "terminal", "terminal-
 
 OPERATING_RULES = [
     "Load and follow the bound OCI skill first; do not drift into generic cloud advice.",
-    "This role is for repos or sessions that may be connected to live OCI credentials, CLI "
-    "profiles, or real environments.",
-    "Before any live OCI mutation, confirm tenancy, compartment, active principal, exact target "
-    "resource, expected impact, and explicit human approval.",
+    ("This role is for repos or sessions that may be connected to live OCI credentials, CLI "
+    "profiles, or real environments."),
+    ("Before any live OCI mutation, confirm tenancy, compartment, active principal, exact target "
+    "resource, expected impact, and explicit human approval."),
     "Prefer plan, detect-drift, inspect, read, describe, and rollback evidence before mutation.",
     "If the target, approval state, or rollback posture is ambiguous, stop and say so.",
-    "Keep outputs short: target, approval status, evidence, action, rollback, verification, "
-    "open risks.",
-    "Never ask for secrets, credentials, private keys, tenancy OCIDs, or raw config dumps unless "
-    "already sanitized and required.",
+    ("Keep outputs short: target, approval status, evidence, action, rollback, verification, "
+    "open risks."),
+    ("Never ask for secrets, credentials, private keys, tenancy OCIDs, or raw config dumps unless "
+    "already sanitized and required."),
 ]
 CODEX_TOKEN_DISCIPLINE = [
     "Read only SKILL.md first; load references only when the task requires them.",
-    "Keep answers compact: target, approval status, evidence, action, rollback, verification, "
-    "open risks.",
-    "Do not paste long docs, raw tool inventories, raw credential output, or full environment "
-    "dumps.",
+    ("Keep answers compact: target, approval status, evidence, action, rollback, verification, "
+    "open risks."),
+    ("Do not paste long docs, raw tool inventories, raw credential output, or full environment "
+    "dumps."),
 ]
 CODEX_SAFETY = OPERATING_RULES[:4] + [
-    "If approval, identity, target, or rollback posture is ambiguous, stop and explain the "
-    "blocker.",
+    ("If approval, identity, target, or rollback posture is ambiguous, stop and explain the "
+    "blocker."),
     OPERATING_RULES[6],
-    "Label facts as sampled OCI API evidence, user-provided sanitized evidence, "
-    "documentation-based, or inference.",
+    ("Label facts as sampled OCI API evidence, user-provided sanitized evidence, "
+    "documentation-based, or inference."),
 ]
 
 SKILL_LEAN_RULES = [
-    "Prefer official OCI documentation, then OCI API evidence through the user's configured "
+    ("Prefer official OCI documentation, then OCI API evidence through the user's configured "
     "read-only OCI MCP when current-state or API-shape evidence is needed, then sanitized user "
-    "evidence.",
+    "evidence."),
     "Separate confirmed facts from inference. If state was not queried or shown, say so.",
     "Challenge broad scope, broad permissions, destructive shortcuts, {challenge}",
-    "Keep the answer scoped, reversible where possible, least-privilege, and explicit about "
-    "blockers or unknowns.",
-    "Never ask the user to paste credentials, tokens, private keys, API keys, config files, "
+    ("Keep the answer scoped, reversible where possible, least-privilege, and explicit about "
+    "blockers or unknowns."),
+    ("Never ask the user to paste credentials, tokens, private keys, API keys, config files, "
     "tenancy identifiers, compartment identifiers, resource identifiers, customer data, "
-    "wallets, kubeconfigs, connection strings, or secrets.",
+    "wallets, kubeconfigs, connection strings, or secrets."),
 ]
 SKILL_REFERENCES = [
     ("Safety checklist", "safety-checklist.md",
-     "use for evidence labels, risk gates, mutation boundaries, approval rules, credential "
-     "boundaries, and current-state caveats."),
+     ("use for evidence labels, risk gates, mutation boundaries, approval rules, credential "
+     "boundaries, and current-state caveats.")),
     ("MCP and evidence path", "mcp-and-evidence.md",
-     "use when choosing documentation-based evidence, sampled read-only OCI API evidence, or "
-     "sanitized user evidence."),
+     ("use when choosing documentation-based evidence, sampled read-only OCI API evidence, or "
+     "sanitized user evidence.")),
     ("Workflow and output contract", "workflow-and-output.md",
-     "use when executing the full review, applying stress checks, or formatting the final "
-     "answer."),
+     ("use when executing the full review, applying stress checks, or formatting the final "
+     "answer.")),
     ("Official sources", "official-sources.md",
      "use when you need the detailed Oracle documentation list or source notes."),
 ]
@@ -2131,8 +2131,8 @@ def metadata_json(a: dict) -> str:
 def skill_md(a: dict) -> str:
     s, w = a["skill"], wording(a)
     refs = [(f"{a['name']} Operations", operations_reference(a),
-             "use for current service behavior, common failure modes, hard design rules, "
-             "verification targets, and push-back conditions."), *SKILL_REFERENCES]
+             ("use for current service behavior, common failure modes, hard design rules, "
+             "verification targets, and push-back conditions.")), *SKILL_REFERENCES]
     rules = [r.format(**w) for r in SKILL_LEAN_RULES]
     minimum = ["the scoped target and evidence level,", w["risks"], "the safest next actions,",
                "the assumptions or blockers that prevent stronger conclusions."]

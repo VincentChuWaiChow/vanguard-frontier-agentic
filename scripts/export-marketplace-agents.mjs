@@ -88,11 +88,12 @@ Options:
   --no-skills            Skip companion skill bundling.
 
 Companion skills:
-  By default, when --platform supports skill bundling (claude-code, copilot, gemini),
-  each agent's same-named SKILL.md companion is also exported into the
-  platform skill directory (e.g. <repo>/.claude/skills/, <repo>/.github/skills/,
-  or <repo>/.gemini/skills/).
-  Pairing rule: agent id '<name>-agent' bundles skill '<name>' if it exists.
+  By default each agent's companion skills are also exported into the platform
+  skill directory, and the exported agent files are rewritten to point at them:
+${Object.entries(SKILLS_PLATFORM_CONFIG).map(([p, dir]) => `    ${p}: <repo>/${dir}/`).join("\n")}
+  Kiro agents also list each bundled companion as a skill:// resource.
+  Companions are the agent's companion_skills; without that field, agent id
+  '<name>-agent' bundles skill '<name>' if it exists.
   Use --no-skills to export agents only.
 
 Examples:
@@ -442,6 +443,15 @@ function findCollisions(operations, skillPlan, skillsDestRoot, repo) {
     }
   }
   return targets.filter(pathExists);
+}
+
+/**
+ * The skills an agent declares as its companions: its `companion_skills` when present (an
+ * empty list means none), otherwise the '<name>-agent' -> '<name>' pairing convention.
+ */
+function agentCompanionSkills(agent) {
+  if (Array.isArray(agent.companion_skills)) return agent.companion_skills;
+  return [agent.id.endsWith("-agent") ? agent.id.slice(0, -"-agent".length) : agent.id];
 }
 
 function resolveCompanionSkills(selectedAgents, skillsByName, role, includeAll, selectedProvider) {
@@ -861,6 +871,45 @@ function main() {
     };
   }
 
+  // Skills this export bundles, by name, with the catalog path adapters spell. Empty
+  // under --no-skills, so no reference is pointed at a skill that was not installed.
+  const bundledSkills = new Map();
+  for (const skillName of skillPlan ? skillPlan.skillNames : []) {
+    const dir = skillPlan.skillsByName.get(skillName)?.dir;
+    if (dir) bundledSkills.set(skillName, path.relative(repoRoot, dir).split(path.sep).join("/"));
+  }
+  const skillsDestPosix = skillsDestRoot ? skillsDestRoot.split(path.sep).join("/") : null;
+  const resourceScheme = SKILL_RESOURCE_SCHEMES[platform];
+  const agentsById = new Map(selectedAgents.map((agent) => [agent.id, agent]));
+
+  if (skillsDestPosix) {
+    for (const operation of operations) {
+      const format = HARNESS_PROFILES[operation.variantKey]?.adapter?.format;
+      // A resource-loading harness lists every bundled companion of the agent, whether
+      // or not its adapter spells the catalog path, plus any other bundled skill it names.
+      const companions = agentCompanionSkills(agentsById.get(operation.agentId))
+        .filter((name) => bundledSkills.has(name));
+      operation.transform = (raw) => {
+        const text = platform === "codex" ? rewriteCodexSkillConfigPaths(raw, args.repo) : raw;
+        const { content, skills } = rewriteSkillReferences(text, bundledSkills, skillsDestPosix);
+        if (!resourceScheme) return content;
+        const listed = [...new Set([...companions, ...skills])].sort();
+        return addSkillResources(content, format, resourceScheme, skillsDestPosix, listed);
+      };
+    }
+    // Run every transform before anything is written, and before --dry-run reports, so a
+    // refusal leaves the target untouched rather than half-installed.
+    for (const operation of operations) {
+      try {
+        operation.transform(fs.readFileSync(operation.source, "utf8"));
+      } catch (error) {
+        throw new Error(
+          `${operation.agentId} (${operation.variantKey}): ${error.message}. Nothing was written.`
+        );
+      }
+    }
+  }
+
   if (!args.force) {
     const collisions = findCollisions(operations, skillPlan, skillsDestRoot, args.repo);
     if (collisions.length > 0) {
@@ -891,31 +940,12 @@ function main() {
     return;
   }
 
-  // Skills this export bundles, by name, with the catalog path adapters spell. Empty
-  // under --no-skills, so no reference is pointed at a skill that was not installed.
-  const bundledSkills = new Map();
-  for (const skillName of skillPlan ? skillPlan.skillNames : []) {
-    const dir = skillPlan.skillsByName.get(skillName)?.dir;
-    if (dir) bundledSkills.set(skillName, path.relative(repoRoot, dir).split(path.sep).join("/"));
-  }
-  const skillsDestPosix = skillsDestRoot ? skillsDestRoot.split(path.sep).join("/") : null;
-  const resourceScheme = SKILL_RESOURCE_SCHEMES[platform];
-
   for (const operation of operations) {
     assertWithin(args.repo, operation.dest, "write destination");
-    const format = HARNESS_PROFILES[operation.variantKey]?.adapter?.format;
     copyFile(operation.source, operation.dest, args.force, args.repo, {
       assetId: operation.agentId,
       version: operation.version,
-      transform: skillsDestPosix
-        ? (raw) => {
-            const text = platform === "codex" ? rewriteCodexSkillConfigPaths(raw, args.repo) : raw;
-            const { content, skills } = rewriteSkillReferences(text, bundledSkills, skillsDestPosix);
-            return resourceScheme
-              ? addSkillResources(content, format, resourceScheme, skillsDestPosix, skills)
-              : content;
-          }
-        : undefined,
+      transform: operation.transform,
     });
     console.log(
       `installed\t${operation.agentId}\t${operation.variantKey}\t${path.relative(args.repo, operation.dest)}`
