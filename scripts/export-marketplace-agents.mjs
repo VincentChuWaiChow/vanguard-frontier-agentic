@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 
 import {
   exportPlatforms,
-  loadHarnessProfiles,
+  resolveHarnessProfiles,
   skillExportDirs,
   skillResourceSchemes,
   skillExportNotices,
@@ -145,11 +145,14 @@ function readSource(file, input = false) {
   if (Number(state.identity.size) > MAX_FILE_BYTES) throw new Error(`PLAN_LIMIT: source file exceeds 64 MiB: ${file}`);
   const bytes = readVetted(file, state.identity, "read source", "Source changed while reading");
   const record = { path: relativePath(repoRoot, file), identity: state.identity, sha256: sha256(bytes) };
-  if (input) {
-    sourceInputs.set(record.path, record);
-    if (sourceInputs.size > MAX_FILES) throw new Error(`PLAN_LIMIT: source manifest exceeds ${MAX_FILES} inputs.`);
-  }
+  if (input) recordInput(record);
   return { bytes, record };
+}
+
+// Bind a source read to the plan, within the manifest bound.
+function recordInput(record) {
+  sourceInputs.set(record.path, record);
+  if (sourceInputs.size > MAX_FILES) throw new Error(`PLAN_LIMIT: source manifest exceeds ${MAX_FILES} inputs.`);
 }
 
 function destinationState(file, skill = false) {
@@ -224,19 +227,34 @@ export function addSkillResources(content, format, scheme, destRoot, skills) {
 
 // Codex reads a skill from the [[skills.config]] path, so that line gets the installed
 // skill's absolute directory (the behaviour this exporter has always had; whether a
-// relative path would resolve is the unverified `relative-skill-path` codex fact). It runs
-// before rewriteSkillReferences, which then leaves the absolute path alone.
-function rewriteCodexSkillConfigPaths(text, targetRoot, bundled) {
-  return text.replace(
-    /^path = "skills\/([^"\n/]+)\/([^/"\n]+)\/SKILL\.md"$/gm,
-    (match, provider, skillName) => {
-      // Only a skill this export installs gets the installed path; any other keeps its
-      // catalog path rather than point at a directory that was never written.
-      if (bundled.get(skillName) !== `skills/${provider}/${skillName}`) return match;
-      const skillDir = path.join(targetRoot, SKILLS_PLATFORM_CONFIG.codex, skillName);
-      return `path = ${JSON.stringify(skillDir)}`;
-    }
-  );
+// relative path would resolve is the unverified `relative-skill-path` codex fact).
+// rewriteSkillReferences then runs on the text around each line rewritten here, never on
+// the line itself: the absolute path contains the target directory, whose own name can
+// spell skills/<provider>/<name>/ (a target such as "/work @skills/aws/alpha/x"), and a
+// second rewrite there would point Codex at a directory this export never created. A
+// catalog reference never spans a line break, so splitting the text at those lines
+// rewrites every other reference exactly as one pass over the whole text would.
+// Returns rewriteSkillReferences' {content, skills}.
+function rewriteCodexSkillConfigPaths(text, targetRoot, bundled, destRoot) {
+  const skills = new Set();
+  const rewriteReferences = (segment) => {
+    const rewritten = rewriteSkillReferences(segment, bundled, destRoot);
+    for (const name of rewritten.skills) skills.add(name);
+    return rewritten.content;
+  };
+  let content = "";
+  let last = 0;
+  for (const match of text.matchAll(/^path = "skills\/([^"\n/]+)\/([^/"\n]+)\/SKILL\.md"$/gm)) {
+    const [line, provider, skillName] = match;
+    // Only a skill this export installs gets the installed path; any other keeps its
+    // catalog path rather than point at a directory that was never written.
+    if (bundled.get(skillName) !== `skills/${provider}/${skillName}`) continue;
+    const skillDir = path.join(targetRoot, harness().skillDirs.codex, skillName);
+    content += `${rewriteReferences(text.slice(last, match.index))}path = ${JSON.stringify(skillDir)}`;
+    last = match.index + line.length;
+  }
+  content += rewriteReferences(text.slice(last));
+  return { content, skills: [...skills].sort() };
 }
 
 // The rewrite steps an agent artifact can take, in the order they are applied, with the
@@ -256,8 +274,8 @@ const TRANSFORMATION_STEPS = [
 // setuid/setgid bits.
 //
 // An agent artifact takes the TRANSFORMATION_STEPS in order: Codex [[skills.config]]
-// paths to the installed skill (every Codex agent, as before), catalog skill paths to
-// the installed skill directory, the bundled skills a resource-loading harness must
+// paths to the installed skill (every Codex agent, as before) and catalog skill paths to
+// the installed skill directory (one pass for Codex, which leaves its rewritten lines alone), the bundled skills a resource-loading harness must
 // list, and the `# VFA-EXPORT:` marker (never `.json`) the scanner uses to confirm the
 // install (see injectExportMetadata). `agent` is null for skill files.
 function renderArtifact(source, kind, destination, agent = null) {
@@ -270,11 +288,12 @@ function renderArtifact(source, kind, destination, agent = null) {
     let text = original;
     if (agent.skillsDirectory !== null) {
       if (agent.platform === "codex") {
-        text = rewriteCodexSkillConfigPaths(text, agent.targetRoot, agent.bundled);
         steps.push("codex-skill-paths");
-        Object.assign(options, { targetRoot: agent.targetRoot, skillsDirectory: SKILLS_PLATFORM_CONFIG.codex });
+        Object.assign(options, { targetRoot: agent.targetRoot, skillsDirectory: harness().skillDirs.codex });
       }
-      const referenced = rewriteSkillReferences(text, agent.bundled, agent.skillsDirectory);
+      const referenced = agent.platform === "codex"
+        ? rewriteCodexSkillConfigPaths(text, agent.targetRoot, agent.bundled, agent.skillsDirectory)
+        : rewriteSkillReferences(text, agent.bundled, agent.skillsDirectory);
       text = referenced.content;
       if (referenced.skills.length > 0) {
         steps.push("skill-references");
@@ -340,9 +359,38 @@ function writeArtifact(artifact, prepareParents = null) {
 
 // Per-harness export paths and skill-export status come from catalog/harness-profiles.json
 // (the same profiles the generators and tests/validate-harness-rules.py extend); edit a
-// harness there, never here.
-const HARNESS_PROFILES = loadHarnessProfiles();
-const PLATFORM_CONFIG = exportPlatforms(HARNESS_PROFILES);
+// harness there, never here. The file is read once, through the same vetted reader as
+// every other source, the first time it is needed: the plan records the bytes that were
+// resolved, a FIFO or symlink is refused instead of followed or blocked on, and a bad file
+// fails where the caller classifies errors (PLAN_INVALID under --apply-plan), not at import.
+let harnessState = null;
+function harness() {
+  if (harnessState === null) {
+    const { bytes, record } = readSource(path.join(repoRoot, "catalog", "harness-profiles.json"));
+    // Every failure names the file, so a CLI user sees which input to fix.
+    const prefix = "catalog/harness-profiles.json: ";
+    try {
+      const profiles = resolveHarnessProfiles(JSON.parse(bytes.toString("utf8")));
+      harnessState = {
+        record,
+        profiles,
+        platforms: exportPlatforms(profiles),
+        skillDirs: skillExportDirs(profiles),
+        // Platforms whose agents load a skill only when it is listed as a resource (Kiro
+        // custom agents take skill:// URIs; the `skill-resources` fact).
+        schemes: skillResourceSchemes(profiles),
+        // Platforms whose skill export is not implemented, each with an explicit notice that
+        // replaces the generic "not yet supported" fallback; every current profile ships
+        // skills, so this is empty until a profile says otherwise.
+        notices: skillExportNotices(profiles),
+      };
+    } catch (error) {
+      const detail = error instanceof SyntaxError ? `not valid JSON (${error.message})` : error.message;
+      throw new Error(detail.startsWith(prefix) ? detail : prefix + detail, { cause: error });
+    }
+  }
+  return harnessState;
+}
 
 // Security-critical validation patterns. These are exported so the
 // property-based fuzz suite can exercise the *shipped* definitions instead of
@@ -356,21 +404,6 @@ const PLATFORM_ALIASES = {
   kiroide: "kiro-ide",
   kirocli: "kiro-cli",
 };
-
-const SKILLS_PLATFORM_CONFIG = skillExportDirs(HARNESS_PROFILES);
-
-/**
- * Platforms whose agents load a skill only when it is listed as a resource (Kiro custom
- * agents take skill:// URIs; the `skill-resources` fact in catalog/harness-profiles.json).
- */
-const SKILL_RESOURCE_SCHEMES = skillResourceSchemes(HARNESS_PROFILES);
-
-/**
- * Platforms whose skill export is not implemented. The value is an explicit notice that
- * replaces the generic "not yet supported" fallback; every current profile ships skills,
- * so this is empty until a profile says otherwise.
- */
-const SKIP_SKILLS_PLATFORM_NOTICES = skillExportNotices(HARNESS_PROFILES);
 
 function usage(exitCode = 0) {
   const message = `
@@ -414,7 +447,7 @@ Options:
 Companion skills:
   By default each agent's companion skills are also exported into the platform
   skill directory, and the exported agent files are rewritten to point at them:
-${Object.entries(SKILLS_PLATFORM_CONFIG).map(([p, dir]) => `    ${p}: <repo>/${dir}/`).join("\n")}
+${Object.entries(harness().skillDirs).map(([p, dir]) => `    ${p}: <repo>/${dir}/`).join("\n")}
   Kiro agents also list each bundled companion as a skill:// resource.
   Companions are the agent's companion_skills; without that field, agent id
   '<name>-agent' bundles skill '<name>' if it exists. A skill an agent's
@@ -623,7 +656,7 @@ export function normalizePlatform(platform) {
 function ensurePlatform(platform) {
   if (!platform) usage(1);
   const normalized = normalizePlatform(platform);
-  if (!PLATFORM_CONFIG[normalized]) {
+  if (!harness().platforms[normalized]) {
     console.error(`Unsupported platform: ${platform}`);
     usage(1);
   }
@@ -750,7 +783,7 @@ function referencedSkills(agents, platform, skillsByName) {
   const byAgent = new Map();
   for (const agent of agents) {
     const names = new Set();
-    for (const [variantKey] of PLATFORM_CONFIG[platform].variants) {
+    for (const [variantKey] of harness().platforms[platform].variants) {
       const rel = agent.harness_variants?.[variantKey];
       if (typeof rel !== "string") continue;
       const text = readSource(path.join(repoRoot, rel)).bytes.toString("utf8");
@@ -888,7 +921,7 @@ function listProviders(agents) {
 // incomplete agent does not fail the whole install. --agents stays strict: an agent named
 // on the command line that cannot be exported is an error.
 function keepSupported(scope, platform, label, notices) {
-  const requiredVariants = PLATFORM_CONFIG[platform].variants.map(([variantKey]) => variantKey);
+  const requiredVariants = harness().platforms[platform].variants.map(([variantKey]) => variantKey);
   const supports = (agent) =>
     requiredVariants.every((variantKey) => agent.harness_variants?.[variantKey]);
   const kept = scope.filter(supports);
@@ -910,7 +943,7 @@ function keepSupported(scope, platform, label, notices) {
 }
 
 function buildDestinations(agent, platform) {
-  const config = PLATFORM_CONFIG[platform];
+  const config = harness().platforms[platform];
   const destinations = [];
 
   for (const [variantKey, folder, extension] of config.variants) {
@@ -1033,7 +1066,7 @@ function buildPlan(args, agents, byId, platform, notices) {
   // Every adapter path is validated here, before referencedSkills reads any adapter.
   const operations = selectedAgents.flatMap((agent) =>
     buildDestinations(agent, platform).map((operation) => ({ ...operation, agent })));
-  const skillsDestRoot = SKILLS_PLATFORM_CONFIG[platform];
+  const skillsDestRoot = harness().skillDirs[platform];
   let skillsByName = new Map();
   let skillNames = [];
   let orphans = [];
@@ -1053,7 +1086,7 @@ function buildPlan(args, agents, byId, platform, notices) {
     if (dir) bundledSkills.set(skillName, relativePath(repoRoot, dir));
   }
   const skillsDirectory = skillsDestRoot ? skillsDestRoot.split(path.sep).join("/") : null;
-  const resourceScheme = SKILL_RESOURCE_SCHEMES[platform] ?? null;
+  const resourceScheme = harness().schemes[platform] ?? null;
 
   const files = [];
   const groups = [];
@@ -1088,7 +1121,7 @@ function buildPlan(args, agents, byId, platform, notices) {
     addArtifact(operation.source, operation.destRelative, "agent", agent.id, operation.variantKey, group, {
       label: `${agent.id} (${operation.variantKey})`,
       platform, targetRoot, bundled: bundledSkills, skillsDirectory, resourceScheme,
-      format: HARNESS_PROFILES[operation.variantKey]?.adapter?.format,
+      format: harness().profiles[operation.variantKey]?.adapter?.format,
       companions: agentCompanionSkills(agent).filter((name) => bundledSkills.has(name)),
       assetId: agent.id,
       version: typeof agent.version === "string" ? agent.version : null,
@@ -1125,7 +1158,7 @@ function buildPlan(args, agents, byId, platform, notices) {
   const skillNoticesBefore = [];
   const skillNoticesAfter = [];
   if (args.noSkills) skillNoticesBefore.push(`[vfa] --no-skills: companion skills not bundled.\n`);
-  else if (!skillsDestRoot) skillNoticesBefore.push(SKIP_SKILLS_PLATFORM_NOTICES[platform] ??
+  else if (!skillsDestRoot) skillNoticesBefore.push(harness().notices[platform] ??
     `[vfa] Note: skills bundling is not yet supported on platform '${platform}'. Agents exported only. Pass --no-skills to silence.\n`);
   else {
     skillNoticesAfter.push(
@@ -1138,10 +1171,11 @@ function buildPlan(args, agents, byId, platform, notices) {
   // Bind the actual package/catalog and metadata used by selection, not a Git
   // branch label. Absent optional manifests are recorded rather than invented.
   readSource(fileURLToPath(import.meta.url), true);
-  // Export paths, skill directories and resource schemes come from the harness profiles
-  // (loaded once at module start), so the profiles and their reader are inputs too.
+  // Export paths, skill directories and resource schemes come from the harness profiles,
+  // so the profiles and their reader are inputs too. The profiles' record is the one
+  // harness() took from the bytes it resolved, not a second read that could differ.
   readSource(fileURLToPath(new URL("./lib/harness-profiles.mjs", import.meta.url)), true);
-  readSource(path.join(repoRoot, "catalog", "harness-profiles.json"), true);
+  recordInput(harness().record);
   const catalogs = [];
   for (const name of ["agents.json", "skills.json", "install-roles.json", "skill-manifest.json"]) {
     const file = path.join(repoRoot, "catalog", name);
@@ -1312,7 +1346,7 @@ function validateApprovedPlan(plan) {
   const { digest, ...body } = plan;
   planCheck(sha256(canonicalJson(body)) === digest, "Plan digest mismatch.");
   exactFields(plan.options, ["platform", "force", "noSkills"]);
-  planCheck(typeof plan.options.platform === "string" && Object.hasOwn(PLATFORM_CONFIG, plan.options.platform) && typeof plan.options.force === "boolean" && typeof plan.options.noSkills === "boolean");
+  planCheck(typeof plan.options.platform === "string" && Object.hasOwn(harness().platforms, plan.options.platform) && typeof plan.options.force === "boolean" && typeof plan.options.noSkills === "boolean");
   planCheck(sha256(canonicalJson(plan.options)) === plan.options_sha256);
   const selection = plan.selection;
   exactFields(selection, ["kind", "role", "provider", "all", "agents", "skills"]);

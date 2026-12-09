@@ -138,9 +138,9 @@ function assertSuccess(result, plan, expected) {
     });
   }
 }
-function rejectedWithoutEffects(env, args = ["--apply-plan", env.planFile]) {
+function rejectedWithoutEffects(env, args = ["--apply-plan", env.planFile], options = {}) {
   const before = snapshot(env.target);
-  const result = env.run(args);
+  const result = env.run(args, options);
   assert.notEqual(result.status, 0, result.stdout);
   assert.equal(result.stdout, "", result.stderr);
   assert.match(result.stderr, /PLAN_INVALID|PLAN_STALE|PLAN_LIMIT|PROTOCOL_LIMIT/);
@@ -438,6 +438,42 @@ test("a harness profile changed after preview makes the approved plan stale", (t
   // Same profiles, different bytes: only the recorded input identity can notice.
   fs.writeFileSync(profiles, fs.readFileSync(profiles, "utf8") + "\n");
   assert.match(rejectedWithoutEffects(env).stderr, /PLAN_STALE/);
+});
+
+test("a FIFO harness profile is refused in every mode instead of blocking the export", (t) => {
+  if (process.platform === "win32") return t.skip("named pipes at a file path are a POSIX mkfifo(3) behavior");
+  const env = setup(t);
+  const profiles = path.join(env.source, "catalog/harness-profiles.json");
+  env.preview(["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"]);
+  fs.rmSync(profiles);
+  const made = spawnSync("mkfifo", [profiles]);
+  assert.ifError(made.error);
+  assert.equal(made.status, 0, String(made.stderr));
+  // A blocking read of a FIFO with no writer never returns: the short timeout turns a hang
+  // into a killed child, which env.run fails on (ETIMEDOUT, non-null signal).
+  const quick = { timeout: 10000 };
+  for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+    const result = env.run(["--platform", "claude-code", "--agents", "alpha-agent", ...mode, "--repo", env.target], quick);
+    assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "", String(mode));
+    assert.match(result.stderr, /^Refusing to read source: non-regular file .*harness-profiles\.json$/m, String(mode));
+    assert.equal(fs.existsSync(env.target), false, String(mode));
+  }
+  const applied = rejectedWithoutEffects(env, ["--apply-plan", env.planFile], quick);
+  assert.match(applied.stderr, /PLAN_INVALID/);
+  assert.equal(fs.existsSync(env.target), false);
+});
+
+test("an unusable harness profile written after preview is PLAN_INVALID, not a crash at import", (t) => {
+  for (const content of ["{ not JSON", '{"harnesses": null}']) {
+    const env = setup(t);
+    env.preview(["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"]);
+    fs.writeFileSync(path.join(env.source, "catalog/harness-profiles.json"), content);
+    const result = rejectedWithoutEffects(env);
+    assert.match(result.stderr, /PLAN_INVALID/, content);
+    assert.doesNotMatch(result.stderr, /^\s+at /m, `${content}: no stack trace`);
+    assert.equal(fs.existsSync(env.target), false, content);
+  }
 });
 
 test("a legitimate rendered artifact may exceed its source read limit within the renderer budget", (t) => {

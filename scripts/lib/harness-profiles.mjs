@@ -19,7 +19,22 @@ const PROFILES_PATH = path.resolve(
 const NOT_INHERITED = new Set(["adapter", "facts", "extends"]);
 
 export function loadHarnessProfiles(file = PROFILES_PATH) {
-  const { harnesses } = JSON.parse(fs.readFileSync(file, "utf8"));
+  return resolveHarnessProfiles(JSON.parse(fs.readFileSync(file, "utf8")));
+}
+
+// Resolve an already-read profiles document, for a caller that must bind the
+// resolved profiles to the exact bytes it read (the exporter's plan inputs).
+export function resolveHarnessProfiles(document) {
+  const harnesses = document?.harnesses;
+  if (harnesses === null || typeof harnesses !== "object" || Array.isArray(harnesses)) {
+    throw new Error("catalog/harness-profiles.json: harnesses must be an object");
+  }
+  // Checked for every entry before any is merged, so a bad parent is named for itself.
+  for (const [name, own] of Object.entries(harnesses)) {
+    if (own === null || typeof own !== "object" || Array.isArray(own)) {
+      throw new Error(`catalog/harness-profiles.json: ${name}: must be an object`);
+    }
+  }
   const resolved = {};
   for (const [name, own] of Object.entries(harnesses)) {
     const merged = {};
@@ -76,6 +91,10 @@ function requireExportFields(name, profile) {
 export const COMPOSITES = { kiro: ["kiro-ide", "kiro-cli"] };
 
 function compositeSkillExport(profiles, name, members) {
+  const missing = members.filter((h) => !Object.hasOwn(profiles, h));
+  if (missing.length > 0) {
+    throw new Error(`catalog/harness-profiles.json: composite platform ${name} needs harness ${missing.join(", ")}`);
+  }
   const [first, ...rest] = members.map((h) => JSON.stringify(profiles[h].skill_export));
   if (rest.some((s) => s !== first)) {
     throw new Error(`catalog/harness-profiles.json: composite platform ${name} (${members.join(", ")}) needs one skill_export for every member`);

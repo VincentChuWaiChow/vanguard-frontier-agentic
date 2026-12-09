@@ -490,6 +490,131 @@ fs.openSync = function (file, ...rest) {
   }
 });
 
+test("a symlinked harness profile is refused, never followed, before any mode uses it", (t) => {
+  if (process.platform === "win32") return t.skip("creating the symbolic link needs POSIX symlink semantics");
+  const env = setup(t);
+  const profiles = path.join(env.source, "catalog/harness-profiles.json");
+  const copy = path.join(env.root, "profiles copy.json");
+  const outside = path.join(env.root, "outside secret.txt");
+  fs.copyFileSync(profiles, copy);
+  fs.writeFileSync(outside, "OUTSIDE-SECRET\n");
+  // A valid copy shows the link is not resolved; an outside non-JSON file shows its
+  // bytes never reach a parser (whose error would quote them).
+  for (const linkTarget of [copy, outside]) {
+    fs.rmSync(profiles, { force: true });
+    fs.symlinkSync(linkTarget, profiles);
+    for (const mode of [["--platform", "claude", "--agents", "alpha-agent", "--plan-json"], ["--help"]]) {
+      const label = `${path.basename(linkTarget)} ${mode.join(" ")}`;
+      const result = env.run(mode);
+      assert.equal(result.status, 1, `${label}: ${result.stdout}`);
+      assert.equal(result.stdout, "", label);
+      assert.match(result.stderr, /^Refusing to read source: symbolic link .*harness-profiles\.json$/m, label);
+      assert.equal(result.stderr.includes("OUTSIDE-SECRET"), false, label);
+      assert.doesNotMatch(result.stderr, /^\s+at /m, `${label}: no stack trace`);
+      assert.equal(fs.existsSync(path.dirname(env.target)), false, label);
+    }
+  }
+});
+
+test("an unusable harness profile is one line that names the file, not a stack trace", (t) => {
+  const env = setup(t);
+  const profiles = path.join(env.source, "catalog/harness-profiles.json");
+  const cases = [
+    ["{ not JSON", /^catalog\/harness-profiles\.json: not valid JSON \(.+\)$/],
+    ['{"harnesses": null}', /^catalog\/harness-profiles\.json: harnesses must be an object$/],
+    ['{"harnesses": {"base": []}}', /^catalog\/harness-profiles\.json: base: must be an object$/],
+  ];
+  for (const [content, message] of cases) {
+    fs.writeFileSync(profiles, content);
+    for (const mode of [["--platform", "claude", "--agents", "alpha-agent", "--plan-json"], ["--help"]]) {
+      const label = `${content} ${mode.join(" ")}`;
+      const result = env.run(mode);
+      assert.equal(result.status, 1, `${label}: ${result.stdout}`);
+      assert.equal(result.stdout, "", label);
+      assert.deepEqual(result.stderr.trimEnd().split("\n").length, 1, `${label}: ${result.stderr}`);
+      assert.match(result.stderr.trimEnd(), message, label);
+      assert.equal(fs.existsSync(path.dirname(env.target)), false, label);
+    }
+  }
+});
+
+test("the harness profile is opened once per run and the plan records the bytes it resolved", (t) => {
+  const env = setup(t);
+  const profiles = path.join(env.source, "catalog/harness-profiles.json");
+  const original = fs.readFileSync(profiles);
+  // Valid profiles that resolve differently: a plan built from them is visible.
+  const swapped = path.join(env.root, "swapped profiles.json");
+  const document = JSON.parse(original);
+  document.harnesses["claude-code"].adapter.export_dir = ".claude/agents-swapped";
+  fs.writeFileSync(swapped, `${JSON.stringify(document, null, 2)}\n`);
+  const log = path.join(env.root, "profile-opens.log");
+  // Counts every open of the profile path (readFileSync's UTF-8 path skips openSync, so it
+  // counts too). With `swap`, the path is replaced by other bytes once the first read is
+  // done: a second read by path would see them, the one read that was resolved would not.
+  function hook(swap) {
+    const file = path.join(env.root, `profile-hook-${swap}.mjs`);
+    fs.writeFileSync(file, `import fs from "node:fs";
+const target = ${JSON.stringify(profiles)};
+const log = ${JSON.stringify(log)};
+const open = fs.openSync;
+const close = fs.closeSync;
+const readFile = fs.readFileSync;
+let count = 0;
+let descriptor = null;
+function read() {
+  if (${swap} && count === 1) {
+    fs.copyFileSync(${JSON.stringify(swapped)}, target + ".next");
+    fs.renameSync(target + ".next", target);
+  }
+}
+fs.openSync = function (file, ...rest) {
+  const fd = open.call(this, file, ...rest);
+  if (file === target) { count += 1; fs.appendFileSync(log, "open\\n"); descriptor = fd; }
+  return fd;
+};
+fs.closeSync = function (fd, ...rest) {
+  const result = close.call(this, fd, ...rest);
+  if (fd === descriptor) { descriptor = null; read(); }
+  return result;
+};
+fs.readFileSync = function (file, ...rest) {
+  const bytes = readFile.call(this, file, ...rest);
+  if (file === target) { count += 1; fs.appendFileSync(log, "open\\n"); read(); }
+  return bytes;
+};
+`);
+    return pathToFileURL(file).href;
+  }
+  function exportWith(swap, mode) {
+    fs.rmSync(log, { force: true });
+    const result = spawnSync(process.execPath, ["--import", hook(swap), env.script,
+      "--platform", "claude", "--agents", "alpha-agent", ...mode, "--repo", env.target], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null, result.stderr);
+    const opens = fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length : 0;
+    return { result, opens };
+  }
+
+  for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+    const { result, opens } = exportWith(false, mode);
+    assert.equal(result.status, 0, `${mode}: ${result.stderr}`);
+    assert.equal(opens, 1, `${mode}: the profile was opened ${opens} times`);
+  }
+  fs.rmSync(path.dirname(env.target), { recursive: true, force: true });
+
+  const { result, opens } = exportWith(true, ["--plan-json"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(opens, 1);
+  assert.equal(hash(fs.readFileSync(profiles)), hash(fs.readFileSync(swapped)), "precondition: the swap happened");
+  const plan = JSON.parse(result.stdout);
+  const input = plan.source.inputs.find((item) => item.path === "catalog/harness-profiles.json");
+  assert.equal(input.sha256, hash(original), "the recorded digest is of the bytes that were resolved");
+  assert.deepEqual(plan.files.filter((file) => file.kind === "agent").map((file) => file.destination.relative),
+    [".claude/agents/alpha-agent.md"], "the plan was resolved from the original bytes");
+});
+
 test("Codex rendering binds final Unicode destination; binary, CRLF, no-final-newline and executable companions are exact", (t) => {
   const env = setup(t);
   const args = ["--platform", "codex", "--agents", "alpha-agent", "--plan-json"];
@@ -510,6 +635,54 @@ test("Codex rendering binds final Unicode destination; binary, CRLF, no-final-ne
     assert.equal(bytes.length, file.final.size);
     assert.equal(fs.statSync(file.destination.path).mode & 0o777, file.final.mode);
   }
+});
+
+test("a Codex [[skills.config]] path is the installed skill even when the target path spells a catalog skill path", (t) => {
+  // The catalog-reference rewrite matches skills/<provider>/<name>/ after a character
+  // outside [\w./-]. Run over the absolute [[skills.config]] path, this target's " @skills/
+  // aws/alpha/" would become " @.codex/skills/alpha/": a directory the export never made.
+  const contract = contracts.find((item) => item.name === "codex");
+  const exportTo = (env, extra = []) => {
+    const target = path.join(env.root, "work @skills/aws/alpha", "consumer");
+    const result = spawnSync(process.execPath, [env.script, ...contract.args, ...extra, "--repo", target], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assert.ifError(result.error);
+    return { target, result };
+  };
+  const configPaths = (target) => [...fs.readFileSync(path.join(target, ".codex/agents/alpha-agent.toml"), "utf8")
+    .matchAll(/^path = (".*")$/gm)].map((match) => JSON.parse(match[1]));
+
+  const env = setup(t);
+  const { target, result: preview } = exportTo(env, ["--plan-json"]);
+  const plan = readPlan(preview);
+  const { result } = exportTo(env);
+  assert.equal(result.status, 0, result.stderr);
+  const expected = expectedFiles(contract, target);
+  assert.deepEqual(snapshot(target), expected, "bytes match the legacy oracle at this target");
+  const skillDir = path.join(target, ".codex/skills/alpha");
+  assert.deepEqual(configPaths(target), [skillDir]);
+  assert.ok(fs.existsSync(path.join(skillDir, "SKILL.md")), "the configured skill directory was installed");
+  const agent = plan.files.find((file) => file.kind === "agent");
+  assert.equal(agent.final.sha256, hash(Buffer.from(expected[".codex/agents/alpha-agent.toml"].base64, "base64")));
+  assert.equal(agent.transformation.id, "codex-skill-paths+vfa-export-marker/v1");
+
+  // Catalog references on the lines around [[skills.config]] are still rewritten.
+  const named = setup(t);
+  fs.writeFileSync(path.join(named.source, "agents/aws/alpha-agent/codex.toml"),
+    'name = "alpha-agent"\n# read skills/aws/alpha/SKILL.md first\n[[skills.config]]\npath = "skills/aws/alpha/SKILL.md"\nenabled = true\n# then skills/aws/alpha/references/\n');
+  const namedPlan = readPlan(exportTo(named, ["--plan-json"]).result);
+  const exported = exportTo(named);
+  assert.equal(exported.result.status, 0, exported.result.stderr);
+  const bytes = fs.readFileSync(path.join(exported.target, ".codex/agents/alpha-agent.toml"));
+  assert.equal(bytes.toString("utf8"),
+    `# VFA-EXPORT: {"id":"alpha-agent"}\nname = "alpha-agent"\n# read .codex/skills/alpha/SKILL.md first\n[[skills.config]]\npath = ${JSON.stringify(path.join(exported.target, ".codex/skills/alpha"))}\nenabled = true\n# then .codex/skills/alpha/references/\n`);
+  const namedAgent = namedPlan.files.find((file) => file.kind === "agent");
+  assert.equal(namedAgent.final.sha256, hash(bytes));
+  assert.deepEqual(namedAgent.transformation, {
+    id: "codex-skill-paths+skill-references+vfa-export-marker/v1",
+    options: { targetRoot: exported.target, skillsDirectory: ".codex/skills", referencedSkills: ["alpha"], assetId: "alpha-agent", version: null },
+  });
 });
 
 test("fixed semantic and canonical-digest oracles reject negative mutations even with recomputed digests", (t) => {
