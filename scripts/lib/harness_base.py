@@ -302,8 +302,11 @@ class CopilotAdapter(MarkdownAdapter):
 
 
 class JsonAdapter(HarnessAdapter):
-    def render(self, spec: AgentSpec, **board) -> str:
-        obj = {"name": spec.id, "description": spec.summary, "prompt": spec.body}
+    def render(self, spec: AgentSpec, *, name: str | None = None, **board) -> str:
+        """``name`` is the agent name the harness shows; it defaults to the id. A board that
+        names its agents by display name passes it here, never through ``spec.id``."""
+        obj = {"name": spec.id if name is None else name, "description": spec.summary,
+               "prompt": spec.body}
         if self.granted(spec):
             obj[self.grant["field"]] = self.tools(spec)
         return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
@@ -313,7 +316,9 @@ class CodexAdapter(HarnessAdapter):
     """TOML agent. The board passes developer_instructions and any extra tables."""
 
     def render(self, spec: AgentSpec, *, instructions: str, tables: list[str] = (),
-               **board) -> str:
+               name: str | None = None, description: str | None = None, **board) -> str:
+        """``name`` defaults to the id with underscores and ``description`` to the summary;
+        a board whose Codex agents carry other names or descriptions passes them here."""
         table, key = toml_feature(self.grant["field"])
         if spec.grants.get(self.harness):
             raise ProfileError(f"{spec.id}: {self.harness} names no capabilities")
@@ -321,8 +326,8 @@ class CodexAdapter(HarnessAdapter):
         # quotes end the string, so each is written escaped and parses back to itself.
         escaped = instructions.replace("\\", "\\\\").replace('"""', '""\\"')
         lines = [
-            f"name = {y(spec.id.replace('-', '_'))}",
-            f"description = {y(spec.summary)}",
+            f"name = {y(spec.id.replace('-', '_') if name is None else name)}",
+            f"description = {y(spec.summary if description is None else description)}",
             "",
             'developer_instructions = """',
             escaped,

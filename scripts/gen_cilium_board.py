@@ -96,7 +96,7 @@ def render(agent_dir: Path) -> dict[str, str]:
     spec = AgentSpec(id=aid, name=name, summary=meta["summary"], body=body,
                      tier=meta.get("execution_tier"))
     # Kiro CLI's JSON names the agent by its display name and keeps the body's final newline.
-    kiro_cli = dataclasses.replace(spec, id=name, body=f"{body}\n")
+    kiro_cli = dataclasses.replace(spec, body=f"{body}\n")
     harnesses = agent_dir / "harnesses"
     out: dict[str, str] = {}
     for h in HARNESSES:
@@ -105,7 +105,7 @@ def render(agent_dir: Path) -> dict[str, str]:
             if h == "codex":
                 text = a.render(spec, instructions=body, tables=CODEX_TABLES)
             else:
-                text = a.render(kiro_cli if h == "kiro-cli" else spec)
+                text = (a.render(kiro_cli, name=name) if h == "kiro-cli" else a.render(spec))
         except ProfileError as exc:
             raise SystemExit(f"{agent_dir}: {exc}") from exc
         out[a.file] = _with_policy(a.file, text, _policy_lines(harnesses / a.file))

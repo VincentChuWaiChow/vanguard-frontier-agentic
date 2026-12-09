@@ -508,14 +508,14 @@ scripts/notebooks, segregation of duties, reconciliation, key-person risk).
 | ID prefix | `python-*` |
 | Agent directory | `agents/python/` |
 | Skill directory | `skills/python/` |
-| Agents | <!-- count:board:python:agents -->35<!-- /count --> (<!-- count:board:python:static -->20<!-- /count --> static-review board + <!-- count:board:python:live -->15<!-- /count --> live control plane) |
+| Agents | <!-- count:board:python:agents -->35<!-- /count --> (<!-- count:board:python:static -->21<!-- /count --> static-review board + <!-- count:board:python:live -->14<!-- /count --> live control plane) |
 | Skills | <!-- count:board:python:skills -->35<!-- /count --> (1:1 companion skill per agent) |
 | Install roles | 16 bundles: 10 static-review (`python-application-review-engineer` umbrella, `python-application-engineer`, `python-platform-reliability-engineer`, `python-data-engineer`, `python-ml-engineer`, `python-security-engineer`, `python-library-maintainer`, `python-automation-governance-lead`, `python-engineering-leader`, `python-reliability-data-engineer`) + 6 live-plane (`python-live-platform-operator`, `python-live-security-operator`, `python-live-data-operator`, `python-live-ml-governance-operator`, `python-live-automation-control-owner`, `python-live-audit-and-compliance-reviewer`) |
-| Execution tier | `static-review` (<!-- count:board:python:static -->20<!-- /count --> board agents) **plus** `read-only-runtime` and `mutating-runtime` (<!-- count:board:python:live -->15<!-- /count --> live control-plane agents) — see the live control plane note below |
+| Execution tier | `static-review` (<!-- count:board:python:static -->21<!-- /count --> board agents) **plus** `read-only-runtime` and `mutating-runtime` (<!-- count:board:python:live -->14<!-- /count --> live control-plane agents) — see the live control plane note below |
 
 > [!IMPORTANT]
 > **`python` is a deliberate, governed exception to the "language/stack boards are
-> static-review only" posture.** It hosts a **live control plane** (<!-- count:board:python:live -->15<!-- /count --> agents under
+> static-review only" posture.** It hosts a **live control plane** (<!-- count:board:python:live -->14<!-- /count --> agents under
 > `python-live-*`) that interacts with live systems under controlled execution with
 > provable accountability, routed by `python-live-governance-maestro-agent` — separate
 > from the 20 static-review board agents routed by `python-maestro-agent`. Mutating

@@ -110,7 +110,7 @@ def render(agent_dir: Path) -> dict[str, str]:
             elif h == "kiro-cli":
                 # This board names its Kiro CLI agent by display name, not by id, and ends
                 # its prompt with the newline every other adapter's body ends with.
-                text = a.render(dataclasses.replace(spec, id=spec.name, body=spec.body + "\n"))
+                text = a.render(dataclasses.replace(spec, body=spec.body + "\n"), name=spec.name)
             else:
                 text = a.render(spec)
         except ProfileError as exc:

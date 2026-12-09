@@ -796,6 +796,20 @@ class BaseRender(unittest.TestCase):
             with self.subTest(message), self.assertRaisesRegex(HB.ProfileError, message):
                 HB.AgentSpec(id="a", name="A", summary="s", body="b", tier=tier, grants=grants)
 
+    def test_a_board_names_its_agent_without_touching_the_id(self):
+        spec = HB.AgentSpec(id="a-agent", name="A", summary="s", body="# A")
+        codex = tomllib.loads(HB.adapter("codex").render(spec, instructions="x"))
+        self.assertEqual((codex["name"], codex["description"]), ("a_agent", "s"))
+        codex = tomllib.loads(HB.adapter("codex").render(
+            spec, instructions="x", name="a_role", description="Role. s"))
+        self.assertEqual((codex["name"], codex["description"]), ("a_role", "Role. s"))
+        self.assertIs(codex["features"]["shell_tool"], False)
+        kiro = json.loads(HB.adapter("kiro-cli").render(spec))
+        self.assertEqual(kiro["name"], "a-agent")
+        kiro = json.loads(HB.adapter("kiro-cli").render(spec, name="A Display"))
+        self.assertEqual((kiro["name"], kiro["tools"]),
+                         ("A Display", HB.PROFILES["kiro-cli"]["grant"]["static_review"]))
+
     def test_codex_instructions_round_trip_backslashes_and_triple_quotes(self):
         spec = HB.AgentSpec(id="a-agent", name="A", summary="s", body="# A")
         for text in ('a \\ b', 'say """x"""', '\\"""', 'ends with a quote "'):

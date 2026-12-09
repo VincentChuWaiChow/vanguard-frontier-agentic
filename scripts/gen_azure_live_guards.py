@@ -252,22 +252,23 @@ Safety contract:
 
 
 def codex_toml(a: dict) -> str:
-    # Codex names the agent after its skill id and leads the description with the role.
-    codex_spec = dataclasses.replace(
-        spec(a), id=a["id"],
-        summary=a.get("codex_description", f"Specialized subagent for {a['id']}. {a['summary']}"))
     tables = [
         f"[[skills.config]]\npath = {y(skill_dir(a) + '/SKILL.md')}\nenabled = true",
         f"[metadata]\nauthor = {y(AUTHOR)}",
     ]
-    return adapter("codex").render(codex_spec, instructions=codex_instructions(a), tables=tables)
+    # Codex names the agent after its skill id and leads the description with the role.
+    return adapter("codex").render(
+        spec(a), instructions=codex_instructions(a), tables=tables,
+        name=a["id"].replace("-", "_"),
+        description=a.get("codex_description",
+                          f"Specialized subagent for {a['id']}. {a['summary']}"))
 
 
 def kiro_cli_json(a: dict) -> str:
     # Kiro CLI names the agent by its display name; one agent's prompt keeps the AGENT.md
     # frontmatter, as committed.
     prompt = agent_md(a) if a.get("kiro_cli_prompt_includes_frontmatter") else agent_body(a)
-    return adapter("kiro-cli").render(dataclasses.replace(spec(a), id=a["name"], body=prompt))
+    return adapter("kiro-cli").render(dataclasses.replace(spec(a), body=prompt), name=a["name"])
 
 
 def metadata_json(a: dict) -> str:

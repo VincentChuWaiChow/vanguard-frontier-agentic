@@ -1,9 +1,41 @@
 #!/usr/bin/env python3
-"""Generator: 6 OCI live-guard agents + 6 paired skills."""
-import os, json, textwrap
+"""Generator: six OCI live-guard agents + paired skills.
+
+Renders, for every entry in AGENTS:
+
+  agents/oci/<id>-agent/{AGENT.md,PERMISSIONS.md,PREFLIGHT.md,ROLLBACK.md,metadata.json}
+  agents/oci/<id>-agent/harnesses/{codex.toml,copilot.agent.md,claude-code.agent.md,
+                                   cursor.agent.md,gemini.agent.md,kiro-ide.agent.md,
+                                   kiro-cli.agent.json}
+  skills/oci/<id>/{SKILL.md,metadata.json}
+  skills/oci/<id>/references/{<service>-operations.md,safety-checklist.md,
+                              mcp-and-evidence.md,workflow-and-output.md,official-sources.md}
+
+oci-live-network-security-rule-guard is not generated here.
+
+Adapters render through the shared harness base (scripts/lib/harness_base.py), which owns
+every per-harness fact. These agents declare no execution_tier, so the base writes a grant
+only where COPILOT_GRANTS names capabilities; this generator never spells one (HR-BASE).
+
+Run:  python3 scripts/gen_oci_live_guards.py
+Then: npm run model-policy:apply && npm run manifest:write:all
+      && npm run asset-integrity:write            # last, on its own
+      && npm run validate
+
+Determinism: no wall-clock reads; output changes only when the committed data changes.
+model / model_reasoning_effort are policy-controlled and projected by
+`npm run model-policy:apply`; this generator never emits them.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import textwrap
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATE = "2026-04-30"
+sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
+from harness_base import AgentSpec, adapter, harness_variants, y  # noqa: E402
 
 AGENTS = [
     {
@@ -11,13 +43,6 @@ AGENTS = [
         "name": "OCI Live Resource Manager Stack Guard",
         "summary": "Guard OCI Resource Manager plan, apply, and destroy jobs with drift detection evidence, state-version audit, and stack-lock awareness before any mutation.",
         "focus": "Guard OCI Resource Manager stack plan/apply/destroy jobs by enforcing drift detection evidence, plan-job output review, state-version audit, and explicit approval before any apply or destroy.",
-        "codex_role": "resource-manager-stack live operator",
-        "skill_desc": "Guard OCI Resource Manager stack plan, apply, and destroy jobs with drift detection, state-version rollback, stack auto-lock awareness, and approval gates.",
-        "skill_when": [
-            "an OCI Resource Manager stack apply or destroy job must be run against a live environment",
-            "drift has been detected on a stack and resolution requires an apply job with human approval",
-            "a Resource Manager stack state must be inspected, imported, or rolled back after a partial apply",
-        ],
         "response_shape": [
             "OCI tenancy and compartment confirmation (oci iam region list + stack OCID evidence)",
             "Drift detection output (oci resource-manager stack detect-drift result)",
@@ -28,12 +53,98 @@ AGENTS = [
             "Post-job state verification and open risks (state-version rollback path if apply fails)",
         ],
         "official_docs": [
-            "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Concepts/resourcemanager.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/detect-drift.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/create-job-lock-file.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/home.htm",
+            "https://docs.oracle.com/iaas/Content/ResourceManager/Concepts/resourcemanager.htm",
+            "https://docs.oracle.com/iaas/Content/ResourceManager/Tasks/managingstacksandjobs.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/create-job.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/create-job-plan-rollback.htm",
         ],
         "security_notes": "OCI Resource Manager auto-locks a stack state during job execution. Never approve an apply or destroy job without a plan-job output review and drift detection evidence. Repo write access does not authorize live OCI infrastructure mutations.",
+        "skill": {
+            "description": "Guard OCI Resource Manager stack plan, apply, destroy, import-state, drift, and state-version decisions with plan review, state-lock awareness, approval, rollback, and blast-radius evidence.",
+            "category": "delivery",
+            "router": True,
+            "uses": [
+                "Resource Manager plan/apply/destroy review",
+                "stack drift detection and remediation decisions",
+                "state import or rollback planning",
+                "Terraform execution-plan and job-log review",
+                "live infrastructure mutation approval gates",
+            ],
+            "official_docs": [
+                "https://docs.oracle.com/iaas/Content/ResourceManager/Concepts/resourcemanager.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Concepts/resource-manager-and-terraform.htm",
+                "https://docs.oracle.com/iaas/Content/ResourceManager/Tasks/detect-drift.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/list-drift.htm",
+            ],
+            "operations_body": textwrap.dedent("""\
+                # OCI Live Resource Manager Stack Guard Operations
+
+                > Version note: OCI service behavior, catalog entries, and tooling change over time. Verify exact command syntax, permissions, regional availability, feature maturity, and catalog targets before production use. Do not paste secrets or sensitive identifiers into commands, files, or chat.
+
+                Use this reference for current, source-grounded service behavior and the hard review gates that the lean `SKILL.md` intentionally does not carry.
+
+                ## What people get wrong
+
+                - Approving apply without reading the plan.
+                - Treating drift detection as remediation.
+                - Destroying because the stack is wrong without checking retained resources, dependencies, and state.
+                - Assuming repo merge approval equals live infrastructure approval.
+
+                ## Officially grounded service shape
+
+                - Official OCI documentation describes Resource Manager as Terraform-backed IaC for OCI resources, with stacks, configuration, state, jobs, and drift detection.
+                - Official OCI documentation says Resource Manager locks stack state so only one job can run on a stack at a time.
+                - Official OCI documentation describes plan, apply, destroy, and import state jobs; destroy releases resources associated with a stack and can be destructive.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows stack listing can filter by compartment, stack, lifecycle state, display name, sorting, and pagination.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows job listing can filter by compartment, stack, job, lifecycle state, display name, sorting, and pagination.
+
+                Documentation evidence proves documented OCI service behavior. OCI API evidence through the user's configured read-only OCI MCP can prove sampled API shape or observed configured-environment state. Neither proves broad tenancy posture, all-region availability, quota, or operational readiness.
+
+                ## Non-negotiable design rules
+
+                - Separate plan, apply, destroy, import-state, drift, state, and provider-version evidence.
+                - Require explicit approval before apply, destroy, import state, or rollback state.
+                - Block if the plan includes destructive replacement, IAM/network/security changes, secret exposure, or unknown values without owner review.
+                - Do not expose Terraform variables, state secrets, private endpoints, customer data, or sensitive identifiers.
+
+                ## Minimal safe implementation flow
+
+                - Confirm stack, job type, environment, owner, plan source, drift status, and desired decision.
+                - Use official docs for Resource Manager/Terraform behavior and sampled read-only evidence for API shape/current job state.
+                - Review plan actions, drift, state, locks, variables, provider versions, and rollback path.
+                - Return verdict, blockers, approval state, safe next actions, and post-job validation.
+
+                ## High-risk assumptions to kill
+
+                - “Plan succeeded, so apply is safe.”
+                - “Drift means apply should run.”
+                - “Destroy only affects test resources.”
+                - “State rollback restores real infrastructure automatically.”
+
+                Those are lazy assumptions.
+
+                ## Safe command/code verification targets
+
+                - Check stack lifecycle, latest jobs, drift status, and plan output from sanitized evidence.
+                - Inspect destructive actions, IAM/network changes, replacements, unknowns, and variables.
+                - Confirm state lock, backup/state-version path, and rollback limitations.
+                - Validate live resources after apply/destroy and capture job logs.
+
+                ## Safe verification targets
+
+                - Scope is confirmed without exposing sensitive identifiers in chat or committed docs.
+                - Required permissions are least-privilege and separated by read, use, manage, and destructive actions.
+                - Current-state findings are labeled as sampled evidence, not broad proof.
+                - Risky mutations or live-guard dispatch have explicit approval, blast-radius review, rollback, and validation.
+                - Official-source claims are linked to service docs and not overstated as live posture.
+
+                ## When to push back
+
+                - The user asks to apply or destroy without plan output.
+                - Drift was not detected or the drift scope is unknown.
+                - The plan includes destructive or security-sensitive changes without explicit approval.
+                """),
+        },
         "permissions_body": textwrap.dedent("""\
             # OCI IAM policy guidance for Resource Manager stack guard
 
@@ -106,7 +217,7 @@ AGENTS = [
 
             ```
             # FORBIDDEN
-            Allow any-user to manage all-resources in tenancy
+            # Allow any-user to manage all-resources in tenancy  ← FORBIDDEN
             Allow group <rms-operators> to manage all-resources in compartment prod
             ```
 
@@ -219,13 +330,6 @@ AGENTS = [
         "name": "OCI Live IAM Policy Compartment Guard",
         "summary": "Guard OCI IAM policy changes and dynamic group mutations using verb-hierarchy audit and tag-condition review before write.",
         "focus": "Guard OCI IAM policy changes and dynamic group mutations by auditing verb-hierarchy (inspect < read < use < manage), compartment scope, and tag conditions before any policy write.",
-        "codex_role": "iam-policy-compartment live operator",
-        "skill_desc": "Guard OCI IAM policy writes and dynamic group changes with verb-hierarchy audit, compartment scope enforcement, anti-pattern detection (any-user/any-group), and rollback via statement restore.",
-        "skill_when": [
-            "an OCI IAM policy must be created or modified in a compartment or at tenancy root",
-            "a dynamic group rule must be changed and blast-radius must be audited before write",
-            "an IAM audit finds overly broad policies that must be narrowed with least-privilege verb selection",
-        ],
         "response_shape": [
             "Compartment and tenancy identity confirmation",
             "Current policy statement inventory (oci iam policy list)",
@@ -236,12 +340,96 @@ AGENTS = [
             "Post-write policy verification and open risks",
         ],
         "official_docs": [
-            "https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/policygetstarted.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/managingdynamicgroups.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/policysyntax.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/iampolicyreference.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/Identity/policieshow/Policy_Attachment.htm",
+            "https://docs.oracle.com/iaas/Content/Identity/compartments/To_delete_a_compartment.htm",
+            "https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/iam/compartment.html",
         ],
         "security_notes": "Any-user and any-group policies in tenancy root are the most common OCI security misconfiguration. Never approve manage-verb policies at tenancy scope without compartment scoping. Policy deletes take effect immediately with no grace period.",
+        "skill": {
+            "description": "Guard live OCI IAM policy and dynamic-group changes with statement-level review, verb hierarchy, compartment scope, broad-principal detection, rollback capture, and explicit approval.",
+            "category": "security",
+            "router": False,
+            "uses": [
+                "IAM policy create, update, or delete review",
+                "dynamic-group matching-rule change review",
+                "compartment-scope and parent-policy blast-radius analysis",
+                "broad-principal and broad-resource anti-pattern detection",
+                "least-privilege rollback and approval planning",
+            ],
+            "official_docs": [
+                "https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/policysyntax.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/policyreference.htm",
+                "https://docs.oracle.com/iaas/Content/Identity/policyreference/policyreference_topic-Verbs.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/Identity/dynamicgroups/managingdynamicgroups.htm",
+            ],
+            "operations_body": textwrap.dedent("""\
+                # OCI Live IAM Policy Compartment Guard Operations
+
+                > Version note: OCI service behavior and tooling change over time. Verify exact command syntax, permissions, regional availability, and feature maturity against official OCI documentation before production use. Do not paste secrets or sensitive identifiers into commands, files, or chat.
+
+                Use this reference for current, source-grounded service behavior and the hard review gates that the lean `SKILL.md` intentionally does not carry.
+
+                ## What people get wrong
+
+                - Approving policy names instead of policy statements.
+                - Treating temporary broad access as harmless.
+                - Ignoring parent-scope policies that still apply to child compartments.
+                - Changing dynamic-group rules without checking resource-principal blast radius.
+
+                ## Officially grounded service shape
+
+                - Official OCI documentation defines policy statements as Allow subject to verb resource in location with optional conditions.
+                - Official OCI documentation orders policy verbs from inspect to read to use to manage, with service-specific exceptions.
+                - Official OCI documentation warns that broad subjects can include many principals; broad resource types can cover all resources in scope.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows policy listing is compartment-scoped and can filter by name and lifecycle state, but policy applicability requires reviewing individual statements.
+
+                Documentation evidence proves documented OCI service behavior. OCI API evidence through the user's configured read-only OCI MCP can prove sampled API shape or observed configured-environment state. Neither proves broad tenancy posture, all-region availability, quota, or operational readiness.
+
+                ## Non-negotiable design rules
+
+                - Review statements, subject, verb, resource type, location, conditions, and dynamic-group matching rules.
+                - Flag broad subjects, all-resources, tenancy-wide scope, and manage verbs as high risk until justified.
+                - Capture current statements before write and require explicit approval and rollback plan.
+                - Do not expose identity exports, group names tied to real users, sensitive identifiers, or customer data.
+
+                ## Minimal safe implementation flow
+
+                - Confirm requested access change, actor, scope, duration, owner, and rollback requirement.
+                - Use official docs for policy syntax/verbs and sampled read-only evidence for policy list/API shape.
+                - Compare proposed statements against least privilege and existing effective scope.
+                - Return verdict, safer policy shape, blockers, rollback capture, and validation checks.
+
+                ## High-risk assumptions to kill
+
+                - “The policy name proves intent.”
+                - “Manage at compartment scope is low risk.”
+                - “Dynamic groups only affect one resource.”
+                - “Delete and recreate is a safe rollback.”
+
+                Those are lazy assumptions.
+
+                ## Safe command/code verification targets
+
+                - Review exact sanitized policy statements and dynamic-group matching rules.
+                - Check policy lifecycle, compartment attachment, parent-scope effects, and broad-principal/resource patterns.
+                - Map each requested operation to the least verb/resource type.
+                - Validate rollback by restoring prior statements, not by memory.
+
+                ## Safe verification targets
+
+                - Scope is confirmed without exposing sensitive identifiers in chat or committed docs.
+                - Required permissions are least-privilege and separated by read, use, manage, and destructive actions.
+                - Current-state findings are labeled as sampled evidence, not broad proof.
+                - Risky mutations have explicit approval, blast-radius review, rollback, and validation.
+                - Official-source claims are linked to service docs and not overstated as live posture.
+
+                ## When to push back
+
+                - The user asks for broad manage access without a narrow operation.
+                - The policy subject, scope, duration, or rollback is unclear.
+                - The evidence includes unsanitized identity, group, principal, or customer data.
+                """),
+        },
         "permissions_body": textwrap.dedent("""\
             # OCI IAM policy for IAM policy compartment guard
 
@@ -348,7 +536,7 @@ AGENTS = [
               --compartment-id <TENANCY_OCID> \\
               --all \\
               --query 'data[].statements[]' \\
-              --output json | grep -i 'any-user\|any-group'
+              --output json | grep -i 'any-user\\|any-group'
             ```
 
             Zero results expected. Any hit is a required review item before proceeding.
@@ -431,13 +619,6 @@ AGENTS = [
         "name": "OCI Live OKE Rollout Guard",
         "summary": "Guard OKE deployment rollouts through DevOps Service pipeline approval stages with blue-green and canary evidence, and kubectl rollout pause or undo gate.",
         "focus": "Guard OCI Kubernetes Engine deployment rollouts through DevOps Service pipeline approval stages, enforcing blue-green or canary evidence, kubectl rollout health checks, and explicit undo or advance decision.",
-        "codex_role": "oke-rollout live operator",
-        "skill_desc": "Guard OKE deployment rollouts via DevOps Service approval stages with canary and blue-green evidence, rollout health verification, and kubectl rollout undo gates.",
-        "skill_when": [
-            "an OKE deployment rollout must advance through a DevOps Service pipeline approval stage",
-            "a blue-green or canary OKE deployment is in flight and the operator must decide to promote or rollback",
-            "a kubectl rollout is paused on a live OKE cluster and an undo or resume decision is required",
-        ],
         "response_shape": [
             "OKE cluster identity and DevOps pipeline confirmation",
             "Current rollout status and PDB health (kubectl rollout status + get pdb)",
@@ -448,12 +629,98 @@ AGENTS = [
             "Post-rollout pod health and service endpoint verification",
         ],
         "official_docs": [
-            "https://docs.oracle.com/en-us/iaas/Content/devops/using/deploy_oke.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/devops/using/bgoke_deploy.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/devops/using/canaryoke_deploy.htm",
             "https://docs.oracle.com/en-us/iaas/Content/ContEng/Concepts/contengoverview.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/update-node-pool.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengmodifyingnodepool.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengupgradingimageworkernode_topic-InPlace_Worker_Node_Upgrade_By_Cycling_and_Replacing_Nodes.htm",
         ],
         "security_notes": "Never advance an OKE rollout past an approval stage without rollout status and PDB health evidence. kubectl rollout undo is irreversible in the sense that the prior version may not be identical to the deployed artifact — confirm target revision before undo.",
+        "skill": {
+            "description": "Guard OCI OKE and DevOps deployment rollouts with approval-stage, canary, blue-green, workload health, rollback, and Kubernetes safety evidence before promotion or rollback.",
+            "category": "delivery",
+            "router": True,
+            "uses": [
+                "OKE rollout promotion or rollback decisions",
+                "DevOps deployment approval-stage review",
+                "canary and blue-green deployment safety checks",
+                "Kubernetes workload health, PDB, and readiness-gate review",
+                "post-rollout verification and rollback planning",
+            ],
+            "official_docs": [
+                "https://docs.oracle.com/en-us/iaas/Content/devops/using/devops_overview.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/devops/using/deploy_oke.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/devops/using/bgoke_deploy.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/devops/using/canaryoke_deploy.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/ContEng/Concepts/contengoverview.htm",
+            ],
+            "operations_body": textwrap.dedent("""\
+                # OCI Live OKE Rollout Guard Operations
+
+                > Version note: OCI service behavior, catalog entries, and tooling change over time. Verify exact command syntax, permissions, regional availability, feature maturity, and catalog targets before production use. Do not paste secrets or sensitive identifiers into commands, files, or chat.
+
+                Use this reference for current, source-grounded service behavior and the hard review gates that the lean `SKILL.md` intentionally does not carry.
+
+                ## What people get wrong
+
+                - Promoting because the deployment object succeeded while pods, PDBs, ingress, or metrics are unhealthy.
+                - Treating canary or blue-green as safe without traffic-split and rollback evidence.
+                - Running rollback without confirming target revision and artifact provenance.
+                - Ignoring node capacity, image pull, secrets, network policy, and service health.
+
+                ## Officially grounded service shape
+
+                - Official OCI documentation describes DevOps as CI/CD for deployments to OCI platforms including OKE and supports blue-green and canary strategies.
+                - Official OCI documentation describes OKE as managed Kubernetes infrastructure, but Kubernetes rollout health still depends on workload, node, network, and application evidence.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows cluster listing is compartment-scoped and can filter by lifecycle state and name.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows DevOps deployment listing can filter by compartment, project, pipeline, lifecycle state, display name, time, sorting, and pagination.
+
+                Documentation evidence proves documented OCI service behavior. OCI API evidence through the user's configured read-only OCI MCP can prove sampled API shape or observed configured-environment state. Neither proves broad tenancy posture, all-region availability, quota, or operational readiness.
+
+                ## Non-negotiable design rules
+
+                - Separate DevOps control-plane status from Kubernetes workload health and application SLO evidence.
+                - Require explicit approval before promote, rollback, resume, abort, or production traffic shift.
+                - Validate readiness, liveness, PDBs, replicas, events, metrics, logs, ingress, backend health, and rollback revision.
+                - Do not expose kubeconfigs, tokens, secrets, endpoint details, customer data, or sensitive identifiers.
+
+                ## Minimal safe implementation flow
+
+                - Confirm cluster, namespace, workload, pipeline, strategy, traffic path, and requested decision using sanitized labels.
+                - Use official docs for DevOps/OKE behavior and sampled read-only evidence for API shape/current deployment state.
+                - Assess canary/blue-green health, workload readiness, traffic routing, and rollback target.
+                - Return verdict, blockers, approval state, safe next actions, and post-action validation checks.
+
+                ## High-risk assumptions to kill
+
+                - “Deployment SUCCEEDED means users are safe.”
+                - “Canary passed because no one complained.”
+                - “Rollout undo returns exactly to the previous production state.”
+                - “Cluster ACTIVE means workload capacity is healthy.”
+
+                Those are lazy assumptions.
+
+                ## Safe command/code verification targets
+
+                - Check cluster and deployment lifecycle without exposing identifiers.
+                - Check pods, replicas, events, PDBs, services, ingress, metrics, logs, and backend health from sanitized evidence.
+                - Confirm traffic split, artifact version, rollback revision, and approval gate.
+                - Validate post-action SLOs and alert state before closing.
+
+                ## Safe verification targets
+
+                - Scope is confirmed without exposing sensitive identifiers in chat or committed docs.
+                - Required permissions are least-privilege and separated by read, use, manage, and destructive actions.
+                - Current-state findings are labeled as sampled evidence, not broad proof.
+                - Risky mutations or live-guard dispatch have explicit approval, blast-radius review, rollback, and validation.
+                - Official-source claims are linked to service docs and not overstated as live posture.
+
+                ## When to push back
+
+                - The user asks to promote or rollback without workload health evidence.
+                - The rollback target or artifact provenance is unclear.
+                - The evidence includes kubeconfig, tokens, secrets, endpoints, or customer data.
+                """),
+        },
         "permissions_body": textwrap.dedent("""\
             # OCI IAM policy for OKE rollout guard
 
@@ -651,13 +918,6 @@ AGENTS = [
         "name": "OCI Live Autonomous DB Lifecycle Guard",
         "summary": "Guard Autonomous Database scale, start, stop, clone, and terminate operations with protection-tag check, wallet backup, and connection-string audit before any lifecycle mutation.",
         "focus": "Guard OCI Autonomous Database lifecycle operations (scale, start, stop, clone, terminate) by verifying protection tags, wallet and backup state, and connection-string impact before any mutation.",
-        "codex_role": "autonomous-db-lifecycle live operator",
-        "skill_desc": "Guard Autonomous Database lifecycle changes — scale, start, stop, clone, terminate — with protection-tag enforcement, backup verification, and connection-string impact analysis before any mutation.",
-        "skill_when": [
-            "an Autonomous Database must be scaled, started, stopped, cloned, or terminated against a live OCI environment",
-            "a protection tag must be audited before a lifecycle operation that could cause data loss or outage",
-            "an Autonomous Database backup or wallet must be confirmed before a scale or clone operation",
-        ],
         "response_shape": [
             "Autonomous Database identity and current lifecycle state",
             "Protection tag audit (defined tags and freeform tags for deletion guard)",
@@ -668,12 +928,94 @@ AGENTS = [
             "Post-operation state verification and open risks (non-reversible operations listed)",
         ],
         "official_docs": [
-            "https://docs.oracle.com/en-us/iaas/Content/Database/Tasks/adbscaling.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/Database/Tasks/adbstopstart.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/Database/Tasks/adbcloning.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/Database/Tasks/adbbackingup.htm",
+            "https://docs.oracle.com/en-us/iaas/autonomous-database/doc/start-stop-and-restart-dedicated-adb1.html",
+            "https://docs.oracle.com/iaas/autonomous-database-serverless/doc/backup-restore-notes.html",
+            "https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/backup-intro.html",
         ],
         "security_notes": "ADB termination is permanent — the database and all backups are deleted. Always verify protection tags before any terminate operation. ADB storage scale-up cannot be reversed. Termination blocked by defined-tag protection requires explicit tag removal approval.",
+        "skill": {
+            "description": "Guard Autonomous Database lifecycle changes such as scale, start, stop, clone, restore, wallet-impacting changes, and termination with backup, dependency, protection, approval, and rollback evidence.",
+            "category": "data",
+            "router": False,
+            "uses": [
+                "Autonomous Database scale, start, stop, clone, restore, or termination review",
+                "backup, protection, wallet, and connection-impact checks",
+                "lifecycle-state and Data Guard readiness triage",
+                "production change approval for Autonomous Database operations",
+                "rollback and post-change validation planning",
+            ],
+            "official_docs": [
+                "https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/scale-autonomous-database.html",
+                "https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/start-stop-autonomous-database.html",
+                "https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-clone.html",
+                "https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/backup-recovery-autonomous.html",
+            ],
+            "operations_body": textwrap.dedent("""\
+                # OCI Live Autonomous DB Lifecycle Guard Operations
+
+                > Version note: OCI service behavior and tooling change over time. Verify exact command syntax, permissions, regional availability, and feature maturity against official OCI documentation before production use. Do not paste secrets or sensitive identifiers into commands, files, or chat.
+
+                Use this reference for current, source-grounded service behavior and the hard review gates that the lean `SKILL.md` intentionally does not carry.
+
+                ## What people get wrong
+
+                - Stopping or scaling production without connection, batch, backup, and dependency evidence.
+                - Treating AVAILABLE as proof the application can tolerate a lifecycle action.
+                - Assuming storage scale, clone, restore, or termination has a clean rollback.
+                - Ignoring wallet, connection-string, Data Guard, and backup-recency impact.
+
+                ## Officially grounded service shape
+
+                - Official OCI documentation describes Autonomous Database lifecycle operations including scaling, start/stop, cloning, backup, and recovery, but documentation does not prove a target database is safe to mutate.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows Autonomous Database listing is compartment-scoped and can filter by infrastructure type, lifecycle state, workload, version, free tier, display name, refreshable clone, Data Guard, and resource-pool fields. Treat this as API-shape evidence, not mutation approval.
+
+                Documentation evidence proves documented OCI service behavior. OCI API evidence through the user's configured read-only OCI MCP can prove sampled API shape or observed configured-environment state. Neither proves broad tenancy posture, all-region availability, quota, or operational readiness.
+
+                ## Non-negotiable design rules
+
+                - Separate lifecycle state, backup state, application dependency, wallet/connectivity, Data Guard, and protection evidence.
+                - Require explicit approval before scale, start, stop, clone, restore, refresh, or termination.
+                - Treat termination, restore, and irreversible capacity changes as blocked until owner, backup, rollback, and validation are proven.
+                - Do not expose database names, endpoints, wallets, credentials, customer data, or sensitive identifiers.
+
+                ## Minimal safe implementation flow
+
+                - Confirm target database, operation, criticality, owner, maintenance window, and rollback expectation using sanitized references.
+                - Use official docs for lifecycle semantics and sampled read-only evidence for current lifecycle/API shape.
+                - Check dependencies, backup/restore, connection impact, and protection controls before approval.
+                - Return verdict, blockers, approval state, rollback posture, and post-change checks.
+
+                ## High-risk assumptions to kill
+
+                - “AVAILABLE means safe to change.”
+                - “A backup exists and is restorable.”
+                - “Clone or restore has no downstream impact.”
+                - “Stopping a database only affects the database team.”
+
+                Those are lazy assumptions.
+
+                ## Safe command/code verification targets
+
+                - List target database lifecycle and configuration without exposing identifiers.
+                - Check backup recency, restore path, Data Guard state, wallet/connection impact, and dependent workload windows.
+                - Capture pre-change state and owner approval before mutation.
+                - Validate application connectivity, performance, backups, and alerts after change.
+
+                ## Safe verification targets
+
+                - Scope is confirmed without exposing sensitive identifiers in chat or committed docs.
+                - Required permissions are least-privilege and separated by read, use, manage, and destructive actions.
+                - Current-state findings are labeled as sampled evidence, not broad proof.
+                - Risky mutations have explicit approval, blast-radius review, rollback, and validation.
+                - Official-source claims are linked to service docs and not overstated as live posture.
+
+                ## When to push back
+
+                - The user asks to terminate, restore, stop, or scale without owner approval and rollback evidence.
+                - The backup or dependency evidence is missing.
+                - The request includes wallet, endpoint, credential, or customer data.
+                """),
+        },
         "permissions_body": textwrap.dedent("""\
             # OCI IAM policy for Autonomous DB lifecycle guard
 
@@ -837,13 +1179,6 @@ AGENTS = [
         "name": "OCI Live Vault Key Destruction Guard",
         "summary": "Guard OCI Vault master encryption key scheduled-deletion and HSM key rotation, refusing deletion without reviewing data associations and confirming the destruction window.",
         "focus": "Guard OCI Vault master encryption key scheduled-deletion and HSM rotation by auditing all data associations, key-usage references, and confirming the deletion window before any destruction scheduling.",
-        "codex_role": "vault-key-destruction live operator",
-        "skill_desc": "Guard Vault master encryption key scheduled-deletion and HSM rotation with data-association audits, key-usage reference checks, deletion-window enforcement, and cancellation playbooks.",
-        "skill_when": [
-            "an OCI Vault master encryption key must be scheduled for deletion or rotated to a new version",
-            "a key scheduled for deletion must be cancelled before the destruction window expires",
-            "an HSM-backed key usage must be audited before any key version lifecycle change",
-        ],
         "response_shape": [
             "Vault and key identity confirmation (protection mode: HSM vs SOFTWARE)",
             "Key version inventory and current active version",
@@ -854,12 +1189,97 @@ AGENTS = [
             "Post-action state and irreversibility warning (point-of-no-return explicitly stated)",
         ],
         "official_docs": [
-            "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/deletingkeys.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/rotatingkeys.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/managingkeys_topic-To_delete_a_key.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/managingvaults_topic-To_delete_a_vault.htm",
             "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Concepts/keyoverview.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/managingkeys.htm",
         ],
         "security_notes": "After the scheduled deletion window expires, HSM-backed keys are cryptographically wiped. All data encrypted exclusively by that key version is permanently unrecoverable. Recovery SLA from OCI Support: NONE. Always use a 30-day window and audit data associations before scheduling.",
+        "skill": {
+            "description": "Guard OCI Vault key deletion, cancellation, disablement, rotation, and HSM/software key lifecycle decisions with usage, dependency, waiting-window, backup, and recovery-limit evidence.",
+            "category": "security",
+            "router": True,
+            "uses": [
+                "Vault key scheduled-deletion review",
+                "scheduled key deletion cancellation review",
+                "key rotation and key-version lifecycle planning",
+                "data association and encrypted-resource dependency audit",
+                "HSM/software/external key protection-mode risk review",
+            ],
+            "official_docs": [
+                "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Concepts/keyoverview.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/managingkeys_topic-To_delete_a_key.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/managingvaults_topic-To_delete_a_vault.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/rotatingkeys.htm",
+            ],
+            "operations_body": textwrap.dedent("""\
+                # OCI Live Vault Key Destruction Guard Operations
+
+                > Version note: OCI service behavior, catalog entries, and tooling change over time. Verify exact command syntax, permissions, regional availability, feature maturity, and catalog targets before production use. Do not paste secrets or sensitive identifiers into commands, files, or chat.
+
+                Use this reference for current, source-grounded service behavior and the hard review gates that the lean `SKILL.md` intentionally does not carry.
+
+                ## What people get wrong
+
+                - Deleting a key before proving every encrypted dependency is gone or rekeyed.
+                - Assuming key deletion is reversible after the waiting period.
+                - Rotating keys without validating consumers and older key-version dependencies.
+                - Ignoring vault replication and regional blast radius.
+
+                ## Officially grounded service shape
+
+                - Official OCI documentation says deleting a key is destructive and can make data encrypted with that key inaccessible; OCI requires scheduling deletion with a waiting period.
+                - Official OCI documentation says the key deletion wait period defaults to 30 days and can be shortened to a minimum of 7 days.
+                - Official OCI documentation recommends backing up a key before scheduling deletion and using service log data to analyze key usage.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows key listing is compartment/vault scoped, requires a management endpoint, and can filter by protection mode, algorithm, length, curve, sorting, and pagination.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows schedule deletion sets lifecycle to pending deletion and cancel deletion restores the key lifecycle state.
+
+                Documentation evidence proves documented OCI service behavior. OCI API evidence through the user's configured read-only OCI MCP can prove sampled API shape or observed configured-environment state. Neither proves broad tenancy posture, all-region availability, quota, or operational readiness.
+
+                ## Non-negotiable design rules
+
+                - Separate disable, rotate, schedule deletion, cancel deletion, vault deletion, and encrypted-data recovery evidence.
+                - Require explicit owner and security approval before scheduling deletion or destructive key lifecycle actions.
+                - Prefer disablement, dependency audit, backup, and maximum waiting window before deletion.
+                - Do not expose key identifiers, vault endpoints, encrypted payloads, secrets, customer data, or sensitive identifiers.
+
+                ## Minimal safe implementation flow
+
+                - Confirm key/vault scope, operation, protection mode, encrypted-resource dependencies, owner, and compliance driver.
+                - Use official docs for key lifecycle behavior and sampled read-only evidence for API shape/current lifecycle state.
+                - Audit usage logs, associated resources, backups, replication, and cancellation window.
+                - Return verdict, blockers, deletion-window stance, cancellation plan, and verification checks.
+
+                ## High-risk assumptions to kill
+
+                - “No recent usage means safe to delete.”
+                - “Rotation removes dependency on old key versions.”
+                - “Scheduled deletion can always be cancelled later.”
+                - “Deleting a replicated vault/key only affects one location.”
+
+                Those are lazy assumptions.
+
+                ## Safe command/code verification targets
+
+                - Check key lifecycle, protection mode, vault/replication context, and usage evidence without exposing identifiers.
+                - Validate encrypted resources have been rekeyed, retired, or proven disposable.
+                - Confirm backup/restore eligibility and cancellation window.
+                - Capture explicit approval and post-action monitoring.
+
+                ## Safe verification targets
+
+                - Scope is confirmed without exposing sensitive identifiers in chat or committed docs.
+                - Required permissions are least-privilege and separated by read, use, manage, and destructive actions.
+                - Current-state findings are labeled as sampled evidence, not broad proof.
+                - Risky mutations or live-guard dispatch have explicit approval, blast-radius review, rollback, and validation.
+                - Official-source claims are linked to service docs and not overstated as live posture.
+
+                ## When to push back
+
+                - The user asks to delete a key without dependency and backup evidence.
+                - The proposed deletion window is shorter than needed for audit and cancellation.
+                - The evidence includes vault endpoints, key identifiers, secrets, or customer data.
+                """),
+        },
         "permissions_body": textwrap.dedent("""\
             # OCI IAM policy for Vault key destruction guard
 
@@ -1028,13 +1448,6 @@ AGENTS = [
         "name": "OCI Live Cost Budget Runaway Guard",
         "summary": "Gate OCI budget rule mutations, cost-tracking tag changes, and GPU or HPC shape provisioning against compartment spend limits before any cost-impacting mutation.",
         "focus": "Gate OCI budget rule mutations, cost-tracking tag changes, and GPU/HPC shape provisioning (BM.GPU4.8, A100, BM.HPC2.36) against compartment spend limits and approved quotas.",
-        "codex_role": "cost-budget-runaway live operator",
-        "skill_desc": "Gate OCI budget mutations and GPU/HPC shape provisioning against compartment spend limits, with inventory searches, quota audits, and emergency spend-stop playbooks.",
-        "skill_when": [
-            "an OCI budget rule threshold or alert must be modified for a tenancy or compartment",
-            "a GPU or HPC shape provisioning request requires spend-limit approval before creating",
-            "a runaway GPU cost event is detected and emergency quota reduction or instance stop is needed",
-        ],
         "response_shape": [
             "Tenancy and compartment identity confirmation",
             "Active budget inventory and current spend vs threshold (oci budgets budget list)",
@@ -1045,12 +1458,97 @@ AGENTS = [
             "Post-change budget alert confirmation and monitoring state",
         ],
         "official_docs": [
-            "https://docs.oracle.com/en-us/iaas/Content/Billing/Tasks/managingbudgets.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/managinginstances.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/Tagging/Tasks/managingtagsandtagnamespaces.htm",
-            "https://docs.oracle.com/en-us/iaas/Content/General/Concepts/resourcequotas.htm",
+            "https://docs.oracle.com/iaas/Content/Billing/Concepts/budgetsoverview.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/costmanagementoverview.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/Billing/Tasks/list-cost-usage-report.htm",
+            "https://docs.oracle.com/en-us/iaas/Content/CloudAdvisor/Concepts/recommendations-costmanagement.htm",
         ],
         "security_notes": "GPU/HPC shapes (BM.GPU4.8, A100, BM.HPC2.36) can generate six-figure monthly costs when left running. Never approve quota increases or budget threshold raises without explicit financial-authority approval. Emergency stop requires Compute operator rights — escalate if not held.",
+        "skill": {
+            "description": "Gate OCI budget, alert, quota, and high-cost compute actions with spend evidence, owner approval, financial authority, rollback, and emergency stop boundaries.",
+            "category": "finops",
+            "router": False,
+            "uses": [
+                "budget and alert threshold mutation review",
+                "runaway spend triage and emergency containment",
+                "GPU, HPC, or expensive shape provisioning review",
+                "quota or limit change review for costly resources",
+                "budget, usage, tag, and owner evidence checks",
+            ],
+            "official_docs": [
+                "https://docs.oracle.com/iaas/Content/Billing/Concepts/budgetsoverview.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/Billing/Tasks/managingbudgets.htm",
+                "https://docs.oracle.com/iaas/Content/Billing/Tasks/managingalertrules.htm",
+                "https://docs.oracle.com/en-us/iaas/Content/General/Concepts/resourcequotas.htm",
+            ],
+            "operations_body": textwrap.dedent("""\
+                # OCI Live Cost Budget Runaway Guard Operations
+
+                > Version note: OCI service behavior and tooling change over time. Verify exact command syntax, permissions, regional availability, and feature maturity against official OCI documentation before production use. Do not paste secrets or sensitive identifiers into commands, files, or chat.
+
+                Use this reference for current, source-grounded service behavior and the hard review gates that the lean `SKILL.md` intentionally does not carry.
+
+                ## What people get wrong
+
+                - Raising budget thresholds to silence alerts instead of investigating spend.
+                - Treating budgets as hard quota enforcement.
+                - Approving expensive shapes without owner, duration, quota, and shutdown evidence.
+                - Stopping resources blindly without business criticality and rollback checks.
+
+                ## Officially grounded service shape
+
+                - Official OCI documentation describes budgets as soft spending controls with alert rules; they are not hard enforcement of spend.
+                - Official OCI documentation says budget alerts can be based on percentage or absolute amount and actual or forecast spending.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows budget listing is compartment-scoped and can filter by lifecycle state, display name, target type, sorting, and pagination.
+                - OCI API evidence through the user’s configured read-only OCI MCP shows summarized usage requests require tenant scope, time window, granularity, query type, grouping, tags, filters, and pagination. Treat that as API-shape evidence, not spend truth unless current state is sampled.
+
+                Documentation evidence proves documented OCI service behavior. OCI API evidence through the user's configured read-only OCI MCP can prove sampled API shape or observed configured-environment state. Neither proves broad tenancy posture, all-region availability, quota, or operational readiness.
+
+                ## Non-negotiable design rules
+
+                - Separate budget alerts, quotas, usage, forecasts, resource inventory, and owner approval.
+                - Require financial authority before raising thresholds, increasing quotas, or provisioning high-cost resources.
+                - For emergency containment, prefer reversible stop/scale actions and preserve evidence before deletion.
+                - Do not expose billing exports, resource names, customer data, or sensitive business identifiers.
+
+                ## Minimal safe implementation flow
+
+                - Confirm time window, scope, service, owner, cost signal, and requested action.
+                - Use official docs for budget/quota behavior and sampled read-only evidence for usage or budget API shape.
+                - Classify actions as observe, alert, stop, scale, quota, or budget mutation.
+                - Return financial risk, blocker list, emergency safe actions, approvals, and verification plan.
+
+                ## High-risk assumptions to kill
+
+                - “Budget alerts prevent overspend.”
+                - “Forecasted cost is exact.”
+                - “Expensive equals waste.”
+                - “Stopping the biggest item is always safe.”
+
+                Those are lazy assumptions.
+
+                ## Safe command/code verification targets
+
+                - Check usage by service, region, tag, compartment, SKU, and resource for the confirmed window.
+                - Check budget target type, alert rules, recipients, lifecycle state, and threshold basis.
+                - Validate quota and high-cost shape requests against owner, duration, and shutdown automation.
+                - Confirm emergency actions are reversible and approved.
+
+                ## Safe verification targets
+
+                - Scope is confirmed without exposing sensitive identifiers in chat or committed docs.
+                - Required permissions are least-privilege and separated by read, use, manage, and destructive actions.
+                - Current-state findings are labeled as sampled evidence, not broad proof.
+                - Risky mutations have explicit approval, blast-radius review, rollback, and validation.
+                - Official-source claims are linked to service docs and not overstated as live posture.
+
+                ## When to push back
+
+                - The user asks to raise thresholds or quotas without financial authority.
+                - The request treats alert noise as the problem instead of spend cause.
+                - Emergency stop/delete would affect unknown production dependencies.
+                """),
+        },
         "permissions_body": textwrap.dedent("""\
             # OCI IAM policy for cost budget runaway guard
 
@@ -1121,7 +1619,7 @@ AGENTS = [
 
             ```
             # FORBIDDEN
-            Allow group <cost-admins> to manage all-resources in tenancy
+            # Allow group <cost-admins> to manage all-resources in tenancy  ← FORBIDDEN
             Allow any-group to manage compute-instances in tenancy
             Allow group <cost-admins> to manage compute-instances in tenancy
               # Cost guard should not have VM create/stop rights — escalate to compute operator
@@ -1242,285 +1740,500 @@ AGENTS = [
 ]
 
 
-HARNESS_TEMPLATE_COPILOT = """\
----
-description: "{summary}"
-name: "{name}"
-tools:
-  - "read"
-  - "search"
-  - "search/codebase"
-  - "web/githubRepo"
-  - "web/fetch"
-  - "read/problems"
-  - "execute/runInTerminal"
-  - "execute/getTerminalOutput"
-  - "read/terminalLastCommand"
-  - "read/terminalSelection"
-disable-model-invocation: false
-user-invocable: true
----
+AUTHOR = "github: VincentChuWaiChow"
+PROVIDER = "oci"
+AGENT_VERSION = "0.1.1"
+AGENT_LAST_VERIFIED = "2026-06-06"
+SKILL_VERSION = "0.1.1"
+# Skill last_verified, SKILL.md `updated`, and the date official-sources.md says it checked.
+SKILL_LAST_VERIFIED = "2026-06-05"
+SKILL_SECURITY_NOTES = (
+    "OCI skills must use official documentation and read-only discovery first, keep "
+    "identifiers and secrets out of prompts and committed docs, and require explicit "
+    "approval before mutations."
+)
 
-{body}
+AGENT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro"]
+SKILL_HARNESSES = ["codex", "claude-code", "cursor", "gemini", "kiro", "other"]
+SKILL_ALLOWED = "Read Grep Glob"
+# Adapter files, in metadata.json harness_variants order; names resolve through the base.
+VARIANT_HARNESSES = ["codex", "claude-code", "copilot", "cursor", "gemini", "kiro-ide", "kiro-cli"]
+# AGENT.md "Harness Variants" list, in its own order.
+VARIANT_LABELS = [
+    ("codex", "Codex native agent configuration."),
+    ("copilot", "GitHub Copilot / VS Code custom agent definition."),
+    ("claude-code", "Claude Code Markdown-family adapter."),
+    ("cursor", "Cursor Markdown-family adapter."),
+    ("gemini", "Gemini CLI Markdown-family adapter."),
+    ("kiro-ide", "Kiro IDE Markdown-family adapter."),
+    ("kiro-cli", "Kiro CLI JSON adapter."),
+]
+MARKDOWN_HARNESSES = ["claude-code", "cursor", "gemini", "kiro-ide", "copilot"]
+
+# Copilot capabilities by name (catalog/harness-profiles.json copilot grant.capabilities).
+# Copilot enables every tool when `tools` is omitted, so every guard carries this explicit
+# list there; no other harness gets a grant for these untiered agents.
+COPILOT_GRANTS = {"copilot": ("github-repo", "web-fetch", "terminal", "terminal-selection")}
+
+# ---------------------------------------------------------------- board-wide text
+
+OPERATING_RULES = [
+    "Load and follow the bound OCI skill first; do not drift into generic cloud advice.",
+    "This role is for repos or sessions that may be connected to live OCI credentials, CLI "
+    "profiles, or real environments.",
+    "Before any live OCI mutation, confirm tenancy, compartment, active principal, exact target "
+    "resource, expected impact, and explicit human approval.",
+    "Prefer plan, detect-drift, inspect, read, describe, and rollback evidence before mutation.",
+    "If the target, approval state, or rollback posture is ambiguous, stop and say so.",
+    "Keep outputs short: target, approval status, evidence, action, rollback, verification, "
+    "open risks.",
+    "Never ask for secrets, credentials, private keys, tenancy OCIDs, or raw config dumps unless "
+    "already sanitized and required.",
+]
+CODEX_TOKEN_DISCIPLINE = [
+    "Read only SKILL.md first; load references only when the task requires them.",
+    "Keep answers compact: target, approval status, evidence, action, rollback, verification, "
+    "open risks.",
+    "Do not paste long docs, raw tool inventories, raw credential output, or full environment "
+    "dumps.",
+]
+CODEX_SAFETY = OPERATING_RULES[:4] + [
+    "If approval, identity, target, or rollback posture is ambiguous, stop and explain the "
+    "blocker.",
+    OPERATING_RULES[6],
+    "Label facts as sampled OCI API evidence, user-provided sanitized evidence, "
+    "documentation-based, or inference.",
+]
+
+SKILL_LEAN_RULES = [
+    "Prefer official OCI documentation, then OCI API evidence through the user's configured "
+    "read-only OCI MCP when current-state or API-shape evidence is needed, then sanitized user "
+    "evidence.",
+    "Separate confirmed facts from inference. If state was not queried or shown, say so.",
+    "Challenge broad scope, broad permissions, destructive shortcuts, {challenge}",
+    "Keep the answer scoped, reversible where possible, least-privilege, and explicit about "
+    "blockers or unknowns.",
+    "Never ask the user to paste credentials, tokens, private keys, API keys, config files, "
+    "tenancy identifiers, compartment identifiers, resource identifiers, customer data, "
+    "wallets, kubeconfigs, connection strings, or secrets.",
+]
+SKILL_REFERENCES = [
+    ("Safety checklist", "safety-checklist.md",
+     "use for evidence labels, risk gates, mutation boundaries, approval rules, credential "
+     "boundaries, and current-state caveats."),
+    ("MCP and evidence path", "mcp-and-evidence.md",
+     "use when choosing documentation-based evidence, sampled read-only OCI API evidence, or "
+     "sanitized user evidence."),
+    ("Workflow and output contract", "workflow-and-output.md",
+     "use when executing the full review, applying stress checks, or formatting the final "
+     "answer."),
+    ("Official sources", "official-sources.md",
+     "use when you need the detailed Oracle documentation list or source notes."),
+]
+
+# Wording that differs between a guard that may also route work (skill.router) and one
+# that only guards, keyed by that flag.
+SKILL_WORDING = {
+    True: {
+        "role": "guard or router",
+        "broad": "broad routing",
+        "challenge": "production claims, and live-guard dispatch without evidence.",
+        "risks": "the main risks, control gaps, or routing decision,",
+        "checklist_use": "requesting evidence, routing a task, or proposing changes.",
+        "mutations": "deploying, applying, destroying, promoting, rolling back, deleting keys, "
+                     "changing traffic, changing access, or changing production state.",
+        "workflow_use": "full reviews, routing decisions, and live-guard decisions.",
+        "answer_kinds": "a review, guardrail, route, or production-readiness answer:",
+        "verdicts": "pass, pass-with-risk, blocked, needs-evidence, or routed.",
+        "blockers": "missing proof, unsafe assumptions, approval gaps, or routing gaps.",
+        "sources_use": "production recommendations or routing decisions.",
+        "sampled_scope": "command/API surface shape only where applicable.",
+        "not_proved": "data correctness, traffic safety, catalog correctness, or production "
+                      "readiness.",
+        "conflict": "documentation, catalog, and sampled API evidence",
+    },
+    False: {
+        "role": "guard",
+        "broad": "broad access",
+        "challenge": "and production claims without evidence.",
+        "risks": "the main risks or control gaps,",
+        "checklist_use": "requesting evidence, or proposing changes.",
+        "mutations": "refreshing, restoring, cutting over, opening network access, changing "
+                     "quotas, changing budgets, or changing access.",
+        "workflow_use": "full reviews and live-guard decisions.",
+        "answer_kinds": "a review, guardrail, or production-readiness answer:",
+        "verdicts": "pass, pass-with-risk, blocked, or needs-evidence.",
+        "blockers": "missing proof, unsafe assumptions, or approval gaps.",
+        "sources_use": "production recommendations.",
+        "sampled_scope": "command/API surface shape only.",
+        "not_proved": "data correctness, or production readiness.",
+        "conflict": "documentation and sampled API evidence",
+    },
+}
+
+SAFETY_CHECKLIST = """\
+# Safety checklist
+
+Use this checklist before producing guidance, {checklist_use}
+
+## Evidence labels
+
+- `documentation-based`: grounded in official OCI documentation only.
+- `sampled-api-shape`: grounded in read-only command/API help or metadata evidence.
+- `sampled-current-state`: grounded in read-only observations from the configured environment.
+- `user-supplied`: grounded in sanitized user evidence.
+- `inference`: reasoned from incomplete evidence; never present it as fact.
+
+## Credential and identifier boundaries
+
+- Do not ask for credentials, tokens, private keys, API keys, config files, wallets, kubeconfigs, connection strings, customer data, or sensitive identifiers.
+- Do not commit environment-specific identifiers, internal tool names, local environment labels, connector IDs, or private endpoint details.
+- If the task requires live context, ask for a sanitized export or use approved read-only evidence paths.
+
+## Mutation boundary
+
+Require explicit approval before creating, updating, deleting, moving, scaling, rotating, patching, enabling, disabling, {mutations}
+
+## Approval gates
+
+- Confirm scope, owner, environment criticality, maintenance window, rollback plan, and validation target.
+- Separate read-only discovery from write actions.
+- Prefer least privilege and reversible changes.
+- Stop if evidence conflicts or if the blast radius is unknown.
+
+## Final-answer minimum
+
+- State evidence level and scope.
+- List blockers and unsafe assumptions.
+- Give safe next actions before risky actions.
+- Name what was not proved.
+"""
+
+MCP_AND_EVIDENCE = """\
+# MCP and evidence path
+
+Use this reference to choose the right evidence path without leaking environment details.
+
+## Evidence order
+
+1. Official OCI documentation for documented service behavior, limits, security guidance, and operational concepts.
+2. OCI API evidence through the user's configured read-only OCI MCP for API shape or sampled configured-environment observations.
+3. Sanitized user-provided evidence when live read-only evidence is unavailable.
+4. Explicit inference only when evidence is incomplete.
+
+## What each evidence type proves
+
+- Official documentation proves documented OCI behavior at the time checked.
+- Sampled OCI API evidence can prove API/CLI surface shape or observed configured-environment state at the time sampled.
+- User-provided evidence proves only what was provided and only if sanitized.
+- Inference is not proof; label it and keep recommendations conditional.
+
+## What evidence does not prove
+
+- Documentation does not prove the user's tenancy, compartments, IAM policies, limits, resources, billing state, security posture, or production readiness.
+- Sampled API evidence does not prove all regions, all compartments, all resources, future posture, or full operational readiness.
+- Command help proves command/API surface shape; it does not prove permission, resource existence, or safe execution.
+
+## Safe phrasing
+
+- “Official OCI documentation says...”
+- “OCI API evidence through the user's configured read-only OCI MCP shows...”
+- “The current state was not queried, so this remains an assumption.”
+- “This recommendation is documentation-based and needs environment validation before production change.”
+"""
+
+WORKFLOW_AND_OUTPUT = """\
+# Workflow and output contract
+
+Use this workflow for {workflow_use}
+
+## Execution flow
+
+1. Confirm the target service, scope, environment criticality, and desired decision.
+2. Load official source guidance and this skill's operations reference.
+3. Gather read-only OCI API evidence through the user's configured read-only OCI MCP only when current-state or API-shape evidence is needed.
+4. Classify findings as fact, sampled evidence, inference, blocker, or recommendation.
+5. Challenge broad permissions, destructive shortcuts, weak rollback, and unsupported production claims.
+6. Return concise findings with safe next actions and explicit unknowns.
+
+## Output contract
+
+Return these fields when the user asks for {answer_kinds}
+
+- `verdict`: {verdicts}
+- `evidence_level`: documentation-based, sampled-api-shape, sampled-current-state, user-supplied, or inference.
+- `blockers`: {blockers}
+- `safe_next_actions`: least-risk steps the user can take next.
+- `open_questions`: only questions that materially change the decision.
+
+## Tone
+
+Be blunt. Do not validate a weak plan. If the evidence is thin, say so and narrow the recommendation.
+"""
+
+OFFICIAL_SOURCES = """\
+# Official sources
+
+Use these sources to ground service behavior before making {sources_use}
+
+## Oracle documentation checked on {checked}
+
+{docs}
+
+## Sampled read-only OCI API evidence checked on {checked}
+
+- OCI API evidence through the user's configured read-only OCI MCP was used for {sampled_scope}
+- Command-help evidence confirms available list/filter surfaces; it does not prove permissions, resource existence, regional availability, capacity, quota, {not_proved}
+
+## Grounding rules
+
+- Prefer the most specific Oracle documentation page for the service or feature being discussed.
+- If {conflict} appear to conflict, report the conflict and avoid stronger claims until resolved.
+- Do not cite internal tool names, local environment labels, connector identifiers, or environment-specific details in committed docs.
+- Do not paste sensitive identifiers or customer data into examples.
 """
 
 
-def harness_body(agent):
-    lines = [
-        f"# {agent['name']}",
-        "",
-        f"Use this canonical agent only for `{agent['id']}` work.",
-        "",
-        "## Required Skill",
-        "",
-        "Before answering, read and follow:",
-        "",
-        f"- `skills/oci/{agent['id']}/SKILL.md`",
-        "",
-        f"Load files under `skills/oci/{agent['id']}/references/` only when the task needs that reference. Do not dump reference text into the response.",
-        "",
-        "## Focus",
-        "",
-        agent["focus"],
-        "",
-        "## Operating Rules",
-        "",
-        "- Load and follow the bound OCI skill first; do not drift into generic cloud advice.",
-        "- This role is for repos or sessions that may be connected to live OCI credentials, CLI profiles, or real environments.",
-        "- Before any live OCI mutation, confirm tenancy, compartment, active principal, exact target resource, expected impact, and explicit human approval.",
-        "- Prefer plan, detect-drift, inspect, read, describe, and rollback evidence before mutation.",
-        "- If the target, approval state, or rollback posture is ambiguous, stop and say so.",
-        "- Keep outputs short: target, approval status, evidence, action, rollback, verification, open risks.",
-        "- Never ask for secrets, credentials, private keys, tenancy OCIDs, or raw config dumps unless already sanitized and required.",
-        "",
-        "## Response Shape",
-        "",
-    ]
-    for i, step in enumerate(agent["response_shape"], 1):
-        lines.append(f"{i}. {step}")
-    return "\n".join(lines)
+# ---------------------------------------------------------------- helpers
 
 
-def write(path, content):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(content)
-    print(f"  wrote {path.replace(ROOT+'/', '')}")
+def bullets(items) -> str:
+    return "\n".join(f"- {x}" for x in items)
 
 
-def agent_md(agent):
-    body = harness_body(agent)
+def numbered(items) -> str:
+    return "\n".join(f"{i}. {x}" for i, x in enumerate(items, 1))
+
+
+def agent_dir(a: dict) -> str:
+    return f"agents/{PROVIDER}/{a['id']}-agent"
+
+
+def skill_dir(a: dict) -> str:
+    return f"skills/{PROVIDER}/{a['id']}"
+
+
+def operations_reference(a: dict) -> str:
+    """`oci-live-oke-rollout-guard` -> `oke-rollout-operations.md`."""
+    return f"{a['id'].removeprefix('oci-live-').removesuffix('-guard')}-operations.md"
+
+
+def wording(a: dict) -> dict:
+    return SKILL_WORDING[a["skill"]["router"]]
+
+
+# ---------------------------------------------------------------- agent files
+
+
+def agent_body(a: dict) -> str:
+    """The canonical contract: AGENT.md's tail and every adapter's body."""
+    return f"""# {a['name']}
+
+Use this canonical agent only for `{a['id']}` work.
+
+## Required Skill
+
+Before answering, read and follow:
+
+- `{skill_dir(a)}/SKILL.md`
+
+Load files under `{skill_dir(a)}/references/` only when the task needs that reference. Do not dump reference text into the response.
+
+## Focus
+
+{a['focus']}
+
+## Operating Rules
+
+{bullets(OPERATING_RULES)}
+
+## Response Shape
+
+{numbered(a['response_shape'])}"""
+
+
+def agent_md(a: dict) -> str:
+    variants = bullets(f"`harnesses/{adapter(h).file}` — {label}" for h, label in VARIANT_LABELS)
     return f"""---
 metadata:
-  author: "github: VincentChuWaiChow"
-  version: "0.1.0"
+  author: {y(AUTHOR)}
+  version: {y(AGENT_VERSION)}
 ---
 
-# {agent['name']}
+# {a['name']}
 
-> Agent for `{agent['id']}`. {agent['summary']}
+> Agent for `{a['id']}`. {a['summary']}
 
 ## Harness Variants
 
-- `harnesses/codex.toml` — Codex native agent configuration.
-- `harnesses/copilot.agent.md` — GitHub Copilot / VS Code custom agent definition.
-- `harnesses/claude-code.agent.md` — Claude Code Markdown-family adapter.
-- `harnesses/cursor.agent.md` — Cursor Markdown-family adapter.
-- `harnesses/gemini.agent.md` — Gemini CLI Markdown-family adapter.
-- `harnesses/kiro-ide.agent.md` — Kiro IDE Markdown-family adapter.
-- `harnesses/kiro-cli.agent.json` — Kiro CLI JSON adapter.
+{variants}
 
 ## Canonical Contract
 
-{body}
+{agent_body(a)}
 """
 
 
-def codex_policy_default_lines(policy_path) -> list:
-    """First-generation Codex model lines from the policy's `all`-scope codex rule.
-
-    catalog/model-policy.json is the source of truth (npm run model-policy:apply rewrites these
-    lines anyway); reading it keeps a freshly generated adapter from pinning a stale model.
-    `auto` or an absent field emits nothing, matching what model-policy:apply leaves for auto.
-    """
-    with open(policy_path, encoding="utf-8") as fh:
-        rules = json.load(fh)["rules"]
-    rule = next((r for r in rules if r.get("scope") == "all" and r.get("harness") == "codex"), {})
-    lines = []
-    for key, toml_key in (("model", "model"), ("reasoning_effort", "model_reasoning_effort")):
-        value = rule.get(key)
-        if value and value != "auto":
-            lines.append(f'{toml_key} = "{value}"')
-    return lines
+def spec(a: dict) -> AgentSpec:
+    # execution_tier is absent on these agents, so the base writes a grant only on the
+    # harnesses COPILOT_GRANTS names.
+    return AgentSpec(id=f"{a['id']}-agent", name=a["name"], summary=a["summary"],
+                     body=agent_body(a), tier=a.get("execution_tier"), grants=COPILOT_GRANTS)
 
 
-def codex_toml(agent):
-    codex_model_lines = "".join(f"{line}\n" for line in codex_policy_default_lines(os.path.join(ROOT, "catalog", "model-policy.json")))
-    rules = "\n".join([
-        "- Load and follow the bound OCI skill first; do not drift into generic cloud advice.",
-        "- This role is for repos or sessions that may be connected to live OCI credentials, CLI profiles, or real environments.",
-        "- Before any live OCI mutation, confirm tenancy, compartment, active principal, exact target resource, expected impact, and explicit human approval.",
-        "- Prefer plan, detect-drift, inspect, read, describe, and rollback evidence before mutation.",
-        "- If approval, identity, target, or rollback posture is ambiguous, stop and explain the blocker.",
-        "- Never ask for secrets, credentials, private keys, tenancy OCIDs, or raw config dumps unless already sanitized and required.",
-        "- Label facts as live evidence, user-provided sanitized evidence, documentation-based, or inference.",
-    ])
-    return f"""name = "{agent['id']}_agent"
-description = "Specialized subagent for {agent['id']}. {agent['summary']}"
-{codex_model_lines}sandbox_mode = "workspace-write"
-
-developer_instructions = \"\"\"
-Load and follow the bound `{agent['id']}` skill first. This agent exists only for that guarded live-OCI role; do not drift into generic cloud advice.
+def codex_instructions(a: dict) -> str:
+    return f"""Load and follow the bound `{a['id']}` skill first. This agent exists only for that guarded live-OCI role; do not drift into generic cloud advice.
 
 Token discipline:
-- Read only SKILL.md first; load references only when the task requires them.
-- Keep answers compact: target, approval status, evidence, action, rollback, verification, open risks.
-- Do not paste long docs, raw tool inventories, raw credential output, or full environment dumps.
+{bullets(CODEX_TOKEN_DISCIPLINE)}
 
-Role focus: {agent['focus']}
+Role focus: {a['focus']}
 
 Safety contract:
-{rules}
-\"\"\"
-
-[[skills.config]]
-path = "skills/oci/{agent['id']}/SKILL.md"
-enabled = true
-
-[metadata]
-author = "github: VincentChuWaiChow"
-"""
+{bullets(CODEX_SAFETY)}"""
 
 
-def kiro_cli_json(agent):
-    body = harness_body(agent)
-    prompt = body.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-    return f'{{"name": "{agent["name"]}", "description": "{agent["summary"]}", "prompt": "{prompt}"}}\n'
+def codex_toml(a: dict) -> str:
+    tables = [
+        f"[[skills.config]]\npath = {y(skill_dir(a) + '/SKILL.md')}\nenabled = true",
+        f"[metadata]\nauthor = {y(AUTHOR)}",
+    ]
+    # This board names its Codex agents `<skill id>_agent` and leads the description with
+    # the role; its Kiro CLI agents carry the display name.
+    return adapter("codex").render(
+        spec(a), instructions=codex_instructions(a), tables=tables, name=f"{a['id']}_agent",
+        description=f"Specialized subagent for {a['id']}. {a['summary']}")
 
 
-def metadata_json(agent):
+def metadata_json(a: dict) -> str:
+    prefix = agent_dir(a)
     return json.dumps({
-        "id": f"{agent['id']}-agent",
-        "name": agent["name"],
+        "id": f"{a['id']}-agent",
+        "name": a["name"],
         "type": "agent",
-        "provider": "oci",
-        "harnesses": ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro"],
-        "summary": agent["summary"],
+        "provider": PROVIDER,
+        "harnesses": AGENT_HARNESSES,
+        "summary": a["summary"],
         "source_type": "original",
-        "official_docs": agent["official_docs"],
-        "security_notes": agent["security_notes"],
-        "last_verified": DATE,
-        "path": f"agents/oci/{agent['id']}-agent",
-        "author": "github: VincentChuWaiChow",
-        "version": "0.1.0",
+        "official_docs": a["official_docs"],
+        "security_notes": a["security_notes"],
+        "last_verified": AGENT_LAST_VERIFIED,
+        "path": prefix,
+        "author": AUTHOR,
+        "version": AGENT_VERSION,
+        "harness_variants": harness_variants(prefix, VARIANT_HARNESSES),
     }, indent=2) + "\n"
 
 
-def skill_md(agent):
-    when_items = "\n".join(f"- {w}" for w in agent["skill_when"])
+# ---------------------------------------------------------------- skill files
+
+
+def skill_md(a: dict) -> str:
+    s, w = a["skill"], wording(a)
+    refs = [(f"{a['name']} Operations", operations_reference(a),
+             "use for current service behavior, common failure modes, hard design rules, "
+             "verification targets, and push-back conditions."), *SKILL_REFERENCES]
+    rules = [r.format(**w) for r in SKILL_LEAN_RULES]
+    minimum = ["the scoped target and evidence level,", w["risks"], "the safest next actions,",
+               "the assumptions or blockers that prevent stronger conclusions."]
     return f"""---
-name: {agent['id']}
-description: {agent['skill_desc']}
+name: {a['id']}
+description: {s['description']}
+allowed-tools: {SKILL_ALLOWED}
 metadata:
-  author: "github: VincentChuWaiChow"
-  version: "0.1.0"
+  author: {y(AUTHOR)}
+  version: {SKILL_VERSION}
+  updated: {y(SKILL_LAST_VERIFIED)}
+  category: {s['category']}
 ---
 
-# {agent['name']}
+# {a['name']}
 
 ## Purpose
 
-Act as the guarded live OCI operator for {agent['id']} work. Insist on preview evidence before execution and treat ambiguous target or approval state as a stop condition.
+Act as a blunt OCI {w['role']} for this domain. Kill unverified readiness claims, {w['broad']}, destructive shortcuts, weak rollback, and source-free operational advice.
 
-## When to use
+Use this skill for:
 
-Use this skill when:
-
-{when_items}
+{bullets(s['uses'])}
 
 ## Lean operating rules
 
-- Prefer OCI CLI (`oci`) official documentation when available; fall back to Oracle Cloud docs and sanitized user evidence.
-- Do not execute a live OCI change until tenancy, compartment, active principal, and resource ownership are explicit.
-- Prefer plan, detect-drift, inspect, read, describe, and rollback evidence before execution.
-- If the request skips preview or rollback design, push back.
-- Never print secrets, API keys, tenancy OCIDs, private key contents, or raw config values. Summarize sanitized evidence only.
-- Load references only when needed.
+{bullets(rules)}
 
 ## References
 
 Load these only when needed:
 
-- [Preflight commands](references/preflight-commands.md) — OCI CLI commands to run before any mutation.
-- [Rollback playbook](references/rollback-playbook.md) — concrete rollback steps for this service.
-- [Permission model](references/permission-model.md) — OCI IAM policy statements and dynamic group guidance.
-- [Official sources](references/official-sources.md) — authoritative OCI documentation links.
+{bullets(f"[{label}](references/{name}) — {note}" for label, name, note in refs)}
 
 ## Response minimum
 
 Return, at minimum:
 
-- confirmed tenancy, compartment, and active principal
-- preflight evidence (plan output, drift result, inspect/read, health check)
-- approval status for the proposed mutation
-- rollback posture or explicit statement of what cannot be rolled back
-- post-action verification steps or refusal reason
+{bullets(minimum)}
 """
 
 
-def skill_metadata_json(agent):
+def skill_metadata_json(a: dict) -> str:
+    s = a["skill"]
     return json.dumps({
-        "id": agent["id"],
-        "name": agent["name"],
+        "id": a["id"],
+        "name": a["name"],
         "type": "skill",
-        "provider": "oci",
-        "harnesses": ["codex", "claude-code", "cursor", "gemini", "kiro", "other"],
-        "summary": agent["skill_desc"],
+        "provider": PROVIDER,
+        "harnesses": SKILL_HARNESSES,
+        "summary": s["description"],
         "source_type": "original",
-        "official_docs": agent["official_docs"],
-        "security_notes": agent["security_notes"],
-        "last_verified": DATE,
-        "path": f"skills/oci/{agent['id']}",
-        "author": "github: VincentChuWaiChow",
-        "version": "0.1.0",
+        "official_docs": s["official_docs"],
+        "security_notes": SKILL_SECURITY_NOTES,
+        "last_verified": SKILL_LAST_VERIFIED,
+        "path": skill_dir(a),
+        "author": AUTHOR,
+        "version": SKILL_VERSION,
     }, indent=2) + "\n"
 
 
-def build():
-    for ag in AGENTS:
-        aid = ag["id"]
-        adir = os.path.join(ROOT, "agents", "oci", f"{aid}-agent")
-        hdir = os.path.join(adir, "harnesses")
-        sdir = os.path.join(ROOT, "skills", "oci", aid)
-        rdir = os.path.join(sdir, "references")
-        os.makedirs(hdir, exist_ok=True)
-        os.makedirs(rdir, exist_ok=True)
+def skill_references(a: dict) -> dict[str, str]:
+    w = wording(a)
+    return {
+        operations_reference(a): a["skill"]["operations_body"],
+        "safety-checklist.md": SAFETY_CHECKLIST.format(**w),
+        "mcp-and-evidence.md": MCP_AND_EVIDENCE,
+        "workflow-and-output.md": WORKFLOW_AND_OUTPUT.format(**w),
+        "official-sources.md": OFFICIAL_SOURCES.format(
+            checked=SKILL_LAST_VERIFIED, docs=bullets(a["skill"]["official_docs"]), **w),
+    }
 
-        print(f"\n[{aid}]")
-        body = harness_body(ag)
 
-        write(os.path.join(adir, "AGENT.md"), agent_md(ag))
-        write(os.path.join(adir, "PERMISSIONS.md"), f"# Permissions: {ag['name']}\n\n{ag['permissions_body']}\n")
-        write(os.path.join(adir, "PREFLIGHT.md"), ag["preflight_body"])
-        write(os.path.join(adir, "ROLLBACK.md"), ag["rollback_body"])
-        write(os.path.join(adir, "metadata.json"), metadata_json(ag))
+# ---------------------------------------------------------------- build
 
-        write(os.path.join(hdir, "claude-code.agent.md"), f"---\nname: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
-        write(os.path.join(hdir, "cursor.agent.md"), f"---\nname: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
-        # Gemini CLI requires a slug `name`; see gemini_harness in gen_python_agents.py.
-        write(os.path.join(hdir, "gemini.agent.md"), f"---\nname: \"{aid}-agent\"\ndisplay_name: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
-        write(os.path.join(hdir, "kiro-ide.agent.md"), f"---\nname: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
-        write(os.path.join(hdir, "copilot.agent.md"), HARNESS_TEMPLATE_COPILOT.format(name=ag["name"], summary=ag["summary"], body=body))
-        write(os.path.join(hdir, "codex.toml"), codex_toml(ag))
-        write(os.path.join(hdir, "kiro-cli.agent.json"), kiro_cli_json(ag))
 
-        write(os.path.join(sdir, "SKILL.md"), skill_md(ag))
-        write(os.path.join(sdir, "metadata.json"), skill_metadata_json(ag))
-        write(os.path.join(rdir, "preflight-commands.md"), f"# Preflight Commands\n\nSee `../../PREFLIGHT.md` in the agent directory for executable commands.\n")
-        write(os.path.join(rdir, "rollback-playbook.md"), f"# Rollback Playbook\n\nSee `../../ROLLBACK.md` in the agent directory for the full rollback playbook.\n")
-        write(os.path.join(rdir, "permission-model.md"), f"# Permission Model\n\nSee `../../PERMISSIONS.md` in the agent directory for OCI IAM policy statements and dynamic group guidance.\n")
-        write(os.path.join(rdir, "official-sources.md"), f"# Official Sources\n\n" + "\n".join(f"- {u}" for u in ag["official_docs"]) + "\n")
+def write(rel: str, content: str) -> None:
+    path = os.path.join(ROOT, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    print(f"  wrote {rel}")
 
+
+def build() -> None:
+    for a in AGENTS:
+        print(f"\n[{a['id']}]")
+        adir, sdir = agent_dir(a), skill_dir(a)
+        write(f"{adir}/AGENT.md", agent_md(a))
+        write(f"{adir}/PERMISSIONS.md", f"# Permissions: {a['name']}\n\n{a['permissions_body']}\n")
+        write(f"{adir}/PREFLIGHT.md", a["preflight_body"])
+        write(f"{adir}/ROLLBACK.md", a["rollback_body"])
+        write(f"{adir}/metadata.json", metadata_json(a))
+        for h in MARKDOWN_HARNESSES:
+            write(f"{adir}/harnesses/{adapter(h).file}", adapter(h).render(spec(a)))
+        write(f"{adir}/harnesses/{adapter('codex').file}", codex_toml(a))
+        write(f"{adir}/harnesses/{adapter('kiro-cli').file}", adapter("kiro-cli").render(spec(a), name=a["name"]))
+        write(f"{sdir}/SKILL.md", skill_md(a))
+        write(f"{sdir}/metadata.json", skill_metadata_json(a))
+        for name, text in skill_references(a).items():
+            write(f"{sdir}/references/{name}", text)
     print("\nOCI live-guard agents + skills generated.")
 
 

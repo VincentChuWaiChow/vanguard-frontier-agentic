@@ -32,7 +32,6 @@ Deterministic: no wall clock, no network. Usage:
 """
 from __future__ import annotations
 
-import dataclasses
 import json
 import re
 import sys
@@ -249,8 +248,7 @@ def render_agent(agent: dict, board: dict, sources: dict[str, dict], existing: d
     files["harnesses/codex.toml"] = with_codex_lines(
         adapter("codex").render(spec, instructions=instructions, tables=tables), kept)
     # This board's Kiro CLI adapter names the agent by its display name, not its id.
-    files["harnesses/kiro-cli.agent.json"] = adapter("kiro-cli").render(
-        dataclasses.replace(spec, id=agent["name"]))
+    files["harnesses/kiro-cli.agent.json"] = adapter("kiro-cli").render(spec, name=agent["name"])
     meta = {
         "id": aid,
         "name": agent["name"],
