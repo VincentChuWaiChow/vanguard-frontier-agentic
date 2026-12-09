@@ -31,7 +31,8 @@ HOME="$S/home" timeout -s KILL 10 tools/vfa-tui/target/debug/vfa-tui --workspace
   --registry "$S/registry.toml" --index-path "$S/i.db" --allow-empty-policy --report summary --format json
 ```
 
-- An empty registry exits 2 unless `--allow-empty-policy` is passed (fail-closed headless semantics).
+- With no policy file under `$HOME/.config/vfa`, the run exits 2 (zero evaluated rules) unless
+  `--allow-empty-policy` is passed (fail-closed headless semantics).
 - Exit 3 means a partial catalog. `--quiet` hides the `[vfa-tui] catalog error:` line that names the cause.
 - Useful perturbations at `catalog/<optional>.json`: `mkfifo`, a dangling symlink, a symlink to an
   outside file, malformed JSON, absent. Always use `timeout -s KILL`, because a hang is a result.
