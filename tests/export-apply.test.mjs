@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
+import { planFileLocation } from "../scripts/export-marketplace-agents.mjs";
 
 // The exporter creates a new agent file under the umask it inherits (0o666 & ~umask, as
 // develop's open() did), and the fixed mode oracles below hold under 022: pin it, so the
@@ -272,7 +273,7 @@ test("apply is a sole mode: help, options, selectors and duplicated modes cannot
 });
 
 test("bounded plan reader rejects malformed, oversized, non-regular, symlink and hard-linked plans", (t) => {
-  for (const kind of ["malformed", "null", "UTF8", "oversize", "directory", "symlink", "parent symlink", "hardlink", "missing"]) {
+  for (const kind of ["malformed", "null", "UTF8", "oversize", "directory", "symlink", "hardlink", "missing"]) {
     const env = setup(t);
     env.preview();
     if (kind === "malformed") fs.writeFileSync(env.planFile, "{bad JSON");
@@ -281,11 +282,117 @@ test("bounded plan reader rejects malformed, oversized, non-regular, symlink and
     if (kind === "oversize") fs.truncateSync(env.planFile, 8 * 1024 * 1024 + 1);
     if (kind === "directory") { fs.unlinkSync(env.planFile); fs.mkdirSync(env.planFile); }
     if (kind === "symlink") { fs.renameSync(env.planFile, env.planFile + ".real"); fs.symlinkSync(env.planFile + ".real", env.planFile); }
-    if (kind === "parent symlink") { const parent = path.dirname(env.planFile); fs.renameSync(parent, parent + ".real"); fs.symlinkSync(parent + ".real", parent, "dir"); }
     if (kind === "hardlink") fs.linkSync(env.planFile, env.planFile + ".alias");
     if (kind === "missing") fs.unlinkSync(env.planFile);
     rejectedWithoutEffects(env);
   }
+});
+
+test("a plan reached through a linked directory is read, as under macOS /tmp; a link put in after that is refused", (t) => {
+  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  // macOS reaches /tmp and /var/folders through links into /private. The plan's directory
+  // is resolved once, as the destination root is (R15.4), so a plan kept there applies.
+  const contract = contracts.find((item) => item.name === "codex");
+  const env = setup(t);
+  const plan = env.preview(contract.args);
+  const plans = path.dirname(env.planFile);
+  const real = `${plans}.real`;
+  fs.renameSync(plans, real);
+  fs.symlinkSync(real, plans, "dir");
+  const expected = expectedFiles(contract, env.target);
+  assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
+  assertFiles(env, expected);
+  // The resolved path is vetted again before the read: right after the plan directory's
+  // identity lstat (the first bigint lstat of the resolved directory), move it aside and put
+  // a link to it in its place. The plan file itself stays where it was.
+  const second = setup(t);
+  second.preview(contract.args);
+  const directory = path.dirname(second.planFile);
+  const moved = `${directory} moved`;
+  const hook = path.join(second.root, "swap-hook.mjs");
+  const swaps = path.join(second.root, "swaps.log");
+  fs.writeFileSync(hook, `import fs from "node:fs";
+const real = fs.lstatSync;
+let swapped = false;
+fs.lstatSync = function (file, ...rest) {
+  const stat = real.call(this, file, ...rest);
+  if (!swapped && file === ${JSON.stringify(directory)} && rest[0]?.bigint) {
+    swapped = true;
+    fs.renameSync(${JSON.stringify(directory)}, ${JSON.stringify(moved)});
+    fs.symlinkSync(${JSON.stringify(moved)}, ${JSON.stringify(directory)});
+    fs.appendFileSync(${JSON.stringify(swaps)}, "swapped\\n");
+  }
+  return stat;
+};
+`);
+  const before = snapshot(second.target);
+  const refused = spawnSync(process.execPath, ["--import", pathToFileURL(hook).href, second.script, "--apply-plan", second.planFile], {
+    cwd: second.root, encoding: "utf8", timeout: 30000,
+  });
+  assert.ifError(refused.error);
+  assert.equal(fs.readFileSync(swaps, "utf8"), "swapped\n", "precondition: the swap happened");
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.equal(refused.stdout, "");
+  assert.equal(refused.stderr, "[vfa] PLAN_INVALID: Cannot validate the approved export plan.\n");
+  assert.deepEqual(snapshot(second.target), before, "nothing written");
+});
+
+test("a plan path that names no file in a directory has no location, a Windows share or drive root included", () => {
+  // Paths as --apply-plan resolves them. A share's basename is its name, and a \\?\ drive
+  // root resolves without its separator, so dirname and basename would name a file inside it.
+  for (const [api, given] of [[path.win32, "\\\\server\\share"], [path.win32, "\\\\server\\share\\"],
+    [path.win32, "C:\\"], [path.win32, "\\\\?\\C:\\"], [path.posix, "/"]]) {
+    assert.equal(planFileLocation(api.resolve(given), api), null, given);
+  }
+  for (const [api, given, directory, name] of [
+    [path.win32, "\\\\server\\share\\approved.json", "\\\\server\\share\\", "approved.json"],
+    [path.win32, "\\\\server\\share\\plans\\approved.json", "\\\\server\\share\\plans", "approved.json"],
+    [path.win32, "C:\\approved.json", "C:\\", "approved.json"],
+    [path.win32, "\\\\?\\C:\\plans\\approved.json", "\\\\?\\C:\\plans", "approved.json"],
+    [path.posix, "/approved.json", "/", "approved.json"],
+    [path.posix, "/plans/approved.json", "/plans", "approved.json"],
+  ]) {
+    assert.deepEqual(planFileLocation(api.resolve(given), api), { directory, name }, given);
+  }
+});
+
+test("a plan file replaced by a FIFO after its check is refused at once, not waited on", (t) => {
+  if (process.platform === "win32") return t.skip("named pipes at a file path are a POSIX mkfifo(3) behavior");
+  const env = setup(t);
+  env.preview();
+  // Right after checkPath's lstat of the plan file (the first bigint lstat of that path),
+  // move the plan aside and make a FIFO in its place. A blocking open of a FIFO with no
+  // writer never returns, so the short timeout turns a hang into a killed child.
+  const planFile = path.join(fs.realpathSync(path.dirname(env.planFile)), path.basename(env.planFile));
+  const hook = path.join(env.root, "fifo-hook.mjs");
+  const swaps = path.join(env.root, "swaps.log");
+  fs.writeFileSync(hook, `import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+const real = fs.lstatSync;
+let swapped = false;
+fs.lstatSync = function (file, ...rest) {
+  const stat = real.call(this, file, ...rest);
+  if (!swapped && file === ${JSON.stringify(planFile)} && rest[0]?.bigint) {
+    swapped = true;
+    fs.renameSync(${JSON.stringify(planFile)}, ${JSON.stringify(`${planFile} aside`)});
+    execFileSync("mkfifo", [${JSON.stringify(planFile)}]);
+    fs.appendFileSync(${JSON.stringify(swaps)}, "swapped\\n");
+  }
+  return stat;
+};
+`);
+  const before = snapshot(env.target);
+  const refused = spawnSync(process.execPath, ["--import", pathToFileURL(hook).href, env.script, "--apply-plan", env.planFile], {
+    cwd: env.root, encoding: "utf8", timeout: 10000,
+  });
+  // Unlinking the FIFO does not open it, so nothing here can wait on it.
+  fs.rmSync(planFile, { force: true });
+  assert.ifError(refused.error);
+  assert.equal(fs.readFileSync(swaps, "utf8"), "swapped\n", "precondition: the FIFO was made");
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.equal(refused.stdout, "");
+  assert.equal(refused.stderr, "[vfa] PLAN_INVALID: Plan identity changed while opening.\n");
+  assert.deepEqual(snapshot(env.target), before, "nothing written");
 });
 
 test("real failure after one successful write reports uncertain current effects without rollback or invented outcomes", (t) => {

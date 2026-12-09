@@ -122,8 +122,9 @@ function destinationRefusals(targetRoot, kind, skillDir = null) {
 // /tmp and /var/folders are links into /private) is followed once, here, and every
 // destination, plan field and message names the canonical root. checkPath then vets the
 // result: no link remains in it by construction, so one inserted since is still refused,
-// and below the root every link is refused as before.
-function resolveDestinationRoot(requested) {
+// and below the root every link is refused as before. The approved plan's directory is
+// resolved the same way, with its own label (readApprovedPlan).
+function resolveDestinationRoot(requested, label = "use destination root") {
   const absolute = path.resolve(requested);
   const { root } = path.parse(absolute);
   const parts = absolute.slice(root.length).split(path.sep).filter(Boolean);
@@ -144,7 +145,7 @@ function resolveDestinationRoot(requested) {
   try { reached = fs.statSync(prefix, { bigint: true }); }
   catch (error) {
     const detail = { ENOENT: "is a dangling symbolic link (its target does not exist)", ELOOP: "is a symbolic link loop", ENOTDIR: "is a symbolic link through a non-directory" }[error.code];
-    if (detail) throw new Error(`Refusing to use destination root: '${prefix}' ${detail}. Remove or fix the symlink and retry.`);
+    if (detail) throw new Error(`Refusing to ${label}: '${prefix}' ${detail}. Remove or fix the symlink and retry.`);
     throw error;
   }
   // fs.realpathSync reads each link's target as UTF-8 text, so a target name that is not
@@ -158,7 +159,7 @@ function resolveDestinationRoot(requested) {
     named = fs.lstatSync(resolved, { bigint: true });
   } catch { /* refused below */ }
   if (named === null || named.dev !== reached.dev || named.ino !== reached.ino) {
-    throw new Error(`Refusing to use destination root: '${prefix}' leads to a directory whose path cannot be ` +
+    throw new Error(`Refusing to ${label}: '${prefix}' leads to a directory whose path cannot be ` +
       "spelled as UTF-8 text, or it changed while it was resolved. Rename that directory or retry.");
   }
   return path.join(resolved, ...parts.slice(existing));
@@ -1587,11 +1588,31 @@ function approvedCreateMode(plan) {
   return modes.size === 1 ? [...modes][0] : undefined;
 }
 
+// The directory and the name of a plan file's absolute path, or null when the path names no
+// file in a directory: a filesystem root, or on Windows a share (\\server\share), whose
+// basename is the share's name, so dirname and basename would name a file inside the share.
+// The path module is a parameter so that the Windows rule is tested on every platform.
+export function planFileLocation(absolute, api = path) {
+  const directory = api.dirname(absolute);
+  const name = api.basename(absolute);
+  return name !== "" && api.join(directory, name) === absolute ? { directory, name } : null;
+}
+
 function readApprovedPlan(file) {
-  const before = checkPath(file, "file", "read approved plan");
+  // parseArgs made the path absolute as text (path.resolve), so a ".." in it is applied to
+  // the text, as it is for --repo. The links in its directory's path (on macOS /tmp and
+  // /var/folders are links into /private) are then followed once, here, as the destination
+  // root's are (R15.4). checkPath refuses any link it finds in the result, so a link put in
+  // before it looks is refused; a same-user race after that is out of scope, as it is for
+  // every path checkPath vets. The plan file is opened without following a link or waiting
+  // for a FIFO's writer, and must be the regular, non-aliased file checkPath saw.
+  const location = planFileLocation(path.resolve(file));
+  planCheck(location !== null, "Plan must be a regular, non-aliased file.");
+  const resolved = path.join(resolveDestinationRoot(location.directory, "read approved plan"), location.name);
+  const before = checkPath(resolved, "file", "read approved plan");
   planCheck(before.exists && before.identity.links === "1", "Plan must be a regular, non-aliased file.");
   if (Number(before.identity.size) > MAX_PLAN_BYTES) throw applyError("PLAN_LIMIT", "Approved plan exceeds 8 MiB.");
-  const descriptor = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  const descriptor = openVetted(resolved, "read approved plan");
   try {
     const stat = fs.fstatSync(descriptor, { bigint: true });
     planCheck(stat.isFile() && stat.nlink === 1n && canonicalJson(identity(stat)) === canonicalJson(before.identity), "Plan identity changed while opening.");

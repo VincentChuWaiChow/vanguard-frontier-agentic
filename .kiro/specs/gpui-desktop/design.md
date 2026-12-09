@@ -308,7 +308,13 @@ Prepare sequence:
    request is rejected, never silently replanned then executed under old approval.
 5. Commit the confirmation/start event and invoke apply exactly once for its
    operation ID. Node verifies plan schema/digest and recomputes the authoritative
-   current plan before the first write; mismatch rejects without writing.
+   current plan before the first write; mismatch rejects without writing. Node
+   reads the plan file through the links in its directory's path, resolved once
+   as the destination root is (R15.4; on macOS `/tmp` and `/var/folders` are such
+   links), after making the path absolute as text, so a `..` in it is applied to
+   the text, as for `--repo`. It refuses a path that names no file in a directory
+   (a root, or on Windows a share), and a plan file that is a link, a hard-linked
+   alias or not a regular file; it never waits on a FIFO.
 
 Before each file write Node verifies relevant source/destination state, uses the
 verified final rendered bytes, and stops on detected changes. Apply emits ordered file
