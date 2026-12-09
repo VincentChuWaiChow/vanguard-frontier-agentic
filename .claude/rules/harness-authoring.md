@@ -59,8 +59,9 @@ never add a baseline entry to go green.
 - Supply id, name, summary and body, and render through `adapter(harness).render(...)` from
   `scripts/lib/harness_base.py`; spell no grant of your own, in Python or any other script
   (HR-BASE). Moving a legacy generator onto the base must leave `agents/` and `skills/`
-  byte-identical. HR-BASE scans source, so passing it proves nothing about the output:
-  HR-GRANT, which parses every shipped adapter, is the check that holds.
+  byte-identical. HR-BASE scans source, so passing it proves nothing about the output.
+  HR-GRANT, which checks every shipped `static-review` adapter, is the check that holds;
+  for a runtime agent's grant, only review holds.
 
 ## When you review
 

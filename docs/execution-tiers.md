@@ -249,8 +249,9 @@ it agrees with the agent's declared tier:
 1. **An agent that declares a tier must carry an explicit `tools:` block.** Omitting the
    block is not "no permissions" — it inherits every tool the harness offers, which is an
    implicit grant strictly wider than any tier allows.
-2. **`static-review` must never carry an execution tool** (`execute/*`,
-   `run_terminal_command`). It reads source; it never runs anything. Tools that only
+2. **`static-review` must never carry an execution tool** (`execute/*`, `execute` and its
+   documented aliases `shell`, `Bash` and `powershell`, `run_terminal_command`, `runCommands`,
+   `terminal`, or `*`, all matched in any case). It reads source; it never runs anything. Tools that only
    *read* terminal state (`read/terminalLastCommand`, `read/terminalSelection`) are not
    execution and are permitted.
 3. **`read-only-runtime` must not carry an execution tool either**, unless the agent is on

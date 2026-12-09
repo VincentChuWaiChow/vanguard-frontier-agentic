@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import importlib.util
 import json
 import os
@@ -140,6 +139,9 @@ class Grants(Synthetic):
             ("copilot.agent.md", FM.format('tools:\n  - "Read"\n', ""), "tool:Read"),
             ("copilot.agent.md", FM.format('tools:\n  - "*"\n', ""), "tool:*"),
             ("copilot.agent.md", FM.format('tools:\n  - "read"\nmcp-servers: {}\n', ""),
+             "key:mcp-servers"),
+            # Copilot CLI's marketplace install loads claude-code adapters, not copilot ones.
+            ("claude-code.agent.md", FM.format("tools: Read, Grep\nmcp-servers: {}\n", ""),
              "key:mcp-servers"),
         ]
         for fname, text, code in cases:
@@ -443,6 +445,18 @@ class GeneratorBase(Synthetic):
                     head + line + 'adapter("codex")\n'))
         self.assertIn("base:not-rendering", VHR.generator_problems(
             'import harness_base as hb\nhb.adapter = print\nhb.adapter("codex")\n'))
+        for name, src in {
+                "patch, then import the name": "import harness_base as hb\nhb.adapter = print\n"
+                                               "from harness_base import adapter\n",
+                "globals()": "from harness_base import adapter\nglobals()['adapter'] = print\n",
+                "exec": "from harness_base import adapter\nexec('adapter = print')\n",
+                "sys.modules": "import sys\nfrom harness_base import adapter\n"
+                               "sys.modules['harness_base'].adapter = print\n",
+                "setattr on an expression": "import harness_base\nfrom harness_base import "
+                                            "adapter\nsetattr(harness_base.x, 'a', 1)\n"}.items():
+            with self.subTest(name):
+                self.assertIn("base:not-rendering", VHR.generator_problems(
+                    src + 'adapter("codex")\n'))
         self.assertIn("base:not-imported", VHR.generator_problems(
             'from evil.harness_base import adapter\nadapter("codex")\n'))
 
@@ -711,16 +725,15 @@ class RuleSync(unittest.TestCase):
         self.assertEqual(VHR.rule_sync_problems(), [])
 
     def test_the_rule_is_internal_not_shipped(self):
-        # package.json `files` is an allowlist: no entry, as npm reads it (a leading or
-        # trailing slash, a glob, the directory itself), may cover the rule file.
+        # Ask npm itself: whatever spelling a package.json `files` entry uses ("./.claude",
+        # "x/../.claude", a trailing space), the packed file list is the ground truth.
         rel = VHR.RULE_FILE.relative_to(VHR.REPO)
         self.assertEqual(rel.parts[:2], (".claude", "rules"))
-        targets = [rel.as_posix(), *(p.as_posix() for p in rel.parents if p != Path("."))]
-        shipped = json.loads((ROOT / "package.json").read_text())["files"]
-        covering = [f for f in shipped
-                    if any(fnmatch.fnmatchcase(t, f.strip("/")) for t in targets)
-                    or f.strip("/") in ("", "*", "**", ".*")]
-        self.assertEqual(covering, [])
+        packed = subprocess.run(["npm", "pack", "--dry-run", "--json", "--ignore-scripts"],
+                                cwd=ROOT, capture_output=True, text=True, check=True)
+        files = {f["path"] for f in json.loads(packed.stdout)[0]["files"]}
+        self.assertTrue(files, "npm pack listed no files")
+        self.assertEqual(sorted(f for f in files if f.startswith(".claude/")), [])
 
     def test_a_missing_or_invented_id_is_reported(self):
         tmp = self._variant("(HR-DISPATCH)", "(HR-WISHFUL)")
@@ -743,19 +756,39 @@ class RuleSync(unittest.TestCase):
             "nothing else"])
 
     def test_globs_match_like_claude_code_on_every_python(self):
-        files = ["agents/a/metadata.json", "scripts/gen_x.py", "scripts/lib/y.mjs"]
+        # Semantics from code.claude.com/docs/en/memory: `*.md` matches at any depth, `/*.md`
+        # only at the root, and braces expand (nested too) before the glob is read.
+        files = ["agents/a/metadata.json", "scripts/gen_x.py", "scripts/lib/y.mjs",
+                 "README.md", "docs/guide.md", ".claude/skills/s/SKILL.md"]
         for glob, hit in {"agents/**": True, "scripts/*.py": True, "scripts/*.mjs": False,
                           "scripts/**/*.mjs": True, "scripts/gen_*.{py,mjs}": True,
-                          "skills/**": False}.items():
+                          "skills/**": False, "*.md": True, "guide.md": True,
+                          "/guide.md": False, "/*.md": True, "**/SKILL.md": True,
+                          "{agents,skills}/**": True, "scripts/{lib/{z,y},q}.mjs": True,
+                          "scripts/{gen_*,none}.py": True, "a{b": False, "*.{md}": False,
+                          "scripts/?en_x.py": True, "scripts/*/y.mjs": True,
+                          "scripts/*.mjs/": False}.items():
             with self.subTest(glob):
-                self.assertEqual(any(VHR._glob_regex(glob).match(f) for f in files), hit)
+                self.assertEqual(VHR.glob_problems(glob, files) == [], hit)
 
-    def test_globs_must_stay_inside_the_repository(self):
-        for glob in ("/etc/passwd", "../outside/*"):
+    def test_globs_outside_the_modelled_subset_say_why(self):
+        files = ["agents/a/metadata.json", "tests/x.py"]
+        for glob, reason in {"../outside/*": "must stay inside the repository",
+                             "./agents/**": "must stay inside the repository",
+                             "agents/./a/*": "must stay inside the repository",
+                             "{agents,..}/**": "must stay inside the repository",
+                             "tests**.py": "`**` inside a segment",
+                             "agents/[ab]/*": "bracket expression",
+                             "agents\\a/*": "bracket expression or a backslash",
+                             "/etc/passwd": "matches no file"}.items():
             with self.subTest(glob):
-                tmp = self._variant('"agents/**"', repr(glob).replace("'", '"'))
-                self.assertIn("must stay inside the repository",
-                              " ".join(VHR.rule_sync_problems(tmp)))
+                tmp = self._variant('"agents/**"', json.dumps(glob))
+                self.assertIn(reason, " ".join(VHR.rule_sync_problems(tmp, files=files)))
+
+    def test_only_tracked_or_unignored_files_count(self):
+        files = VHR.repo_files()
+        self.assertIn("package.json", files)
+        self.assertFalse([f for f in files if f.startswith(("node_modules/", ".git/"))])
 
     def test_bom_malformed_yaml_and_uncited_comments_are_reported(self):
         tmp = VHR.RULE_FILE.parent / ".tmp-rule-sync.md"

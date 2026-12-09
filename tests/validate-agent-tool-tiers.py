@@ -82,7 +82,8 @@ EXEC_ALLOWLIST = {
 
 # Tools that reach the network. T0 (static review) is defined as "No network egress"
 # in docs/execution-tiers.md, so a synthesized default must not include these.
-NETWORK_TOOLS = {"web/fetch", "web/githubRepo", "fetch"}
+# Matched case-insensitively, with Copilot's documented `web` alias and its members.
+NETWORK_TOOLS = {"web/fetch", "web/githubrepo", "fetch", "web", "websearch", "webfetch"}
 
 # The default grant SYNTHESIZED when an adapter has no block at all. It is deliberately
 # the narrowest useful set and contains no network and no execution tool, for either
@@ -242,7 +243,7 @@ def main() -> int:
         # "No network egress"). Reported, not failed: ~260 static-review agents across
         # the catalog already declare web/fetch deliberately, and revoking that is a
         # contract decision for those boards, not a side effect of this gate.
-        if tier == "static-review" and tools and any(t in NETWORK_TOOLS for t in tools):
+        if tier == "static-review" and tools and any(t.lower() in NETWORK_TOOLS for t in tools):
             network_grants += 1
 
         # Rule 1 — a declared tier requires an explicit grant.

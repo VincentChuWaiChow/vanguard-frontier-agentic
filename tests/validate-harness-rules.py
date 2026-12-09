@@ -67,6 +67,7 @@ import ast
 import json
 import os
 import re
+import subprocess
 import sys
 import tomllib
 import warnings
@@ -149,43 +150,85 @@ RULE_FILE = REPO / ".claude" / "rules" / "harness-authoring.md"
 RULES_DOC = REPO / "docs" / "harness-authoring-rules.md"
 DOC_RULE_ID = re.compile(r"^\| (HR-[A-Z-]+) \||\*\*(HR-[A-Z-]+)\*\*", re.M)
 CITED_RULE_ID = re.compile(r"\bHR-[A-Z]+(?:-[A-Z]+)*\b")
-SKIP_DIRS = frozenset({".git", "node_modules", "target", "_site", "__pycache__"})
 
 
 def _family(rule_id: str) -> str:
     return "HR-GRANT" if rule_id.startswith("HR-GRANT") else rule_id
 
 
-def _glob_regex(pattern: str) -> re.Pattern:
-    """A `paths` glob as Claude Code reads it: `**` spans directories, `*` and `?` stay
-    within one, `{a,b}` is an alternation. Python's own glob differs across versions."""
-    out, i = [], 0
-    while i < len(pattern):
-        if pattern.startswith("**/", i):
-            out.append("(?:.*/)?"); i += 3
-        elif pattern.startswith("**", i):
-            out.append(".*"); i += 2
-        elif pattern[i] == "*":
-            out.append("[^/]*"); i += 1
-        elif pattern[i] == "?":
-            out.append("[^/]"); i += 1
-        elif pattern[i] == "{" and "}" in pattern[i:]:
-            end = pattern.index("}", i)
-            out.append("(?:" + "|".join(re.escape(a) for a in pattern[i + 1:end].split(","))
-                       + ")"); i = end + 1
-        else:
-            out.append(re.escape(pattern[i])); i += 1
+def _expand_braces(pattern: str) -> list[str]:
+    """`{a,b}` alternatives, nested or several, as Claude Code documents brace expansion. A
+    brace with no comma at its level, or with no closing brace, stays literal."""
+    depth, start = 0, None
+    for i, ch in enumerate(pattern):
+        if ch == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth == 0:
+                parts, level, last = [], 0, start + 1
+                for j in range(start + 1, i):
+                    level += {"{": 1, "}": -1}.get(pattern[j], 0)
+                    if pattern[j] == "," and level == 0:
+                        parts.append(pattern[last:j]); last = j + 1
+                if not parts:
+                    continue
+                parts.append(pattern[last:i])
+                return [x for part in parts
+                        for x in _expand_braces(pattern[:start] + part + pattern[i + 1:])]
+    return [pattern]
+
+
+def _glob_unsupported(glob: str) -> str | None:
+    """Why one brace-expanded glob is outside the subset this gate models, or None."""
+    if any(c in glob for c in "[]\\"):
+        return "uses a bracket expression or a backslash, which this gate does not model"
+    segments = glob.lstrip("/").split("/")
+    if any(s in (".", "..") for s in segments) or glob.startswith("//"):
+        return "must stay inside the repository (no . or .. segment)"
+    if any("**" in s and s != "**" for s in segments):
+        return "uses `**` inside a segment; write it as a whole segment, as in `dir/**`"
+    if glob.endswith("/") or "" in segments:
+        return "has an empty segment or a trailing /"
+    return None
+
+
+def _glob_regex(glob: str) -> re.Pattern:
+    """One brace-expanded, supported glob as Claude Code's memory docs describe `paths`: a
+    whole-segment `**` spans directories, dot directories too; `*` and `?` stay within one
+    segment; a glob with no `/` matches at any depth (`*.md`); a leading `/` anchors it to
+    the repository root (`/*.md`). Python's own glob differs across versions."""
+    anchored, body = glob.startswith("/"), glob.lstrip("/")
+    out = [] if anchored or "/" in body else ["(?:.*/)?"]
+    for k, seg in enumerate(body.split("/")):
+        last = k == len(body.split("/")) - 1
+        if seg == "**":
+            out.append(".*" if last else "(?:.*/)?")
+            continue
+        out.append("".join("[^/]*" if c == "*" else "[^/]" if c == "?" else re.escape(c)
+                           for c in seg) + ("" if last else "/"))
     return re.compile("".join(out) + r"\Z")
 
 
 def repo_files(repo: Path = REPO) -> list[str]:
-    """Every file in the working tree, as a posix path relative to the repository."""
-    files = []
-    for root, dirs, names in os.walk(repo):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        rel = Path(root).relative_to(repo)
-        files += [(rel / n).as_posix() for n in names]
-    return files
+    """Tracked files plus untracked ones git does not ignore, as posix paths. Ignored build
+    output never counts, so a glob passes or fails on committed data alone."""
+    out = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others",
+                          "--exclude-standard"], capture_output=True, check=True).stdout
+    return sorted({f for f in out.decode("utf-8").split("\0") if f})
+
+
+def glob_problems(glob: str, files: list[str]) -> list[str]:
+    """Problems with one `paths` glob, worded for the HR-RULE line that reports them."""
+    expanded = _expand_braces(glob)
+    for one in expanded:
+        if reason := _glob_unsupported(one):
+            return [f"paths glob {glob!r} {reason}"]
+    if not any(_glob_regex(one).match(f) for one in expanded for f in files):
+        return [f"paths glob {glob!r} matches no file"]
+    return []
 
 
 def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC,
@@ -216,12 +259,7 @@ def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC,
             problems.append(f"HR-RULE {rel}: `paths` must be a non-empty YAML list of globs")
         else:
             files = repo_files() if files is None else files
-            for g in globs:
-                if g.startswith("/") or ".." in g.split("/"):
-                    problems.append(f"HR-RULE {rel}: paths glob {g!r} must stay inside the "
-                                    "repository (no leading / and no ..)")
-                elif not any(_glob_regex(g).match(f) for f in files):
-                    problems.append(f"HR-RULE {rel}: paths glob {g!r} matches no file")
+            problems += [f"HR-RULE {rel}: {p}" for g in globs for p in glob_problems(g, files)]
     # Only a bullet cites a rule: an id in a comment or in prose does not count.
     body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
     bullets = "\n".join(l for l in body.splitlines() if l.lstrip().startswith("- ")
@@ -242,7 +280,8 @@ RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
 # spells an adapter file name from the profiles. It must import harness_base, render
 # through adapter(...), and spell no grant of its own. This is a source scan, so it is a
 # drift check, not a security boundary: a determined author can always hide a grant from
-# it. The boundary is HR-GRANT, which parses every shipped adapter whatever wrote it.
+# it. The boundary is HR-GRANT, which checks every shipped static-review adapter whatever
+# wrote it; a runtime agent's grant is a review item.
 ADAPTER_FILES = tuple(PROFILE_BY_FILE)
 
 
@@ -390,9 +429,14 @@ def _base_bindings(tree: ast.Module) -> tuple[set[str], set[str]]:
     """Names bound to harness_base.adapter, and names bound to the harness_base module.
 
     A name the script binds any other way (def, class, assignment of any shape, loop or
-    with target, walrus, except or match capture, parameter, another import) is dropped,
-    and so is a module alias whose ``adapter`` attribute the script replaces.
+    with target, walrus, except or match capture, parameter, another import) is dropped.
+    A patch of the module's ``adapter`` attribute drops every binding, since a later
+    ``from harness_base import adapter`` picks the patch up, and so does any dynamic
+    rebinding the AST cannot follow: ``globals()``, ``vars()``, ``locals()``, ``exec``,
+    ``eval``, ``__import__``, ``sys.modules`` or ``setattr`` on anything but a name.
     """
+    if _dynamic_rebinding(tree):
+        return set(), set()
     funcs, modules, other = set(), set(), set()
     for n in ast.walk(tree):
         if isinstance(n, ast.ImportFrom):
@@ -422,7 +466,30 @@ def _base_bindings(tree: ast.Module) -> tuple[set[str], set[str]]:
     patched |= {n.args[0].id for n in ast.walk(tree)
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
                 and n.func.id == "setattr" and n.args and isinstance(n.args[0], ast.Name)}
+    if patched & modules:
+        return set(), set()
     return funcs - rebound - other, modules - rebound - other - patched
+
+
+DYNAMIC_CALLS = frozenset({"globals", "vars", "locals", "exec", "eval", "__import__"})
+
+
+def _dynamic_rebinding(tree: ast.Module) -> bool:
+    """True when the script can rebind a name in a way the AST cannot follow."""
+    for n in ast.walk(tree):
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                and n.func.id in DYNAMIC_CALLS):
+            return True
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "setattr"
+                and n.args and not isinstance(n.args[0], ast.Name)):
+            return True
+        if (isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+                and n.attr == "adapter" and not isinstance(n.value, ast.Name)):
+            return True
+        if isinstance(n, ast.Attribute) and n.attr == "modules" and isinstance(
+                n.value, ast.Name) and n.value.id == "sys":
+            return True
+    return False
 
 
 def _grant_key(node: ast.AST) -> bool:
