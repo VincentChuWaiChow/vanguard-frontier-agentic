@@ -66,14 +66,48 @@ function checkPath(file, kind, label) {
   return { exists: true, identity: anchor.identity, anchor, missing: [] };
 }
 
+// Read a file that checkPath vetted through ONE descriptor, and prove with fstat
+// that the descriptor is the vetted inode, unchanged before and after the read.
+// A second lookup by path (readFileSync(file)) can be redirected between check
+// and use by a rename plus a symlink, then renamed back so that a later lstat
+// identity comparison still matches (master 21f6d9e0, CodeQL file-system-race).
+// O_NOFOLLOW makes "not a symlink" a property of the open itself and O_NONBLOCK
+// stops a substituted FIFO from blocking it; both are absent on Windows, where
+// the fstat identity proof still binds the bytes to the vetted inode.
+function readVetted(file, vetted, label, changed) {
+  let descriptor;
+  try {
+    descriptor = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    if (error.code === "ELOOP") throw new Error(`Refusing to ${label}: symbolic link ${file}`);
+    throw error;
+  }
+  try {
+    const opened = fs.fstatSync(descriptor, { bigint: true });
+    if (!opened.isFile() || canonicalJson(identity(opened)) !== canonicalJson(vetted)) throw new Error(`${changed}: ${file}`);
+    const size = Number(opened.size);
+    const buffer = Buffer.alloc(size + 1);
+    let count = 0;
+    for (;;) {
+      const read = fs.readSync(descriptor, buffer, count, buffer.length - count, null);
+      if (read === 0) break;
+      count += read;
+      if (count > size) throw new Error(`${changed}: ${file}`);
+    }
+    const after = fs.fstatSync(descriptor, { bigint: true });
+    if (count !== size || canonicalJson(identity(after)) !== canonicalJson(vetted)) throw new Error(`${changed}: ${file}`);
+    return buffer.subarray(0, count);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
 function readSource(file, input = false) {
   assertWithin(repoRoot, file, "read source");
   const state = checkPath(file, "file", "read source");
   if (!state.exists) throw new Error(`Missing source file: ${file}`);
   if (Number(state.identity.size) > MAX_FILE_BYTES) throw new Error(`PLAN_LIMIT: source file exceeds 64 MiB: ${file}`);
-  const bytes = fs.readFileSync(file);
-  const after = checkPath(file, "file", "read source");
-  if (canonicalJson(state.identity) !== canonicalJson(after.identity)) throw new Error(`Source changed while reading: ${file}`);
+  const bytes = readVetted(file, state.identity, "read source", "Source changed while reading");
   const record = { path: relativePath(repoRoot, file), identity: state.identity, sha256: sha256(bytes) };
   if (input) {
     sourceInputs.set(record.path, record);
@@ -91,9 +125,9 @@ function destinationState(file, skill = false) {
     throw new Error(`Destination collision: aliased hard-link file ${file}`);
   }
   if (state.exists && Number(state.identity.size) > MAX_FILE_BYTES) throw new Error(`PLAN_LIMIT: destination file exceeds 64 MiB: ${file}`);
-  const digest = state.exists ? sha256(fs.readFileSync(file)) : null;
-  const after = checkPath(file, "file", "inspect destination");
-  if (canonicalJson(state.identity) !== canonicalJson(after.identity)) throw new Error(`Destination changed while reading: ${file}`);
+  const digest = state.exists
+    ? sha256(readVetted(file, state.identity, "inspect destination", "Destination changed while reading"))
+    : null;
   return { exists: state.exists, identity: state.identity, sha256: digest };
 }
 

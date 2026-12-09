@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -241,6 +241,53 @@ test("Codex installer preflight refuses a colliding export before any marketplac
   assert.match(blocked.stderr, /Refusing to overwrite existing file without --force/);
   assert.equal(fs.existsSync(log), false, "marketplace must not be touched after a refused preflight");
   assert.deepEqual(snapshot(env.target, true), before);
+});
+
+test("a source swapped for a symlink between its check and its read is refused, not exported", (t) => {
+  if (process.platform === "win32") return t.skip("the swap needs POSIX symlink and rename semantics");
+  const env = setup(t);
+  const source = path.join(env.source, "agents/aws/alpha-agent/claude.md");
+  const secret = path.join(env.root, "outside secret.txt");
+  fs.writeFileSync(secret, "OUTSIDE-SECRET\n");
+  // Replays the race deterministically (master 21f6d9e0): right after the
+  // exporter lstat()s the vetted source, swap it for a symlink to an outside
+  // file; on the next lstat of that path, put the original back first, so a
+  // second path-based identity check sees the vetted file again.
+  const hook = path.join(env.root, "swap-hook.mjs");
+  const swaps = path.join(env.root, "swaps.log");
+  fs.writeFileSync(hook, `import fs from "node:fs";
+const target = ${JSON.stringify(source)};
+const log = ${JSON.stringify(swaps)};
+const real = fs.lstatSync;
+let phase = 0;
+fs.lstatSync = function (file, ...rest) {
+  if (file === target && phase === 1) { fs.unlinkSync(target); fs.renameSync(target + ".vetted", target); fs.appendFileSync(log, "restored\\n"); phase = 2; }
+  const stat = real.call(this, file, ...rest);
+  if (file === target && phase === 0) { fs.renameSync(target, target + ".vetted"); fs.symlinkSync(${JSON.stringify(secret)}, target); fs.appendFileSync(log, "swapped\\n"); phase = 1; }
+  return stat;
+};
+`);
+  // The plan comes first: one won race already puts the outside file's digest
+  // (and, for a preview, its rendering) in front of the user. A real install
+  // re-reads the source before writing, so the attacker must also win again.
+  for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+    if (fs.existsSync(`${source}.vetted`)) {
+      fs.unlinkSync(source);
+      fs.renameSync(`${source}.vetted`, source);
+    }
+    fs.rmSync(swaps, { force: true });
+    const result = spawnSync(process.execPath, ["--import", pathToFileURL(hook).href, env.script,
+      "--platform", "claude", "--agents", "alpha-agent", ...mode, "--repo", env.target], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assert.ifError(result.error);
+    assert.match(fs.readFileSync(swaps, "utf8"), /^swapped\n/, "precondition: the swap happened");
+    assert.notEqual(result.status, 0, `${mode}: ${result.stdout}`);
+    assert.match(result.stderr, /Refusing to read source: symbolic link/);
+    assert.equal(result.stdout.includes("OUTSIDE-SECRET"), false);
+    assert.equal(result.stdout.includes(hash("OUTSIDE-SECRET\n")), false, "no plan records the outside file");
+    assert.equal(fs.existsSync(path.dirname(env.target)), false, "nothing was written");
+  }
 });
 
 test("Codex rendering binds final Unicode destination; binary, CRLF, no-final-newline and executable companions are exact", (t) => {
