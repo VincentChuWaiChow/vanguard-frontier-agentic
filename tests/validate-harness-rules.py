@@ -239,26 +239,42 @@ def glob_problems(glob: str, files: list[str]) -> list[str]:
 
 def rule_link_problems(links: tuple[Path, ...] = RULE_LINKS, target: Path = RULE_FILE,
                        repo: Path = REPO) -> list[str]:
-    """HR-RULE: every harness folder holds a relative symlink to the one rule file, committed
-    as a symlink (git mode 120000), never a copy."""
-    problems = []
+    """HR-RULE: every harness folder holds one relative symlink to the one rule file,
+    tracked in git as a symlink (mode 120000), and no other copy or link of it."""
+    problems, body = [], target.read_bytes() if target.is_file() else None
     for link in links:
         rel = link.relative_to(repo).as_posix()
         want = os.path.relpath(target, link.parent)
+        folder = link.parent
+        if folder.is_symlink():
+            problems.append(f"HR-RULE {rel}: its folder is a symlink; keep the folder real "
+                            "and link the file")
+            continue
         if not link.is_symlink():
             problems.append(
                 f"HR-RULE {rel}: missing" if not link.exists() else
                 f"HR-RULE {rel}: is a regular file, not a symlink to "
                 f"{target.relative_to(repo).as_posix()}; a checkout with core.symlinks=false "
                 "writes links as text files (set core.symlinks true and check out again)")
-            continue
-        if os.readlink(link) != want or link.resolve() != target.resolve():
-            problems.append(f"HR-RULE {rel}: must link to {want!r}, found "
-                            f"{os.readlink(link)!r}")
-        index = subprocess.run(["git", "-C", str(repo), "ls-files", "-s", "--", rel],
-                               capture_output=True, text=True)
-        if index.returncode == 0 and index.stdout and not index.stdout.startswith("120000 "):
-            problems.append(f"HR-RULE {rel}: is committed as a regular file, not a symlink")
+        else:
+            if os.readlink(link) != want or link.resolve() != target.resolve():
+                problems.append(f"HR-RULE {rel}: must link to {want!r}, found "
+                                f"{os.readlink(link)!r}")
+            index = subprocess.run(["git", "-C", str(repo), "ls-files", "-s", "--", rel],
+                                   capture_output=True, text=True)
+            if index.returncode == 0 and not index.stdout:
+                problems.append(f"HR-RULE {rel}: is not tracked by git; add the link")
+            elif index.returncode == 0 and not index.stdout.startswith("120000 "):
+                problems.append(f"HR-RULE {rel}: is tracked in git as a regular file, not a "
+                                "symlink")
+        for other in sorted(folder.iterdir()) if folder.is_dir() else []:
+            if other == link:
+                continue
+            same = (other.resolve() == target.resolve() if other.is_symlink() else
+                    other.is_file() and body is not None and other.read_bytes() == body)
+            if same:
+                problems.append(f"HR-RULE {other.relative_to(repo).as_posix()}: a second copy "
+                                f"or link of the rule; keep only {rel}")
     return problems
 
 

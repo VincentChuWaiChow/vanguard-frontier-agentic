@@ -19,11 +19,12 @@ paths:
 This file is written once, here in `.agents/rules/`; `.claude/rules/` and `.codex/rules/`
 hold symlinks to it, never copies. Claude Code loads it through its link when it reads,
 writes or edits a path listed above (`paths:` scoping). Codex reads `.codex/rules/` only for
-execpolicy `*.rules` files, so it reaches this file through `AGENTS.md` and `CLAUDE.md`. Follow it whenever you create or change an agent, a
-skill, a board generator or a harness fact in this repository, whichever harness you run
-in. Each line cites the rules in `docs/harness-authoring-rules.md` that hold its evidence
-and say how each is enforced. Run `npm run validate:harness-rules` before you finish, and
-never add a baseline entry to go green.
+execpolicy `*.rules` files, so it reaches this file through `AGENTS.md` and `CLAUDE.md`.
+Follow it whenever you create or change an agent, a skill, a board generator or a harness
+fact in this repository, whichever harness you run in. Each line cites the rules in
+`docs/harness-authoring-rules.md` that hold its evidence and say how each is enforced. Run
+`npm run validate:harness-rules` before you finish, and never add a baseline entry to go
+green.
 
 ## Every role
 

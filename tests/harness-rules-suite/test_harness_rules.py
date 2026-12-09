@@ -858,6 +858,31 @@ class RuleLinks(unittest.TestCase):
             "HR-RULE .codex/rules/r.md: missing"])
 
 
+    def test_a_second_copy_or_link_is_reported(self):
+        (self.repo / ".claude" / "rules" / "other.md").write_text("rule\n")
+        (self.repo / ".codex" / "rules" / "r.rules").symlink_to("../../.agents/rules/r.md")
+        (self.repo / ".codex" / "rules" / "unrelated.rules").write_text("prefix_rule()\n")
+        self.assertEqual(self.problems(), [
+            "HR-RULE .claude/rules/other.md: a second copy or link of the rule; keep only " +
+            ".claude/rules/r.md",
+            "HR-RULE .codex/rules/r.rules: a second copy or link of the rule; keep only " +
+            ".codex/rules/r.md"])
+
+    def test_a_linked_folder_is_reported_as_such(self):
+        folder = self.repo / ".claude" / "rules"
+        shutil.rmtree(folder)
+        folder.symlink_to("../.agents/rules")
+        self.assertEqual(self.problems(), [
+            "HR-RULE .claude/rules/r.md: its folder is a symlink; keep the folder real and " +
+            "link the file"])
+
+    def test_an_untracked_link_is_reported(self):
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "add", ".agents", ".codex"], check=True)
+        self.assertEqual(self.problems(), [
+            "HR-RULE .claude/rules/r.md: is not tracked by git; add the link"])
+
+
 class RealBaseline(unittest.TestCase):
     def test_baseline_is_canonical(self):
         text = VHR.BASELINE.read_text(encoding="utf-8")
