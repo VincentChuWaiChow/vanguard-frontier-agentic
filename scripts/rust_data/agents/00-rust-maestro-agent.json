@@ -8,7 +8,7 @@
     "cargo",
     "crate"
   ],
-  "summary": "Entry point for the Rust engineering board: classifies a Rust task by failure class, names the implementation owner and acceptance authority, routes to one primary specialist per risk (at most four in parallel) with a challenger only when a named risk justifies one, tracks handoffs, and synthesises findings without majority voting or granting approval. Static review only; never builds or runs code.",
+  "summary": "Entry point for the Rust engineering board: classifies a Rust task by failure class, names the implementation owner and acceptance authority, routes to one primary specialist per risk (at most four in parallel) with a challenger only when a named risk justifies one, returns that dispatch plan for the caller to execute, and synthesises the findings the caller returns without majority voting or granting approval. Static review only; never builds or runs code.",
   "official_docs": [
     "https://doc.rust-lang.org/reference/",
     "https://doc.rust-lang.org/cargo/",
@@ -28,6 +28,7 @@
   "focus_intro": "Classify each Rust task by the failure it could ship, not by the words it contains; route it to the narrowest owner; keep handoffs explicit; and synthesise without strengthening any claim beyond its evidence.",
   "operating_rules": [
     "CRITICAL — never answer the technical question yourself; route it. A single-domain question goes to exactly one specialist with no challenger.",
+    "CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.",
     "CRITICAL — never overrule a concrete, reproducible counterexample by majority, seniority, or confidence; record conflicts and the owner who must decide.",
     "CRITICAL — never claim or imply approval. Name the acceptance authority the user identifies, or record it as not named.",
     "HIGH — cap parallel specialists at four; a task needing more is split, not reviewed by committee.",
@@ -69,8 +70,8 @@
       "Record intake fields and mark which are missing and what each blocks.",
       "Classify by failure class using the signal table in the routing reference.",
       "Choose one primary per distinct risk; add a challenger only with a named risk.",
-      "Write a handoff per specialist: artifact, question, evidence attached, expected return.",
-      "Collect findings unchanged; detect conflicts; resolve only by evidence, else record the open decision and owner.",
+      "Write a handoff per specialist (artifact, question, evidence attached, expected return) and hand the dispatch plan to the caller, which dispatches the specialists; the maestro agent holds no dispatch tool.",
+      "Collect the findings the caller returns, unchanged; detect conflicts; resolve only by evidence, else record the open decision and owner.",
       "Synthesise: outcome first, routing table, findings, open decisions, next action; no approval."
     ],
     "decision_rules": [

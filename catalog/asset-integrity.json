@@ -34,7 +34,7 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "e7652c8710b57ddf616463b0f75e6d65fc951de65c958a37846861f8c64be92f",
+      "aggregate_sha256": "0c5cbf3c167870958e42ecec158baed68117eacf26caf3f1f24eec1b957034da",
       "files": [
         {
           "path": "agents/AGENTS.md",
@@ -30338,13 +30338,13 @@
         },
         {
           "path": "agents/rust/rust-application-security-agent/AGENT.md",
-          "sha256": "13eec5db701f4334db228f55a7e234bcc318b15ba5d89604d8bf984b6b89b819",
-          "bytes": 8993
+          "sha256": "830f1e8b6aed28ae20e57b16e62ca3f3a9dcba2f16f3f9da49906f74e3a52b3f",
+          "bytes": 9166
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/claude-code.agent.md",
-          "sha256": "5b02c840c83df696cbcf283dd06b0de8c3a2023febff4a1bc9ffb1f21ce5f35f",
-          "bytes": 8394
+          "sha256": "5c2fe51d10e88af6f4e994dead7cfa7575ee3521dac6a92715ed987cf0df369f",
+          "bytes": 8567
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/codex.toml",
@@ -30353,28 +30353,28 @@
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/copilot.agent.md",
-          "sha256": "9ef2ae3417ec7e3ac6bdaed8b3b46907bd1eaac54f08aa924a8edaf52f3269ec",
-          "bytes": 8474
+          "sha256": "7b0494ff70568f4f231a2bd1f824ef9f40479e6325dabd13de8e61d4d1138d58",
+          "bytes": 8647
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/cursor.agent.md",
-          "sha256": "3a8a7c2d65e067538dcf025766b487f40cffc56956d61eb3045816f8eb2ed994",
-          "bytes": 8383
+          "sha256": "c7131492fd8f210368f6cbd940ca58b2f12693f88eddc739743e0402de49c2ce",
+          "bytes": 8556
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/gemini.agent.md",
-          "sha256": "f25dba39749f7754f3d7b3b9af234e11eb3438204a075c50e6655e5ddc8ef782",
-          "bytes": 8503
+          "sha256": "98a8a5e117508351a48efa52ede7ba6512c9bd4c522eae49baded4d3a73507dd",
+          "bytes": 8676
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "a07a37a025fced8c917d814f513aafe1471f15e230009670af74d52c3db4ddbd",
-          "bytes": 8492
+          "sha256": "8fa2b43ea60b4b53b0e2ead96aa36ddf0f304ea3563f715a3487e5a047c2a927",
+          "bytes": 8667
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "6ff3fbb195ac80eb184b135024a0cbae104565911c4a4a5e06eeb43aa018c572",
-          "bytes": 8386
+          "sha256": "99c26b3ecd784559e4c503ca6b91a5bb9ee440f716ed068866b956cabf091920",
+          "bytes": 8559
         },
         {
           "path": "agents/rust/rust-application-security-agent/metadata.json",
@@ -30383,13 +30383,13 @@
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/AGENT.md",
-          "sha256": "f304703d01b0c66852812b83ff054aef2418a19ce912e4d114adac40c20383fb",
-          "bytes": 9583
+          "sha256": "41e803c3edde14fc503cbe27ca3af59cd7f1ca1e5349930e0870d361d9d9d3e7",
+          "bytes": 9756
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/claude-code.agent.md",
-          "sha256": "20d8b4b948a161461a59f48f494d568a310f16dfb43d3a258f3c064e4adc805f",
-          "bytes": 8982
+          "sha256": "035825be55f3ce9c452327c48d4301cd17e0461fd7a9ff8c7deec2ce08f78951",
+          "bytes": 9155
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/codex.toml",
@@ -30398,28 +30398,28 @@
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/copilot.agent.md",
-          "sha256": "084709487ed40332bd82ee3216f60af9350d4b080a2f49b569117b5bf049a1de",
-          "bytes": 9062
+          "sha256": "5e62972e2d26b3509f0115081f40931ad39f7d9c1b3061ee1191ebbf2a7997eb",
+          "bytes": 9235
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/cursor.agent.md",
-          "sha256": "e048176bc59b2e5b4def0f3528d5ee70468f80420ed94e619c746786ca63db42",
-          "bytes": 8971
+          "sha256": "b367e6acc4acaeb3820f63dfcd49940285db1fa8cb18c92c3c5e97e7bb227d0f",
+          "bytes": 9144
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/gemini.agent.md",
-          "sha256": "31df217d3f0a3a4b79d3f064579e916c03591489d67f049045aa3f77018aebc1",
-          "bytes": 9093
+          "sha256": "9bd7eb39310eeef14980c1e5ad300ac7abe2f93c7ae6f91fc2452657865c2fd5",
+          "bytes": 9266
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "dc76b9e61a324903721454d7915726eaa9464f9f19ba70634691a238425fca3c",
-          "bytes": 9075
+          "sha256": "41cf5b6903fe9820128a8d38920402a3569a810f3eb991eb22f3dc38a17f0f97",
+          "bytes": 9250
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "5438d81eeadce3563a61716f54595ab93d44fb14ff62a6c083f1b3f790f6f992",
-          "bytes": 8974
+          "sha256": "d541f5f12ff9f92344a94ae5e968014a24bdcb8d2b4b7228af8f66b3aad8fba3",
+          "bytes": 9147
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/metadata.json",
@@ -30428,13 +30428,13 @@
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/AGENT.md",
-          "sha256": "961db27d4c2a748273c05db29d01317b0f2c7e098a4877b75286524d348bc006",
-          "bytes": 9331
+          "sha256": "82cc29bded049b9b4d03982508d6147f64c78746b5db3a35194d3f51079af32b",
+          "bytes": 9504
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/claude-code.agent.md",
-          "sha256": "1797c7563f3790e5f4819a58aa704883af5e4ffd16f7276eb5fb1ebf794e887b",
-          "bytes": 8735
+          "sha256": "06207f2ea4863721769e31e07da42fe54e69a722fc3a2b0868994af0433cb613",
+          "bytes": 8908
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/codex.toml",
@@ -30443,28 +30443,28 @@
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/copilot.agent.md",
-          "sha256": "e2363575e66963fa1b2db08153e1964bfe3d37f55934acc4e2d08d76275499d0",
-          "bytes": 8815
+          "sha256": "9e4ceb11ef6420a605f96bff8930ba2a0f92757ac912b09e800db2267924eeb0",
+          "bytes": 8988
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/cursor.agent.md",
-          "sha256": "f62ac970634037f832231da636a7d8d8dda4a63bfcda6cfcf55b0cbe9e211cf7",
-          "bytes": 8724
+          "sha256": "fbccc301f0e1366c9505fc99bcce90b9bfab74e69061765cadf3f975dfbf2e73",
+          "bytes": 8897
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/gemini.agent.md",
-          "sha256": "2bf90571736e0ed041cd7ff0b841a042627ed50b425aec526f978b5cfe03c555",
-          "bytes": 8841
+          "sha256": "96a49839cfd2490f3b30567fdbdf5a8892f68c995b26a6649ad1f213b916863e",
+          "bytes": 9014
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "bb56637a9452f33d70c95bf5fd9b1b57bde1bcf9e31536e0d0538e8623c10479",
-          "bytes": 8830
+          "sha256": "fe978793a09f923dcd3257ba36a749944bc20af21010fbed52fbdf8a7e568241",
+          "bytes": 9005
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "a142b6b4845c2df556bfeac18e2a0286dc8486f1a6879e29e050abcd6dc017e8",
-          "bytes": 8727
+          "sha256": "832f0dd8642504352ccf8754ade279066717c0eb642b1c8257e54cd3d6da62d0",
+          "bytes": 8900
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/metadata.json",
@@ -30473,13 +30473,13 @@
         },
         {
           "path": "agents/rust/rust-build-release-agent/AGENT.md",
-          "sha256": "dca90131a18ce34480a6522709e2506be2b40e3f442284f919884aeed569292a",
-          "bytes": 8977
+          "sha256": "4d1dfa1d87eef6bee02e836eda8d44be3988f6939ac3b3874323b52011a1eea8",
+          "bytes": 9150
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/claude-code.agent.md",
-          "sha256": "21955c49bb37da5551fc021ab187f7a525e23172b889f65499f3654b95e5c0f4",
-          "bytes": 8385
+          "sha256": "f0fac3ee43a0d9e250f84991b637e91481767737627efd10823ddfdac5a6d13a",
+          "bytes": 8558
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/codex.toml",
@@ -30488,28 +30488,28 @@
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/copilot.agent.md",
-          "sha256": "f0a14a7a6601a70f23bfa85459c9ca8d347231694a5cb5113f226f41c614d3a8",
-          "bytes": 8465
+          "sha256": "08a9dbb8f4d47b4258a3747824689ef89e3d2c68fa93b51a6ddc43470a516d05",
+          "bytes": 8638
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/cursor.agent.md",
-          "sha256": "b275f3e293ccfa6cc1bbd0410fff0738710c9db11c640b36921f8cf5daa0f59a",
-          "bytes": 8374
+          "sha256": "2148923306fe61b7c11cef8300cc0de7238039d2f8961d363031725c37d479b4",
+          "bytes": 8547
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/gemini.agent.md",
-          "sha256": "888dbe1d91fac30dab46038d012b94c1d0e6c0f9cf910a40fda54b1ee6ee89fc",
-          "bytes": 8487
+          "sha256": "ac5bc3ca2a9b4e783b732f3fd4ce5d7e54079f6681d297892067e390608ed420",
+          "bytes": 8660
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "6eb27a01e027375234e92c0c35e556727c35d917ef0a489deb8414c775df99a3",
-          "bytes": 8479
+          "sha256": "7334c67aea2ddc3e67e620f800cf717c6b8b46f36608350cbf265b948c6f53c5",
+          "bytes": 8654
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "265766508bb76bf31d3f6d40e31269790bf7b786f726e8f916419b319e10550a",
-          "bytes": 8377
+          "sha256": "9b45705029a803c12c16870efd948b8206fc573a7bd7e146aaad44c69d5c7b14",
+          "bytes": 8550
         },
         {
           "path": "agents/rust/rust-build-release-agent/metadata.json",
@@ -30518,13 +30518,13 @@
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/AGENT.md",
-          "sha256": "a02c7286cbd720bb1e27a28371c9d33d9154fd9b8739b3fe29e5d9a92d1ce443",
-          "bytes": 9291
+          "sha256": "e59c8ac4613918398f59a62135cc58ece80017acab36512658c9d454e1d82370",
+          "bytes": 9464
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/claude-code.agent.md",
-          "sha256": "726f4fd214d9c1f24116774d735a8b412ebb1911a2a38e4ff7e905dba56b0220",
-          "bytes": 8690
+          "sha256": "f88c8e88ec69f9f476e4e9ecd143254ab637e8d9cd70dcc4a1216678fafeff1b",
+          "bytes": 8863
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/codex.toml",
@@ -30533,28 +30533,28 @@
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/copilot.agent.md",
-          "sha256": "667925dce63856a96838cb6ecf95343e62635ce8efd2d0329e60dbe36cfd4d34",
-          "bytes": 8770
+          "sha256": "10cdeeefab00bc90ef9eca42b6b76a0bfb8e3a15a3cf8a0a67f1d2ba1cbb895c",
+          "bytes": 8943
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/cursor.agent.md",
-          "sha256": "12e8f9cee114dedaf49e3576343512054c2d2da33e58851d0f5433145600f240",
-          "bytes": 8679
+          "sha256": "7bbca7f48def03939cd334c27500670d69ae0497426febe7bf587902388ef023",
+          "bytes": 8852
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/gemini.agent.md",
-          "sha256": "8699b5abe0ca4db656a87251c33beae9b50efb2072c37b381a21256d429b5aa5",
-          "bytes": 8801
+          "sha256": "c786620f18e19eaef3c5b03301142f3287c4948fd632fe8cbaaaed5c70454e9d",
+          "bytes": 8974
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "5f366144a36778af4b744074aa92251ef87b915472f3d17b1169b5533199dfdc",
-          "bytes": 8783
+          "sha256": "1f94e5b8cd5ea91f80e7f51887b86f0803abb9498e6592a04b24cbb9f6fc7d2c",
+          "bytes": 8958
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "b4a2f5d51a76cc8d4157f260821d58c9d62b242eb4ff0afb0411cc759866c2e4",
-          "bytes": 8682
+          "sha256": "691735cf11752f1f7196240c793df7e2ffe923014943aaf6974c6f1580f85cbc",
+          "bytes": 8855
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/metadata.json",
@@ -30563,8 +30563,8 @@
         },
         {
           "path": "agents/rust/rust-maestro-agent/AGENT.md",
-          "sha256": "c399e7b06e7605bfcac6dd46342d91e2cd53bbe7427535c590cbd2d72ae88806",
-          "bytes": 6347
+          "sha256": "f9d12fab3c8d71bd40fc711330003a34e7265d866cf94cf67a61f33199718e79",
+          "bytes": 6882
         },
         {
           "path": "agents/rust/rust-maestro-agent/README.md",
@@ -30573,53 +30573,53 @@
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/claude-code.agent.md",
-          "sha256": "cd4c337c114c51f08e7fab46f4a320d9e7c180b373009f13dad07304078cc84b",
-          "bytes": 5761
+          "sha256": "e829bf15813f2356b80e91c097eaac0f145e75f59c321122071f85ecbf55f2d3",
+          "bytes": 6296
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/codex.toml",
-          "sha256": "157dfb5a25a292748ccb76fd6dd5c62aa46d469a5d853c31a5586eaf49d94d67",
-          "bytes": 4282
+          "sha256": "336f8f333d718073ac7cc12d3b5b17721fd7cbf0ea26cb08de00542fe01ea9e2",
+          "bytes": 4644
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/copilot.agent.md",
-          "sha256": "204f565927f408d01a9b5c1cc871cad96aa2688ead0904e000768f8d5e1e4c86",
-          "bytes": 5841
+          "sha256": "43c62acb9252cfc45045d82bd60ee117a7bc9d675ddde8a71076866d1c451c58",
+          "bytes": 6376
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/cursor.agent.md",
-          "sha256": "2274540cd262348df7225047273ea936ccc871e7bc5292192ac6f822676e8a51",
-          "bytes": 5750
+          "sha256": "9701eb483abb6eb1067fb4c647625f2a0ef7fb86157bc29af48bfbe431cb04f2",
+          "bytes": 6285
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/gemini.agent.md",
-          "sha256": "291138dc6b5f06325afe9303cdd50259ceda33c07db32c78f71ec6c8f39be420",
-          "bytes": 5857
+          "sha256": "860796daa227f7f699e57ee118c2b79e39ed6fb65bf935e30414af172fb1dd30",
+          "bytes": 6392
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "0aa412fc4b48022aa48e3892de9a5127b4df20f738f400fe0d0b6289f88c41df",
-          "bytes": 5833
+          "sha256": "17fea6a17bec9333d8247915b643e8af98b642688c1dd1c0f1c8b44fd2617244",
+          "bytes": 6371
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "2c0ab2b079c6a95a0347795c9ab1af6eb0a3a6a0a5d1b699077e27d740e97475",
-          "bytes": 5753
+          "sha256": "103f3ce5cb55f70921daba4c5e37c679618db7b768e4e34121d4869bb256f5f9",
+          "bytes": 6288
         },
         {
           "path": "agents/rust/rust-maestro-agent/metadata.json",
-          "sha256": "fc8b4f6fd4cd2fd51a52ea4e3178d4e1384de208ff6e6d511b094e03a61e0bc8",
-          "bytes": 2032
+          "sha256": "dc9d6dce58f9d2f5612d22e4a76957524a568e70961c2df1167a7db58e678754",
+          "bytes": 2092
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/AGENT.md",
-          "sha256": "f0897ee3910292a635e6c17a9bf88d6f0b437c54c2209823c23d65e55f785b55",
-          "bytes": 9138
+          "sha256": "d1eb47d2935a7242106371787ed8aa3f45d7e24b3084c6172c92d02398298bf8",
+          "bytes": 9311
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/claude-code.agent.md",
-          "sha256": "d5f15ab3aeb08173664d32a892bd4284f26e0cddbf1188c6633865220eba9bdb",
-          "bytes": 8536
+          "sha256": "e5c86c15b5cae9c9baf0a4e122261114928943b1d534ec8e4764e786589f4dfc",
+          "bytes": 8709
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/codex.toml",
@@ -30628,28 +30628,28 @@
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/copilot.agent.md",
-          "sha256": "de0536cf3396255dc364a4e1a170a075fa81a0d902907a0a340191486ff9af45",
-          "bytes": 8616
+          "sha256": "f8b64f2bf40aa238d272f5d3acf1e2af53a9442d6186113765047bf904c24529",
+          "bytes": 8789
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/cursor.agent.md",
-          "sha256": "3f27d3756e16ee05ea8d8bb11170aaa72fd3327e242fb8290acb121dc1c37cd0",
-          "bytes": 8525
+          "sha256": "c667e20961419a8637abbc304f2f3908f03f1ba2002e74de2224134b3ee2f1d6",
+          "bytes": 8698
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/gemini.agent.md",
-          "sha256": "b214471be0620b67edb71a96fcb7cccc67a85fce2c5c90e454a5a14235f825c3",
-          "bytes": 8648
+          "sha256": "0627e89b06d182e888d1d8f88a1b87bf9fd8ae1857fc19f5d54e58ec42fbdd3a",
+          "bytes": 8821
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "19bd182ed56ce69f636c88cb2fafdf1b009e835d27c7ea9af931b0e67616cf26",
-          "bytes": 8630
+          "sha256": "0430fc364a14258a7b9b1796b3f3057120de212a16ba851c93a64645828dbf5d",
+          "bytes": 8805
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "70de1be041c4f5257a189e85a08ea373018d2edc985f5d632439c239ddd1ca56",
-          "bytes": 8528
+          "sha256": "1627663de320c8ba149f03c0463dfe3e60838012519ecf8d8afc90baedc827f2",
+          "bytes": 8701
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/metadata.json",
@@ -30658,13 +30658,13 @@
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/AGENT.md",
-          "sha256": "0e27bf2da97da25f97569605b770caaa3d68bb2018624cb6a05b52ea7aa4514a",
-          "bytes": 9271
+          "sha256": "3d4e0c0df235176dc9d7ec200237fa6040a31299696b8e511f9a4066b7b6afa6",
+          "bytes": 9444
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/claude-code.agent.md",
-          "sha256": "fe93ab3f0f0137ce40a20c189d2aa291afc18f2612f742d052fba65fcabaceef",
-          "bytes": 8671
+          "sha256": "69c3868dcb5c2508043d629abab2e87495a84da3211b8834729e032f5f6b7dab",
+          "bytes": 8844
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/codex.toml",
@@ -30673,28 +30673,28 @@
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/copilot.agent.md",
-          "sha256": "e9f710b79ab3c116f0e32bf4c4e23cb45dc8e082fee1d45a5ecade67044b8448",
-          "bytes": 8751
+          "sha256": "9347dfaa1f2b64304e8817bf22ef9a2df8d5747e2d2f3080961ea037a9edc877",
+          "bytes": 8924
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/cursor.agent.md",
-          "sha256": "c4ad8a7984fa18b5961356410cac7825791b5edd28ea76a3ca567960e6861680",
-          "bytes": 8660
+          "sha256": "b12526a21bcdfa72e57ffff79e1833adceb5888f3ff6ffd74ecb27e298f7516c",
+          "bytes": 8833
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/gemini.agent.md",
-          "sha256": "a8ce05a19f977af371321cf69de4395ee7cb2555711cc608f2529845f2a148ad",
-          "bytes": 8781
+          "sha256": "3d2621c3970055d288f74659846ccb58818beb79080be773a68fd871ab5eaf04",
+          "bytes": 8954
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "03e3324b7f27829b8e8e95762e222b32650b56c6e61d13a6a42b6a735b225be6",
-          "bytes": 8764
+          "sha256": "560ead368333dd3281ee88f3961038522061466b3d82e0aa0cac8d1055ba8ff9",
+          "bytes": 8939
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "edb78d8eb264815e1682a96d2e463a5d358ebe8e81f9c7e2da1717f1bbf4a1a5",
-          "bytes": 8663
+          "sha256": "4bc868719e0430693b0833e52f2fbba5ae22f812b02f6336d2230431580ddd0c",
+          "bytes": 8836
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/metadata.json",
@@ -30703,13 +30703,13 @@
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/AGENT.md",
-          "sha256": "d14b4430c709671ed69d3f5e66404d10bbb1078a14e8795bd4e701c259393523",
-          "bytes": 8984
+          "sha256": "39a350b9bae4362a87033cf26fd9a607dc530d50d5eb936af65663f47e7bb623",
+          "bytes": 9157
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/claude-code.agent.md",
-          "sha256": "710cf7c1b0a0b967d145d115efcbabf06bb08a40f839a1ca067eec7d3e05d800",
-          "bytes": 8387
+          "sha256": "782a7d53812c860498b1566ec705b4f578b5ac84884ded475d9a70e0b3a75fb5",
+          "bytes": 8560
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/codex.toml",
@@ -30718,28 +30718,28 @@
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/copilot.agent.md",
-          "sha256": "a6ef6ac57b6a3230085881ba76dfc1d570dba6a70a1f3a89355964e02f23e557",
-          "bytes": 8467
+          "sha256": "0c596631a3db38b39b082bc1f728f85de0bc93c8a7eeb2a28dbbe843c41d45e2",
+          "bytes": 8640
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/cursor.agent.md",
-          "sha256": "cf707705e9db6b4cf14280411529f3ea5c65842507dbb2be60e320f15b571474",
-          "bytes": 8376
+          "sha256": "7604c10a7c8832d138dbb98d758f5f0b83b19135c35a3ccfdc6e66e64861a005",
+          "bytes": 8549
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/gemini.agent.md",
-          "sha256": "bedae2de4f5769ae563ee50ebc30d7b73eb83c23d6396cab9f6570fdec30e73a",
-          "bytes": 8494
+          "sha256": "40b1de6ffe4707c99e836167334add77222fff93bfb06a661d9d9efbce0adeeb",
+          "bytes": 8667
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "243031adb37ba16b0a287ed3fed2e1a05f1241801927f4634138a198e89351dd",
-          "bytes": 8481
+          "sha256": "0f376b7650efb3971f7be4e0773cec3502c6e64b9d48112da7711ba3ccae47d6",
+          "bytes": 8656
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "00b491bbeb988b8548ce45cb48a86d62992f50600479b2281c5d0fcb5f97c25b",
-          "bytes": 8379
+          "sha256": "b06f506247d29a7059ab38c3ed4a86c07c6ec00bd04ead111057de8840675b5e",
+          "bytes": 8552
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/metadata.json",
@@ -30748,13 +30748,13 @@
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/AGENT.md",
-          "sha256": "36758149422f378daf2b400af26d669c72181702f6385ae4cb0392fc87854ffe",
-          "bytes": 9512
+          "sha256": "9e11da3b793c2ea1ea13e1f6f288a0ec19db3cf492bd5886d7ebc97d7963d0a6",
+          "bytes": 9685
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/claude-code.agent.md",
-          "sha256": "78247d776708ffd53cb184d32cc598ee23baf5e372f880f9012f2f300b40f581",
-          "bytes": 8913
+          "sha256": "5ac3cb4362786f6c6d241f0f60918b66981740cd559ef494cab07f0bedcaec68",
+          "bytes": 9086
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/codex.toml",
@@ -30763,28 +30763,28 @@
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/copilot.agent.md",
-          "sha256": "2ea042b5f74070f9aa8673e24a39eee2574ca724b9a08c246120de6f7d7b556f",
-          "bytes": 8993
+          "sha256": "f7004dfba1074ac78984934877c691cd51fdc5f6fa4f836772dc13e677da8ad2",
+          "bytes": 9166
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/cursor.agent.md",
-          "sha256": "a6b2ac97aac995720bc8a45c911c4fbbfd954ebe856cf7e661dc05f602fd4113",
-          "bytes": 8902
+          "sha256": "5a1655136c5ae0543d5e194d00b2d19d41d7e9425d6cfb96c40a9a4a0d5a6561",
+          "bytes": 9075
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/gemini.agent.md",
-          "sha256": "ea24c22cf245da8ef13466acf4dd82e2483dca937b7c898db6f31e6ef75213d9",
-          "bytes": 9022
+          "sha256": "104902859ebca9f80268370f4d09bd51c83d70d22b310952d203ccc4aa8c412d",
+          "bytes": 9195
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "1cec094b4f4a65bd6094ba6bedd1c9d9a96386255a83e9d8f967ee1e46b8f0a2",
-          "bytes": 9012
+          "sha256": "3840029584ba549240e6043272b3d95cd228751a6571db845c900aaafc55bfa2",
+          "bytes": 9187
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "71d843774de8fe7519fa8acbe7b465cc93f7fd714f86f85e0aee8303c99c00cb",
-          "bytes": 8905
+          "sha256": "01a3200a10d4787cbe3a363d23b70b92b8cc682e1cbcebcb12c954df33377af0",
+          "bytes": 9078
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/metadata.json",
@@ -30793,13 +30793,13 @@
         },
         {
           "path": "agents/rust/rust-verification-agent/AGENT.md",
-          "sha256": "f10cb247d443b1c63de7153b7e22b5df85bc7ee14b096ccb9644b4476601a776",
-          "bytes": 8526
+          "sha256": "5962371320681a31155e24c0d1522ec8329f53f65c2c7502aa8326e9b41e6d91",
+          "bytes": 8699
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/claude-code.agent.md",
-          "sha256": "ac71b462e047cc74ecd48e6e167dbb172a5d43693122496e119397358eb93b12",
-          "bytes": 7935
+          "sha256": "01e76d2146dce443169051e120245cc16f1e6e106c9004e3fd340512402df9d8",
+          "bytes": 8108
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/codex.toml",
@@ -30808,28 +30808,28 @@
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/copilot.agent.md",
-          "sha256": "8583f4d9968b5af7794621137145040a347c93df6dbf81042772123274a40f03",
-          "bytes": 8015
+          "sha256": "c50b25e523e2da7301da4f6ae5e9d28b53bb2e8eafdf20d2f96f5b1cc5278395",
+          "bytes": 8188
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/cursor.agent.md",
-          "sha256": "7c586228645bc77af45065a5901a4ad5fcbdfadabc58b32847fb54b71c9566c8",
-          "bytes": 7924
+          "sha256": "82cd3ee9ffd4b0249dc54e3e465502cfbdf4a22211dbc441ee25a2e3aae92ef2",
+          "bytes": 8097
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/gemini.agent.md",
-          "sha256": "b20834f7c684cc66d3a7a8305a72dffb4e24386331b53437f30c763b70f089e3",
-          "bytes": 8036
+          "sha256": "c1a0285438b8a33b8b9a8d747338bbbed085186c85d4a2aaf55155a7fd2aaab3",
+          "bytes": 8209
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "6964096d38f36b6a59b09a8f4ae7edf4178794bf5bb1caebd68fed9349dbe852",
-          "bytes": 8027
+          "sha256": "3de5d5eab8a5759565b8728097d286e62b4d6d9b944487bed8fda28474a8803d",
+          "bytes": 8202
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "d84b51a6ce86ed1b09f32a471a39e2ef037a3d2431c98e89da818c1f16bc3ff0",
-          "bytes": 7927
+          "sha256": "9a6460e37754c38b03af3e420e3fd6f8ba54ee2e767091f84ea998c7c540d09f",
+          "bytes": 8100
         },
         {
           "path": "agents/rust/rust-verification-agent/metadata.json",
@@ -37484,7 +37484,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "fb6ca219b37dcac290e49e5c67a0b90e866c0c098104b8b4cdaf0aa170741739",
+      "aggregate_sha256": "21b39c4399b2473b0a02d7b67237859a2714e055e97b8f9faa9dfdf0c43b0c35",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37493,8 +37493,8 @@
         },
         {
           "path": "catalog/agents.json",
-          "sha256": "35eda745d11b6bedcd72f69a0a00047ca2efd5ffd5fa757c8815648bf3a5a416",
-          "bytes": 1334274
+          "sha256": "68ecce3e08878ad84e5add93d5ca25f0f2d77984aa2a71e00fef23766018bd5b",
+          "bytes": 1334334
         },
         {
           "path": "catalog/index.json",
@@ -37538,13 +37538,13 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "c3c2bbb261eb5dc5490c8718af0cf79015d620ab8f761a05e9b1104049a6011c",
+          "sha256": "ba84d39f60f38efc4176a203a8c4999f05a43323e2b5260027565d041ee7c3a5",
           "bytes": 1248797
         },
         {
           "path": "catalog/skills.json",
-          "sha256": "fa3a8ed3afabc2285e371888b7210737b74d3c1d546ddc143f8c2d435e9ef898",
-          "bytes": 1315470
+          "sha256": "a748e3bcef2dbf13a906cac4a33f4affdecec7bf1ac9a654b0d5a12c8b6a784d",
+          "bytes": 1315530
         },
         {
           "path": "catalog/workflows.json",
@@ -37555,7 +37555,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "4859d42beb7abbb18daa557ef15e0a3dddd6a2f29fe1b7a63b95b447534ffe02",
+      "aggregate_sha256": "cd0b5716594c3477b2fddab10f0d26833d5971d4f0eef92e06305b50201bafc0",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37709,8 +37709,8 @@
         },
         {
           "path": "scripts/gen_rust_agents.py",
-          "sha256": "cd0601a2b28cd326ff764b84e0bf3869a80968c3c19dde87ead9ec20badcc574",
-          "bytes": 24034
+          "sha256": "98006372f17ee15e8b7bee9c9b17a17f632ef05c81bc0e02ab2618b65141cf2e",
+          "bytes": 24240
         },
         {
           "path": "scripts/gen_rust_routing_fixtures.py",
@@ -38209,8 +38209,8 @@
         },
         {
           "path": "scripts/rust_data/agents/00-rust-maestro-agent.json",
-          "sha256": "b72f8c060faff157ff2b9ce9d619d8f5a01af7dfed709384c99ae52508d2241e",
-          "bytes": 8397
+          "sha256": "58aff1a4aa1472e61798bc541bfeed2f8a57d24e5002e416745ff4a01e5f8d7e",
+          "bytes": 8906
         },
         {
           "path": "scripts/rust_data/agents/01-rust-architecture-evolution-agent.json",
@@ -38877,7 +38877,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "8345e8e761094351a202a433b44a0249e976a97747f9c69a541b02854c87858f",
+      "aggregate_sha256": "b98b0f31f2fdb86f5bf7b1eaf2cfdca85e8ef0032e1fb88d2ae3b4e72320bd2f",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -53756,8 +53756,8 @@
         },
         {
           "path": "tests/rust-board-suite/test_board.py",
-          "sha256": "c03290f9da86e4ca40c6801cc69427d82459305127b73221c517f869fa9ede5e",
-          "bytes": 25982
+          "sha256": "30761c5d9549462f3cb00c46a5ad1a71797e90e02dc3913b0e034ca06a6d7a1a",
+          "bytes": 27411
         },
         {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
@@ -54014,5 +54014,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "406cb98bbb608387d7f02a21273b0caa10addfb830c9aa7c1413e5b8850cd7b5"
+  "aggregate_sha256": "ce7a6af5608992192cac4df00e738bb629e0bc7d3c7c4495dd7551eb9ec6c548"
 }

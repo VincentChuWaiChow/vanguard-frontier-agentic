@@ -198,6 +198,30 @@ class ArtifactIntegrity(unittest.TestCase):
                 problems = grant_problems(h, (adir / "harnesses" / h).read_text())
                 self.assertEqual(problems, [], f"{a['id']}/{h}")
 
+    def test_adapters_without_skill_export_fail_closed(self):
+        # The exporter installs Cursor and Kiro agents without their companion skill
+        # (scripts/export-marketplace-agents.mjs SKIP_SKILLS_PLATFORM_NOTICES), so those
+        # adapters must tell the agent to stop rather than review from memory.
+        rule = "say so and stop: never substitute a review from memory"
+        for a in agents_data():
+            adir = ROOT / "agents" / "rust" / a["id"]
+            for rel in ["AGENT.md", "harnesses/cursor.agent.md", "harnesses/kiro-ide.agent.md",
+                        "harnesses/kiro-cli.agent.json"]:
+                text = (adir / rel).read_text()
+                if rel.endswith(".json"):
+                    text = json.loads(text)["prompt"]
+                self.assertIn(rule, text, f"{a['id']}/{rel}")
+
+    def test_maestro_returns_a_dispatch_plan_and_holds_no_dispatch_tool(self):
+        # docs/adr/0006-cilium-agent-board.md decision D-2: no agent holds a dispatch tool;
+        # the maestro returns a plan and the caller dispatches.
+        adir = ROOT / "agents" / "rust" / "rust-maestro-agent"
+        for h in HARNESS_FILES:
+            text = (adir / "harnesses" / h).read_text()
+            self.assertIn("for the caller to execute", text, h)
+        cc = _frontmatter((adir / "harnesses" / "claude-code.agent.md").read_text())
+        self.assertNotIn("Agent", _tool_list(cc["tools"]))
+
     def test_grant_checker_rejects_wider_grants(self):
         """Negative probes: the checker must fail every grant wider than read and search."""
         fm = '---\nname: "x"\n{}\n---\nbody mentions execute and Bash in prose\n'

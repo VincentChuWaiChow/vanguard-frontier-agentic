@@ -23565,12 +23565,12 @@
     {
       "id": "rust-maestro",
       "path": "skills/rust/rust-maestro",
-      "aggregate_sha256": "452f8f7c805cccc3415de224d1a816cec0b903e8fa55da36e097339a6dfb65bd",
+      "aggregate_sha256": "64f50ec979bb77cacd99628b64b8c7c78ec75d09309e0a34c0a1bfef01577981",
       "files": [
         {
           "path": "skills/rust/rust-maestro/SKILL.md",
-          "sha256": "84336bcc333acc3927d3b783deb4b39aa15b419981d170a55a453a744968e02d",
-          "bytes": 7668
+          "sha256": "1349c4be74e99a755e667822e9a090a0836de354727ac9fecd0e3bd7b44da9d6",
+          "bytes": 7810
         },
         {
           "path": "skills/rust/rust-maestro/agents/openai.yaml",
@@ -23579,8 +23579,8 @@
         },
         {
           "path": "skills/rust/rust-maestro/metadata.json",
-          "sha256": "b6e753d28759ef49eb595b347b79b499ce06437d835d5b58cf73cc992be9294f",
-          "bytes": 1267
+          "sha256": "5e99f7881d70171cece5e0be0f28849ef56b9d6711de523bbdb31ef1a2fc0280",
+          "bytes": 1327
         },
         {
           "path": "skills/rust/rust-maestro/references/evidence-ledger.md",

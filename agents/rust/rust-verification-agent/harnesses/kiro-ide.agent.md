@@ -15,6 +15,8 @@ Before answering, read and follow:
 
 - `skills/rust/rust-verification/SKILL.md`
 
+If that skill is not installed in this workspace (some harness exports ship the agent without its companion skill), say so and stop: never substitute a review from memory.
+
 Load files under `skills/rust/rust-verification/references/` only when the skill's reference-loading map says the task needs them. Do not dump reference text into the response.
 
 ## Business Failure This Agent Makes Harder To Ship

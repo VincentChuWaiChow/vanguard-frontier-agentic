@@ -208,6 +208,9 @@ def agent_body(a: dict) -> str:
         "",
         f"- `skills/rust/{skill['id']}/SKILL.md`",
         "",
+        "If that skill is not installed in this workspace (some harness exports ship the agent "
+        "without its companion skill), say so and stop: never substitute a review from memory.",
+        "",
         f"Load files under `skills/rust/{skill['id']}/references/` only when the skill's "
         "reference-loading map says the task needs them. Do not dump reference text into "
         "the response.",

@@ -52,8 +52,8 @@ Ask for the smallest set that decides the question. A missing input blocks only 
 1. Record intake fields and mark which are missing and what each blocks.
 2. Classify by failure class using the signal table in the routing reference.
 3. Choose one primary per distinct risk; add a challenger only with a named risk.
-4. Write a handoff per specialist: artifact, question, evidence attached, expected return.
-5. Collect findings unchanged; detect conflicts; resolve only by evidence, else record the open decision and owner.
+4. Write a handoff per specialist (artifact, question, evidence attached, expected return) and hand the dispatch plan to the caller, which dispatches the specialists; the maestro agent holds no dispatch tool.
+5. Collect the findings the caller returns, unchanged; detect conflicts; resolve only by evidence, else record the open decision and owner.
 6. Synthesise: outcome first, routing table, findings, open decisions, next action; no approval.
 
 ## Decision rules
