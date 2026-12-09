@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs as utilParseArgs } from "node:util";
 import { createHash } from "node:crypto";
 
@@ -53,8 +53,12 @@ function checkPath(file, kind, label) {
       if (error.code !== "ENOENT") throw error;
       return { exists: false, identity: null, anchor, missing: parts.slice(index) };
     }
-    if (stat.isSymbolicLink()) throw new Error(`Refusing to ${label}: symbolic link ${cursor}`);
     const last = index === parts.length - 1;
+    if (stat.isSymbolicLink()) {
+      throw new Error(last
+        ? `Refusing to ${label}: symbolic link ${cursor}`
+        : `Refusing to ${label}: symbolic link ancestor ${cursor}`);
+    }
     if ((!last || kind === "directory") && !stat.isDirectory()) throw new Error(`Refusing to ${label}: non-directory path ${cursor}`);
     if (last && kind === "file" && !stat.isFile()) throw new Error(`Refusing to ${label}: non-regular file ${cursor}`);
     anchor = { path: cursor, identity: identity(stat) };
@@ -96,19 +100,31 @@ function destinationState(file, skill = false) {
 // Render the exact final buffer once. Identity artifacts remain binary-safe;
 // Codex's historical UTF-8/newline behavior is retained, without an intermediate
 // unrewritten destination file. copyFile historically drops setuid/setgid bits.
-function renderArtifact(source, platform, kind, targetRoot) {
+//
+// Agent artifacts (never skills, never `.json`) also carry the `# VFA-EXPORT:`
+// marker so the scanner can confirm the install (see injectExportMetadata).
+// The marker is recorded as its own transformation so a preview states it.
+function renderArtifact(source, platform, kind, targetRoot, destination, marker = null) {
   const { bytes, record } = readSource(source);
   let content = bytes;
   const transformation = { id: "identity/v1", options: {} };
+  const markerApplies = kind === "agent" && marker !== null && !destination.endsWith(".json");
+  if (markerApplies) {
+    const original = content.toString("utf8");
+    const marked = injectExportMetadata(original, destination, marker.assetId, marker.version ?? undefined);
+    if (marked !== original) content = Buffer.from(marked, "utf8");
+    transformation.id = "vfa-export-marker/v1";
+    transformation.options = { assetId: marker.assetId, version: marker.version ?? null };
+  }
   if (platform === "codex" && kind === "agent") {
-    const original = bytes.toString("utf8");
+    const original = content.toString("utf8");
     const rewritten = original.replace(
       /^path = "skills\/[^"\n]+\/([^/"\n]+)\/SKILL\.md"$/gm,
       (_match, skillName) => `path = ${JSON.stringify(path.join(targetRoot, SKILLS_PLATFORM_CONFIG.codex, skillName))}`
     );
     if (rewritten !== original) content = Buffer.from(rewritten, "utf8");
-    transformation.id = "codex-skill-paths/v1";
-    transformation.options = { targetRoot, skillsDirectory: SKILLS_PLATFORM_CONFIG.codex };
+    transformation.id = markerApplies ? "codex-skill-paths+vfa-export-marker/v1" : "codex-skill-paths/v1";
+    transformation.options = { ...transformation.options, targetRoot, skillsDirectory: SKILLS_PLATFORM_CONFIG.codex };
   }
   return {
     content, source: record, transformation,
@@ -172,6 +188,13 @@ const PLATFORM_CONFIG = {
     ],
   },
 };
+
+// Security-critical validation patterns. These are exported so the
+// property-based fuzz suite can exercise the *shipped* definitions instead of
+// redeclaring its own copies, which silently drift from production.
+export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+
+export const HARNESS_PATH_TRAVERSAL = /[\\/]\.\.[\\/]|^\.\.[\\/]|[\\/]\.\.$|^\.\.$/;
 
 const PLATFORM_ALIASES = {
   claude: "claude-code",
@@ -417,6 +440,9 @@ function loadAgents() {
       name: metadata.name,
       provider: metadata.provider,
       summary: metadata.summary,
+      // Carried into the `# VFA-EXPORT:` marker so the console can report the
+      // installed version; without it every marker held only the id.
+      version: metadata.version,
       harness_variants: metadata.harness_variants ?? {},
       companion_skills: Array.isArray(metadata.companion_skills) ? metadata.companion_skills : undefined,
       metadataPath,
@@ -428,7 +454,7 @@ function loadAgents() {
   return { agents, byId };
 }
 
-function normalizePlatform(platform) {
+export function normalizePlatform(platform) {
   const lowered = platform.toLowerCase();
   return Object.hasOwn(PLATFORM_ALIASES, lowered) ? PLATFORM_ALIASES[lowered] : lowered;
 }
@@ -443,7 +469,59 @@ function ensurePlatform(platform) {
   return normalized;
 }
 
-function assertWithin(parent, child, label) {
+/**
+ * Build the `# VFA-EXPORT:` marker line the console looks for.
+ *
+ * `federation/scanner.rs` confirms an installed asset only when two independent
+ * detection signals agree. Filename matching supplies one; this marker supplies
+ * the second. Without it the only other candidate, ContentSignature, needs
+ * canonical template content that the headless catalog never loads, so nothing
+ * an export wrote could reach "confirmed" and `require_asset` reported
+ * correctly installed agents as missing.
+ *
+ * The payload is deterministic on purpose: `ExportMeta` requires only `id` and
+ * treats `version` and `installed_at` as optional, so the timestamp the original
+ * spec mentioned is omitted. Two exports of the same catalog produce identical
+ * bytes, which keeps content hashing and drift detection meaningful.
+ */
+export function exportMetadataLine(assetId, version) {
+  const payload = version ? { id: assetId, version } : { id: assetId };
+  return `# VFA-EXPORT: ${JSON.stringify(payload)}`;
+}
+
+/**
+ * Insert the marker in a way each destination format actually tolerates.
+ *
+ * - `.json` is skipped: neither `#` nor `//` is legal JSON, and CLAUDE.md
+ *   forbids inventing metadata fields in executable agent files.
+ * - Markdown carries YAML frontmatter, where a `#` line is a valid comment and
+ *   renders as nothing. Prepending above the opening `---` would instead break
+ *   frontmatter parsing for every harness that reads it.
+ * - TOML and other `#`-commentable formats take the line at the top.
+ *
+ * Idempotent: re-exporting over a previous export does not stack markers.
+ */
+export function injectExportMetadata(content, destination, assetId, version) {
+  if (content.includes("VFA-EXPORT:")) return content;
+  // `.json` is left untouched. CLAUDE.md's cross-platform rule forbids
+  // inventing unsupported metadata fields in executable agent files, and a
+  // kiro-cli agent document is executable. Confirming kiro-cli exports needs a
+  // sidecar manifest or an officially supported field, not a key this repo
+  // invented; until then those exports raise one detection signal and stay
+  // unconfirmed.
+  if (destination.endsWith(".json")) return content;
+
+  const line = exportMetadataLine(assetId, version);
+  if (destination.endsWith(".md")) {
+    if (content.startsWith("---\n")) {
+      return content.replace("---\n", `---\n${line}\n`);
+    }
+    return `${line}\n${content}`;
+  }
+  return `${line}\n${content}`;
+}
+
+export function assertWithin(parent, child, label) {
   // Lexical containment complements checkPath's ancestor inspection; neither
   // promises atomicity against concurrent malicious same-user modifications.
   const resolvedParent = path.resolve(parent);
@@ -517,7 +595,10 @@ function resolveCompanionSkills(selectedAgents, skillsByName, role, includeAll, 
         const meta = skillsByName.get(skillId);
         // Apply the same provider scope gate used for role.skills — prevents a
         // cross-provider companion_skills declaration from leaking rival skills.
-        if (meta && (!selectedProvider || meta.provider === selectedProvider || meta.provider === "shared")) {
+        // A declared "generic" companion (a cross-functional protocol or capsule the
+        // agent requires) belongs to no rival provider, so it passes the gate;
+        // otherwise --provider would export agents without their required protocols.
+        if (meta && (!selectedProvider || meta.provider === selectedProvider || meta.provider === "shared" || meta.provider === "generic")) {
           skillNames.add(skillId);
         }
       }
@@ -582,13 +663,13 @@ function buildDestinations(agent, platform) {
     if (!relativeSource) {
       throw new Error(`Agent ${agent.id} does not have a ${variantKey} harness variant.`);
     }
-    if (typeof relativeSource !== "string" || /[\\/]\.\.[\\/]|^\.\.[\\/]|[\\/]\.\.$|^\.\.$/.test(relativeSource) || path.isAbsolute(relativeSource) || path.win32.isAbsolute(relativeSource)) {
+    if (typeof relativeSource !== "string" || HARNESS_PATH_TRAVERSAL.test(relativeSource) || path.isAbsolute(relativeSource) || path.win32.isAbsolute(relativeSource)) {
       throw new Error(
         `Agent ${agent.id} ${variantKey} harness path '${relativeSource}' is invalid: ` +
         `must be a relative path within the repository, no '..' traversal, no absolute paths.`
       );
     }
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(agent.id)) {
+    if (!AGENT_ID_PATTERN.test(agent.id)) {
       throw new Error(
         `Agent id '${agent.id}' fails schema pattern ^[a-z0-9][a-z0-9-]*$. ` +
         `Cannot derive a safe destination filename.`
@@ -610,7 +691,7 @@ function planExport(args, agents, byId, platform) {
   const notices = [];
   // Validate --provider early so the standalone path and the role-filter path
   // share the same error surface.
-  if (args.provider && !/^[a-z0-9][a-z0-9-]*$/.test(args.provider)) {
+  if (args.provider && !AGENT_ID_PATTERN.test(args.provider)) {
     throw new Error(`Invalid --provider value '${args.provider}'. Must match /^[a-z0-9][a-z0-9-]*$/.`);
   }
   if (args.provider) {
@@ -712,14 +793,14 @@ function planExport(args, agents, byId, platform) {
   const conflicts = [];
   const destinations = new Set();
   let renderedBytes = 0;
-  function addArtifact(source, destRelative, kind, id, variant, group) {
+  function addArtifact(source, destRelative, kind, id, variant, group, marker = null) {
     const dest = path.join(targetRoot, destRelative);
     assertWithin(targetRoot, dest, "write destination");
     const collisionKey = process.platform === "win32" ? dest.toLowerCase() : dest;
     if (destinations.has(collisionKey)) throw new Error(`Destination collision: ${dest}`);
     destinations.add(collisionKey);
     if (files.length >= MAX_FILES) throw new Error(`PLAN_LIMIT: export exceeds ${MAX_FILES} files.`);
-    const rendered = renderArtifact(source, platform, kind, targetRoot);
+    const rendered = renderArtifact(source, platform, kind, targetRoot, dest, marker);
     renderedBytes += rendered.content.length;
     if (renderedBytes > MAX_RENDER_BYTES) throw new Error("PLAN_LIMIT: rendered artifacts exceed 256 MiB.");
     const destination = { path: dest, relative: relativePath(targetRoot, dest), ...destinationState(dest, kind === "skill"), parent_chain: directoryBindings(dest) };
@@ -738,7 +819,10 @@ function planExport(args, agents, byId, platform) {
   for (const agent of selectedAgents) {
     for (const operation of buildDestinations(agent, platform)) {
       const group = { kind: "agent", artifacts: [], message: `installed\t${agent.id}\t${operation.variantKey}\t${operation.destRelative}` };
-      addArtifact(operation.source, operation.destRelative, "agent", agent.id, operation.variantKey, group);
+      addArtifact(operation.source, operation.destRelative, "agent", agent.id, operation.variantKey, group, {
+        assetId: agent.id,
+        version: typeof agent.version === "string" ? agent.version : null,
+      });
       groups.push(group);
     }
   }
@@ -978,8 +1062,18 @@ function validateApprovedPlan(plan) {
     } else planCheck(file.destination.identity === null && file.destination.sha256 === null);
     planCheck(["create", "overwrite"].includes(file.action));
     exactFields(file.transformation, ["id", "options"]);
-    planCheck(["identity/v1", "codex-skill-paths/v1"].includes(file.transformation.id));
-    exactFields(file.transformation.options, file.transformation.id === "identity/v1" ? [] : ["targetRoot", "skillsDirectory"]);
+    const transformationOptions = {
+      "identity/v1": [],
+      "codex-skill-paths/v1": ["targetRoot", "skillsDirectory"],
+      "vfa-export-marker/v1": ["assetId", "version"],
+      "codex-skill-paths+vfa-export-marker/v1": ["assetId", "version", "targetRoot", "skillsDirectory"],
+    };
+    planCheck(Object.hasOwn(transformationOptions, file.transformation.id));
+    exactFields(file.transformation.options, transformationOptions[file.transformation.id]);
+    if (file.transformation.id.includes("vfa-export-marker")) {
+      planCheck(file.kind === "agent" && file.transformation.options.assetId === file.id);
+      planCheck(file.transformation.options.version === null || typeof file.transformation.options.version === "string");
+    }
     exactFields(file.final, ["sha256", "size", "mode"]);
     planCheck(typeof file.final.sha256 === "string" && /^[a-f0-9]{64}$/.test(file.final.sha256));
     planCheck(Number.isSafeInteger(file.final.size) && file.final.size >= 0 && file.final.size <= MAX_RENDER_BYTES);
@@ -1206,9 +1300,26 @@ async function main() {
   for (const notice of result.skillNoticesAfter) process.stderr.write(notice);
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+// Run the CLI only when this file is the entry point. Without this guard the
+// module could not be imported by tests without executing an export.
+// npm installs the CLI as a symlink in node_modules/.bin, so process.argv[1] is
+// the link while import.meta.url is the real file. Comparing them raw made the
+// guard false for every packaged install, and `vfa-export-agents` silently
+// produced no output. Resolve the link before comparing.
+const invokedDirectly = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+})();
+
+if (invokedDirectly) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }

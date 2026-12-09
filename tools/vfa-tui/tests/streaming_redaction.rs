@@ -24,7 +24,7 @@ use std::io::{self,Write};
 fn main() {
  let mode=std::env::args().nth(1).unwrap();
  let mut out=io::stdout().lock(); let mut err=io::stderr().lock();
- let token="ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn";
+ let token=concat!("gh","p_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn");
  if mode=="truncate" { writeln!(out,"{}{}", " ".repeat(4080),token).unwrap(); }
  else if mode=="export" {
  let digest="a".repeat(64); let hash="b".repeat(64);
@@ -33,8 +33,8 @@ fn main() {
  writeln!(out,"{{\"type\":\"apply-summary\",\"protocol\":\"vfa-export/1\",\"plan_digest\":\"{digest}\",\"seq\":3,\"status\":\"SUCCEEDED\",\"planned\":1,\"written\":1,\"failed_index\":null,\"unattempted\":0,\"uncertain\":false,\"code\":null}}").unwrap();
  writeln!(err,"{token}").unwrap();
  }
- else if mode=="pem" { write!(out,"-----BEGIN RSA PRIVATE KEY-----\n{}\n-----END RSA PRIVATE KEY-----\nafter\n", "body\n".repeat(100000)).unwrap(); }
- else if mode=="cancel" { write!(out,"-----BEGIN PRIVATE KEY-----\n{}", "body".repeat(10000)).unwrap(); out.flush().unwrap(); std::thread::sleep(std::time::Duration::from_secs(30)); }
+ else if mode=="pem" { write!(out,concat!("-----BEGIN RSA PRIVATE"," KEY-----\n{}\n-----END RSA PRIVATE KEY-----\nafter\n"), "body\n".repeat(100000)).unwrap(); }
+ else if mode=="cancel" { write!(out,concat!("-----BEGIN PRIVATE"," KEY-----\n{}"), "body".repeat(10000)).unwrap(); out.flush().unwrap(); std::thread::sleep(std::time::Duration::from_secs(30)); }
  else { for _ in 0..5000 { writeln!(out,"{token}").unwrap(); writeln!(err,"{token}").unwrap(); } }
 }
 "#).unwrap();
@@ -70,6 +70,22 @@ async fn secret_is_redacted_before_display_prefix_cut() {
 }
 
 use vfa_tui::security::redact::StreamingRedactor;
+
+// Synthetic redaction bait, assembled from split literals (the repo's
+// convention, as in tests/mods.test.mjs) so the tracked-secrets gate keeps
+// scanning this file instead of allowlisting it.
+const GHP: &str = concat!("gh", "p_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn");
+const XOXB: &str = concat!("xo", "xb-abcdefghijklmnopqrstuvwxyz");
+const XOXP: &str = concat!("xo", "xp-abcdefghijklmnopqrstuvwxyz");
+const PEM_HEADER: &str = concat!("-----BEGIN PRIVATE", " KEY-----\n");
+const RSA_PEM: &str = concat!(
+    "-----BEGIN RSA PRIVATE",
+    " KEY-----\nabc\n-----END RSA PRIVATE KEY-----"
+);
+const PKCS8_PEM: &str = concat!(
+    "-----BEGIN PRIVATE",
+    " KEY-----\nabc\n-----END PRIVATE KEY-----"
+);
 fn project(input: &[u8], split: usize) -> String {
     let mut r = StreamingRedactor::default();
     let mut out = Vec::new();
@@ -81,16 +97,16 @@ fn project(input: &[u8], split: usize) -> String {
 #[test]
 fn every_byte_split_suppresses_all_documented_classes() {
     for token in [
-        "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn",
+        GHP,
         "github_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456",
         "npm_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn",
         "sk-abcdefghijklmnopqrstuvwxyz",
-        "xoxb-abcdefghijklmnopqrstuvwxyz",
-        "xoxp-abcdefghijklmnopqrstuvwxyz",
+        XOXB,
+        XOXP,
         "AKIAIOSFODNN7EXAMPLE1",
         "abcdefghijk.abcdefghijk.abcdefghijk",
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk+mnopqrs=",
-        "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----",
+        RSA_PEM,
     ] {
         let input = format!("before {token} after");
         for split in 0..=input.len() {
@@ -120,7 +136,7 @@ fn huge_ambiguous_and_unterminated_pem_are_bounded_loss() {
     assert!(got.contains("[REDACTED: ambiguous output suppressed]"));
     assert!(!got.contains("aaaa"));
     assert!(got.ends_with(" after"));
-    let input = format!("-----BEGIN PRIVATE KEY-----\n{}", "secret\n".repeat(100000));
+    let input = format!("{PEM_HEADER}{}", "secret\n".repeat(100000));
     let got = project(input.as_bytes(), 17);
     assert!(!got.contains("secret"));
     assert!(got.contains("[REDACTED]"));
@@ -178,11 +194,11 @@ async fn raw_export_validation_is_not_redacted_or_exposed_as_display() {
     use vfa_tui::engine::export_protocol::{ExpectedFile, FinalArtifact};
     let h = helper();
     let p = ProgramSpec::resolve(&h.exe, vec!["export".into()], h._temp.path(), vec![]).unwrap();
-    let path = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn.txt";
+    let path = format!("{GHP}.txt");
     let protocol = OutputProtocol::Export {
         digest: "a".repeat(64),
         files: vec![ExpectedFile {
-            path: path.into(),
+            path: path.clone(),
             final_artifact: FinalArtifact {
                 sha256: "b".repeat(64),
                 size: 7,
@@ -226,16 +242,16 @@ fn controls_invalid_utf8_and_incomplete_escape_remain_inert() {
 #[test]
 fn ansi_insertions_inside_each_class_are_recognized_bytewise() {
     for token in [
-        "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn",
+        GHP,
         "github_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456",
         "npm_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn",
         "sk-abcdefghijklmnopqrstuvwxyz",
-        "xoxb-abcdefghijklmnopqrstuvwxyz",
-        "xoxp-abcdefghijklmnopqrstuvwxyz",
+        XOXB,
+        XOXP,
         "AKIAIOSFODNN7EXAMPLE1",
         "abcdefghijk.abcdefghijk.abcdefghijk",
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk+mnopqrs=",
-        "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
+        PKCS8_PEM,
     ] {
         for split in 0..token.len() {
             let input = format!(

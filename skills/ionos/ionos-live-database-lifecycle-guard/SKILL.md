@@ -3,7 +3,7 @@ name: ionos-live-database-lifecycle-guard
 description: Execute and advise on IONOS DBaaS lifecycle operations for PostgreSQL, MariaDB, and MongoDB managed databases. Covers failover initiation, replica promotion, horizontal and vertical scaling, backup schedule review, point-in-time recovery, cluster deletion protection, and regional endpoint validation. Requires current backup verification, explicit RPO and RTO targets, and human approval before any mutation. Hard-stop when target, approval, or rollback plan is ambiguous.
 allowed-tools: Read Grep Glob Bash
 metadata:
-  author: "github: Raishin"
+  author: "github: VincentChuWaiChow"
   version: "0.1.0"
   updated: "2026-05-10"
   category: resilience
@@ -54,6 +54,8 @@ Load these only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — use when executing the full lifecycle operation or formatting the final answer.
 - [Safety checklist](references/safety-checklist.md) — use before any database mutation; contains the hard-stop conditions that must all be confirmed before proceeding.
 - [Official sources](references/official-sources.md) — use when grounding IONOS DBaaS service behavior or checking the source list.
+- [MongoDB operations](references/mongodb-operations.md) — MongoDB only: backup and restore, disaster recovery, billing dimensions, monitoring, performance, IAM, tagging, encryption, network isolation and audit logging, each cited to the evidence ledger.
+- [Audit](references/commands/audit.md) — offline or live audit against the operations reference; load only when an audit is requested.
 
 ## Response minimum
 

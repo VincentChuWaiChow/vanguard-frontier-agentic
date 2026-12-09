@@ -1,11 +1,13 @@
 {
   "name": "vanguard-frontier-agentic",
-  "summary": "Curated cross-harness marketplace for cloud-focused agent skills, agents, rules, and MCP references.",
+  "summary": "Curated cross-harness marketplace for cloud-focused agent skills, agents, rules, MCP references, delegation workflows, and mods.",
   "last_updated": "2026-05-09",
   "catalogs": {
     "skills": "catalog/skills.json",
     "agents": "catalog/agents.json",
     "rules": "catalog/rules.json",
-    "mcp_references": "catalog/mcp-references.json"
+    "mcp_references": "catalog/mcp-references.json",
+    "workflows": "catalog/workflows.json",
+    "mods": "catalog/mods.json"
   }
 }

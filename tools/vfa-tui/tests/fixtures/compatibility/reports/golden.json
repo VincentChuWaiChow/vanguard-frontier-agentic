@@ -11,7 +11,7 @@
       "total_violations": 0,
       "total_workspaces": 0
     },
-    "exit_code": 0,
+    "exit_code": 2,
     "report_type": "summary",
     "timestamp": "<timestamp>"
   },
@@ -23,7 +23,7 @@
       "total_workspaces": 0,
       "workspace_scores": []
     },
-    "exit_code": 0,
+    "exit_code": 2,
     "report_type": "coverage",
     "timestamp": "<timestamp>"
   },
@@ -39,7 +39,7 @@
     "target": "vfa_tui::logging::audit"
   },
   "schema": {
-    "schema_version": "4",
+    "schema_version": "5",
     "audit_log": [
       ["id", "INTEGER", 0, null, 1],
       ["timestamp", "TEXT", 1, null, 0],
@@ -48,7 +48,8 @@
       ["details", "TEXT", 1, null, 0],
       ["operator", "TEXT", 1, null, 0],
       ["entry_hash", "TEXT", 1, null, 0],
-      ["prev_hash", "TEXT", 1, null, 0]
+      ["prev_hash", "TEXT", 1, null, 0],
+      ["hash_version", "INTEGER", 1, "1", 0]
     ],
     "coverage_cache": [
       ["workspace_path", "TEXT", 0, null, 1],

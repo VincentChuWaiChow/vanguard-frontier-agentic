@@ -1,0 +1,21 @@
+{%- comment -%} Mobile navigation drawer + command palette (wired up by static/js/app.js). {%- endcomment -%}
+<dialog id="nav-drawer" class="m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none border-r border-line bg-canvas p-0 text-fg backdrop:bg-black/60 backdrop:backdrop-blur-sm" aria-label="Navigation">
+  <div class="flex h-16 items-center justify-between border-b border-line px-4">
+    {% include brand.html id="-drawer" %}
+    <button type="button" class="rounded-lg p-2 text-muted hover:text-fg" data-drawer-close aria-label="Close navigation">{% include icon.html name="x" class="size-5" %}</button>
+  </div>
+  <div class="overflow-y-auto px-2 py-6">{% include sidebar.html %}</div>
+</dialog>
+
+<dialog id="cmdk" class="mx-auto mt-[12vh] w-[min(40rem,calc(100vw-2rem))] max-w-none overflow-hidden rounded-2xl border border-line-strong bg-elev p-0 text-fg shadow-2xl shadow-black/40 backdrop:bg-black/55 backdrop:backdrop-blur-sm" aria-label="Search documentation">
+  <div class="flex items-center gap-3 border-b border-line px-4">
+    {% include icon.html name="search" class="size-5 text-subtle" %}
+    <input id="cmdk-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search pages and sections…" class="h-14 w-full bg-transparent text-base text-fg placeholder:text-subtle focus:outline-none" aria-controls="cmdk-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
+    <span class="kbd">Esc</span>
+  </div>
+  <ul id="cmdk-list" role="listbox" class="max-h-[50vh] overflow-y-auto p-2"></ul>
+  <div class="flex items-center gap-4 border-t border-line px-4 py-2.5 text-xs text-subtle">
+    <span><span class="kbd">↑</span> <span class="kbd">↓</span> navigate</span><span><span class="kbd">↵</span> open</span>
+    <span class="ml-auto">Headings on this page are searchable too</span>
+  </div>
+</dialog>

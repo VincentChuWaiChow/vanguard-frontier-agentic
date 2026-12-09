@@ -1,6 +1,6 @@
 name = "legal_maestro_agent"
 description = "Routes legal matters to the right legal specialist agent and coordinates multi-agent legal review using the Legal-HR routing protocol, case capsule, and risk taxonomy. Classification and coordination only — does not give legal advice or make final legal decisions."
-model = "gpt-5.5"
+model = "gpt-6-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
@@ -45,7 +45,7 @@ Safety contract:
 """
 
 [metadata]
-author = "github: Raishin"
+author = "github: VincentChuWaiChow"
 version = "0.1.0"
 
 [[skills.config]]

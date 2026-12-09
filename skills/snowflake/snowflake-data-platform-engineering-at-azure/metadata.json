@@ -23,7 +23,10 @@
   "security_notes": "Static review only — never execute SQL against a live Snowflake account. Production warehouse, storage integration, masking policy, or row access policy changes are live-guard gated and require explicit approval. Never request storage credentials, SAS tokens, service principal secrets, or customer data.",
   "last_verified": "2026-06-17",
   "path": "skills/snowflake/snowflake-data-platform-engineering-at-azure",
-  "author": "github: Raishin",
+  "author": "github: VincentChuWaiChow",
   "version": "0.1.0",
-  "companion_agents": ["snowflake-data-platform-engineering-at-azure-agent"]
+  "companion_agents": [
+    "snowflake-data-platform-engineering-at-azure-agent"
+  ],
+  "lifecycle": "deprecated"
 }

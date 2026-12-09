@@ -2,10 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/github/copilot-cli/main/schemas/marketplace.schema.json",
   "name": "vanguard-frontier-agentic",
   "description": "Curated marketplace for cloud, zero-trust, and compliance-aware AI workflows — agents, skills, and rules spanning cloud, security, ERP, and platform providers.",
-  "version": "3.0.0-alpha.7",
+  "version": "3.25.1",
   "owner": {
-    "name": "Raishin",
-    "url": "https://github.com/Raishin"
+    "name": "VincentChuWaiChow",
+    "url": "https://github.com/VincentChuWaiChow"
   },
   "plugins": [
     {

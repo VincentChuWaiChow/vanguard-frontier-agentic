@@ -1,6 +1,21 @@
 {
   "provider": "gcp",
   "domains": {
+    "agent-runtime-review": {
+      "keywords": [
+        "agent runtime",
+        "agent engine",
+        "reasoning engine",
+        "reasoningengine",
+        "adk",
+        "agent development kit",
+        "adk deploy",
+        "agentplatform",
+        "memory bank",
+        "agent identity"
+      ],
+      "agent": "gcp-agent-runtime-review-agent"
+    },
     "alloydb-ai-developer": {
       "keywords": [
         "alloydb",
@@ -546,6 +561,21 @@
         "shift-left"
       ],
       "agent": "gcp-waf-security-review-agent"
+    },
+    "bigtable-architect": {
+      "keywords": [
+        "Bigtable",
+        "Cloud Bigtable",
+        "row key",
+        "app profile",
+        "column family",
+        "garbage collection",
+        "HBase",
+        "hotspot",
+        "single-cluster routing",
+        "multi-cluster routing"
+      ],
+      "agent": "gcp-bigtable-architect-agent"
     }
   },
   "live_guards": [

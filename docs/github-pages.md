@@ -15,7 +15,7 @@ The documentation site is built with Jekyll and deployed to GitHub Pages via a d
 1. Documentation lives in `docs/` as Markdown files with Jekyll front matter
 2. A push to `master` that touches docs triggers `.github/workflows/jekyll-gh-pages.yml`
 3. The workflow builds the Jekyll site and deploys it to GitHub Pages
-4. The site is available at `https://raishin.github.io/vanguard-frontier-agentic/`
+4. The site is available at `https://vincentchuwaichow.github.io/vanguard-frontier-agentic/`
 
 ---
 
@@ -45,8 +45,21 @@ on:
       - "docs/**"
       - "_config.yml"
       - "Gemfile"
+      - "Gemfile.lock"
       - "index.md"
-      - "*.md"
+      - "_layouts/**"
+      - "_includes/**"
+      - "_frontend/**"
+      - "static/**"
+      - "agents/**"
+      - "skills/**"
+      - "catalog/install-roles.json"
+      # ...plus the other inputs of docs/_data/catalog.yml
+      - "package.json"
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [master]
   workflow_dispatch:
 ```
 
@@ -77,12 +90,25 @@ Only one deployment runs at a time. In-progress deployments are NOT cancelled to
 
 ### Build Steps
 
-1. **Checkout** - `actions/checkout`
-2. **Configure Pages** - `actions/configure-pages`
-3. **Setup Ruby** - `ruby/setup-ruby` with `ruby-version: 3.3` and bundler caching
+The workflow has two jobs so that third-party build code never runs next to a deploy token:
+
+**`build`** (`contents: read` only)
+
+1. **Checkout** - `actions/checkout` (no persisted credentials)
+2. **Setup Ruby** - `ruby/setup-ruby` with `ruby-version: 3.3` and bundler caching
+3. **Build site assets** - `actions/setup-node`, then `npm run docs-site:install` (`npm ci --prefix _frontend --ignore-scripts`) and `npm run docs-site:build`, which regenerates `docs/_data/catalog.yml` from the README count contract (`scripts/lib/catalog-counts.mjs`) and compiles Tailwind CSS, JS bundles and fonts into `static/`
 4. **Build Jekyll** - `bundle exec jekyll build --baseurl "/vanguard-frontier-agentic"`
 5. **Upload artifact** - `actions/upload-pages-artifact` with `path: ./_site`
-6. **Deploy** - `actions/deploy-pages`
+
+**`deploy`** (`pages: write`, `id-token: write`)
+
+1. **Deploy** - `actions/deploy-pages` only; no repository code and no npm packages run here
+
+The site's build dependencies (Tailwind, esbuild, three, Mermaid, fonts) live in `_frontend/package.json` with their own lockfile. The root package, CI and the release job never install them.
+
+Besides doc changes, the push trigger covers the inputs of `docs/_data/catalog.yml` (agents, skills, catalog indexes), so a catalog-only change refreshes the published counts. Release commits carry `[skip ci]`, so the workflow also runs via `workflow_run` after each successful `Release` run on `master`, keeping the published version current.
+
+Pull requests run the same asset and Jekyll build (without deploying) in the `site-build` job of `.github/workflows/docs-quality.yml`, followed by a smoke check that fails on missing pages/assets, blank catalog values, or a site agent count that differs from the README's.
 
 ### Environment
 
@@ -105,9 +131,22 @@ Key settings:
 | Setting | Value | Purpose |
 |---------|-------|---------|
 | `baseurl` | `/vanguard-frontier-agentic` | URL path prefix for project Pages |
-| `theme` | `minima` | Clean default theme |
-| `markdown` | `kramdown` | Markdown processor |
-| `plugins` | `jekyll-seo-tag` | SEO metadata |
+| `markdown` | `kramdown` (GFM input, rouge highlighting) | Markdown processor |
+| `data_dir` | `docs/_data` | Where the `site.data.catalog` counts and the navigation come from |
+| `plugins` | `jekyll-seo-tag` | SEO and social-card metadata |
+
+There is no gem theme. The site uses its own layouts:
+
+| Path | Purpose |
+|------|---------|
+| `_layouts/default.html` | Docs pages: sidebar, breadcrumbs, table of contents, prev/next |
+| `_layouts/home.html` | Landing page with the Three.js hero |
+| `_includes/` | Head, top bar, sidebar, footer, search palette, icons |
+| `docs/_data/navigation.yml` | Sidebar and search entries (entries for unbuilt pages are skipped) |
+| `_frontend/` | Tailwind CSS and JavaScript sources, plus `build.mjs` |
+| `static/img/` | Committed images (see `static/img/PROVENANCE.md`) |
+| `_frontend/package.json` | Isolated build-only dependencies (own lockfile; install with `npm run docs-site:install`) |
+| `static/css`, `static/js`, `static/fonts`, `docs/_data/catalog.yml` | Build output of `npm run docs-site:build` (git-ignored) |
 
 The `exclude` list prevents Jekyll from processing the npm package tree (agents, skills, node_modules, etc.).
 
@@ -119,15 +158,19 @@ The `exclude` list prevents Jekyll from processing the npm package tree (agents,
 
 - Ruby 3.3+ installed
 - Bundler installed (`gem install bundler`)
+- Node.js 22+ (for `npm run docs-site:build`)
+
+Re-run `npm run docs-site:build` after editing anything in `_frontend/`, adding Tailwind classes to `_layouts/`/`_includes/`, or changing the catalog (it regenerates `docs/_data/catalog.yml`, which is not committed).
 
 ### Steps
 
 ```bash
-# Install gems
+# Install gems and the site's isolated Node build dependencies
 bundle install
+npm run docs-site:install
 
-# Serve locally with live reload
-bundle exec jekyll serve --baseurl "" --livereload
+# Compile CSS/JS/fonts into static/, then serve with live reload
+npm run docs-site:serve
 
 # Site available at http://localhost:4000/
 ```
@@ -137,6 +180,7 @@ Use `--baseurl ""` locally to avoid the `/vanguard-frontier-agentic` prefix.
 ### Using Docker (alternative)
 
 ```bash
+# Build static/ assets on the host first: npm run docs-site:install && npm run docs-site:build
 docker run --rm -v "$PWD:/srv/jekyll" -p 4000:4000 \
   jekyll/jekyll:4.3 jekyll serve --baseurl ""
 ```
@@ -197,7 +241,7 @@ Content here...
 ## ✅ How to Verify This Works
 
 1. Check the workflow ran: **Actions tab > Deploy Documentation to GitHub Pages**
-2. Verify the site loads: `https://raishin.github.io/vanguard-frontier-agentic/`
+2. Verify the site loads: `https://vincentchuwaichow.github.io/vanguard-frontier-agentic/`
 3. Verify new pages appear in navigation
 4. Confirm `workflow_dispatch` works by manually triggering from the Actions tab
 

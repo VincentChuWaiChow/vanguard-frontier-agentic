@@ -3,7 +3,14 @@
   "name": "IONOS Cost Optimization Analyst",
   "type": "agent",
   "provider": "ionos",
-  "harnesses": ["codex", "claude-code"],
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
   "summary": "Advisory agent for IONOS Cloud cost analysis: resource utilization review, idle server and volume identification, pricing strategy, contract tier evaluation, and rightsizing recommendations across compute, storage, and managed services.",
   "source_type": "original",
   "official_docs": [
@@ -16,10 +23,17 @@
   "last_verified": "2026-05-10",
   "path": "agents/ionos/ionos-cost-optimization-analyst-agent",
   "version": "0.1.0",
-  "author": "github: Raishin",
-  "companion_skills": ["ionos-cost-optimization-analyst"],
+  "author": "github: VincentChuWaiChow",
+  "companion_skills": [
+    "ionos-cost-optimization-analyst"
+  ],
   "harness_variants": {
     "codex": "agents/ionos/ionos-cost-optimization-analyst-agent/harnesses/codex.toml",
-    "claude-code": "agents/ionos/ionos-cost-optimization-analyst-agent/harnesses/claude-code.agent.md"
+    "copilot": "agents/ionos/ionos-cost-optimization-analyst-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/ionos/ionos-cost-optimization-analyst-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/ionos/ionos-cost-optimization-analyst-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/ionos/ionos-cost-optimization-analyst-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/ionos/ionos-cost-optimization-analyst-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/ionos/ionos-cost-optimization-analyst-agent/harnesses/kiro-cli.agent.json"
   }
 }

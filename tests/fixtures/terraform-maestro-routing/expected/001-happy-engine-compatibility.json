@@ -1,0 +1,6 @@
+{
+  "route": [
+    "terraform-engine-compatibility-agent"
+  ],
+  "mode": "single"
+}

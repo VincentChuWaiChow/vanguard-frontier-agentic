@@ -3,7 +3,14 @@
   "name": "OVHcloud Maestro",
   "type": "agent",
   "provider": "ovhcloud",
-  "harnesses": ["codex", "claude-code"],
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
   "summary": "Router agent that classifies OVHcloud tasks and delegates to the narrowest specialist agent for IAM, cost, Kubernetes, networking, or live-guard operations.",
   "source_type": "original",
   "official_docs": [
@@ -15,10 +22,17 @@
   "last_verified": "2026-05-10",
   "path": "agents/ovhcloud/ovhcloud-maestro-agent",
   "version": "0.1.0",
-  "author": "github: Raishin",
-  "companion_skills": ["ovhcloud-maestro"],
+  "author": "github: VincentChuWaiChow",
+  "companion_skills": [
+    "ovhcloud-maestro"
+  ],
   "harness_variants": {
     "codex": "agents/ovhcloud/ovhcloud-maestro-agent/harnesses/codex.toml",
-    "claude-code": "agents/ovhcloud/ovhcloud-maestro-agent/harnesses/claude-code.agent.md"
+    "copilot": "agents/ovhcloud/ovhcloud-maestro-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/ovhcloud/ovhcloud-maestro-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/ovhcloud/ovhcloud-maestro-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/ovhcloud/ovhcloud-maestro-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/ovhcloud/ovhcloud-maestro-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/ovhcloud/ovhcloud-maestro-agent/harnesses/kiro-cli.agent.json"
   }
 }

@@ -10,8 +10,16 @@
 # Each entry below was confirmed against a specific code-scanning alert:
 #   - catalog/**            machine-generated indexes; asset-integrity.json holds
 #                           SHA256 hashes (high-entropy → false "hardcoded secret")
-#   - docs/**, .claude/**   documentation & harness workflow playbooks (incl.
-#                           red-team/acceptance docs that quote secret patterns)
+#   - docs/**               documentation (incl. red-team/acceptance docs that
+#                           quote secret patterns)
+#   - .claude/**/*.md       harness workflow playbooks and skill docs — same
+#                           reason as docs/**, and scoped to MARKDOWN ONLY.
+#                           .claude/** used to be excluded wholesale, which also
+#                           exempted .claude/workflows/*.js — executable pipeline
+#                           code that this file's own header says stays ACTIVE.
+#                           The workflows spawn delegates, build shell command
+#                           strings and read caller-supplied paths, so they are
+#                           precisely what secret- and injection-detection is for.
 #   - tests/**              maestro-routing fixtures, incl. credential "bait"
 #                           inputs (e.g. *-gandi-key-storage-bait.json) that exist
 #                           specifically to contain secret-shaped honeypot strings
@@ -19,6 +27,17 @@
 #   - .claude-plugin/plugin.json, .cursor-plugin/plugin.json
 #                           generated plugin manifests (no secrets)
 #   - **/metadata.json      agent/skill catalog metadata (no secrets by contract)
+#   - scripts/*_data/**     generator INPUT DATA (JSON) consumed to render agents/
+#                           skills; structured data, not executable code, and
+#                           inherently dense with security/governance vocabulary —
+#                           an application-security or live model-promotion agent's
+#                           data file is ABOUT pickle/eval, hash/signature/integrity,
+#                           credentials, and JIT/approval handling, which trips
+#                           secret-shaped heuristics (confirmed on
+#                           scripts/python_live_data/agents/10-*.json). The derived
+#                           **/metadata.json is already exempt, and the generated
+#                           executable AGENT.md/SKILL.md/harness files remain
+#                           secret-scanned, so real secret coverage is unchanged.
 #   - **/references/*.md    skill/agent reference docs that teach secret-detection
 #                           patterns (sk-, Bearer, Password=, JDBC DSNs, etc.)
 #   - scripts/install-codex-home.mjs
@@ -35,8 +54,9 @@ ignore_paths = [
   "catalog/**",
   "docs/**",
   "tests/**",
-  ".claude/**",
+  ".claude/**/*.md",
   "CHANGELOG.md",
+  "scripts/*_data/**",
   ".claude-plugin/plugin.json",
   ".cursor-plugin/plugin.json",
   "scripts/install-codex-home.mjs",

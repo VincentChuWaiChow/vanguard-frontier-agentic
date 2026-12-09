@@ -110,6 +110,7 @@ fn bridge_child(backend: String, output: PathBuf) -> Result<(), String> {
                     index_path: root.join("never-created-index.sqlite"),
                     report_types: vec![ReportType::Summary], format: OutputFormat::Json,
                     workspace_filter: None,
+                    allow_empty_policy: false,
                     producer: ReportProducer { name: "native-foreground-probe".into(), version: "fixture".into() },
                 }, cx)).map_err(|error| error.to_string())?;
                 let mut owner = Some(owner);

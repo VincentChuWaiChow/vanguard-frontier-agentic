@@ -36,9 +36,16 @@ Supported harnesses: Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI, Kir
 | Page | Description |
 |------|-------------|
 | [Architecture](architecture/) | Three-layer system, Mermaid diagrams, design rationale |
+| [Language and Stack Boards](language-stack-boards/) | Topical boards, role bundles, execution-tier contract |
+| [The Databricks Board](databricks-board/) | Cloud-neutral lakehouse and AI board, routing, roles, safety posture |
+| [NoSQL Skills](nosql-skills/) | Provider-specific NoSQL skills, evidence ledgers, operations references, offline and live audits |
 | [Governance](governance/) | ADR process, maintainer responsibilities, quality gates |
 | [ADR-0001: Initial Architecture](adr/0001-initial-architecture/) | Three-layer Maestro decision record |
 | [ADR-0002: Jekyll + GitHub Pages](adr/0002-documentation-site-with-jekyll-github-pages/) | Documentation platform choice |
+| [ADR-0003: Agentic AI Board](adr/0003-agentic-ai-board/) | Vendor-neutral agentic board (proposed) |
+| [ADR-0004: Provider-Specific NoSQL Skills](adr/0004-provider-specific-nosql-skills-with-evidence-ledgers/) | NoSQL skills with evidence ledgers (proposed) |
+| [ADR-0005: Atlassian Agent Board](adr/0005-atlassian-agent-board/) | Read-only Atlassian board behind a deterministic handoff gate (proposed) |
+| [ADR-0006: Cilium Agent Board](adr/0006-cilium-agent-board/) | Four static-review Cilium specialists routed by the Kubernetes maestro, classified and targeted commands, ledger-backed claims (accepted, beta) |
 
 ### 📋 Operations
 
@@ -55,6 +62,7 @@ Supported harnesses: Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI, Kir
 | Page | Description |
 |------|-------------|
 | [Contributing](contributing/) | How to add docs, conventions, local preview |
+| [Agentic Delegation](agentic-delegation/) | How work is split across models, and the executable workflow that encodes it |
 | [GitHub Pages Setup](github-pages/) | How the docs site is built and deployed |
 | [Roadmap](roadmap/) | Current state, planned work, how to propose changes |
 

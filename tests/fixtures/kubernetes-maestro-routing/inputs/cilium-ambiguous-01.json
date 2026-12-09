@@ -1,0 +1,7 @@
+{
+  "name": "cilium-ambiguous-01",
+  "task": "Something is wrong with Cilium networking.",
+  "tags": [
+    "ambiguous"
+  ]
+}

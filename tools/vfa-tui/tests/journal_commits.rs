@@ -385,10 +385,11 @@ fn writer_retains_owner_until_connection_close_and_join() {
 }
 
 #[test]
-fn populated_legacy_v4_and_live_wal_sidecars_are_byte_preserved() {
+fn populated_legacy_index_and_live_wal_sidecars_are_byte_preserved() {
     let (_fixture, paths, owner) = fixture();
     let legacy = IndexManager::open(paths.journal().to_str().unwrap()).unwrap();
-    assert_eq!(legacy.schema_version, 4);
+    // Master's migration 005 (audit hash version) makes a fresh legacy index v5.
+    assert_eq!(legacy.schema_version, 5);
     let version: String = legacy
         .write_conn()
         .query_row(
@@ -397,7 +398,7 @@ fn populated_legacy_v4_and_live_wal_sidecars_are_byte_preserved() {
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(version, "4");
+    assert_eq!(version, "5");
     let application: i32 = legacy
         .write_conn()
         .pragma_query_value(None, "application_id", |row| row.get(0))

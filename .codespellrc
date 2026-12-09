@@ -1,6 +1,8 @@
 [codespell]
-# Skip generated, vendored, and lock files.
-skip = ./.git,./node_modules,./.code-review-graph,./catalog/skill-manifest.json,./package-lock.json,./CHANGELOG.md,*.lock,./tmp
+# Skip generated, vendored, and lock files. ./tools/vfa-{tui,desktop}/target hold Rust
+# build artifacts (generated bindgen.rs, dep .d files) that trip false positives
+# after a local `cargo build`/`cargo test`; CI checks out fresh so never sees them.
+skip = ./.git,./node_modules,./.code-review-graph,./catalog/skill-manifest.json,./package-lock.json,./CHANGELOG.md,*.lock,./tmp,./tools/vfa-tui/target,./tools/vfa-desktop/target,./_frontend/node_modules,./_frontend/package-lock.json,./_site,./.jekyll-cache,./static/css,./static/js,./static/fonts
 # Domain terms codespell flags as typos but are correct in this repo:
 #   aks  - Azure Kubernetes Service
 #   ons  - OCI Notification Service
@@ -26,8 +28,11 @@ skip = ./.git,./node_modules,./.code-review-graph,./catalog/skill-manifest.json,
 #   consol - abbreviation for "consolidated" (standard accounting shorthand used in table cells)
 #   theses - correct English plural of "thesis" (codespell incorrectly flags as misspelling)
 #   ratatui - Rust TUI framework crate name (not "ratatouille")
+#   intoto - Kyverno ImageValidatingPolicy field attestations[].intoto (in-toto attestation format)
 #   aas  - Average Active Sessions (AWS Performance Insights metric)
 #   ser      - serde::ser serialization module path (Rust serde idiom)
 #   afterall - beforeAll/afterAll test lifecycle hooks (Jest/CAP integration tests)
 #   ags      - SAP Active Global Support (official SAP support tier acronym)
-ignore-words-list = aks,ons,zar,caf,requestor,bu,sme,coo,ot,tupe,ect,createable,opps,iif,optin,vie,abl,mape,auxiliar,blocs,leary,consol,theses,ratatui,aas,ser,afterall,ags
+#   invokable - Server Actions / functions are "invokable" (standard JS/TS term)
+#   rouge    - Rouge, Jekyll's syntax highlighter (`syntax_highlighter: rouge` in _config.yml)
+ignore-words-list = rouge,aks,ons,zar,caf,requestor,bu,sme,coo,ot,tupe,ect,createable,opps,iif,optin,vie,abl,mape,auxiliar,blocs,leary,consol,theses,ratatui,aas,ser,afterall,ags,invokable,disjointness,intoto

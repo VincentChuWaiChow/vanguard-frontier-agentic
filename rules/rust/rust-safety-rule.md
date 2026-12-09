@@ -1,6 +1,6 @@
 ---
 metadata:
-  author: "github: Raishin"
+  author: "github: VincentChuWaiChow"
 ---
 
 # Rust Safety Rule

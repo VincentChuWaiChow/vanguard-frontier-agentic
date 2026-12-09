@@ -6,7 +6,7 @@ permalink: /docs/contributing/
 
 # 🤝 Contributing to Documentation
 
-This page covers documentation-specific contribution guidance. For general contribution guidelines (code, skills, agents), see the main [CONTRIBUTING.md](https://github.com/Raishin/vanguard-frontier-agentic/blob/master/CONTRIBUTING.md) in the repository root.
+This page covers documentation-specific contribution guidance. For general contribution guidelines (code, skills, agents), see the main [CONTRIBUTING.md](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/blob/master/CONTRIBUTING.md) in the repository root.
 
 ---
 
@@ -32,7 +32,11 @@ docs/
 ├── faq.md                   # Frequently asked questions
 └── adr/                     # Architecture Decision Records
     ├── 0001-initial-architecture.md
-    └── 0002-documentation-site-with-jekyll-github-pages.md
+    ├── 0002-documentation-site-with-jekyll-github-pages.md
+    ├── 0003-agentic-ai-board.md
+    ├── 0004-provider-specific-nosql-skills-with-evidence-ledgers.md
+    ├── 0005-atlassian-agent-board.md
+    └── 0006-cilium-agent-board.md
 ```
 
 ---

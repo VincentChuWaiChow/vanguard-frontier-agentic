@@ -17,7 +17,7 @@ on:
       - '.github/workflows/vfa-tui-ci.yml'
       - '.github/workflows/gpui-desktop-ci.yml'
   push:
-    branches: [develop]
+    branches: [master, develop]
     paths:
       - 'tools/vfa-desktop/**'
       - 'tools/vfa-tui/**'

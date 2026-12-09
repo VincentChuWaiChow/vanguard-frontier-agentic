@@ -16,41 +16,36 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
 
-      - name: Validate catalog
-        run: python3 tests/validate-catalog.py
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
 
-      - name: Check skill manifest
-        run: python3 tests/validate-skill-manifest.py
+      - name: Install Node dependencies
+        run: npm ci --no-audit --no-fund
 
-      - name: Check asset integrity manifest
-        run: python3 tests/validate-asset-integrity.py
+      - name: Install Python validator dependencies
+        # validate:promotion-gatekeeper imports jsonschema and
+        # validate:skill-yaml imports PyYAML; both fail closed without them.
+        # validate:nosql-pattern-evals runs the NoSQL pattern skills' evals; two of them lint
+        # CloudFormation with cfn-lint, pinned in tests/requirements-ci.txt so rule
+        # updates cannot change CI results without a commit; Dependabot bumps the pin.
+        run: python3 -m pip install --quiet -r tests/requirements-ci.txt
 
-      - name: Validate MCP trust matrix
-        run: python3 tests/validate-mcp-trust-matrix.py
-
-      - name: Reject lifecycle scripts
-        run: python3 tests/validate-no-lifecycle-scripts.py
-
-      # Version-parity gates: catch any drift between package.json (the single
-      # source of truth) and the generated plugin manifests on every PR, so a
-      # stale manifest can never reach master unnoticed.
-      - name: Check Claude plugin manifest parity
-        run: python3 tests/validate-plugin-manifest.py
-
-      - name: Check Cursor + Copilot marketplace parity
-        run: python3 tests/validate-multi-harness-marketplace.py
-
-      - name: Check Codex marketplace parity
-        run: python3 tests/validate-codex-marketplace.py
-
-      - name: Validate links (offline)
-        run: python3 tests/validate-links.py --offline
+      # Run the aggregate validation contract rather than a hand-picked subset.
+      # CI previously invoked nine validators individually while `npm run
+      # validate` chains 29, so twenty gates — model policy, model params,
+      # agent tool tiers, install coverage, maestro routing, skill coherence,
+      # board/readme counts, release notes and more — never ran on a pull
+      # request. Keeping the job id `validate` preserves the status-check name
+      # that the branch ruleset requires.
+      - name: Validate (full aggregate)
+        run: npm run validate
 
   fuzz:
     name: Property-based fuzz tests
@@ -58,9 +53,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
           cache: "npm"

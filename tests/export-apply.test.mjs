@@ -427,7 +427,11 @@ test("a legitimate rendered artifact may exceed its source read limit within the
   assert.ok(plan.files[0].final.size > limit, "destination rewrite must genuinely cross the source limit");
   const expected = {
     ".codex/agents/alpha-agent.toml": {
-      bytes: Buffer.concat([Buffer.from("path = " + JSON.stringify(path.join(env.target, ".codex/skills/alpha")) + "\n"), padding]),
+      bytes: Buffer.concat([
+        Buffer.from('# VFA-EXPORT: {"id":"alpha-agent"}\n'),
+        Buffer.from("path = " + JSON.stringify(path.join(env.target, ".codex/skills/alpha")) + "\n"),
+        padding,
+      ]),
       mode: 0o644,
     },
   };

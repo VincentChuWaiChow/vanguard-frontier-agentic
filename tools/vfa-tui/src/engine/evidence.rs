@@ -6,7 +6,6 @@
 //! A callback panic unwinds normally; its pre-retained unknown-effects evidence
 //! blocks admission. No catch_unwind or fabricated successful receipt is used.
 
-use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::ErrorCode;
 use serde_json::json;
 use uuid::Uuid;
@@ -283,10 +282,5 @@ fn identity(value: &str) -> Result<String, JournalError> {
 }
 
 fn timestamp(value: &str) -> Result<String, JournalError> {
-    DateTime::parse_from_rfc3339(value)
-        .map(|at| {
-            at.with_timezone(&Utc)
-                .to_rfc3339_opts(SecondsFormat::AutoSi, true)
-        })
-        .map_err(|_| rejected("invalid evidence timestamp"))
+    crate::clock::canonical_rfc3339(value).ok_or_else(|| rejected("invalid evidence timestamp"))
 }

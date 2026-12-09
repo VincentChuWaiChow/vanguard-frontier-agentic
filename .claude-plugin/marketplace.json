@@ -1,18 +1,18 @@
 {
   "name": "vanguard-frontier-agentic",
   "owner": {
-    "name": "Raishin",
-    "url": "https://github.com/Raishin"
+    "name": "VincentChuWaiChow",
+    "url": "https://github.com/VincentChuWaiChow"
   },
   "metadata": {
     "description": "Cloud and zero-trust agentic workflow marketplace for skills, agents, rules, MCP references, and compliance-aware architecture.",
-    "version": "3.0.0-alpha.7"
+    "version": "3.25.1"
   },
   "plugins": [
     {
       "name": "vanguard-frontier-agentic",
       "source": "./",
-      "description": "All 559 cloud, security, compliance, platform, accounting, and finance agents in one install. Includes maestros, advisory reviewers, and live-mutation guards across 39 providers.",
+      "description": "All 759 cloud, security, compliance, platform, accounting, and finance agents in one install. Includes maestros, advisory reviewers, and live-mutation guards across 46 providers.",
       "category": "cloud",
       "tags": [
         "agents",

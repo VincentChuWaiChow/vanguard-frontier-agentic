@@ -6,6 +6,9 @@ pub mod gate;
 pub mod harness;
 pub mod integrity;
 pub mod mcp_ref;
+pub mod mod_catalog;
+pub mod model_policy;
+pub mod model_registry;
 pub mod notification;
 pub mod policy;
 pub mod provider;
@@ -13,6 +16,7 @@ pub mod report;
 pub mod role;
 pub mod rule;
 pub mod skill;
+pub mod workflow;
 pub mod workspace;
 
 // Re-export all model types for convenient access.
@@ -37,6 +41,18 @@ pub use integrity::{AssetIntegrity, IntegrityFile, IntegrityScope, IntegrityTree
 #[allow(unused_imports)]
 pub use mcp_ref::{McpReference, McpType, PinStrategy, SignedRelease, TrustMatrix};
 #[allow(unused_imports)]
+pub use mod_catalog::{Mod, ModFootprint};
+#[allow(unused_imports)]
+pub use model_policy::{
+    HarnessCapability, ModelAssignment, ModelAssignments, ModelPolicyCommand, ModelScope,
+    CAPABLE_HARNESSES, REASONING_EFFORTS,
+};
+#[allow(unused_imports)]
+pub use model_registry::{
+    Membership, ModelChoice, ModelRegistry, ModelStatus, RegistryHarness, RegistryModel,
+    RegistryNamespace,
+};
+#[allow(unused_imports)]
 pub use notification::{Notification, NotificationSeverity};
 #[allow(unused_imports)]
 pub use policy::{
@@ -53,5 +69,7 @@ pub use role::{Role, RoleCatalog};
 pub use rule::{Rule, RuleType};
 #[allow(unused_imports)]
 pub use skill::{Skill, SkillType};
+#[allow(unused_imports)]
+pub use workflow::{Workflow, WorkflowCatalog, WorkflowPhase};
 #[allow(unused_imports)]
 pub use workspace::{ResolvedWorkspace, WorkspaceEntry, WorkspaceStatus};

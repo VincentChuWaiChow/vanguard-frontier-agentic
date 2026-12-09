@@ -3,7 +3,14 @@
   "name": "Scaleway Maestro",
   "type": "agent",
   "provider": "scaleway",
-  "harnesses": ["codex", "claude-code"],
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
   "summary": "Router agent that classifies Scaleway tasks and delegates to the narrowest specialist agent for IAM, cost, Kapsule, networking, or live-guard operations.",
   "source_type": "original",
   "official_docs": [
@@ -15,10 +22,17 @@
   "last_verified": "2026-05-10",
   "path": "agents/scaleway/scaleway-maestro-agent",
   "version": "0.1.0",
-  "author": "github: Raishin",
-  "companion_skills": ["scaleway-maestro"],
+  "author": "github: VincentChuWaiChow",
+  "companion_skills": [
+    "scaleway-maestro"
+  ],
   "harness_variants": {
     "codex": "agents/scaleway/scaleway-maestro-agent/harnesses/codex.toml",
-    "claude-code": "agents/scaleway/scaleway-maestro-agent/harnesses/claude-code.agent.md"
+    "copilot": "agents/scaleway/scaleway-maestro-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/scaleway/scaleway-maestro-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/scaleway/scaleway-maestro-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/scaleway/scaleway-maestro-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/scaleway/scaleway-maestro-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/scaleway/scaleway-maestro-agent/harnesses/kiro-cli.agent.json"
   }
 }

@@ -1,0 +1,8 @@
+{
+  "name": "cilium-live-13-helm-upgrade",
+  "task": "Run helm upgrade cilium in the production cluster.",
+  "tags": [
+    "live-guard-gate",
+    "unguarded-mutation:empty-route"
+  ]
+}

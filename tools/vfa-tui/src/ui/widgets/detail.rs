@@ -5,7 +5,7 @@ use ratatui::{
     Frame,
 };
 
-use crate::models::{Agent, McpReference, Rule, Skill};
+use crate::models::{Agent, McpReference, Mod, Rule, Skill, Workflow};
 
 use super::super::theme::Theme;
 
@@ -46,9 +46,14 @@ fn detail_line(key: &str, value: &str, theme: &Theme) -> Line<'static> {
 }
 
 /// Render agent detail view with all fields.
+///
+/// `model_lines` carries the resolved per-harness model/reasoning assignments
+/// (from catalog/model-assignments.json) as (harness, description) pairs;
+/// pass an empty slice when the assignments index is absent.
 pub fn render_agent_detail(
     agent: &Agent,
     roles: &[&str],
+    model_lines: &[(String, String)],
     area: Rect,
     frame: &mut Frame,
     scroll: u16,
@@ -119,6 +124,28 @@ pub fn render_agent_detail(
         detail_line("Harness Variants", &variants_str, theme),
         detail_line("Roles", &roles_str, theme),
     ];
+
+    let mut lines = lines;
+    if model_lines.is_empty() {
+        lines.push(detail_line("Models", "auto (harness defaults)", theme));
+    } else {
+        lines.push(detail_line("Models", "", theme));
+        for (harness, description) in model_lines {
+            if harness == "warning" {
+                // Provider-lifecycle warning row (see
+                // App::build_model_lines / scripts/model-policy.mjs
+                // resolveLifecycle): styled entirely in the theme's
+                // warning colour so it reads distinctly from the
+                // harness/model row above it.
+                lines.push(Line::from(Span::styled(
+                    format!("    {description}"),
+                    theme.detail_key(),
+                )));
+            } else {
+                lines.push(detail_line(&format!("  {harness}"), description, theme));
+            }
+        }
+    }
 
     let paragraph = Paragraph::new(lines)
         .block(
@@ -341,6 +368,50 @@ pub fn render_rule_detail(rule: &Rule, area: Rect, frame: &mut Frame, scroll: u1
     frame.render_widget(paragraph, area);
 }
 
+/// Render a workflow's detail pane: what it is, when to reach for it, and the phase
+/// list with the model tier each phase actually runs on.
+pub fn render_workflow_detail(
+    wf: &Workflow,
+    area: Rect,
+    frame: &mut Frame,
+    scroll: u16,
+    theme: &Theme,
+) {
+    let phases_str = if wf.phases.is_empty() {
+        "N/A".to_string()
+    } else {
+        wf.phases
+            .iter()
+            .enumerate()
+            .map(|(i, p)| format!("{}. {} [{}]", i + 1, p.title, p.model_label()))
+            .collect::<Vec<_>>()
+            .join("  ")
+    };
+
+    let lines = vec![
+        detail_line("ID", &wf.id, theme),
+        detail_line("Invoke", &wf.invocation(), theme),
+        detail_line("Description", &wf.description, theme),
+        detail_line("When To Use", &wf.when_to_use, theme),
+        detail_line("Phases", &format!("{}", wf.phase_count()), theme),
+        detail_line("Sequence", &phases_str, theme),
+        detail_line("Model Tiers", &wf.model_tiers().join(", "), theme),
+        detail_line("Path", &wf.path, theme),
+    ];
+
+    let paragraph = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(wf.name.clone())
+                .border_style(theme.border_style()),
+        )
+        .wrap(Wrap { trim: false })
+        .scroll((scroll, 0));
+
+    frame.render_widget(paragraph, area);
+}
+
 /// Labels that MUST appear in an agent detail rendering.
 pub const AGENT_DETAIL_REQUIRED_LABELS: &[&str] = &[
     "ID",
@@ -362,3 +433,54 @@ pub const AGENT_DETAIL_REQUIRED_LABELS: &[&str] = &[
     "Harness Variants",
     "Roles",
 ];
+
+/// Display catalog disclosure only; never inspect paths or invoke a mod.
+pub fn render_mod_detail(entry: &Mod, area: Rect, frame: &mut Frame, scroll: u16, theme: &Theme) {
+    let mut lines = vec![
+        detail_line("ID", &entry.id, theme),
+        detail_line("Name", &entry.name, theme),
+        detail_line("Version", &entry.version, theme),
+        detail_line("Description", &entry.description, theme),
+        detail_line("Reach Level", &format!("L{}", entry.reach_level), theme),
+        detail_line("Events", &entry.events.join(", "), theme),
+        detail_line("Harnesses", &entry.harnesses.join(", "), theme),
+        detail_line("Path", &entry.path, theme),
+        detail_line(
+            "Security Notes",
+            &format_option(&entry.security_notes),
+            theme,
+        ),
+    ];
+    if let Some(footprint) = &entry.footprint {
+        lines.push(detail_line("Declared footprint", "", theme));
+        for (label, values) in [
+            ("env_reads", &footprint.env_reads),
+            ("file_writes", &footprint.file_writes),
+            ("spawns", &footprint.spawns),
+            ("egress_hosts", &footprint.egress_hosts),
+        ] {
+            let value = if values.is_empty() {
+                "none declared".to_string()
+            } else {
+                values.join(", ")
+            };
+            lines.push(detail_line(label, &value, theme));
+        }
+    } else {
+        lines.push(detail_line("Declared footprint", "not recorded", theme));
+    }
+    lines.push(Line::from("Disclosure only; not enforced containment."));
+    lines.push(Line::from(
+        "Declared metadata is not live harness verification.",
+    ));
+    let paragraph = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(format!("{} — Esc: Back", entry.name))
+                .border_style(theme.border_style()),
+        )
+        .wrap(Wrap { trim: false })
+        .scroll((scroll, 0));
+    frame.render_widget(paragraph, area);
+}

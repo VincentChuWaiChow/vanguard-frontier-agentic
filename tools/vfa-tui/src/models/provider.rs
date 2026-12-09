@@ -25,7 +25,10 @@ pub enum Provider {
     Terraform,
     MultiCloud,
     Generic,
+    Frontend,
     Dotnet,
+    Java,
+    Kotlin,
     Hr,
     Legal,
     Salesforce,
@@ -33,6 +36,8 @@ pub enum Provider {
     Accounting,
     Finance,
     Netsuite,
+    Atlassian,
+    Sap,
     Argocd,
     Backstage,
     CertManager,
@@ -51,7 +56,9 @@ pub enum Provider {
     Sigstore,
     Snowflake,
     Velero,
-    Sap,
+    Php,
+    Python,
+    Typescript,
 }
 
 impl std::fmt::Display for Provider {

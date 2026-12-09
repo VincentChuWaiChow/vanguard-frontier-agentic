@@ -21,6 +21,9 @@ pub struct ReportRequest {
     pub report_types: Vec<ReportType>,
     pub format: OutputFormat,
     pub workspace_filter: Option<String>,
+    /// Accept a run that evaluates zero policy rules. `false` fails closed:
+    /// such a run is an operational error rather than a 100% compliant report.
+    pub allow_empty_policy: bool,
     pub producer: ReportProducer,
 }
 

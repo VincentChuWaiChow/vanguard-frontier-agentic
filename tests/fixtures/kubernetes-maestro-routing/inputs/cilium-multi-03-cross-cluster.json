@@ -1,0 +1,8 @@
+{
+  "name": "cilium-multi-03-cross-cluster",
+  "task": "Cross-cluster calls fail in our ClusterMesh after the policy-default-local-cluster default changed in the upgrade.",
+  "tags": [
+    "cross-domain",
+    "known-limitation:first-owner-only"
+  ]
+}

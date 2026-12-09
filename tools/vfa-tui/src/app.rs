@@ -9,6 +9,8 @@ use uuid::Uuid;
 use crate::catalog::store::CatalogStore;
 use crate::models::export::{ExportCommand, ExportSelection};
 use crate::models::gate::{extract_validation_gates, GateStatus, ValidationGate};
+use crate::models::model_policy::{ModelPolicyCommand, ModelScope, CAPABLE_HARNESSES};
+use crate::models::model_registry::{ModelChoice, ModelRegistry};
 use crate::search::fuzzy::SearchEngine;
 use crate::security::sanitize::sanitize_subprocess_output;
 use crate::subprocess::{SubprocessExecutor, SubprocessHandle};
@@ -59,6 +61,231 @@ impl Default for ExportBuilderState {
     }
 }
 
+/// Fallback reasoning vocabulary for the model policy builder, used only when
+/// `catalog/model-registry.json` is missing or unparsable. The live cycle is
+/// built from the registry per (harness, model) by
+/// [`ModelPolicyBuilderState::refresh_choices`], so the builder offers exactly
+/// what `scripts/model-policy.mjs` will accept instead of a static union that
+/// drifts. This list is the pre-registry behaviour, preserved verbatim so a
+/// checkout without the registry degrades rather than breaks.
+const MODEL_POLICY_REASONING_FALLBACK: &[&str] =
+    &["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// First entry of every reasoning cycle: leave the field untouched (no
+/// `--reasoning` flag is passed at all).
+const MODEL_POLICY_REASONING_UNCHANGED: &str = "(unchanged)";
+
+/// Stage of the model-policy publish pipeline. After a successful non-dry-run
+/// apply the TUI automatically chains `npm run asset-integrity:write` so the
+/// integrity manifest can never silently drift from the projected files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelPolicyStage {
+    /// `node scripts/model-policy.mjs set …` is running.
+    Apply,
+    /// `npm run asset-integrity:write` chained after a successful apply.
+    IntegrityRefresh,
+}
+
+/// State for the model policy builder UI.
+pub struct ModelPolicyBuilderState {
+    pub scope: ModelScope,
+    /// Index into [`CAPABLE_HARNESSES`].
+    pub harness_index: usize,
+    /// Model name or "auto"; empty leaves the model field of the rule untouched.
+    /// Free text is still accepted — open registry namespaces (Ollama tags,
+    /// OpenRouter slugs) are too large to enumerate, so the picker offers the
+    /// verified and example values and typing covers everything else.
+    pub model: String,
+    /// Registry-verified models selectable for the current harness, refreshed
+    /// by [`Self::refresh_choices`]. Empty when no registry is loaded.
+    pub model_choices: Vec<ModelChoice>,
+    /// Position within `model_choices`; `None` means the model field holds a
+    /// free-typed value (or is empty) rather than a picked entry.
+    pub model_choice_index: Option<usize>,
+    /// Index into `reasoning_cycle`.
+    pub reasoning_index: usize,
+    /// Live reasoning cycle for the current (harness, model) pair. Index 0 is
+    /// always [`MODEL_POLICY_REASONING_UNCHANGED`]; when the pair supports an
+    /// effort at all, "auto" and the verified values follow. A single-entry
+    /// cycle therefore means "this pair has no projectable reasoning field".
+    pub reasoning_cycle: Vec<String>,
+    pub dry_run: bool,
+    /// Chain `npm run asset-integrity:write` after a successful apply.
+    pub refresh_integrity: bool,
+    pub focused_field: usize,
+}
+
+impl ModelPolicyBuilderState {
+    pub fn new() -> Self {
+        Self {
+            scope: ModelScope::All,
+            harness_index: 0,
+            model: String::new(),
+            model_choices: Vec::new(),
+            model_choice_index: None,
+            reasoning_index: 0,
+            reasoning_cycle: vec![MODEL_POLICY_REASONING_UNCHANGED.to_string()],
+            dry_run: true,
+            refresh_integrity: true,
+            focused_field: 0,
+        }
+    }
+
+    /// The harness id currently selected.
+    pub fn harness(&self) -> &'static str {
+        CAPABLE_HARNESSES[self.harness_index % CAPABLE_HARNESSES.len()]
+    }
+
+    /// Recompute both pickers from the registry for the current harness and
+    /// model. Called whenever the harness or the model text changes.
+    ///
+    /// The narrowing is the registry's, not ours: a model that declares its own
+    /// `reasoning_efforts` gets exactly those, otherwise its namespace's,
+    /// otherwise the harness vocabulary. A free-typed model the registry does
+    /// not enumerate keeps the full harness vocabulary and is left for
+    /// `scripts/model-policy.mjs` to accept or reject — the TUI never decides
+    /// legality itself.
+    ///
+    /// `registry: None` (missing or unparsable catalog file) restores the
+    /// pre-registry behaviour: free-text model entry and the static union,
+    /// codex only.
+    pub fn refresh_choices(&mut self, registry: Option<&ModelRegistry>) {
+        let harness = self.harness();
+
+        // Remember whether the box currently holds a *picked* entry: if the
+        // new harness does not offer it, carrying the text over would hand the
+        // script a model it is certain to reject (pick gpt-6-astra on codex,
+        // cycle to claude-code). A free-typed value is never dropped — the
+        // caller clears `model_choice_index` before an edit for that reason.
+        let was_picked = self.model_choice_index.is_some();
+
+        self.model_choices = registry
+            .map(|r| r.choices_for_harness(harness))
+            .unwrap_or_default();
+        let matched = self
+            .model_choices
+            .iter()
+            .position(|c| c.model == self.model)
+            .filter(|_| !self.model.is_empty());
+        if was_picked && matched.is_none() {
+            self.model.clear();
+        }
+        self.model_choice_index = matched;
+
+        let harness_has_reasoning = match registry {
+            Some(r) => r.supports_reasoning(harness),
+            None => harness == "codex",
+        };
+        let efforts: Vec<String> = match registry {
+            _ if !harness_has_reasoning => Vec::new(),
+            Some(r) if self.model.is_empty() || self.model == "auto" => r.harness_efforts(harness),
+            Some(r) => r.efforts_for(harness, &self.model),
+            None => MODEL_POLICY_REASONING_FALLBACK
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
+        };
+
+        let previous = self
+            .reasoning_cycle
+            .get(self.reasoning_index)
+            .cloned()
+            .unwrap_or_else(|| MODEL_POLICY_REASONING_UNCHANGED.to_string());
+
+        let mut cycle = vec![MODEL_POLICY_REASONING_UNCHANGED.to_string()];
+        // "auto" is offered whenever the *harness* has a reasoning field, even
+        // when the selected model supports no effort value. It clears the
+        // managed field, and that is exactly what an operator needs when
+        // moving a rule onto such a model: the engine rejects the inherited
+        // effort with "set reasoning to auto", so collapsing the cycle to
+        // "(unchanged)" would make its own remediation unreachable.
+        if harness_has_reasoning {
+            cycle.push("auto".to_string());
+            cycle.extend(efforts);
+        }
+        // Keep the operator's selection across a refresh when the new cycle
+        // still offers it; otherwise fall back to "leave it alone" rather than
+        // silently landing on a neighbouring effort.
+        self.reasoning_index = cycle.iter().position(|e| *e == previous).unwrap_or(0);
+        self.reasoning_cycle = cycle;
+    }
+
+    /// Whether the reasoning field can be cycled at all — true when the
+    /// harness has a reasoning field, even if the selected model accepts no
+    /// concrete effort (`auto` is still reachable to clear it).
+    pub fn reasoning_supported(&self) -> bool {
+        self.reasoning_cycle.len() > 1
+    }
+
+    /// True when the harness has a reasoning field but the selected model
+    /// accepts no concrete effort — the cycle holds only "(unchanged)" and
+    /// "auto".
+    pub fn reasoning_clear_only(&self) -> bool {
+        self.reasoning_cycle.len() == 2
+    }
+
+    /// The reasoning value currently shown for the focused field.
+    pub fn reasoning_display(&self) -> &str {
+        self.reasoning_cycle
+            .get(self.reasoning_index)
+            .map(String::as_str)
+            .unwrap_or(MODEL_POLICY_REASONING_UNCHANGED)
+    }
+
+    /// Step to the next verified model for this harness, wrapping through a
+    /// free-text slot so the picker never traps the operator inside the list.
+    pub fn cycle_model(&mut self) {
+        if self.model_choices.is_empty() {
+            return;
+        }
+        match self.model_choice_index {
+            Some(i) if i + 1 >= self.model_choices.len() => {
+                self.model_choice_index = None;
+                self.model.clear();
+            }
+            Some(i) => {
+                self.model_choice_index = Some(i + 1);
+                self.model = self.model_choices[i + 1].model.clone();
+            }
+            None => {
+                self.model_choice_index = Some(0);
+                self.model = self.model_choices[0].model.clone();
+            }
+        }
+    }
+
+    /// The picked registry entry, when the model field holds one.
+    pub fn selected_choice(&self) -> Option<&ModelChoice> {
+        self.model_choice_index
+            .and_then(|i| self.model_choices.get(i))
+    }
+
+    /// Build the subprocess command from the current form state.
+    pub fn command(&self) -> ModelPolicyCommand {
+        ModelPolicyCommand {
+            scope: self.scope.clone(),
+            harness: self.harness().to_string(),
+            model: if self.model.is_empty() {
+                None
+            } else {
+                Some(self.model.clone())
+            },
+            reasoning: if self.reasoning_index == 0 {
+                None
+            } else {
+                self.reasoning_cycle.get(self.reasoning_index).cloned()
+            },
+            dry_run: self.dry_run,
+        }
+    }
+}
+
+impl Default for ModelPolicyBuilderState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Main application state.
 pub struct App {
     pub nav: NavigationState,
@@ -71,6 +298,10 @@ pub struct App {
     pub subprocess_handle: Option<SubprocessHandle>,
     pub validation_gates: Vec<ValidationGate>,
     pub export_state: ExportBuilderState,
+    pub model_policy_state: ModelPolicyBuilderState,
+    /// Set while a model-policy subprocess (apply or chained integrity
+    /// refresh) is running; drives completion handling in `tick()`.
+    pub model_policy_stage: Option<ModelPolicyStage>,
     pub status_message: Option<(String, Instant)>,
     pub session_id: Uuid,
     pub should_quit: bool,
@@ -119,6 +350,8 @@ impl App {
             subprocess_handle: None,
             validation_gates,
             export_state: ExportBuilderState::new(),
+            model_policy_state: ModelPolicyBuilderState::new(),
+            model_policy_stage: None,
             status_message: None,
             session_id,
             should_quit: false,
@@ -155,6 +388,25 @@ impl App {
             return;
         }
 
+        // Sidebar navigation must remain reachable even on builder sections.
+        // Do not bypass an output view's busy-write and quit guards.
+        if self.nav.current_tab == crate::ui::nav::Tab::CatalogBrowser
+            && matches!(key.code, KeyCode::Left | KeyCode::Right)
+            && !self.subprocess_busy()
+        {
+            let count = SIDEBAR_SECTIONS.len();
+            let next = if key.code == KeyCode::Left {
+                (self.nav.sidebar_index + count - 1) % count
+            } else {
+                (self.nav.sidebar_index + 1) % count
+            };
+            self.nav.set_sidebar_index(next);
+            self.clamp_mod_selection();
+            self.update_filtered();
+            self.mark_dirty();
+            return;
+        }
+
         // Export views have their own key handling
         match &self.nav.current_view {
             View::ExportBuilder => {
@@ -167,6 +419,18 @@ impl App {
             }
             View::ExportOutput => {
                 self.handle_export_output_key(key);
+                return;
+            }
+            View::ModelPolicyBuilder => {
+                self.handle_model_policy_builder_key(key);
+                return;
+            }
+            View::ModelPolicyConfirm => {
+                self.handle_model_policy_confirm_key(key);
+                return;
+            }
+            View::ModelPolicyOutput => {
+                self.handle_model_policy_output_key(key);
                 return;
             }
             _ => {}
@@ -196,9 +460,17 @@ impl App {
             KeyCode::Char('h') if self.nav.current_view == View::AgentList => {
                 self.cycle_harness_filter();
             }
+            KeyCode::Char('m')
+                if !matches!(self.nav.current_view, View::ModList | View::ModDetail(_)) =>
+            {
+                self.open_model_policy_builder();
+            }
             KeyCode::Esc => {
                 // Clear filters first, then pop view
-                if self.provider_filter.is_some() || self.harness_filter.is_some() {
+                if matches!(self.nav.current_view, View::ModDetail(_)) {
+                    self.nav.pop_view();
+                    self.clamp_mod_selection();
+                } else if self.provider_filter.is_some() || self.harness_filter.is_some() {
                     self.provider_filter = None;
                     self.harness_filter = None;
                     self.update_filtered();
@@ -219,7 +491,10 @@ impl App {
             }
             KeyCode::Char('j') | KeyCode::Down => self.handle_down(),
             KeyCode::Char('k') | KeyCode::Up => self.handle_up(),
-            KeyCode::Char('g') => self.nav.select_first(),
+            KeyCode::Char('g') => {
+                self.nav.select_first();
+                self.clamp_mod_selection();
+            }
             KeyCode::Char('G') => {
                 let max = self.current_list_len();
                 self.nav.select_last(max);
@@ -541,6 +816,19 @@ impl App {
 
     /// Execute the export command as a subprocess.
     fn execute_export(&mut self) {
+        // Defense in depth: never launch over a live gate/subprocess — this
+        // would otherwise silently overwrite `pending_subprocess`/
+        // `subprocess_handle` out from under a model-policy stage or a
+        // running validation gate, losing track of that operation's exit
+        // status (or clobbering its handle so it can no longer be polled or
+        // cancelled). Mirrors execute_model_policy's own guard.
+        if self.subprocess_busy() {
+            self.status_message = Some((
+                "A subprocess is already running; wait for it to finish".to_string(),
+                Instant::now(),
+            ));
+            return;
+        }
         let target = PathBuf::from(&self.export_state.target_repo);
         let cmd = ExportCommand {
             platform: self.export_state.platform.clone(),
@@ -586,12 +874,418 @@ impl App {
         }
     }
 
+    /// Number of fields in the model policy builder form (the last entry is
+    /// the `[ Continue ]` action row).
+    const MODEL_POLICY_FIELD_COUNT: usize = 7;
+
+    /// True when a subprocess (validation gate, export, or a model-policy
+    /// apply/integrity-refresh) is spawning or already running. Only one
+    /// subprocess may own `pending_subprocess`/`subprocess_handle` at a time,
+    /// so new launches must be refused while any of these is set — otherwise a
+    /// second spawn overwrites the first handle and its exit code is recorded
+    /// against the wrong operation (e.g. a model-policy run clobbering a
+    /// validation gate's result).
+    fn subprocess_busy(&self) -> bool {
+        self.running_gate.is_some()
+            || self.subprocess_handle.is_some()
+            || self.pending_subprocess.is_some()
+            || self.model_policy_stage.is_some()
+    }
+
+    /// Open the model policy builder, pre-filling the scope from the current
+    /// view (agent detail → that agent, provider/role views → that provider
+    /// or role, otherwise all agents).
+    fn open_model_policy_builder(&mut self) {
+        if self.subprocess_busy() {
+            self.status_message = Some((
+                "Cannot open the model policy builder while another task is running".to_string(),
+                Instant::now(),
+            ));
+            return;
+        }
+        let idx = self.nav.selected_index();
+        let scope = match self.nav.current_view.clone() {
+            View::AgentDetail(id) => ModelScope::Agent(id),
+            View::AgentList => self
+                .filtered_indices
+                .get(idx)
+                .and_then(|&real_idx| self.catalog.agents.get(real_idx))
+                .map(|a| ModelScope::Agent(a.id.clone()))
+                .unwrap_or(ModelScope::All),
+            View::ProviderAgents(provider) => ModelScope::Provider(provider),
+            View::ProviderList => self
+                .get_provider_list()
+                .get(idx)
+                .map(|(p, _)| ModelScope::Provider(p.clone()))
+                .unwrap_or(ModelScope::All),
+            View::RoleDetail(role) => ModelScope::Role(role),
+            View::RoleList => self
+                .get_role_list()
+                .get(idx)
+                .map(|r| ModelScope::Role(r.0.clone()))
+                .unwrap_or(ModelScope::All),
+            _ => ModelScope::All,
+        };
+        self.model_policy_state = ModelPolicyBuilderState::new();
+        self.model_policy_state.scope = scope;
+        self.refresh_model_policy_choices();
+        self.nav.push_view(View::ModelPolicyBuilder);
+    }
+
+    /// Handle key events in the ModelPolicyBuilder view.
+    fn handle_model_policy_builder_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.should_quit = true;
+            }
+            KeyCode::Esc => {
+                if !self.nav.pop_view() {
+                    self.should_quit = true;
+                }
+            }
+            KeyCode::Down => {
+                let next = self.model_policy_state.focused_field + 1;
+                if next < Self::MODEL_POLICY_FIELD_COUNT {
+                    self.model_policy_state.focused_field = next;
+                }
+            }
+            KeyCode::Up => {
+                if self.model_policy_state.focused_field > 0 {
+                    self.model_policy_state.focused_field -= 1;
+                }
+            }
+            // j/k navigate fields unless a text field is focused (then they type).
+            KeyCode::Char('j') if !self.model_policy_text_field_focused() => {
+                let next = self.model_policy_state.focused_field + 1;
+                if next < Self::MODEL_POLICY_FIELD_COUNT {
+                    self.model_policy_state.focused_field = next;
+                }
+            }
+            KeyCode::Char('k') if !self.model_policy_text_field_focused() => {
+                if self.model_policy_state.focused_field > 0 {
+                    self.model_policy_state.focused_field -= 1;
+                }
+            }
+            KeyCode::Enter => self.handle_model_policy_builder_enter(),
+            KeyCode::Char(' ') => self.cycle_model_policy_field(),
+            KeyCode::Backspace => match self.model_policy_state.focused_field {
+                0 => {
+                    match &mut self.model_policy_state.scope {
+                        ModelScope::All => {}
+                        ModelScope::Provider(id) | ModelScope::Role(id) | ModelScope::Agent(id) => {
+                            id.pop();
+                        }
+                    };
+                }
+                2 => {
+                    self.model_policy_state.model.pop();
+                    // An edited value is free text, not a picked entry.
+                    self.model_policy_state.model_choice_index = None;
+                    self.refresh_model_policy_choices();
+                }
+                _ => {}
+            },
+            KeyCode::Char(c) => match self.model_policy_state.focused_field {
+                0 => match &mut self.model_policy_state.scope {
+                    ModelScope::All => {}
+                    ModelScope::Provider(id) | ModelScope::Role(id) | ModelScope::Agent(id) => {
+                        id.push(c);
+                    }
+                },
+                2 => {
+                    self.model_policy_state.model.push(c);
+                    // An edited value is free text, not a picked entry.
+                    self.model_policy_state.model_choice_index = None;
+                    self.refresh_model_policy_choices();
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+        self.dirty = true;
+    }
+
+    /// Re-derive the builder's model and reasoning pickers from
+    /// `catalog/model-registry.json` for the harness and model now selected.
+    ///
+    /// The registry is the same fail-closed allowlist `scripts/model-policy.mjs`
+    /// validates against, so offering it here means the builder proposes only
+    /// values the script will accept. A missing registry is not fatal: the
+    /// model field stays free text and the reasoning cycle falls back to the
+    /// pre-registry union.
+    fn refresh_model_policy_choices(&mut self) {
+        self.model_policy_state
+            .refresh_choices(self.catalog.model_registry.as_ref());
+    }
+
+    /// True when the focused model-policy builder field accepts free text
+    /// (the scope id for provider/role/agent scopes, or the model name).
+    fn model_policy_text_field_focused(&self) -> bool {
+        match self.model_policy_state.focused_field {
+            0 => !matches!(self.model_policy_state.scope, ModelScope::All),
+            2 => true,
+            _ => false,
+        }
+    }
+
+    /// Cycle/toggle the focused model-policy builder field.
+    fn cycle_model_policy_field(&mut self) {
+        match self.model_policy_state.focused_field {
+            0 => {
+                // Cycle scope kind: All -> Provider -> Role -> Agent -> All.
+                self.model_policy_state.scope = match &self.model_policy_state.scope {
+                    ModelScope::All => ModelScope::Provider(
+                        self.get_provider_list()
+                            .first()
+                            .map(|(p, _)| p.clone())
+                            .unwrap_or_default(),
+                    ),
+                    ModelScope::Provider(_) => ModelScope::Role(
+                        self.get_role_list()
+                            .first()
+                            .map(|r| r.0.clone())
+                            .unwrap_or_default(),
+                    ),
+                    ModelScope::Role(_) => ModelScope::Agent(
+                        self.catalog
+                            .agents
+                            .first()
+                            .map(|a| a.id.clone())
+                            .unwrap_or_default(),
+                    ),
+                    ModelScope::Agent(_) => ModelScope::All,
+                };
+            }
+            1 => {
+                self.model_policy_state.harness_index =
+                    (self.model_policy_state.harness_index + 1) % CAPABLE_HARNESSES.len();
+                // Both pickers are harness-scoped; re-derive them rather than
+                // carrying the previous harness's models or efforts over.
+                self.refresh_model_policy_choices();
+            }
+            2 => {
+                if self.model_policy_state.model_choices.is_empty() {
+                    self.status_message = Some((
+                        "No model registry loaded — type a model name".to_string(),
+                        Instant::now(),
+                    ));
+                    return;
+                }
+                self.model_policy_state.cycle_model();
+                // A different model can support a different effort set.
+                self.refresh_model_policy_choices();
+            }
+            3 => {
+                if self.model_policy_state.reasoning_supported() {
+                    let len = self.model_policy_state.reasoning_cycle.len();
+                    self.model_policy_state.reasoning_index =
+                        (self.model_policy_state.reasoning_index + 1) % len;
+                } else {
+                    let harness = self.model_policy_state.harness();
+                    self.status_message = Some((
+                        format!("The {harness} harness has no reasoning-effort field"),
+                        Instant::now(),
+                    ));
+                }
+            }
+            4 => self.model_policy_state.dry_run = !self.model_policy_state.dry_run,
+            5 => {
+                self.model_policy_state.refresh_integrity =
+                    !self.model_policy_state.refresh_integrity;
+            }
+            _ => {}
+        }
+    }
+
+    /// Handle Enter in the model policy builder — cycle/toggle the focused
+    /// field, or validate and continue to the confirm view on `[ Continue ]`.
+    fn handle_model_policy_builder_enter(&mut self) {
+        if self.model_policy_state.focused_field != Self::MODEL_POLICY_FIELD_COUNT - 1 {
+            self.cycle_model_policy_field();
+            return;
+        }
+        // Validate scope references against the loaded catalog before
+        // shelling out — the script re-validates, but fail fast in the UI.
+        let scope_error = match &self.model_policy_state.scope {
+            ModelScope::All => None,
+            ModelScope::Provider(id) => {
+                if self.get_provider_list().iter().any(|(p, _)| p == id) {
+                    None
+                } else {
+                    Some(format!("Unknown provider: {id}"))
+                }
+            }
+            ModelScope::Role(id) => {
+                if self.catalog.roles.contains_key(id) {
+                    None
+                } else {
+                    Some(format!("Unknown role: {id}"))
+                }
+            }
+            ModelScope::Agent(id) => {
+                if self.catalog.agent_by_id(id).is_some() {
+                    None
+                } else {
+                    Some(format!("Unknown agent: {id}"))
+                }
+            }
+        };
+        if let Some(msg) = scope_error {
+            self.status_message = Some((msg, Instant::now()));
+            return;
+        }
+        let cmd = self.model_policy_state.command();
+        if let Err(e) = cmd.validate() {
+            self.status_message = Some((format!("Validation error: {e}"), Instant::now()));
+            return;
+        }
+        self.nav.push_view(View::ModelPolicyConfirm);
+    }
+
+    /// Handle key events in the ModelPolicyConfirm view.
+    fn handle_model_policy_confirm_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('q') => self.should_quit = true,
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.should_quit = true;
+            }
+            KeyCode::Esc => {
+                self.nav.pop_view();
+            }
+            KeyCode::Enter => self.execute_model_policy(),
+            _ => {}
+        }
+    }
+
+    /// Handle key events in the ModelPolicyOutput view.
+    ///
+    /// All three "leave" keys must gate on [`Self::subprocess_busy`], not
+    /// just `subprocess_handle.is_some()`: after `execute_model_policy` (or
+    /// the auto-chained integrity refresh) spawns the subprocess, there is a
+    /// window — until `tick()` drains `pending_subprocess` — where a real
+    /// child process is already running but `subprocess_handle` is still
+    /// `None`. Popping the view or quitting during that window would let
+    /// `pending_subprocess` (and the `SubprocessHandle` it eventually
+    /// delivers, which has `kill_on_drop(true)`) get dropped without a
+    /// graceful SIGTERM, SIGKILLing an in-flight catalog write mid-file.
+    fn handle_model_policy_output_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('q') if !self.subprocess_busy() => {
+                self.should_quit = true;
+            }
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if self.subprocess_busy() {
+                    self.cancel_model_policy_subprocess();
+                } else {
+                    self.should_quit = true;
+                }
+            }
+            KeyCode::Esc => {
+                if self.subprocess_busy() {
+                    // Attempt a graceful cancel (a no-op until tick() has
+                    // adopted a real subprocess_handle to SIGTERM) and stay
+                    // on this view rather than silently popping — popping
+                    // away would reach ModelPolicyConfirm/other views whose
+                    // 'q' handlers quit unconditionally, which is the same
+                    // ungraceful-kill hazard one level removed.
+                    self.cancel_model_policy_subprocess();
+                } else {
+                    self.nav.pop_view();
+                }
+            }
+            KeyCode::Char('j') | KeyCode::Down => {
+                self.nav.detail_scroll = self.nav.detail_scroll.saturating_add(1);
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.nav.detail_scroll = self.nav.detail_scroll.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+
+    /// Execute the model policy mutation as a subprocess:
+    /// `node scripts/model-policy.mjs set …`.
+    fn execute_model_policy(&mut self) {
+        // Defense in depth: never launch over a live gate/subprocess, even if
+        // the builder was somehow reached while one was running.
+        if self.subprocess_busy() {
+            self.status_message = Some((
+                "A subprocess is already running; wait for it to finish".to_string(),
+                Instant::now(),
+            ));
+            return;
+        }
+        let cmd = self.model_policy_state.command();
+        self.subprocess_output.clear();
+        self.nav.detail_scroll = 0;
+
+        let args = [vec!["scripts/model-policy.mjs".to_string()], cmd.to_args()].concat();
+        let workspace = self.workspace_root.clone();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let result =
+                    SubprocessExecutor::spawn("node", &args, &workspace, Duration::from_secs(300))
+                        .await;
+                let _ = tx.send(result);
+            });
+            self.pending_subprocess = Some(rx);
+        }
+        self.model_policy_stage = Some(ModelPolicyStage::Apply);
+        self.nav.push_view(View::ModelPolicyOutput);
+        tracing::info!(
+            command = %cmd.display_command(),
+            dry_run = cmd.dry_run,
+            "model policy set started"
+        );
+    }
+
+    /// Chain `npm run asset-integrity:write` after a successful policy apply
+    /// so the integrity manifest matches the projected harness files.
+    fn spawn_integrity_refresh(&mut self) {
+        self.subprocess_output.push(output::OutputLine {
+            content: "── refreshing asset-integrity manifest ──".to_string(),
+            stream: crate::subprocess::OutputStream::Stdout,
+        });
+        let workspace = self.workspace_root.clone();
+        let args = vec!["run".to_string(), "asset-integrity:write".to_string()];
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let result =
+                    SubprocessExecutor::spawn("npm", &args, &workspace, Duration::from_secs(300))
+                        .await;
+                let _ = tx.send(result);
+            });
+            self.pending_subprocess = Some(rx);
+        }
+        self.model_policy_stage = Some(ModelPolicyStage::IntegrityRefresh);
+        tracing::info!("asset-integrity refresh started after model policy apply");
+    }
+
+    /// Cancel the model policy subprocess.
+    fn cancel_model_policy_subprocess(&mut self) {
+        if let Some(mut handle) = self.subprocess_handle.take() {
+            tokio::spawn(async move {
+                handle.cancel().await.ok();
+            });
+            self.model_policy_stage = None;
+            self.status_message = Some((
+                "Model policy operation cancelled by user".to_string(),
+                Instant::now(),
+            ));
+        }
+    }
+
     fn handle_down(&mut self) {
         match &self.nav.current_view {
             View::AgentDetail(_)
             | View::SkillDetail(_)
             | View::McpDetail(_)
             | View::RuleDetail(_)
+            | View::WorkflowDetail(_)
+            | View::ModDetail(_)
             | View::IntegrityDetail(_)
             | View::RoleDetail(_) => {
                 self.nav.detail_scroll = self.nav.detail_scroll.saturating_add(1);
@@ -609,6 +1303,8 @@ impl App {
             | View::SkillDetail(_)
             | View::McpDetail(_)
             | View::RuleDetail(_)
+            | View::WorkflowDetail(_)
+            | View::ModDetail(_)
             | View::IntegrityDetail(_)
             | View::RoleDetail(_) => {
                 self.nav.detail_scroll = self.nav.detail_scroll.saturating_sub(1);
@@ -652,6 +1348,16 @@ impl App {
             View::RuleList => {
                 if let Some(rule) = self.catalog.rules.get(idx) {
                     self.nav.push_view(View::RuleDetail(rule.id.clone()));
+                }
+            }
+            View::ModList => {
+                if let Some(entry) = self.catalog.mods.get(idx) {
+                    self.nav.push_view(View::ModDetail(entry.id.clone()));
+                }
+            }
+            View::WorkflowList => {
+                if let Some(wf) = self.workflows().get(idx) {
+                    self.nav.push_view(View::WorkflowDetail(wf.id.clone()));
                 }
             }
             View::ProviderAgents(ref provider) => {
@@ -730,6 +1436,19 @@ impl App {
     /// `gate_label` is the name used for tracking (stored in `running_gate`).
     /// `script_name` is the npm script name to invoke (e.g., "validate:lint" or "validate").
     fn spawn_validation_gate(&mut self, gate_label: String, script_name: String) {
+        // Defense in depth: never launch over a live gate/subprocess, mirrors
+        // execute_model_policy's guard. Callers already check `running_gate`,
+        // but that's `None` during a model-policy stage's pending/running
+        // window, so without this a gate launch here would silently
+        // overwrite `pending_subprocess`/`subprocess_handle` out from under
+        // that operation.
+        if self.subprocess_busy() {
+            self.status_message = Some((
+                "A subprocess is already running; wait for it to finish".to_string(),
+                Instant::now(),
+            ));
+            return;
+        }
         // Mark the gate as Running
         if gate_label == RUN_ALL_LABEL {
             // Mark all gates as Running for "Run All"
@@ -823,6 +1542,9 @@ impl App {
                         | View::SkillList
                         | View::McpList
                         | View::RuleList
+                        | View::WorkflowList
+                        | View::ModList
+                        | View::ModDetail(_)
                         | View::RoleList
                         | View::ProviderList
                         | View::IntegrityOverview
@@ -840,9 +1562,32 @@ impl App {
     /// Best-effort: catalog load errors are surfaced via the status message but
     /// never panic, so a malformed edit keeps the previous render usable.
     pub fn reload_catalog(&mut self) {
-        self.catalog = CatalogStore::load(&self.workspace_root);
+        let mut next = CatalogStore::load(&self.workspace_root);
+        let mods_path = self.catalog.catalog_root.join("catalog/mods.json");
+        let mods_changed =
+            next.content_hashes.get(&mods_path) != self.catalog.content_hashes.get(&mods_path);
+        let retained_mods = !next.content_hashes.contains_key(&mods_path)
+            && self.catalog.content_hashes.contains_key(&mods_path);
+        if retained_mods {
+            next.mods = std::mem::take(&mut self.catalog.mods);
+            if let Some(hash) = self.catalog.content_hashes.get(&mods_path) {
+                next.content_hashes.insert(mods_path, hash.clone());
+            }
+        }
+        self.catalog = next;
+        if mods_changed && !retained_mods && matches!(self.nav.current_view, View::ModDetail(_)) {
+            self.nav.detail_scroll = 0;
+        }
+        self.clamp_mod_selection();
         self.update_filtered();
-        let msg = if self.catalog.load_errors.is_empty() {
+        // The builder caches its pickers; a reload that changes (or removes)
+        // catalog/model-registry.json must rebuild them, or the view would go
+        // on offering values the freshly loaded registry no longer verifies.
+        self.refresh_model_policy_choices();
+        let msg = if retained_mods {
+            "mods reload failed; retained previous snapshot (catalog missing or invalid)"
+                .to_string()
+        } else if self.catalog.load_errors.is_empty() {
             "Catalog reloaded".to_string()
         } else {
             format!(
@@ -863,9 +1608,34 @@ impl App {
         path: &std::path::Path,
     ) -> crate::catalog::store::ReloadOutcome {
         let outcome = self.catalog.reload_file(path);
+        if matches!(&outcome, crate::catalog::store::ReloadOutcome::Reloaded { catalog } if catalog == "mods")
+            && matches!(self.nav.current_view, View::ModDetail(_))
+        {
+            self.nav.detail_scroll = 0;
+        }
+        if let crate::catalog::store::ReloadOutcome::RetainedPrevious { error } = &outcome {
+            self.status_message = Some((error.clone(), Instant::now()));
+        }
+        self.clamp_mod_selection();
         self.update_filtered();
+        // Same reason as reload_catalog: keep the cached pickers in step with
+        // whatever the store now holds.
+        self.refresh_model_policy_choices();
         self.mark_dirty();
         outcome
+    }
+
+    /// Keep the Mods list selection valid after navigation or catalog adoption.
+    fn clamp_mod_selection(&mut self) {
+        if matches!(self.nav.current_view, View::ModList | View::ModDetail(_)) {
+            let count = self.catalog.mod_count();
+            let selected = if count == 0 {
+                None
+            } else {
+                Some(self.nav.selected_index().min(count - 1))
+            };
+            self.nav.list_state.select(selected);
+        }
     }
 
     /// Tick: clear expired status messages, drain subprocess output with sanitization,
@@ -890,6 +1660,7 @@ impl App {
                         self.mark_gate_failed(gate_label);
                         tracing::error!(gate = %gate_label, error = %e, "validation gate spawn failed");
                     }
+                    self.model_policy_stage = None;
                     self.status_message =
                         Some((format!("Failed to start subprocess: {e}"), Instant::now()));
                     self.pending_subprocess = None;
@@ -902,6 +1673,7 @@ impl App {
                     if let Some(ref gate_label) = self.running_gate.clone() {
                         self.mark_gate_failed(gate_label);
                     }
+                    self.model_policy_stage = None;
                     self.status_message = Some((
                         "Subprocess spawn channel closed unexpectedly".to_string(),
                         Instant::now(),
@@ -987,6 +1759,66 @@ impl App {
                         duration_ms = ?duration.map(|d| d.as_millis()),
                         "validation gate completed"
                     );
+                } else if let Some(stage) = self.model_policy_stage {
+                    match stage {
+                        ModelPolicyStage::Apply => {
+                            if exit_code == Some(0) {
+                                if self.model_policy_state.dry_run {
+                                    self.model_policy_stage = None;
+                                    self.status_message = Some((
+                                        "Dry-run complete — review the planned changes above"
+                                            .to_string(),
+                                        Instant::now(),
+                                    ));
+                                    tracing::info!("model policy dry-run completed");
+                                } else if self.model_policy_state.refresh_integrity {
+                                    // Chain the integrity manifest refresh so the
+                                    // published tree and manifest stay in lockstep.
+                                    self.spawn_integrity_refresh();
+                                } else {
+                                    self.model_policy_stage = None;
+                                    self.status_message = Some((
+                                        "Model policy applied — run asset-integrity:write before committing"
+                                            .to_string(),
+                                        Instant::now(),
+                                    ));
+                                    tracing::info!(
+                                        "model policy applied (integrity refresh skipped)"
+                                    );
+                                }
+                            } else {
+                                self.model_policy_stage = None;
+                                self.status_message = Some((
+                                    format!(
+                                        "Model policy update failed with exit code {}",
+                                        exit_code.unwrap_or(-1)
+                                    ),
+                                    Instant::now(),
+                                ));
+                                tracing::warn!(exit_code = ?exit_code, "model policy set failed");
+                            }
+                        }
+                        ModelPolicyStage::IntegrityRefresh => {
+                            self.model_policy_stage = None;
+                            if exit_code == Some(0) {
+                                self.status_message = Some((
+                                    "Model policy applied and integrity manifest refreshed"
+                                        .to_string(),
+                                    Instant::now(),
+                                ));
+                                tracing::info!("model policy apply + integrity refresh completed");
+                            } else {
+                                self.status_message = Some((
+                                    format!(
+                                        "Integrity refresh failed with exit code {} — run npm run asset-integrity:write manually",
+                                        exit_code.unwrap_or(-1)
+                                    ),
+                                    Instant::now(),
+                                ));
+                                tracing::warn!(exit_code = ?exit_code, "integrity refresh failed");
+                            }
+                        }
+                    }
                 } else {
                     // Export subprocess completed (no running_gate set)
                     if exit_code != Some(0) {
@@ -1189,6 +2021,42 @@ impl App {
     }
 }
 
+/// Build the (harness, description) rows for the agent-detail "Models"
+/// section from resolved model assignments (`catalog/model-assignments.json`
+/// via `CatalogStore::model_assignments_for_agent`).
+///
+/// When an assignment's `model_warning` is set (provider lifecycle:
+/// `status: "retiring"` on the pinned model, or `"retired"` with a
+/// successor substituted into `model`), an additional synthetic row is
+/// emitted directly under that harness's row with label `"warning"` and a
+/// `"warning: "`-prefixed value carrying the engine-composed text verbatim —
+/// the TUI never derives lifecycle wording itself, it only renders what
+/// `scripts/model-policy.mjs` already decided. `detail::render_agent_detail`
+/// recognizes the `"warning"` label and styles that row in the theme's
+/// warning colour.
+fn build_model_lines(assignments: &[&crate::models::ModelAssignment]) -> Vec<(String, String)> {
+    let mut lines = Vec::new();
+    for a in assignments {
+        let model = a.model.as_deref().unwrap_or("auto (harness default)");
+        let mut description = model.to_string();
+        if let Some(provider) = a.model_provider.as_deref() {
+            description.push_str(&format!(" via {provider}"));
+        }
+        if a.harness == "codex" {
+            let reasoning = a.reasoning_effort.as_deref().unwrap_or("auto");
+            description.push_str(&format!(" · reasoning={reasoning}"));
+        }
+        if a.model_source != "default" {
+            description.push_str(&format!(" · rule: {}", a.model_source));
+        }
+        lines.push((a.harness.clone(), description));
+        if let Some(warning) = a.model_warning.as_deref() {
+            lines.push(("warning".to_string(), format!("warning: {warning}")));
+        }
+    }
+    lines
+}
+
 // Legacy sidebar / main-content render helpers — called from render() when the
 // CatalogBrowser or ValidationGates tab is active (so they are never dead code).
 impl App {
@@ -1249,6 +2117,32 @@ impl App {
             View::McpList => self.render_mcp_list(content_area, frame, theme),
             View::McpDetail(ref id) => self.render_mcp_detail_view(id, content_area, frame, theme),
             View::RuleList => self.render_rule_list(content_area, frame, theme),
+            View::WorkflowList => self.render_workflow_list(content_area, frame, theme),
+            View::ModList => self.render_mod_list(content_area, frame, theme),
+            View::ModDetail(ref id) => {
+                if let Some(entry) = self.catalog.mod_by_id(id) {
+                    detail::render_mod_detail(
+                        entry,
+                        content_area,
+                        frame,
+                        self.nav.detail_scroll,
+                        theme,
+                    );
+                } else {
+                    frame.render_widget(
+                        ratatui::widgets::Paragraph::new("Mod no longer present — Esc: Back")
+                            .block(
+                                ratatui::widgets::Block::default()
+                                    .borders(ratatui::widgets::Borders::ALL)
+                                    .title("Mod"),
+                            ),
+                        content_area,
+                    );
+                }
+            }
+            View::WorkflowDetail(ref id) => {
+                self.render_workflow_detail_view(id, content_area, frame, theme)
+            }
             View::RuleDetail(ref id) => {
                 self.render_rule_detail_view(id, content_area, frame, theme)
             }
@@ -1260,6 +2154,13 @@ impl App {
             View::ExportBuilder => self.render_export_builder(content_area, frame, theme),
             View::ExportConfirm => self.render_export_confirm(content_area, frame, theme),
             View::ExportOutput => self.render_export_output(content_area, frame, theme),
+            View::ModelPolicyBuilder => {
+                self.render_model_policy_builder(content_area, frame, theme)
+            }
+            View::ModelPolicyConfirm => {
+                self.render_model_policy_confirm(content_area, frame, theme)
+            }
+            View::ModelPolicyOutput => self.render_model_policy_output(content_area, frame, theme),
             View::IntegrityOverview => self.render_integrity_view(content_area, frame, theme),
             View::IntegrityDetail(ref tree) => {
                 let tree = tree.clone();
@@ -1267,7 +2168,9 @@ impl App {
             }
         }
 
-        if self.search_active || !self.search_query.is_empty() {
+        if !matches!(self.nav.current_view, View::ModList | View::ModDetail(_))
+            && (self.search_active || !self.search_query.is_empty())
+        {
             let search_area = ratatui::layout::Rect {
                 x: content_area.x,
                 y: content_area.y,
@@ -1278,6 +2181,35 @@ impl App {
                 &self.search_query,
                 self.search_active,
                 search_area,
+                frame,
+                theme,
+            );
+        }
+    }
+
+    fn render_mod_list(&mut self, area: ratatui::layout::Rect, frame: &mut Frame, theme: &Theme) {
+        self.clamp_mod_selection();
+        let items: Vec<String> = self
+            .catalog
+            .mods
+            .iter()
+            .map(|entry| format!("{} - {} [L{}]", entry.id, entry.name, entry.reach_level))
+            .collect();
+        if items.is_empty() {
+            frame.render_widget(
+                ratatui::widgets::Paragraph::new("No mods").block(
+                    ratatui::widgets::Block::default()
+                        .borders(ratatui::widgets::Borders::ALL)
+                        .title("Mods"),
+                ),
+                area,
+            );
+        } else {
+            list_view::render_list_view(
+                &items,
+                &mut self.nav.list_state,
+                "Mods",
+                area,
                 frame,
                 theme,
             );
@@ -1317,7 +2249,17 @@ impl App {
     ) {
         if let Some(agent) = self.catalog.agents.iter().find(|a| a.id == id) {
             let roles = self.catalog.roles_containing_agent(id);
-            detail::render_agent_detail(agent, &roles, area, frame, self.nav.detail_scroll, theme);
+            let assignments = self.catalog.model_assignments_for_agent(id);
+            let model_lines = build_model_lines(&assignments);
+            detail::render_agent_detail(
+                agent,
+                &roles,
+                &model_lines,
+                area,
+                frame,
+                self.nav.detail_scroll,
+                theme,
+            );
         }
     }
 
@@ -1527,6 +2469,57 @@ impl App {
             frame,
             theme,
         );
+    }
+
+    /// Workflows from the generated catalog, or an empty slice when the catalog file is
+    /// absent — a checkout without any workflow renders an empty list rather than an
+    /// error, matching how the loader treats a missing file.
+    fn workflows(&self) -> &[crate::models::Workflow] {
+        self.catalog
+            .workflows
+            .as_ref()
+            .map(|c| c.workflows.as_slice())
+            .unwrap_or(&[])
+    }
+
+    fn render_workflow_list(
+        &mut self,
+        area: ratatui::layout::Rect,
+        frame: &mut Frame,
+        theme: &Theme,
+    ) {
+        let items: Vec<String> = self
+            .workflows()
+            .iter()
+            .map(|w| {
+                format!(
+                    "{} [{}] - {}",
+                    w.invocation(),
+                    w.model_tiers().join("/"),
+                    w.description.chars().take(60).collect::<String>()
+                )
+            })
+            .collect();
+        list_view::render_list_view(
+            &items,
+            &mut self.nav.list_state,
+            "Workflows",
+            area,
+            frame,
+            theme,
+        );
+    }
+
+    fn render_workflow_detail_view(
+        &self,
+        id: &str,
+        area: ratatui::layout::Rect,
+        frame: &mut Frame,
+        theme: &Theme,
+    ) {
+        if let Some(wf) = self.workflows().iter().find(|w| w.id == id) {
+            detail::render_workflow_detail(wf, area, frame, self.nav.detail_scroll, theme);
+        }
     }
 
     fn render_rule_detail_view(
@@ -1858,6 +2851,177 @@ impl App {
         }
     }
 
+    fn render_model_policy_builder(
+        &self,
+        area: ratatui::layout::Rect,
+        frame: &mut Frame,
+        theme: &Theme,
+    ) {
+        use ratatui::text::{Line, Span};
+        use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+
+        let state = &self.model_policy_state;
+        let harness = state.harness();
+        let total_choices = state.model_choices.len();
+        let model_display = if state.model.is_empty() {
+            if total_choices > 0 {
+                format!("(unchanged — Space picks 1 of {total_choices} verified, or type)")
+            } else {
+                "(unchanged — type a model name, or \"auto\" to clear)".to_string()
+            }
+        } else {
+            match state.selected_choice() {
+                Some(choice) => format!(
+                    "{}{}  [{} {}/{}]",
+                    choice.model,
+                    choice.label_suffix(),
+                    choice.namespace,
+                    state.model_choice_index.unwrap_or(0) + 1,
+                    total_choices
+                ),
+                None => format!("{} (typed — validated by model-policy.mjs)", state.model),
+            }
+        };
+        let reasoning_display = if state.reasoning_clear_only() {
+            format!(
+                "{}   [auto only — \"{}\" supports no effort on {harness}]",
+                state.reasoning_display(),
+                state.model
+            )
+        } else if state.reasoning_supported() {
+            format!(
+                "{}   [{}]",
+                state.reasoning_display(),
+                state.reasoning_cycle[1..].join(" ")
+            )
+        } else {
+            format!("n/a ({harness} has no reasoning-effort field)")
+        };
+
+        let focused = state.focused_field;
+        let fields = [
+            format!("Scope: {}", state.scope.display()),
+            format!("Harness: {harness}"),
+            format!("Model: {model_display}"),
+            format!("Reasoning: {reasoning_display}"),
+            format!("Dry Run: {}", state.dry_run),
+            format!("Refresh Integrity: {}", state.refresh_integrity),
+            "[ Continue ]".to_string(),
+        ];
+
+        let mut lines: Vec<Line> = fields
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                if i == focused {
+                    Line::from(Span::styled(format!("> {f}"), theme.list_selected()))
+                } else {
+                    Line::from(f.as_str().to_string())
+                }
+            })
+            .collect();
+
+        lines.push(Line::from(""));
+        lines.push(Line::from(
+            "Space/Enter cycles the field; type into Scope id and Model.",
+        ));
+        lines.push(Line::from(
+            "\"auto\" removes the field so the harness default applies.",
+        ));
+        match self.catalog.model_registry.as_ref() {
+            Some(registry) => {
+                lines.push(Line::from(format!(
+                    "Models and efforts come from catalog/model-registry.json (verified {}).",
+                    registry.last_refreshed
+                )));
+                if let Some(choice) = state.selected_choice() {
+                    if let Some(note) = &choice.note {
+                        lines.push(Line::from(format!("Note: {note}")));
+                    }
+                }
+            }
+            None => lines.push(Line::from(
+                "No model registry loaded — free-text model, fallback efforts.",
+            )),
+        }
+        lines.push(Line::from("[Enter on Continue to preview, Esc to cancel]"));
+
+        let paragraph = Paragraph::new(lines)
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .title("Model Policy Builder")
+                    .border_style(theme.border_style()),
+            )
+            .wrap(Wrap { trim: false });
+        frame.render_widget(paragraph, area);
+    }
+
+    fn render_model_policy_confirm(
+        &self,
+        area: ratatui::layout::Rect,
+        frame: &mut Frame,
+        theme: &Theme,
+    ) {
+        use ratatui::text::Line;
+        use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+
+        let cmd = self.model_policy_state.command();
+        let mut lines = vec![
+            Line::from("Confirm model policy update?"),
+            Line::from(""),
+            Line::from("Command:"),
+            Line::from(format!("  {}", cmd.display_command())),
+            Line::from(""),
+            Line::from(format!("Dry Run: {}", self.model_policy_state.dry_run)),
+            Line::from(format!(
+                "Refresh integrity manifest after apply: {}",
+                self.model_policy_state.refresh_integrity
+            )),
+        ];
+        if matches!(self.model_policy_state.scope, ModelScope::All)
+            && !self.model_policy_state.dry_run
+        {
+            lines.push(Line::from(""));
+            lines.push(Line::from(
+                "WARNING: scope is ALL agents — this rewrites every capable harness file.",
+            ));
+        }
+        lines.push(Line::from(""));
+        lines.push(Line::from("[Enter to execute, Esc to cancel]"));
+
+        let paragraph = Paragraph::new(lines)
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .title("Confirm Model Policy")
+                    .border_style(theme.border_style()),
+            )
+            .wrap(Wrap { trim: false });
+        frame.render_widget(paragraph, area);
+    }
+
+    fn render_model_policy_output(
+        &self,
+        area: ratatui::layout::Rect,
+        frame: &mut Frame,
+        theme: &Theme,
+    ) {
+        let title = if self.model_policy_state.dry_run {
+            "Model Policy Output (Dry-Run)"
+        } else {
+            "Model Policy Output"
+        };
+        output::render_output_scrolled(
+            &self.subprocess_output,
+            title,
+            area,
+            frame,
+            self.nav.detail_scroll,
+            theme,
+        );
+    }
+
     fn render_integrity_view(
         &mut self,
         area: ratatui::layout::Rect,
@@ -2087,6 +3251,7 @@ impl App {
             Line::from("  Esc           Back / clear filters"),
             Line::from("  Tab           Next section"),
             Line::from("  Shift+Tab     Previous section"),
+            Line::from("  Left/Right    Previous/next Catalog section"),
             Line::from(""),
             Line::from(Span::styled(
                 "Search & Filter",
@@ -2095,6 +3260,11 @@ impl App {
             Line::from("  /             Activate search"),
             Line::from("  p             Cycle provider filter (agent list)"),
             Line::from("  h             Cycle harness filter (agent list)"),
+            Line::from(""),
+            Line::from(Span::styled("Model Policy", theme.help_overlay_section())),
+            Line::from("  m             Assign models/reasoning (scope from current view)"),
+            Line::from("  j/k           Move between fields"),
+            Line::from("  Space/Enter   Cycle or toggle the focused field"),
             Line::from(""),
             Line::from(Span::styled("General", theme.help_overlay_section())),
             Line::from("  ?             Toggle this help overlay"),
@@ -2159,6 +3329,8 @@ impl App {
             View::ProviderList => self.get_provider_list().len(),
             View::McpList => self.catalog.mcp_refs.len(),
             View::RuleList => self.catalog.rules.len(),
+            View::WorkflowList => self.workflows().len(),
+            View::ModList => self.catalog.mod_count(),
             View::ValidationList => self.validation_gates.len() + 1, // +1 for "Run All"
             View::ProviderAgents(p) => self.catalog.agents_by_provider(p).len(),
             View::IntegrityOverview => self
@@ -2180,6 +3352,8 @@ impl App {
             View::SkillList => (self.catalog.skills.len(), self.catalog.skills.len()),
             View::McpList => (self.catalog.mcp_refs.len(), self.catalog.mcp_refs.len()),
             View::RuleList => (self.catalog.rules.len(), self.catalog.rules.len()),
+            View::WorkflowList => (self.workflows().len(), self.workflows().len()),
+            View::ModList => (self.catalog.mod_count(), self.catalog.mod_count()),
             _ => (0, 0),
         }
     }
@@ -2451,7 +3625,11 @@ mod tests {
             role_catalog_description: String::new(),
             mcp_refs: Vec::new(),
             rules: Vec::new(),
+            mods: Vec::new(),
             integrity: None,
+            model_assignments: None,
+            model_registry: None,
+            workflows: None,
             load_errors: Vec::new(),
             content_hashes: std::collections::HashMap::new(),
             catalog_root: std::path::PathBuf::from("."),
@@ -2741,5 +3919,551 @@ mod tests {
         app.export_state.focused_field = 0;
         app.handle_key_event(key_event(KeyCode::Char('k')));
         assert_eq!(app.export_state.focused_field, 0); // stays at 0
+    }
+
+    #[test]
+    fn m_opens_model_policy_builder_with_agent_scope_from_list() {
+        let mut app = make_app();
+        assert_eq!(app.nav.current_view, View::AgentList);
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        assert_eq!(app.nav.current_view, View::ModelPolicyBuilder);
+        // The highlighted agent (first in the filtered list) becomes the scope.
+        match &app.model_policy_state.scope {
+            crate::models::model_policy::ModelScope::Agent(id) => {
+                assert!(!id.is_empty());
+            }
+            other => panic!("expected agent scope, got {other:?}"),
+        }
+        // Safe defaults: dry-run on, integrity refresh on.
+        assert!(app.model_policy_state.dry_run);
+        assert!(app.model_policy_state.refresh_integrity);
+    }
+
+    #[test]
+    fn m_refused_while_gate_running() {
+        let mut app = make_app();
+        assert_eq!(app.nav.current_view, View::AgentList);
+        // Simulate a validation gate in flight.
+        app.running_gate = Some("validate".to_string());
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        // The builder must not open over a running gate.
+        assert_eq!(app.nav.current_view, View::AgentList);
+        assert!(app.status_message.is_some());
+    }
+
+    #[test]
+    fn m_refused_while_subprocess_pending() {
+        let mut app = make_app();
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        app.pending_subprocess = Some(rx);
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        assert_eq!(app.nav.current_view, View::AgentList);
+        assert!(app.subprocess_busy());
+    }
+
+    #[test]
+    fn execute_model_policy_refused_while_busy() {
+        let mut app = make_app();
+        // Open the builder cleanly, then a gate starts before the operator
+        // confirms — execution must refuse rather than clobber the gate handle.
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.model = "auto".to_string();
+        app.model_policy_state.focused_field = App::MODEL_POLICY_FIELD_COUNT - 1;
+        app.handle_key_event(key_event(KeyCode::Enter));
+        assert_eq!(app.nav.current_view, View::ModelPolicyConfirm);
+        app.running_gate = Some("validate".to_string());
+        app.handle_key_event(key_event(KeyCode::Enter));
+        // Still on confirm; no model-policy stage was started.
+        assert_eq!(app.nav.current_view, View::ModelPolicyConfirm);
+        assert!(app.model_policy_stage.is_none());
+    }
+
+    // -----------------------------------------------------------------------
+    // SEC-6 regression tests: subprocess_busy() must gate every launch path
+    // (not just execute_model_policy) and every cancel/quit branch in the
+    // model-policy output view (not just subprocess_handle.is_some()).
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn execute_export_refused_while_model_policy_stage_pending() {
+        let mut app = make_app();
+        app.nav.set_sidebar_index(7); // Export
+        app.export_state.platform = "kiro".to_string();
+        app.export_state.target_repo = "/tmp".to_string();
+        app.export_state.focused_field = 0;
+        app.handle_key_event(key_event(KeyCode::Enter));
+        assert_eq!(app.nav.current_view, View::ExportConfirm);
+
+        // A model-policy operation is mid-flight (the pending_subprocess
+        // handoff window, or the subprocess itself) when the operator tries
+        // to fire off an export from a different tab.
+        app.model_policy_stage = Some(ModelPolicyStage::Apply);
+        app.handle_key_event(key_event(KeyCode::Enter));
+
+        // Still on confirm; no export subprocess was spawned to clobber the
+        // in-flight model-policy operation's pending_subprocess/subprocess_handle.
+        assert_eq!(app.nav.current_view, View::ExportConfirm);
+        assert!(app.pending_subprocess.is_none());
+        assert!(app.status_message.is_some());
+    }
+
+    #[test]
+    fn validation_gate_refused_while_pending_subprocess_set() {
+        let mut app = make_app();
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        app.pending_subprocess = Some(rx);
+        app.nav.set_sidebar_index(6); // Validation
+        assert_eq!(app.nav.current_view, View::ValidationList);
+
+        // "Run All Validations" — running_gate is still None at this point
+        // (only pending_subprocess/model_policy_stage signal busy), so the
+        // pre-existing `running_gate.is_some()` check alone would have let
+        // this through and clobbered the pending handle.
+        app.handle_validation_enter(0);
+
+        assert!(app.running_gate.is_none());
+        assert!(app.status_message.is_some());
+        // The original pending_subprocess must not have been overwritten by
+        // a second spawn.
+        assert!(app.pending_subprocess.is_some());
+    }
+
+    #[test]
+    fn model_policy_output_esc_and_q_refuse_while_busy() {
+        let mut app = make_app();
+        app.nav.push_view(View::ModelPolicyOutput);
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        app.pending_subprocess = Some(rx);
+        app.model_policy_stage = Some(ModelPolicyStage::Apply);
+
+        app.handle_key_event(key_event(KeyCode::Esc));
+        // Esc must not silently pop away from a pending policy/integrity
+        // write — popping would reach a view (e.g. ModelPolicyConfirm)
+        // whose own 'q' handler quits unconditionally, dropping the
+        // eventual SubprocessHandle (kill_on_drop) mid-write.
+        assert_eq!(app.nav.current_view, View::ModelPolicyOutput);
+        assert!(app.pending_subprocess.is_some());
+        assert!(app.model_policy_stage.is_some());
+
+        // 'q' must likewise refuse to quit while busy, instead of relying on
+        // the stale `subprocess_handle.is_none()` check that was true during
+        // this exact pending window.
+        app.handle_key_event(key_event(KeyCode::Char('q')));
+        assert!(!app.should_quit);
+        assert!(app.pending_subprocess.is_some());
+        assert!(app.model_policy_stage.is_some());
+    }
+
+    #[test]
+    fn catalog_sidebar_preserves_pending_model_policy_write_guard() {
+        for stage in [ModelPolicyStage::Apply, ModelPolicyStage::IntegrityRefresh] {
+            for arrow in [KeyCode::Left, KeyCode::Right] {
+                let mut app = make_app();
+                app.nav.current_tab = crate::ui::nav::Tab::CatalogBrowser;
+                app.nav.push_view(View::ModelPolicyOutput);
+                let (_tx, rx) = tokio::sync::oneshot::channel();
+                app.pending_subprocess = Some(rx);
+                app.model_policy_stage = Some(stage);
+                app.handle_key_event(key_event(arrow));
+                assert_eq!(app.nav.current_view, View::ModelPolicyOutput);
+                app.handle_key_event(key_event(KeyCode::Char('q')));
+                assert!(!app.should_quit);
+                assert!(app.pending_subprocess.is_some());
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn catalog_sidebar_preserves_running_model_policy_write_guard() {
+        for stage in [ModelPolicyStage::Apply, ModelPolicyStage::IntegrityRefresh] {
+            for arrow in [KeyCode::Left, KeyCode::Right] {
+                let mut app = make_app();
+                app.nav.current_tab = crate::ui::nav::Tab::CatalogBrowser;
+                app.nav.push_view(View::ModelPolicyOutput);
+                app.model_policy_stage = Some(stage);
+                app.subprocess_handle = Some(
+                    SubprocessExecutor::spawn(
+                        "sleep",
+                        &["30".to_string()],
+                        &app.workspace_root,
+                        Duration::from_secs(60),
+                    )
+                    .await
+                    .unwrap(),
+                );
+                app.handle_key_event(key_event(arrow));
+                assert_eq!(app.nav.current_view, View::ModelPolicyOutput);
+                app.handle_key_event(key_event(KeyCode::Char('q')));
+                assert!(!app.should_quit);
+                app.subprocess_handle
+                    .take()
+                    .unwrap()
+                    .cancel()
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn m_prefills_provider_scope_from_provider_agents_view() {
+        let mut app = make_app();
+        app.nav.push_view(View::ProviderAgents("gcp".to_string()));
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        assert_eq!(app.nav.current_view, View::ModelPolicyBuilder);
+        assert_eq!(
+            app.model_policy_state.scope,
+            crate::models::model_policy::ModelScope::Provider("gcp".to_string())
+        );
+    }
+
+    #[test]
+    fn m_prefills_role_scope_from_role_detail_view() {
+        let mut app = make_app();
+        app.nav
+            .push_view(View::RoleDetail("cloud-security-engineer".to_string()));
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        assert_eq!(
+            app.model_policy_state.scope,
+            crate::models::model_policy::ModelScope::Role("cloud-security-engineer".to_string())
+        );
+    }
+
+    #[test]
+    fn model_policy_harness_cycle_renarrows_reasoning_per_registry() {
+        // Supersedes an earlier test that asserted reasoning was codex-only.
+        // That gate was wrong: HARNESS_CAPABILITIES in scripts/model-policy.mjs
+        // gives claude-code reasoning_effort: true (projected as the subagent
+        // `effort:` key), so the builder must offer it there too. Availability
+        // now comes from catalog/model-registry.json rather than a hardcoded
+        // harness name.
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        assert_eq!(app.model_policy_state.harness(), "codex");
+        assert!(app.model_policy_state.reasoning_supported());
+
+        app.model_policy_state.focused_field = 3;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert_ne!(app.model_policy_state.reasoning_index, 0);
+
+        // claude-code projects `effort:` — reasoning stays available.
+        app.model_policy_state.focused_field = 1;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert_eq!(app.model_policy_state.harness(), "claude-code");
+        assert!(
+            app.model_policy_state.reasoning_supported(),
+            "claude-code supports the effort field and must offer it"
+        );
+
+        // cursor has no reasoning field at all — the cycle collapses and the
+        // selection falls back to "(unchanged)".
+        app.model_policy_state.focused_field = 1;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert_eq!(app.model_policy_state.harness(), "cursor");
+        assert!(!app.model_policy_state.reasoning_supported());
+        assert_eq!(app.model_policy_state.reasoning_index, 0);
+
+        // Pressing Space on the collapsed field explains itself rather than
+        // silently doing nothing.
+        app.model_policy_state.focused_field = 3;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert_eq!(app.model_policy_state.reasoning_index, 0);
+        assert!(app.status_message.is_some());
+    }
+
+    #[test]
+    fn model_policy_space_cycles_registry_verified_models() {
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        assert!(
+            !app.model_policy_state.model_choices.is_empty(),
+            "the committed registry should populate the codex picker"
+        );
+        assert!(app.model_policy_state.model.is_empty());
+
+        app.model_policy_state.focused_field = 2;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        let first = app.model_policy_state.model.clone();
+        assert!(!first.is_empty());
+        assert_eq!(
+            app.model_policy_state
+                .selected_choice()
+                .map(|c| c.model.clone()),
+            Some(first.clone())
+        );
+
+        // Every picked value must be one the policy engine would accept.
+        app.model_policy_state.focused_field = App::MODEL_POLICY_FIELD_COUNT - 1;
+        app.handle_key_event(key_event(KeyCode::Enter));
+        assert_eq!(app.nav.current_view, View::ModelPolicyConfirm);
+    }
+
+    #[test]
+    fn model_policy_typing_a_model_clears_the_picked_entry() {
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.focused_field = 2;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert!(app.model_policy_state.selected_choice().is_some());
+
+        // A free-typed tag (open Ollama namespace) is still allowed, but it is
+        // no longer a picked registry entry.
+        app.handle_key_event(key_event(KeyCode::Char('x')));
+        assert!(app.model_policy_state.selected_choice().is_none());
+        assert!(app.model_policy_state.model.ends_with('x'));
+    }
+
+    #[test]
+    fn model_policy_reasoning_narrows_to_the_selected_model() {
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        // claude-code: an Opus model takes an effort, Haiku 4.5 does not
+        // (the models overview lists effort as unsupported for it).
+        app.model_policy_state.focused_field = 1;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert_eq!(app.model_policy_state.harness(), "claude-code");
+
+        app.model_policy_state.model = "claude-opus-5".to_string();
+        app.refresh_model_policy_choices();
+        assert!(app.model_policy_state.reasoning_supported());
+
+        app.model_policy_state.model = "claude-haiku-4-5".to_string();
+        app.refresh_model_policy_choices();
+        assert!(
+            app.model_policy_state.reasoning_clear_only(),
+            "claude-haiku-4-5 declares an empty reasoning_efforts list, so only auto remains"
+        );
+        assert_eq!(
+            app.model_policy_state.reasoning_cycle,
+            vec!["(unchanged)".to_string(), "auto".to_string()]
+        );
+    }
+
+    #[test]
+    fn model_policy_keeps_auto_for_models_without_effort_support() {
+        // scripts/model-policy.mjs rejects an inherited effort on such a model
+        // with "set reasoning to auto" — so auto has to stay reachable, or the
+        // builder cannot perform the engine's own remedy. The floating `haiku`
+        // alias is gated like the pinned ids and must behave the same way.
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.focused_field = 1;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert_eq!(app.model_policy_state.harness(), "claude-code");
+
+        for model in ["claude-haiku-4-5", "haiku"] {
+            app.model_policy_state.model = model.to_string();
+            app.refresh_model_policy_choices();
+            assert!(
+                app.model_policy_state
+                    .reasoning_cycle
+                    .iter()
+                    .any(|e| e == "auto"),
+                "{model} must still offer auto to clear an inherited effort"
+            );
+            assert!(
+                app.model_policy_state.reasoning_supported(),
+                "{model} must remain cyclable so auto can be selected"
+            );
+        }
+
+        // Selecting auto emits --reasoning auto, which is what clears the field.
+        app.model_policy_state.reasoning_index = 1;
+        let cmd = app.model_policy_state.command();
+        assert_eq!(cmd.reasoning.as_deref(), Some("auto"));
+    }
+
+    #[test]
+    fn model_policy_harness_change_drops_a_model_the_new_harness_lacks() {
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.model = "gpt-6-astra".to_string();
+        app.refresh_model_policy_choices();
+        assert!(app.model_policy_state.selected_choice().is_some());
+
+        // codex -> claude-code: gpt-6-astra is not offered there, so carrying
+        // the text over would hand the script a value it must reject.
+        app.model_policy_state.focused_field = 1;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert_eq!(app.model_policy_state.harness(), "claude-code");
+        assert!(
+            app.model_policy_state.model.is_empty(),
+            "a picked model absent from the new harness must be cleared, got {:?}",
+            app.model_policy_state.model
+        );
+    }
+
+    #[test]
+    fn model_policy_harness_change_keeps_free_typed_text() {
+        // Only *picked* entries are dropped; a value the operator typed is
+        // theirs to keep (open namespaces cannot be enumerated).
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.focused_field = 2;
+        for c in ["q", "w", "e"] {
+            app.handle_key_event(key_event(KeyCode::Char(c.chars().next().unwrap())));
+        }
+        assert_eq!(app.model_policy_state.model, "qwe");
+        app.model_policy_state.focused_field = 1;
+        app.handle_key_event(key_event(KeyCode::Char(' ')));
+        assert_eq!(app.model_policy_state.model, "qwe");
+    }
+
+    #[test]
+    fn model_policy_pickers_refresh_after_a_catalog_reload() {
+        // The builder caches its choices; a reload must rebuild them or the
+        // view keeps offering values the new registry no longer verifies.
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        let before = app.model_policy_state.model_choices.len();
+        assert!(before > 0);
+
+        app.model_policy_state.model_choices.clear();
+        app.model_policy_state.reasoning_cycle = vec!["(unchanged)".to_string()];
+        app.reload_catalog();
+        assert_eq!(app.model_policy_state.model_choices.len(), before);
+        assert!(app.model_policy_state.reasoning_supported());
+    }
+
+    #[test]
+    fn model_policy_continue_requires_model_or_reasoning() {
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.focused_field = App::MODEL_POLICY_FIELD_COUNT - 1;
+        app.handle_key_event(key_event(KeyCode::Enter));
+        // Nothing set — stays in the builder with a validation message.
+        assert_eq!(app.nav.current_view, View::ModelPolicyBuilder);
+        assert!(app.status_message.is_some());
+    }
+
+    #[test]
+    fn model_policy_continue_rejects_unknown_scope_id() {
+        let mut app = make_app();
+        app.nav.push_view(View::ProviderAgents("gcp".to_string()));
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.scope =
+            crate::models::model_policy::ModelScope::Provider("no-such-provider".to_string());
+        app.model_policy_state.model = "gpt-5.4".to_string();
+        app.model_policy_state.focused_field = App::MODEL_POLICY_FIELD_COUNT - 1;
+        app.handle_key_event(key_event(KeyCode::Enter));
+        assert_eq!(app.nav.current_view, View::ModelPolicyBuilder);
+        let (msg, _) = app.status_message.clone().expect("status message");
+        assert!(msg.contains("Unknown provider"));
+    }
+
+    #[test]
+    fn model_policy_continue_navigates_to_confirm() {
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.model = "auto".to_string();
+        app.model_policy_state.focused_field = App::MODEL_POLICY_FIELD_COUNT - 1;
+        app.handle_key_event(key_event(KeyCode::Enter));
+        assert_eq!(app.nav.current_view, View::ModelPolicyConfirm);
+        // Esc returns to the builder preserving state.
+        app.handle_key_event(key_event(KeyCode::Esc));
+        assert_eq!(app.nav.current_view, View::ModelPolicyBuilder);
+        assert_eq!(app.model_policy_state.model, "auto");
+    }
+
+    #[test]
+    fn model_policy_typing_edits_model_field() {
+        let mut app = make_app();
+        app.handle_key_event(key_event(KeyCode::Char('m')));
+        app.model_policy_state.focused_field = 2;
+        for c in "haiku".chars() {
+            app.handle_key_event(key_event(KeyCode::Char(c)));
+        }
+        assert_eq!(app.model_policy_state.model, "haiku");
+        app.handle_key_event(key_event(KeyCode::Backspace));
+        assert_eq!(app.model_policy_state.model, "haik");
+        // j types into the text field instead of navigating.
+        app.handle_key_event(key_event(KeyCode::Char('j')));
+        assert_eq!(app.model_policy_state.model, "haikj");
+        assert_eq!(app.model_policy_state.focused_field, 2);
+    }
+
+    #[test]
+    fn model_policy_command_builds_expected_args() {
+        let mut state = ModelPolicyBuilderState::new();
+        state.scope = crate::models::model_policy::ModelScope::Role("cloud-dba".to_string());
+        state.model = "gpt-5.5".to_string();
+        // No registry available here, so the builder falls back to the
+        // pre-registry union; select "high" by name rather than by index.
+        state.refresh_choices(None);
+        state.reasoning_index = state
+            .reasoning_cycle
+            .iter()
+            .position(|e| e == "high")
+            .expect("fallback cycle offers \"high\" for codex");
+        state.dry_run = false;
+        let cmd = state.command();
+        assert!(cmd.validate().is_ok());
+        assert_eq!(
+            cmd.to_args(),
+            vec![
+                "set",
+                "--scope",
+                "role=cloud-dba",
+                "--harness",
+                "codex",
+                "--model",
+                "gpt-5.5",
+                "--reasoning",
+                "high",
+            ]
+        );
+    }
+
+    #[test]
+    fn model_assignments_loaded_and_queryable() {
+        let app = make_app();
+        let assignments = app.catalog.model_assignments.as_ref();
+        assert!(
+            assignments.is_some(),
+            "catalog/model-assignments.json should load"
+        );
+        // Every codex assignment carries a concrete model: the committed policy's `all`-tier
+        // codex default (catalog/model-policy.json), which this agent does not override.
+        let firebase = app
+            .catalog
+            .model_assignments_for_agent("gcp-firebase-developer-agent");
+        assert!(firebase.iter().any(|a| a.harness == "codex"
+            && a.model.as_deref() == Some("gpt-6-sol")
+            && a.reasoning_effort.as_deref() == Some("high")));
+    }
+
+    fn assignment_fixture(model_warning: Option<&str>) -> crate::models::ModelAssignment {
+        crate::models::ModelAssignment {
+            agent_id: "aws-solution-architect-agent".to_string(),
+            harness: "codex".to_string(),
+            model: Some("gpt-5.5".to_string()),
+            model_provider: None,
+            model_fallback_from: model_warning.map(|_| "gpt-5-2025-08-07".to_string()),
+            model_warning: model_warning.map(|s| s.to_string()),
+            reasoning_effort: Some("high".to_string()),
+            model_source: "agent:aws-solution-architect-agent".to_string(),
+            reasoning_source: "agent:aws-solution-architect-agent".to_string(),
+        }
+    }
+
+    #[test]
+    fn build_model_lines_omits_warning_row_when_absent() {
+        let assignment = assignment_fixture(None);
+        let lines = build_model_lines(&[&assignment]);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].0, "codex");
+        assert!(!lines.iter().any(|(label, _)| label == "warning"));
+    }
+
+    #[test]
+    fn build_model_lines_emits_warning_row_when_present() {
+        let warning = "model \"gpt-5-2025-08-07\" was retired by the provider — projecting documented successor \"gpt-5.5\"; migrate the policy rule";
+        let assignment = assignment_fixture(Some(warning));
+        let lines = build_model_lines(&[&assignment]);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].0, "codex");
+        assert_eq!(lines[1].0, "warning");
+        assert_eq!(lines[1].1, format!("warning: {warning}"));
     }
 }

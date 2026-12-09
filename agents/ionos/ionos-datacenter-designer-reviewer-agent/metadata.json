@@ -3,7 +3,14 @@
   "name": "IONOS Data Center Designer Reviewer",
   "type": "agent",
   "provider": "ionos",
-  "harnesses": ["codex", "claude-code"],
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
   "summary": "Advisory agent for IONOS Data Center Designer (DCD) topology review: resource organization, multi-AZ placement, LAN segmentation, volume layout, NIC configuration, and blast-radius assessment before topology changes.",
   "source_type": "original",
   "official_docs": [
@@ -16,10 +23,17 @@
   "last_verified": "2026-05-10",
   "path": "agents/ionos/ionos-datacenter-designer-reviewer-agent",
   "version": "0.1.0",
-  "author": "github: Raishin",
-  "companion_skills": ["ionos-datacenter-designer-reviewer"],
+  "author": "github: VincentChuWaiChow",
+  "companion_skills": [
+    "ionos-datacenter-designer-reviewer"
+  ],
   "harness_variants": {
     "codex": "agents/ionos/ionos-datacenter-designer-reviewer-agent/harnesses/codex.toml",
-    "claude-code": "agents/ionos/ionos-datacenter-designer-reviewer-agent/harnesses/claude-code.agent.md"
+    "copilot": "agents/ionos/ionos-datacenter-designer-reviewer-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/ionos/ionos-datacenter-designer-reviewer-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/ionos/ionos-datacenter-designer-reviewer-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/ionos/ionos-datacenter-designer-reviewer-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/ionos/ionos-datacenter-designer-reviewer-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/ionos/ionos-datacenter-designer-reviewer-agent/harnesses/kiro-cli.agent.json"
   }
 }

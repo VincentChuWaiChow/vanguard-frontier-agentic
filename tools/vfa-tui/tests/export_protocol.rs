@@ -551,7 +551,10 @@ fn actual_node_apply(extra_paths: &[&str], no_skills: bool) {
         let actual = std::fs::read(target.join(&file.path)).unwrap();
         use sha2::{Digest, Sha256};
         assert_eq!(
-            format!("{:x}", Sha256::digest(&actual)),
+            Sha256::digest(&actual)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>(),
             file.final_artifact.sha256
         );
         assert_eq!(actual.len() as u64, file.final_artifact.size);

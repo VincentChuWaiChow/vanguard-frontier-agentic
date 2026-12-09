@@ -547,7 +547,12 @@ impl<'a> SafeRoot<'a> {
                 }
                 self.verify_named_identity()
                     .map_err(FileReadError::Unavailable)?;
-                return Ok((format!("{:x}", hasher.finalize()), total));
+                let digest = hasher
+                    .finalize()
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>();
+                return Ok((digest, total));
             }
             if !before.is_dir() {
                 return Err(unavailable("Manifest parent is not a directory"));

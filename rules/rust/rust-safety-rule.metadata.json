@@ -19,5 +19,5 @@
   "security_notes": "Requires explicit safety invariants and honest reachability/runtime evidence; cataloging does not activate global policy or prove program soundness.",
   "last_verified": "2026-11-12",
   "path": "rules/rust/rust-safety-rule.md",
-  "author": "github: Raishin"
+  "author": "github: VincentChuWaiChow"
 }

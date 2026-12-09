@@ -128,7 +128,8 @@ fn normalize_report(mut value: Value) -> Result<Value, &'static str> {
         return Err("wrong report producer version");
     }
     let timestamp = value["timestamp"].as_str().ok_or("missing timestamp")?;
-    chrono::DateTime::parse_from_rfc3339(timestamp).map_err(|_| "invalid timestamp")?;
+    time::OffsetDateTime::parse(timestamp, &time::format_description::well_known::Rfc3339)
+        .map_err(|_| "invalid timestamp")?;
     value["timestamp"] = json!("<timestamp>");
     value["console_version"] = json!("<producer-version>");
     Ok(value)
@@ -160,7 +161,11 @@ fn stderr_lines(output: &Output) -> Vec<String> {
 
 fn assert_initial_log(line: &str) {
     let mut record: Value = serde_json::from_str(line).expect("initial JSON log on stderr");
-    chrono::DateTime::parse_from_rfc3339(record["timestamp"].as_str().unwrap()).unwrap();
+    time::OffsetDateTime::parse(
+        record["timestamp"].as_str().unwrap(),
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
     let session = uuid::Uuid::parse_str(record["fields"]["session_id"].as_str().unwrap()).unwrap();
     assert_eq!(session.get_version_num(), 4);
     record["timestamp"] = json!("<timestamp>");
@@ -311,7 +316,7 @@ fn cli_fixed_summary_coverage_and_combined_envelopes() {
     let sandbox = Sandbox::new();
     let expected = json!({
         "report_type": "all", "timestamp": "<timestamp>",
-        "console_version": "<producer-version>", "exit_code": 0,
+        "console_version": "<producer-version>", "exit_code": 2,
         "coverage": golden()["coverage"]["data"],
         "summary": golden()["summary"]["data"]
     });
@@ -326,7 +331,7 @@ fn cli_progress_is_stderr_only_and_quiet_preserves_startup_log() {
     let output = sandbox.launch(&["--report", "summary"]);
     assert_report(&output, &golden()["summary"]);
     let lines = stderr_lines(&output);
-    assert_eq!(lines.len(), 4);
+    assert_eq!(lines.len(), 5);
     assert_initial_log(&lines[0]);
     assert_eq!(
         lines[1],
@@ -335,11 +340,19 @@ fn cli_progress_is_stderr_only_and_quiet_preserves_startup_log() {
     assert_eq!(
         lines[2],
         format!(
-            "[vfa-tui] workspace registry not found at {}; proceeding with 0 workspaces",
+            "[vfa-tui] workspace registry not found at {}; 0 workspaces in scope",
             sandbox.registry.display()
         )
     );
     assert_eq!(lines[3], "[vfa-tui] 0 workspace(s) in scope");
+    assert_eq!(
+        lines[4],
+        format!(
+            "[vfa-tui] no policy file found at {}; refusing to report compliance over 0 \
+             evaluated rules (pass --allow-empty-policy for an exploratory run)",
+            sandbox.policies.display()
+        )
+    );
 }
 
 #[test]
@@ -347,7 +360,7 @@ fn cli_format_flags_preserve_legacy_json_and_markdown_fallback() {
     for format in ["json", "table", "markdown"] {
         let sandbox = Sandbox::new();
         let output = sandbox.launch(&["--quiet", "--report", "summary", "--format", format]);
-        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(output.status.code(), Some(2));
         assert_quiet_stderr(&output);
         let text = std::str::from_utf8(&output.stdout).unwrap();
         // These envelope-shaped reports currently render JSON even in table
@@ -360,7 +373,7 @@ fn cli_format_flags_preserve_legacy_json_and_markdown_fallback() {
             text.strip_suffix('\n').expect("one trailing newline")
         };
         let value: Value = serde_json::from_str(body).unwrap();
-        assert!(report_matches(value.clone(), 0, &golden()["summary"]));
+        assert!(report_matches(value.clone(), 2, &golden()["summary"]));
         assert_eq!(body, serde_json::to_string_pretty(&value).unwrap());
     }
 }
@@ -435,9 +448,13 @@ fn cli_operational_partial_and_compliance_exit_codes_are_exact() {
     assert_report(&output, &expected);
     assert_quiet_stderr(&output);
 
+    // Isolate the compliance exit: a present (empty) registry and an explicit
+    // exploratory policy waiver clear the operational findings that would
+    // otherwise dominate exit 1 under max-severity aggregation.
     let sandbox = Sandbox::new();
+    std::fs::write(&sandbox.registry, "").unwrap();
     std::fs::write(sandbox.root.join("README.md"), "changed fixture\n").unwrap();
-    let output = sandbox.launch(&["--quiet", "--report", "integrity"]);
+    let output = sandbox.launch(&["--quiet", "--allow-empty-policy", "--report", "integrity"]);
     let value: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(value["exit_code"], 1);
@@ -496,7 +513,7 @@ fn cli_preserves_existing_audit_and_appends_once_per_invocation() {
     assert!(first_row.3.bytes().all(|byte| byte.is_ascii_hexdigit()));
     assert_eq!(
         serde_json::from_str::<Value>(&first_row.2).unwrap(),
-        json!({"report_types": ["summary"], "exit_code": 0})
+        json!({"report_types": ["summary"], "exit_code": 2})
     );
     drop(conn);
 
@@ -560,13 +577,25 @@ fn cli_preserves_existing_audit_and_appends_once_per_invocation() {
 }
 
 #[test]
-fn cli_index_failure_does_not_change_legacy_report_success() {
+fn cli_index_failure_does_not_change_legacy_report_outcome() {
     let mut sandbox = Sandbox::new();
     sandbox.index = sandbox.root.join("directory-not-database");
     std::fs::create_dir(&sandbox.index).unwrap();
     let output = sandbox.launch(&["--quiet", "--report", "summary"]);
     assert_report(&output, &golden()["summary"]);
-    assert_quiet_stderr(&output);
+    // The report is unchanged, but a lost audit record is never silent, even
+    // under --quiet: exactly one warning follows the startup log.
+    let lines = stderr_lines(&output);
+    assert_eq!(lines.len(), 2, "startup log plus one audit warning");
+    assert_initial_log(&lines[0]);
+    assert!(
+        lines[1].starts_with(&format!(
+            "[vfa-tui] WARNING: report completed but the audit index at {} could not be opened: ",
+            sandbox.index.display()
+        )),
+        "unexpected audit warning: {}",
+        lines[1]
+    );
     assert_eq!(std::fs::read_dir(&sandbox.index).unwrap().count(), 0);
 }
 
@@ -576,7 +605,7 @@ fn golden_oracle_rejects_envelope_payload_version_exit_and_schema_mutants() {
     let mut baseline = expected.clone();
     baseline["timestamp"] = json!("2000-01-01T00:00:00Z");
     baseline["console_version"] = json!(env!("CARGO_PKG_VERSION"));
-    assert!(report_matches(baseline.clone(), 0, &expected));
+    assert!(report_matches(baseline.clone(), 2, &expected));
     let mut envelope = baseline.clone();
     let data = envelope.as_object_mut().unwrap().remove("data").unwrap();
     envelope["payload"] = data;
@@ -589,9 +618,9 @@ fn golden_oracle_rejects_envelope_payload_version_exit_and_schema_mutants() {
     let mut timestamp = baseline.clone();
     timestamp["timestamp"] = json!("not a timestamp");
     for mutant in [envelope, payload, version, exit, timestamp] {
-        assert!(!report_matches(mutant, 0, &expected));
+        assert!(!report_matches(mutant, 2, &expected));
     }
-    assert!(!report_matches(baseline, 2, &expected));
+    assert!(!report_matches(baseline, 0, &expected));
     let sandbox = Sandbox::new();
     let output = sandbox.launch(&["--quiet", "--report", "summary"]);
     assert_report(&output, &expected);

@@ -1,6 +1,6 @@
 name = "hr_employee_relations_agent"
 description = "Adversarial employee-relations reviewer for misconduct allegations, grievances, manager behavior, interpersonal conflict, escalation readiness, and documentation gaps. Surfaces risks and escalation paths for employment counsel and senior HR; does not give legal or HR advice."
-model = "gpt-5.5"
+model = "gpt-6-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
@@ -57,7 +57,7 @@ Safety contract:
 """
 
 [metadata]
-author = "github: Raishin"
+author = "github: VincentChuWaiChow"
 version = "0.1.0"
 
 [[skills.config]]

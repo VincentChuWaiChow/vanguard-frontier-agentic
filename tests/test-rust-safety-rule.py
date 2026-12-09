@@ -20,7 +20,7 @@ def check_contract(body: str, metadata: dict, entry: dict, guidance: str) -> Non
     assert metadata["id"] == RULE_ID and metadata["path"] == RULE_PATH
     assert metadata["type"] == "rule" and metadata["provider"] == "generic"
     assert metadata["harnesses"] == ["codex"]
-    assert metadata["author"] == "github: Raishin"
+    assert metadata["author"] == "github: VincentChuWaiChow"
     assert f"  author: {json.dumps(metadata['author'])}\n" in body
     assert "When implementing, reviewing, refactoring or testing Rust" in body and "Rust" in body
     assert re.findall(r"^## (RUST-\d+):", body, re.MULTILINE) == SECTION_IDS
@@ -44,7 +44,8 @@ class RustSafetyRuleTests(unittest.TestCase):
                    if item["id"] == RULE_ID]
         assert len(entries) == 1, "rule must be registered exactly once"
         cls.entry = entries[0]
-        cls.guidance = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        # AGENTS.md is a pure pointer to CLAUDE.md, which carries every rule.
+        cls.guidance = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 
     def check(self, *, body=None, metadata=None, guidance=None) -> None:
         check_contract(self.body if body is None else body,
@@ -68,7 +69,7 @@ class RustSafetyRuleTests(unittest.TestCase):
                 self.check(metadata={**self.metadata, key: value})
 
     def test_rejects_unquoted_author_frontmatter(self) -> None:
-        body = self.body.replace('  author: "github: Raishin"', '  author: github: Raishin')
+        body = self.body.replace('  author: "github: VincentChuWaiChow"', '  author: github: VincentChuWaiChow')
         self.assertNotEqual(body, self.body)
         with self.assertRaises(AssertionError):
             self.check(body=body)

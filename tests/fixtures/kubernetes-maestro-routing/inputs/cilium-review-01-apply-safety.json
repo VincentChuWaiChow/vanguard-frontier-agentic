@@ -1,0 +1,7 @@
+{
+  "name": "cilium-review-01-apply-safety",
+  "task": "Review whether applying this CiliumNetworkPolicy default deny would be safe in production.",
+  "tags": [
+    "no-false-gate"
+  ]
+}

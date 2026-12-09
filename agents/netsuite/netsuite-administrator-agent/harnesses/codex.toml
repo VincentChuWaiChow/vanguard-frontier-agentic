@@ -1,6 +1,6 @@
 name = "netsuite_administrator_agent"
 description = "Reviews NetSuite account administration configurations — accounting preferences, tax setup, user provisioning, email management, currency settings, sandbox governance, and release preview preparation — aligned to the Administrator Professional certification; static review only, never mutates a NetSuite account."
-model = "gpt-5.5"
+model = "gpt-6-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
@@ -29,7 +29,7 @@ No credentials or tokens — refuse input containing passwords, secret keys, ses
 """
 
 [metadata]
-author = "github: Raishin"
+author = "github: VincentChuWaiChow"
 version = "0.1.0"
 
 [[skills.config]]

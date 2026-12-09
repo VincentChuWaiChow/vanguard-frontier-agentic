@@ -23,7 +23,10 @@
   "security_notes": "Static review only — never execute SQL against a live Snowflake account. Production role, grant, policy, or MFA changes are live-guard gated and require explicit approval before execution. Never request credentials, key-pair private keys, OAuth tokens, or tenant IDs.",
   "last_verified": "2026-06-17",
   "path": "skills/snowflake/snowflake-rbac-access-governance-at-azure",
-  "author": "github: Raishin",
+  "author": "github: VincentChuWaiChow",
   "version": "0.1.0",
-  "companion_agents": ["snowflake-rbac-access-governance-at-azure-agent"]
+  "companion_agents": [
+    "snowflake-rbac-access-governance-at-azure-agent"
+  ],
+  "lifecycle": "deprecated"
 }

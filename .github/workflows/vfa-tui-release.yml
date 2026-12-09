@@ -17,6 +17,9 @@ on:
       - 'tools/vfa-tui/**'
       - 'release-plz.toml'
       - '.github/workflows/vfa-tui-release.yml'
+  # Allow manual re-trigger (needed when RELEASE_PLZ_TOKEN is added or the
+  # "Allow GitHub Actions to create pull requests" repository setting is toggled).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -44,25 +47,42 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/vfa-tui
+      # release-plz's recommended auth: a GitHub App token (not a PAT, which is
+      # discouraged). The plain GITHUB_TOKEN cannot open PRs unless the repo
+      # setting "Allow GitHub Actions to create and approve pull requests" is on,
+      # and PRs it does open can't trigger downstream workflows. A GitHub App
+      # token sidesteps both: PRs are authored by the App (e.g. `vfa-release[bot]`)
+      # and behave like a real user. The step is gated on the App ID being set so
+      # the workflow still runs (falling back to GITHUB_TOKEN) before the App
+      # secrets are configured. Setup: create a GitHub App with contents:write +
+      # pull-requests:write, install it on this repo, then add repo variable
+      # RELEASE_PLZ_APP_ID and secret RELEASE_PLZ_APP_PRIVATE_KEY.
+      - name: Generate GitHub App token
+        id: app-token
+        if: ${{ vars.RELEASE_PLZ_APP_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v2.0.6
+        with:
+          app-id: ${{ vars.RELEASE_PLZ_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLZ_APP_PRIVATE_KEY }}
       - name: release-plz release-pr
-        uses: release-plz/action@0b91bca0dbf6ef32045a12a5082a8829043e331d # v0.5.117
+        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
         with:
           command: release-pr
           manifest_path: tools/vfa-tui/Cargo.toml
         env:
           # No CARGO_REGISTRY_TOKEN here — release-pr never publishes; semver
           # checks read the baseline from the public crates.io index unauthenticated.
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
 
   # ── Publish crate + tag + GitHub Release (no-op unless a release happens) ───
   release:
@@ -75,19 +95,19 @@ jobs:
       releases_created: ${{ steps.release-plz.outputs.releases_created }}
       releases: ${{ steps.release-plz.outputs.releases }}
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/vfa-tui
       - name: release-plz release
         id: release-plz
-        uses: release-plz/action@0b91bca0dbf6ef32045a12a5082a8829043e331d # v0.5.117
+        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
         with:
           command: release
           manifest_path: tools/vfa-tui/Cargo.toml
@@ -121,14 +141,14 @@ jobs:
       run:
         working-directory: tools/vfa-tui
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/vfa-tui
       - name: Install aarch64 Linux cross-compiler
@@ -178,13 +198,13 @@ jobs:
       run:
         working-directory: tools/vfa-tui
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/vfa-tui
       - name: Generate SBOM + checksums.sha256 and attach to release
@@ -216,3 +236,7 @@ jobs:
           ( cd dist && sha256sum *.tar.gz vfa-tui.spdx.json > checksums.sha256 )
           cat dist/checksums.sha256
           gh release upload "$tag" dist/vfa-tui.spdx.json dist/checksums.sha256 --clobber
+          # All assets are attached — publish the draft release created by release-plz.
+          # (release-plz.toml sets git_release_draft=true so binaries can upload
+          # before the release goes public. Un-draft here, as the final step.)
+          gh release edit "$tag" --draft=false

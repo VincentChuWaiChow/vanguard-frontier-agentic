@@ -1,5 +1,6 @@
 # release-plz configuration — scoped to the vfa-tui crate.
 # Docs: https://release-plz.dev/docs/config
+# Last updated: trigger initial crates.io publish after stale alpha tag removal.
 #
 # Flow: on every master push, `release-pr` opens/updates a version-bump PR
 # (driven by conventional commits). Merging that PR is the human gate; the
@@ -17,6 +18,9 @@ name = "vfa-tui"
 semver_check = true
 # release-plz creates the GitHub Release; the binaries job attaches assets to it.
 git_release_enable = true
+# Create the GitHub Release as a draft so binary assets can be uploaded before
+# the release is published. The SBOM job un-drafts it once all assets are in.
+git_release_draft = true
 # Single-crate projects default to the `v{{ version }}` tag, which would collide
 # with the root npm/semantic-release `vX.Y.Z` namespace. Pin the crate-scoped
 # scheme the workflow and README expect.

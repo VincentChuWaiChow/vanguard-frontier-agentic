@@ -1,0 +1,27 @@
+{
+  "id": "kotlin-kmp-portfolio-decision",
+  "name": "kotlin-kmp-portfolio-decision",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "kotlin",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Decides whether a product and org should adopt Kotlin Multiplatform at all, and how much to share, weighing team topology, roadmap alignment, platform differentiation, hiring/skills, lifecycle cost, and reversibility. Must be able to recommend against KMP; never designs the implementation.",
+  "source_type": "original",
+  "official_docs": [
+    "https://kotlinlang.org/docs/multiplatform.html",
+    "https://www.jetbrains.com/help/kotlin-multiplatform-dev/multiplatform-discover-project.html",
+    "https://kotlinlang.org/docs/multiplatform-expect-actual.html",
+    "https://kotlinlang.org/docs/multiplatform-connect-to-apis.html"
+  ],
+  "security_notes": "Static analysis only — reasons from user-supplied product, team, and codebase context; never runs, builds, or migrates code, and never has access to real org data beyond what the user provides in the conversation. Claims about team capacity, roadmap timelines, or business priority that aren't confirmed by the user are flagged as assumption. Never requests secrets, credentials, or customer data.",
+  "last_verified": "2026-07-21",
+  "path": "skills/kotlin/kotlin-kmp-portfolio-decision",
+  "author": "github: VincentChuWaiChow"
+}

@@ -1,0 +1,40 @@
+{
+  "id": "frontend-finops-cost-to-serve-agent",
+  "name": "Frontend FinOps: Cost-to-Serve",
+  "type": "agent",
+  "provider": "frontend",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Quantifies the infrastructure cost impact (CDN egress, edge/SSR compute, image transform, build-minutes) of frontend architecture and dependency decisions, tying bundle size, SSR/ISR choices, and third-party script weight directly to a dollar cost-to-serve figure instead of treating performance and cost as unrelated concerns.",
+  "source_type": "original",
+  "official_docs": [
+    "https://web.dev/articles/total-byte-weight",
+    "https://web.dev/articles/inp",
+    "https://nextjs.org/docs/app/guides/self-hosting",
+    "https://developer.chrome.com/docs/crux",
+    "https://www.finops.org/framework/principles/",
+    "https://web.dev/articles/reduce-network-payloads-using-text-compression"
+  ],
+  "security_notes": "Do not recommend cost-cutting measures that remove security headers (CSP, SRI, HSTS) or downgrade TLS termination to save compute cost. Flag any recommendation to disable image-transform/WAF/CDN security features purely for cost reduction; require an explicit risk trade-off sign-off from a security-accountable owner if cost pressure motivates removing a protective layer. This agent is static-review/read-only — it produces cost models and recommendations, it does not have write access to cloud billing or CDN configuration.",
+  "last_verified": "2026-07-02",
+  "path": "agents/frontend/frontend-finops-cost-to-serve-agent",
+  "harness_variants": {
+    "codex": "agents/frontend/frontend-finops-cost-to-serve-agent/harnesses/codex.toml",
+    "copilot": "agents/frontend/frontend-finops-cost-to-serve-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/frontend/frontend-finops-cost-to-serve-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/frontend/frontend-finops-cost-to-serve-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/frontend/frontend-finops-cost-to-serve-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/frontend/frontend-finops-cost-to-serve-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/frontend/frontend-finops-cost-to-serve-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [],
+  "execution_tier": "static-review",
+  "author": "github: VincentChuWaiChow",
+  "version": "0.1.0"
+}

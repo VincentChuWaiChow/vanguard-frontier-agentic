@@ -1,0 +1,27 @@
+{
+  "id": "kotlin-backend-production-readiness",
+  "name": "kotlin-backend-production-readiness",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "kotlin",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of production readiness for Ktor servers and the Kotlin-on-Spring coroutine surface: server lifecycle/monitoring events, Netty/CIO graceful-shutdown configuration, StatusPages typed error mapping, resource cleanup on shutdown, and correctly routing the coroutine-context-loss hazard behind suspend WebFlux handlers. Reads source and sanitized config only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://ktor.io/docs/server-events.html",
+    "https://ktor.io/docs/server-lifecycle.html",
+    "https://docs.spring.io/spring-framework/reference/languages/kotlin/coroutines.html",
+    "https://ktor.io/docs/server-status-pages.html"
+  ],
+  "security_notes": "Static review only — reads Ktor/Spring Kotlin source, routing/plugin configuration, and sanitized YAML/config; never builds, runs, deploys, or opens a live connection to a server, and never observes actual shutdown/startup timing. A readiness claim that depends on runtime behavior (actual drain time, real health-check response) is flagged as needing verification against a running instance rather than asserted. Never requests secrets, credentials, or customer data.",
+  "last_verified": "2026-07-21",
+  "path": "skills/kotlin/kotlin-backend-production-readiness",
+  "author": "github: VincentChuWaiChow"
+}

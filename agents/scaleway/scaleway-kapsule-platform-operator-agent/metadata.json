@@ -3,7 +3,14 @@
   "name": "Scaleway Kapsule Platform Operator",
   "type": "agent",
   "provider": "scaleway",
-  "harnesses": ["codex", "claude-code"],
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
   "summary": "Advisory agent for Scaleway Kapsule managed Kubernetes readiness: node pool strategy, CNI selection (Cilium, Calico, Kilo), placement group policies, version upgrades, and workload scheduling posture.",
   "source_type": "original",
   "official_docs": [
@@ -17,10 +24,17 @@
   "last_verified": "2026-05-10",
   "path": "agents/scaleway/scaleway-kapsule-platform-operator-agent",
   "version": "0.1.0",
-  "author": "github: Raishin",
-  "companion_skills": ["scaleway-kapsule-platform-operator"],
+  "author": "github: VincentChuWaiChow",
+  "companion_skills": [
+    "scaleway-kapsule-platform-operator"
+  ],
   "harness_variants": {
     "codex": "agents/scaleway/scaleway-kapsule-platform-operator-agent/harnesses/codex.toml",
-    "claude-code": "agents/scaleway/scaleway-kapsule-platform-operator-agent/harnesses/claude-code.agent.md"
+    "copilot": "agents/scaleway/scaleway-kapsule-platform-operator-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/scaleway/scaleway-kapsule-platform-operator-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/scaleway/scaleway-kapsule-platform-operator-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/scaleway/scaleway-kapsule-platform-operator-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/scaleway/scaleway-kapsule-platform-operator-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/scaleway/scaleway-kapsule-platform-operator-agent/harnesses/kiro-cli.agent.json"
   }
 }

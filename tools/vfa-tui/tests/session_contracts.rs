@@ -189,7 +189,10 @@ mod snapshots_and_switching {
         for (path, hash) in &snapshot.catalog().content_hashes {
             assert_eq!(
                 hash,
-                &format!("{:x}", Sha256::digest(std::fs::read(path).unwrap()))
+                &Sha256::digest(std::fs::read(path).unwrap())
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
             );
         }
         assert_eq!(snapshot.catalog().content_hashes.len(), 6);

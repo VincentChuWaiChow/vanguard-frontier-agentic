@@ -11,11 +11,11 @@
     "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
     "files": {
       ".claude/agents/alpha-agent.md": {
-        "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
         "mode": 420
       },
       ".claude/skills/alpha/SKILL.md": {
-        "base64": "IyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
         "mode": 420
       },
       ".claude/skills/alpha/blob.bin": {
@@ -26,8 +26,16 @@
         "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
         "mode": 420
       },
+      ".claude/skills/alpha/references/nested/note.txt": {
+        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+        "mode": 420
+      },
+      ".claude/skills/alpha/scripts/helper.sh": {
+        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+        "mode": 493
+      },
       ".claude/skills/rival/SKILL.md": {
-        "base64": "IyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
         "mode": 420
       },
       ".claude/skills/rival/metadata.json": {
@@ -35,19 +43,11 @@
         "mode": 420
       },
       ".claude/skills/shared-ref/SKILL.md": {
-        "base64": "IyBzaGFyZWQtcmVmIOKAlCBjYWbDqSDmnbHkuqwNCkJvZHkNCg==",
+        "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
         "mode": 420
       },
       ".claude/skills/shared-ref/metadata.json": {
         "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
-        "mode": 420
-      },
-      ".claude/skills/alpha/scripts/helper.sh": {
-        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
-        "mode": 493
-      },
-      ".claude/skills/alpha/references/nested/note.txt": {
-        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
         "mode": 420
       }
     },
@@ -56,11 +56,11 @@
       "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
       "files": {
         ".claude/agents/alpha-agent.md": {
-          "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
           "mode": 420
         },
         ".claude/skills/alpha/SKILL.md": {
-          "base64": "IyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
           "mode": 420
         },
         ".claude/skills/alpha/blob.bin": {
@@ -71,8 +71,16 @@
           "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
           "mode": 420
         },
+        ".claude/skills/alpha/references/nested/note.txt": {
+          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+          "mode": 420
+        },
+        ".claude/skills/alpha/scripts/helper.sh": {
+          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+          "mode": 493
+        },
         ".claude/skills/rival/SKILL.md": {
-          "base64": "IyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
           "mode": 420
         },
         ".claude/skills/rival/metadata.json": {
@@ -80,19 +88,11 @@
           "mode": 420
         },
         ".claude/skills/shared-ref/SKILL.md": {
-          "base64": "IyBzaGFyZWQtcmVmIOKAlCBjYWbDqSDmnbHkuqwNCkJvZHkNCg==",
+          "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
           "mode": 420
         },
         ".claude/skills/shared-ref/metadata.json": {
           "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
-          "mode": 420
-        },
-        ".claude/skills/alpha/scripts/helper.sh": {
-          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
-          "mode": 493
-        },
-        ".claude/skills/alpha/references/nested/note.txt": {
-          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
           "mode": 420
         }
       }
@@ -110,11 +110,11 @@
     "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
     "files": {
       ".codex/agents/alpha-agent.toml": {
-        "base64": "bmFtZSA9ICJhbHBoYS1hZ2VudCIKIyBjYWbDqSDmnbHkuqwKW1tza2lsbHMuY29uZmlnXV0KcGF0aCA9ICI8VEFSR0VUPi8uY29kZXgvc2tpbGxzL2FscGhhIgplbmFibGVkID0gdHJ1ZQo=",
+        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQpuYW1lID0gImFscGhhLWFnZW50IgojIGNhZsOpIOadseS6rApbW3NraWxscy5jb25maWddXQpwYXRoID0gIjxUQVJHRVQ+Ly5jb2RleC9za2lsbHMvYWxwaGEiCmVuYWJsZWQgPSB0cnVlCg==",
         "mode": 420
       },
       ".codex/skills/alpha/SKILL.md": {
-        "base64": "IyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
         "mode": 420
       },
       ".codex/skills/alpha/blob.bin": {
@@ -125,8 +125,16 @@
         "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
         "mode": 420
       },
+      ".codex/skills/alpha/references/nested/note.txt": {
+        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+        "mode": 420
+      },
+      ".codex/skills/alpha/scripts/helper.sh": {
+        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+        "mode": 493
+      },
       ".codex/skills/rival/SKILL.md": {
-        "base64": "IyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
         "mode": 420
       },
       ".codex/skills/rival/metadata.json": {
@@ -134,19 +142,11 @@
         "mode": 420
       },
       ".codex/skills/shared-ref/SKILL.md": {
-        "base64": "IyBzaGFyZWQtcmVmIOKAlCBjYWbDqSDmnbHkuqwNCkJvZHkNCg==",
+        "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
         "mode": 420
       },
       ".codex/skills/shared-ref/metadata.json": {
         "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
-        "mode": 420
-      },
-      ".codex/skills/alpha/scripts/helper.sh": {
-        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
-        "mode": 493
-      },
-      ".codex/skills/alpha/references/nested/note.txt": {
-        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
         "mode": 420
       }
     },
@@ -155,11 +155,11 @@
       "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
       "files": {
         ".codex/agents/alpha-agent.toml": {
-          "base64": "bmFtZSA9ICJhbHBoYS1hZ2VudCIKIyBjYWbDqSDmnbHkuqwKW1tza2lsbHMuY29uZmlnXV0KcGF0aCA9ICI8VEFSR0VUPi8uY29kZXgvc2tpbGxzL2FscGhhIgplbmFibGVkID0gdHJ1ZQo=",
+          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQpuYW1lID0gImFscGhhLWFnZW50IgojIGNhZsOpIOadseS6rApbW3NraWxscy5jb25maWddXQpwYXRoID0gIjxUQVJHRVQ+Ly5jb2RleC9za2lsbHMvYWxwaGEiCmVuYWJsZWQgPSB0cnVlCg==",
           "mode": 420
         },
         ".codex/skills/alpha/SKILL.md": {
-          "base64": "IyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
           "mode": 420
         },
         ".codex/skills/alpha/blob.bin": {
@@ -170,8 +170,16 @@
           "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
           "mode": 420
         },
+        ".codex/skills/alpha/references/nested/note.txt": {
+          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+          "mode": 420
+        },
+        ".codex/skills/alpha/scripts/helper.sh": {
+          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+          "mode": 493
+        },
         ".codex/skills/rival/SKILL.md": {
-          "base64": "IyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "base64": "LS0tCm5hbWU6IHJpdmFsCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyByaXZhbCDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
           "mode": 420
         },
         ".codex/skills/rival/metadata.json": {
@@ -179,19 +187,11 @@
           "mode": 420
         },
         ".codex/skills/shared-ref/SKILL.md": {
-          "base64": "IyBzaGFyZWQtcmVmIOKAlCBjYWbDqSDmnbHkuqwNCkJvZHkNCg==",
+          "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
           "mode": 420
         },
         ".codex/skills/shared-ref/metadata.json": {
           "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
-          "mode": 420
-        },
-        ".codex/skills/alpha/scripts/helper.sh": {
-          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
-          "mode": 493
-        },
-        ".codex/skills/alpha/references/nested/note.txt": {
-          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
           "mode": 420
         }
       }
@@ -210,7 +210,7 @@
     "stderr": "[vfa] --no-skills: companion skills not bundled.\n",
     "files": {
       ".claude/agents/alpha-agent.md": {
-        "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
         "mode": 420
       }
     },
@@ -219,7 +219,7 @@
       "stderr": "[vfa] --no-skills: companion skills not bundled.\n",
       "files": {
         ".claude/agents/alpha-agent.md": {
-          "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
           "mode": 420
         }
       }
@@ -239,11 +239,11 @@
     "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
     "files": {
       ".claude/agents/alpha-agent.md": {
-        "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
         "mode": 420
       },
       ".claude/skills/alpha/SKILL.md": {
-        "base64": "IyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
         "mode": 420
       },
       ".claude/skills/alpha/blob.bin": {
@@ -254,8 +254,16 @@
         "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
         "mode": 420
       },
+      ".claude/skills/alpha/references/nested/note.txt": {
+        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+        "mode": 420
+      },
+      ".claude/skills/alpha/scripts/helper.sh": {
+        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+        "mode": 493
+      },
       ".claude/skills/gamma/SKILL.md": {
-        "base64": "IyBnYW1tYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "base64": "LS0tCm5hbWU6IGdhbW1hCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBnYW1tYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
         "mode": 420
       },
       ".claude/skills/gamma/metadata.json": {
@@ -263,19 +271,11 @@
         "mode": 420
       },
       ".claude/skills/shared-ref/SKILL.md": {
-        "base64": "IyBzaGFyZWQtcmVmIOKAlCBjYWbDqSDmnbHkuqwNCkJvZHkNCg==",
+        "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
         "mode": 420
       },
       ".claude/skills/shared-ref/metadata.json": {
         "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
-        "mode": 420
-      },
-      ".claude/skills/alpha/scripts/helper.sh": {
-        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
-        "mode": 493
-      },
-      ".claude/skills/alpha/references/nested/note.txt": {
-        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
         "mode": 420
       }
     },
@@ -284,11 +284,11 @@
       "stderr": "[vfa] Bundled 3 companion skill(s) alongside 1 agent(s). Use --no-skills to opt out.\n",
       "files": {
         ".claude/agents/alpha-agent.md": {
-          "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
           "mode": 420
         },
         ".claude/skills/alpha/SKILL.md": {
-          "base64": "IyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
           "mode": 420
         },
         ".claude/skills/alpha/blob.bin": {
@@ -299,8 +299,16 @@
           "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
           "mode": 420
         },
+        ".claude/skills/alpha/references/nested/note.txt": {
+          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+          "mode": 420
+        },
+        ".claude/skills/alpha/scripts/helper.sh": {
+          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+          "mode": 493
+        },
         ".claude/skills/gamma/SKILL.md": {
-          "base64": "IyBnYW1tYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "base64": "LS0tCm5hbWU6IGdhbW1hCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBnYW1tYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
           "mode": 420
         },
         ".claude/skills/gamma/metadata.json": {
@@ -308,19 +316,11 @@
           "mode": 420
         },
         ".claude/skills/shared-ref/SKILL.md": {
-          "base64": "IyBzaGFyZWQtcmVmIOKAlCBjYWbDqSDmnbHkuqwNCkJvZHkNCg==",
+          "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
           "mode": 420
         },
         ".claude/skills/shared-ref/metadata.json": {
           "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
-          "mode": 420
-        },
-        ".claude/skills/alpha/scripts/helper.sh": {
-          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
-          "mode": 493
-        },
-        ".claude/skills/alpha/references/nested/note.txt": {
-          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
           "mode": 420
         }
       }
@@ -339,15 +339,15 @@
     "stderr": "[vfa] Bundled 3 companion skill(s) alongside 2 agent(s). Use --no-skills to opt out.\n",
     "files": {
       ".claude/agents/alpha-agent.md": {
-        "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
         "mode": 420
       },
       ".claude/agents/gamma-agent.md": {
-        "base64": "Z2FtbWEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiZ2FtbWEtYWdlbnQifQpnYW1tYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
         "mode": 420
       },
       ".claude/skills/alpha/SKILL.md": {
-        "base64": "IyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
         "mode": 420
       },
       ".claude/skills/alpha/blob.bin": {
@@ -358,8 +358,16 @@
         "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
         "mode": 420
       },
+      ".claude/skills/alpha/references/nested/note.txt": {
+        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+        "mode": 420
+      },
+      ".claude/skills/alpha/scripts/helper.sh": {
+        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+        "mode": 493
+      },
       ".claude/skills/gamma/SKILL.md": {
-        "base64": "IyBnYW1tYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+        "base64": "LS0tCm5hbWU6IGdhbW1hCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBnYW1tYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
         "mode": 420
       },
       ".claude/skills/gamma/metadata.json": {
@@ -367,19 +375,11 @@
         "mode": 420
       },
       ".claude/skills/shared-ref/SKILL.md": {
-        "base64": "IyBzaGFyZWQtcmVmIOKAlCBjYWbDqSDmnbHkuqwNCkJvZHkNCg==",
+        "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
         "mode": 420
       },
       ".claude/skills/shared-ref/metadata.json": {
         "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
-        "mode": 420
-      },
-      ".claude/skills/alpha/scripts/helper.sh": {
-        "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
-        "mode": 493
-      },
-      ".claude/skills/alpha/references/nested/note.txt": {
-        "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
         "mode": 420
       }
     },
@@ -388,15 +388,15 @@
       "stderr": "[vfa] Bundled 3 companion skill(s) alongside 2 agent(s). Use --no-skills to opt out.\n",
       "files": {
         ".claude/agents/alpha-agent.md": {
-          "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
           "mode": 420
         },
         ".claude/agents/gamma-agent.md": {
-          "base64": "Z2FtbWEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY2xhdWRlLWNvZGUNCg==",
+          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiZ2FtbWEtYWdlbnQifQpnYW1tYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjbGF1ZGUtY29kZQ0K",
           "mode": 420
         },
         ".claude/skills/alpha/SKILL.md": {
-          "base64": "IyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "base64": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBhbHBoYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
           "mode": 420
         },
         ".claude/skills/alpha/blob.bin": {
@@ -407,8 +407,16 @@
           "base64": "eyJpZCI6ImFscGhhIiwicHJvdmlkZXIiOiJhd3MifQo=",
           "mode": 420
         },
+        ".claude/skills/alpha/references/nested/note.txt": {
+          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
+          "mode": 420
+        },
+        ".claude/skills/alpha/scripts/helper.sh": {
+          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
+          "mode": 493
+        },
         ".claude/skills/gamma/SKILL.md": {
-          "base64": "IyBnYW1tYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
+          "base64": "LS0tCm5hbWU6IGdhbW1hCmRlc2NyaXB0aW9uOiAiRXhwb3J0LXBsYW5uZXIgdGVzdCBmaXh0dXJlIHNraWxsOyBub3QgYSBjYXRhbG9nZWQgc2tpbGwuIgotLS0KIyBnYW1tYSDigJQgY2Fmw6kg5p2x5LqsDQpCb2R5DQo=",
           "mode": 420
         },
         ".claude/skills/gamma/metadata.json": {
@@ -416,19 +424,11 @@
           "mode": 420
         },
         ".claude/skills/shared-ref/SKILL.md": {
-          "base64": "IyBzaGFyZWQtcmVmIOKAlCBjYWbDqSDmnbHkuqwNCkJvZHkNCg==",
+          "base64": "LS0tCm5hbWU6IHNoYXJlZC1yZWYKZGVzY3JpcHRpb246ICJFeHBvcnQtcGxhbm5lciB0ZXN0IGZpeHR1cmUgc2tpbGw7IG5vdCBhIGNhdGFsb2dlZCBza2lsbC4iCi0tLQojIHNoYXJlZC1yZWYg4oCUIGNhZsOpIOadseS6rA0KQm9keQ0K",
           "mode": 420
         },
         ".claude/skills/shared-ref/metadata.json": {
           "base64": "eyJpZCI6InNoYXJlZC1yZWYiLCJwcm92aWRlciI6InNoYXJlZCJ9Cg==",
-          "mode": 420
-        },
-        ".claude/skills/alpha/scripts/helper.sh": {
-          "base64": "IyEvYmluL3NoCnByaW50ZiAiY2Fmw6lcbiIK",
-          "mode": 493
-        },
-        ".claude/skills/alpha/references/nested/note.txt": {
-          "base64": "cmVmZXJlbmNlIOKAlCDmnbHkuqw=",
           "mode": 420
         }
       }
@@ -459,7 +459,7 @@
     "stderr": "[vfa] Skill export is not supported on Cursor. Cursor uses Project Rules (.cursor/rules/*.mdc), not skills. The semantics (style guides, glob-based triggers) differ significantly from our multi-section operating playbooks; this is a permanent design decision, not a pending TODO. See docs/cross-harness-skills.md for the full rationale.\n",
     "files": {
       ".cursor/agents/alpha-agent.md": {
-        "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY3Vyc29yDQo=",
+        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjdXJzb3INCg==",
         "mode": 420
       }
     },
@@ -468,7 +468,7 @@
       "stderr": "[vfa] Skill export is not supported on Cursor. Cursor uses Project Rules (.cursor/rules/*.mdc), not skills. The semantics (style guides, glob-based triggers) differ significantly from our multi-section operating playbooks; this is a permanent design decision, not a pending TODO. See docs/cross-harness-skills.md for the full rationale.\n",
       "files": {
         ".cursor/agents/alpha-agent.md": {
-          "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0KY3Vyc29yDQo=",
+          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpjdXJzb3INCg==",
           "mode": 420
         }
       }
@@ -490,7 +490,7 @@
         "mode": 420
       },
       ".kiro/agents/alpha-agent.md": {
-        "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0Ka2lyby1pZGUNCg==",
+        "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpraXJvLWlkZQ0K",
         "mode": 420
       }
     },
@@ -503,7 +503,7 @@
           "mode": 420
         },
         ".kiro/agents/alpha-agent.md": {
-          "base64": "YWxwaGEtYWdlbnQg4oCUIGNhZsOpIOadseS6rA0Ka2lyby1pZGUNCg==",
+          "base64": "IyBWRkEtRVhQT1JUOiB7ImlkIjoiYWxwaGEtYWdlbnQifQphbHBoYS1hZ2VudCDigJQgY2Fmw6kg5p2x5LqsDQpraXJvLWlkZQ0K",
           "mode": 420
         }
       }

@@ -1,0 +1,27 @@
+{
+  "id": "kotlin-supply-chain-release-integrity",
+  "name": "kotlin-supply-chain-release-integrity",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "kotlin",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of Kotlin/Gradle dependency trust and release integrity: verification-metadata enforcement, dependency locking, Gradle plugin trust and pinning, repository scope, and KMP/Maven publication controls. Reads build files, verification/lock metadata, and publication config only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://docs.gradle.org/current/userguide/dependency_verification.html",
+    "https://docs.gradle.org/current/userguide/dependency_locking.html",
+    "https://docs.gradle.org/current/userguide/plugins.html",
+    "https://kotlinlang.org/docs/multiplatform-publish-lib.html"
+  ],
+  "security_notes": "Static review only — reads Gradle build files, `gradle/verification-metadata.xml`, lock files, plugin declarations, and publication config; never runs a release, publishes an artifact, signs anything, or contacts a live repository/CI system. Never requests secrets, credentials, signing keys, tenant identifiers, or customer data.",
+  "last_verified": "2026-07-21",
+  "path": "skills/kotlin/kotlin-supply-chain-release-integrity",
+  "author": "github: VincentChuWaiChow"
+}

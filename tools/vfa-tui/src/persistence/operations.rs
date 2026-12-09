@@ -11,7 +11,6 @@ use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 
-use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -166,10 +165,8 @@ impl CanonicalEvent {
                 "observed time is too long".into(),
             ));
         }
-        event.observed_at = DateTime::parse_from_rfc3339(&event.observed_at)
-            .map_err(|_| JournalError::InvalidData("observed time must be RFC3339".into()))?
-            .with_timezone(&Utc)
-            .to_rfc3339_opts(SecondsFormat::AutoSi, true);
+        event.observed_at = crate::clock::canonical_rfc3339(&event.observed_at)
+            .ok_or_else(|| JournalError::InvalidData("observed time must be RFC3339".into()))?;
         check_payload_shape(&event.payload)?;
         event.payload = sorted_json(&event.payload);
         let payload = serde_json::to_string(&event.payload)

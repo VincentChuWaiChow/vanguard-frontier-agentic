@@ -261,7 +261,11 @@ impl CatalogSnapshot {
             role_catalog_description: c.role_catalog_description.clone(),
             mcp_refs: c.mcp_refs.clone(),
             rules: c.rules.clone(),
+            mods: c.mods.clone(),
             integrity: c.integrity.clone(),
+            model_assignments: c.model_assignments.clone(),
+            model_registry: c.model_registry.clone(),
+            workflows: c.workflows.clone(),
             load_errors: vec![parse_error(
                 previous.context.source().root(),
                 error.to_string(),

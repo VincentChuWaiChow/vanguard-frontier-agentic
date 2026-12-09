@@ -22,9 +22,7 @@ use std::{
 };
 
 use notify_debouncer_full::{
-    new_debouncer,
-    notify::{RecursiveMode, Watcher},
-    DebounceEventResult, Debouncer, FileIdMap,
+    new_debouncer, notify::RecursiveMode, DebounceEventResult, Debouncer, RecommendedCache,
 };
 use tokio::sync::{mpsc, watch, Notify};
 use tokio::task::JoinHandle;
@@ -61,7 +59,8 @@ pub struct WatchConfig {
 
 /// Opaque handle that keeps the debouncer alive and exposes shutdown /
 /// re-establish operations.
-type NativeDebouncer = Debouncer<notify_debouncer_full::notify::RecommendedWatcher, FileIdMap>;
+type NativeDebouncer =
+    Debouncer<notify_debouncer_full::notify::RecommendedWatcher, RecommendedCache>;
 
 pub struct WatcherHandle {
     /// The debouncer **must** stay alive for the duration of watching.
@@ -184,6 +183,30 @@ pub fn classify_path(
     None
 }
 
+/// Classify every path in one debounced batch, dropping duplicates.
+///
+/// One write surfaces as several notify events for the same path (data
+/// modify, close-after-write, metadata), and the debouncer delivers them in
+/// the same batch. Forwarding each one would make the TUI reload the same
+/// file several times per change, so each distinct [`WatcherEvent`] is
+/// forwarded once per batch, in first-seen order. Pure, like [`classify_path`].
+pub fn classify_batch<'a>(
+    changed: impl IntoIterator<Item = &'a Path>,
+    catalog_dir: &Path,
+    registry_path: Option<&Path>,
+    workspace_paths: &[PathBuf],
+) -> Vec<WatcherEvent> {
+    let mut out: Vec<WatcherEvent> = Vec::new();
+    for path in changed {
+        if let Some(ev) = classify_path(path, catalog_dir, registry_path, workspace_paths) {
+            if !out.contains(&ev) {
+                out.push(ev);
+            }
+        }
+    }
+    out
+}
+
 // ── Spawn function ────────────────────────────────────────────────────────────
 
 /// Spawn a filesystem watcher and return a `(WatcherHandle, Receiver<WatcherEvent>)`.
@@ -224,22 +247,21 @@ pub fn spawn_watcher(
         move |result: DebounceEventResult| {
             match result {
                 Ok(events) => {
-                    for event in events {
-                        if event.need_rescan() {
-                            cb_dirty.mark();
-                        }
-                        for path in &event.paths {
-                            if let Some(watcher_event) = classify_path(
-                                path,
-                                &cb_catalog_dir,
-                                cb_registry.as_deref(),
-                                &cb_workspace_paths,
-                            ) {
-                                // Use try_send to avoid blocking the notify
-                                // callback thread (Req 1.7).
-                                deliver(&cb_tx, &cb_dirty, watcher_event);
-                            }
-                        }
+                    if events.iter().any(|event| event.need_rescan()) {
+                        cb_dirty.mark();
+                    }
+                    let batch = classify_batch(
+                        events
+                            .iter()
+                            .flat_map(|event| event.paths.iter().map(PathBuf::as_path)),
+                        &cb_catalog_dir,
+                        cb_registry.as_deref(),
+                        &cb_workspace_paths,
+                    );
+                    for watcher_event in batch {
+                        // Use try_send to avoid blocking the notify
+                        // callback thread (Req 1.7).
+                        deliver(&cb_tx, &cb_dirty, watcher_event);
                     }
                 }
                 Err(errors) => {
@@ -266,16 +288,13 @@ pub fn spawn_watcher(
             path: "watcher-mutex".to_string(),
             reason: e.to_string(),
         })?;
-        let watcher = guard
-            .as_mut()
-            .ok_or_else(|| TuiError::LogDestination {
-                path: "watcher-mutex".into(),
-                reason: "watcher already stopped".into(),
-            })?
-            .watcher();
+        let guard = guard.as_mut().ok_or_else(|| TuiError::LogDestination {
+            path: "watcher-mutex".into(),
+            reason: "watcher already stopped".into(),
+        })?;
 
         if catalog_dir.exists() {
-            watcher
+            guard
                 .watch(catalog_dir, RecursiveMode::Recursive)
                 .map_err(|e| TuiError::LogDestination {
                     path: catalog_dir.display().to_string(),
@@ -292,7 +311,7 @@ pub fn spawn_watcher(
             // Watch parent dir (non-recursive) to catch atomic/rename writes.
             if let Some(parent) = reg.parent() {
                 if parent.exists() {
-                    if let Err(e) = watcher.watch(parent, RecursiveMode::NonRecursive) {
+                    if let Err(e) = guard.watch(parent, RecursiveMode::NonRecursive) {
                         warn!(
                             path = %parent.display(),
                             "could not watch registry parent dir: {e}"
@@ -304,7 +323,7 @@ pub fn spawn_watcher(
 
         for ws in workspace_paths {
             if ws.exists() {
-                if let Err(e) = watcher.watch(ws, RecursiveMode::Recursive) {
+                if let Err(e) = guard.watch(ws, RecursiveMode::Recursive) {
                     warn!(path = %ws.display(), "could not watch workspace path: {e}");
                 }
             } else {
@@ -373,7 +392,7 @@ pub fn spawn_watcher(
                 }
                 roots.extend(cleanup_config.workspace_paths);
                 for root in roots {
-                    if let Err(error) = debouncer.watcher().unwatch(&root) {
+                    if let Err(error) = debouncer.unwatch(&root) {
                         if !matches!(
                             error.kind,
                             notify_debouncer_full::notify::ErrorKind::WatchNotFound
@@ -411,7 +430,8 @@ fn reestablish_roots(resources: &Mutex<Option<NativeDebouncer>>, config: &WatchC
     let Some(debouncer) = guard.as_mut() else {
         return;
     };
-    let watcher = debouncer.watcher();
+    // Watch through the debouncer so its file-ID cache tracks each root.
+    let watcher = debouncer;
     let mut roots = vec![(config.catalog_dir.as_path(), RecursiveMode::Recursive)];
     if let Some(parent) = config.registry_path.as_deref().and_then(Path::parent) {
         roots.push((parent, RecursiveMode::NonRecursive));
@@ -536,11 +556,50 @@ mod tests {
     // ── Pure classification tests (no filesystem, no timing) ─────────────────
 
     #[test]
+    fn classify_batch_forwards_each_distinct_event_once() {
+        let cat = PathBuf::from("/tmp/catalog");
+        let reg = PathBuf::from("/tmp/registry.json");
+        let agents = cat.join("agents.json");
+        let skills = cat.join("skills.json");
+        let outside = PathBuf::from("/elsewhere/file.json");
+        // One write to agents.json reported three times (modify, close, metadata),
+        // then a registry change, a second catalog file and an unwatched path.
+        let paths = [&agents, &agents, &reg, &agents, &skills, &outside, &reg];
+        let got = classify_batch(paths.iter().map(|p| p.as_path()), &cat, Some(&reg), &[]);
+        assert_eq!(
+            got,
+            vec![
+                WatcherEvent::Catalog(agents.clone()),
+                WatcherEvent::Registry,
+                WatcherEvent::Catalog(skills.clone()),
+            ]
+        );
+    }
+
+    #[test]
+    fn classify_batch_empty_and_unwatched_yield_nothing() {
+        let cat = PathBuf::from("/tmp/catalog");
+        let outside = PathBuf::from("/elsewhere/file.json");
+        assert!(classify_batch(std::iter::empty(), &cat, None, &[]).is_empty());
+        assert!(classify_batch([outside.as_path()], &cat, None, &[]).is_empty());
+    }
+
+    #[test]
     fn classify_catalog_file() {
         let cat = PathBuf::from("/tmp/catalog");
         let changed = cat.join("agents.json");
         let result = classify_path(&changed, &cat, None, &[]);
         assert_eq!(result, Some(WatcherEvent::Catalog(changed)));
+    }
+
+    #[test]
+    fn classify_mods_catalog_without_a_filename_allowlist() {
+        let catalog = PathBuf::from("/tmp/catalog");
+        let changed = catalog.join("mods.json");
+        assert_eq!(
+            classify_path(&changed, &catalog, None, &[]),
+            Some(WatcherEvent::Catalog(changed))
+        );
     }
 
     #[test]

@@ -26,6 +26,7 @@ fn request() -> ReportRequest {
         report_types: vec![ReportType::Summary],
         format: OutputFormat::Json,
         workspace_filter: None,
+        allow_empty_policy: false,
         producer: ReportProducer {
             name: "foreground-bridge-test".into(),
             version: "fixture".into(),

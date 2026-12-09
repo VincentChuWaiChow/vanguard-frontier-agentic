@@ -188,7 +188,13 @@ fn refresh_retains_failed_collections_independently_and_hashes_captured_bytes() 
         refreshed
             .catalog()
             .content_hash_for(&root.join("catalog/skills.json")),
-        Some(format!("{:x}", Sha256::digest(b"[]")).as_str())
+        Some(
+            Sha256::digest(b"[]")
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+                .as_str()
+        )
     );
     std::fs::remove_file(root.join("catalog/agents.json")).unwrap();
     let missing = session.refresh(RefreshTrigger::ExternalChange).unwrap();
@@ -272,7 +278,10 @@ fn partial_reloads_retain_prior_records_and_freshness_events_reject_pending_resu
         use sha2::{Digest, Sha256};
         assert_eq!(
             *hash,
-            format!("{:x}", Sha256::digest(std::fs::read(path).unwrap()))
+            Sha256::digest(std::fs::read(path).unwrap())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
         );
     }
     assert!(recovered.observed_at() >= first.observed_at());

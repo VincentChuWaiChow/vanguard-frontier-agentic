@@ -167,8 +167,16 @@ impl ReportService {
             }
             Ok(LoadResult::NotFound(r)) => {
                 registry_status = ReportInputStatus::NotConfigured;
+                // A missing registry is a documented operational error (exit 2;
+                // see the exit-code contract in `cli.rs`).  Reporting it as a
+                // clean run let a mistyped `--registry` path read as success to
+                // every exit-code-only consumer.
+                findings.push(FindingSeverity::Operational);
                 {
-                    diagnostics.push(format!("[vfa-tui] workspace registry not found at {}; proceeding with 0 workspaces", registry_path.display()));
+                    diagnostics.push(format!(
+                        "[vfa-tui] workspace registry not found at {}; 0 workspaces in scope",
+                        registry_path.display()
+                    ));
                 }
                 r
             }
@@ -404,7 +412,7 @@ impl ReportService {
         };
 
         // ── 7. Evaluate policy for each workspace ────────────────────────────
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let today = crate::clock::today();
         let per_workspace_evals: Vec<crate::models::policy::PolicyEvaluation> = workspaces
             .iter()
             .zip(installed_per_workspace.iter())
@@ -412,6 +420,40 @@ impl ReportService {
                 PolicyEngine::evaluate(&policy_config, ws, installed, &catalog, &today)
             })
             .collect();
+
+        // A report that evaluated no rules must not present itself as compliant.
+        // `compliance_score(0, 0)` is 100.0 by definition, so without this guard
+        // a missing policy file, an empty policy, an empty workspace registry or
+        // a `--workspace-filter` matching nothing all produced exit 0 at
+        // "100.0%".
+        //
+        // This counts the rules actually EVALUATED rather than the rules present
+        // in the file. An earlier version checked the file, which still let a
+        // valid policy over zero in-scope workspaces report success — the same
+        // fail-open shape, one layer further in. The parser stays lenient by
+        // design (Req 11.5); the enforcement decision belongs here.
+        let rules_evaluated: usize = per_workspace_evals.iter().map(|e| e.results.len()).sum();
+        if rules_evaluated == 0 && !request.allow_empty_policy {
+            findings.push(FindingSeverity::Operational);
+            {
+                let why = if policy_config.no_policies_file {
+                    format!("no policy file found at {}", policy_path.display())
+                } else if policy_config.rules.is_empty() {
+                    format!("no usable policy rules in {}", policy_path.display())
+                } else {
+                    format!(
+                        "{} policy rule(s) loaded from {} but {} workspace(s) in scope",
+                        policy_config.rules.len(),
+                        policy_path.display(),
+                        workspaces.len()
+                    )
+                };
+                diagnostics.push(format!(
+                    "[vfa-tui] {why}; refusing to report compliance over 0 evaluated rules \
+                     (pass --allow-empty-policy for an exploratory run)"
+                ));
+            }
+        }
 
         // Collect all violations.
         let all_violations: Vec<crate::models::policy::PolicyViolation> = per_workspace_evals
@@ -495,7 +537,7 @@ impl ReportService {
 
         // Build the timestamp here so it is available for both persistence and
         // the output envelope below.
-        let timestamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let timestamp = crate::clock::now_millis();
 
         // Cache facts are calculated once here; only the CLI adapter writes them.
         #[cfg(feature = "terminal")]
@@ -596,7 +638,14 @@ impl ReportService {
                 canonical_hashes,
                 canonical_versions,
             ),
-            ReportType::Violations => report_violations(all_violations, violations_dashboard),
+            ReportType::Violations => report_violations(
+                all_violations,
+                violations_dashboard,
+                per_workspace_evals
+                    .iter()
+                    .map(|e| e.results.len())
+                    .sum::<usize>(),
+            ),
             ReportType::Drift => report_drift(all_installed, canonical_hashes, canonical_versions),
             ReportType::Stale => report_stale(all_installed, canonical_versions),
             ReportType::Gates => report_gates(workspace_root),
@@ -759,6 +808,7 @@ impl HeadlessReporter {
             report_types: cli.report_types(),
             format: self.format.clone(),
             workspace_filter: cli.workspace_filter.clone(),
+            allow_empty_policy: cli.allow_empty_policy,
             producer: ReportProducer {
                 name: "vfa-tui".to_owned(),
                 version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -960,6 +1010,7 @@ fn compute_aggregate_coverage_score(matrix: &crate::models::coverage::CoverageMa
 fn report_violations(
     all_violations: &[crate::models::policy::PolicyViolation],
     dashboard: &crate::policy::violations::ViolationsDashboard,
+    rules_evaluated: usize,
 ) -> (Value, Vec<FindingSeverity>) {
     use crate::models::policy::Severity;
 
@@ -998,7 +1049,16 @@ fn report_violations(
     let mut ranked: Vec<Value> = dashboard
         .ranked_workspaces
         .iter()
-        .map(|(ws, score)| json!({ "workspace": ws, "compliance_score": score }))
+        .map(|(ws, score)| {
+            // A score computed over zero rules is vacuous, not a pass; emit
+            // null rather than a reassuring 100.0.
+            let score = if rules_evaluated == 0 {
+                Value::Null
+            } else {
+                json!(score)
+            };
+            json!({ "workspace": ws, "compliance_score": score })
+        })
         .collect();
     ranked.sort_by(|a, b| {
         let as_ = a["compliance_score"].as_f64().unwrap_or(100.0);
@@ -1007,6 +1067,9 @@ fn report_violations(
     });
 
     let value = json!({
+        // Publish the denominator so a consumer can tell "nothing violated"
+        // apart from "nothing was checked".
+        "rules_evaluated": rules_evaluated,
         "total_violations": all_violations.len(),
         "critical_count": all_violations.iter().filter(|v| v.rule.severity == Severity::Critical).count(),
         "warning_count": all_violations.iter().filter(|v| v.rule.severity == Severity::Warning).count(),

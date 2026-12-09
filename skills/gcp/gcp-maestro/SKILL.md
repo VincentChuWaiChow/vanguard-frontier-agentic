@@ -3,7 +3,7 @@ name: gcp-maestro
 description: GCP Maestro routing skill. Classify the user's GCP task, select the narrowest specialist agent or the right team of specialists from the catalog, and dispatch them — single specialist for focused tasks, parallel team (max 4) for multi-domain tasks. Never auto-dispatch live-guard agents. Understands GCP's global VPC model, resource hierarchy (org→folder→project), and IAM inheritance before routing any networking or identity task.
 allowed-tools: Agent Skill Read Grep Glob
 metadata:
-  author: "github: Raishin"
+  author: "github: VincentChuWaiChow"
   version: "0.1.0"
   updated: "2026-05-08"
   category: ai
@@ -39,8 +39,8 @@ If the task is not GCP-related (e.g., the user describes an AWS or Azure scenari
 | `containers` | GKE Standard/Autopilot, node pools, Workload Identity, Binary Authorization, node upgrades |
 | `serverless` | Cloud Run, Cloud Functions gen2, Eventarc, Cloud Endpoints |
 | `data-analytics` | BigQuery, Dataflow, Pub/Sub, Dataproc, Cloud Composer, Dataplex |
-| `database` | AlloyDB, Cloud SQL, Cloud Spanner, Firestore, Memorystore |
-| `ai-ml` | Vertex AI Training/Pipelines, Model Registry, Feature Store, Endpoints, Gemini API |
+| `database` | AlloyDB, Cloud SQL, Cloud Spanner, Bigtable, Firestore, Memorystore |
+| `ai-ml` | Vertex AI Training/Pipelines, Model Registry, Feature Store, Endpoints, Gemini API, Agent Runtime (formerly Agent Engine) agent review |
 | `security-iam` | IAM, Service Accounts, Workload Identity Federation, Org Policies, VPC Service Controls, Access Context Manager |
 | `networking` | Global VPC, Shared VPC, Cloud Interconnect, Cloud NAT, Cloud DNS, Traffic Director, Apigee, Cloud Armor |
 | `finops` | Cloud Billing, CUDs, SUDs, cost attribution, label governance, budget alerts |
@@ -64,7 +64,9 @@ If the task is not GCP-related (e.g., the user describes an AWS or Azure scenari
 | `gcp-data-pipeline-engineer-agent` | data-analytics | Building or troubleshooting Dataflow pipelines, Pub/Sub topics, Dataproc clusters, Cloud Composer DAGs, Dataplex zones |
 | `gcp-alloydb-cloudsql-dba-agent` | database | Operating AlloyDB clusters, Cloud SQL instances, HA configuration, read replicas, connection pooling, maintenance windows |
 | `gcp-spanner-architect-agent` | database | Designing Cloud Spanner schemas (hotspot avoidance, interleaving), index strategy, processing-unit sizing, global write patterns |
+| `gcp-bigtable-architect-agent` | database | Reviewing Bigtable row-key and hotspot design, column families and garbage collection, app profiles and single- vs multi-cluster routing, replication consistency, node sizing; static review only |
 | `gcp-vertex-ai-mlops-engineer-agent` | ai-ml | Managing Vertex AI training jobs (GPU/TPU cost governance), Pipelines, Model Registry, Feature Store, Endpoints, Gemini API integration |
+| `gcp-agent-runtime-review-agent` | ai-ml | Static review of agents on Agent Runtime (formerly Vertex AI Agent Engine; resource ReasoningEngine), ADK guardrails, runtime identity, revisions, traffic and deletion plans; never deploys |
 | `gcp-iam-least-privilege-review-agent` | security-iam | Auditing IAM bindings, reviewing Service Account key sprawl, designing Workload Identity Federation, evaluating org policy conditions |
 | `gcp-security-posture-hardening-agent` | security-iam | Hardening GCP security posture via Security Command Center findings, CIS benchmark gaps, org policy enforcement, CSPM review |
 | `gcp-secret-kms-lifecycle-steward-agent` | security-iam | Managing Secret Manager secrets, Cloud KMS key lifecycle, CMEK configuration, key rotation, HSM key import |

@@ -1,0 +1,31 @@
+{
+  "id": "cilium-external-connectivity-review",
+  "name": "Cilium External Connectivity Review",
+  "type": "skill",
+  "provider": "cilium",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Decide whether traffic crossing the cluster boundary through BGP Control Plane advertisement, LB-IPAM or L2 announcements is reachable, correctly owned, bounded and failure-isolated as claimed. Separates control-plane state from datapath reachability and checks documented incompatibilities and failure behavior. Egress gateway policy and design belong to cilium-network-policy-review-agent, ClusterMesh architecture and resilience to kubernetes-network-architecture-review-agent, and runtime diagnosis to cilium-dataplane-diagnostics-agent. Static review: never changes BGP, pools or announcements.",
+  "source_type": "original",
+  "official_docs": [
+    "https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane/",
+    "https://docs.cilium.io/en/stable/network/lb-ipam/",
+    "https://docs.cilium.io/en/stable/network/l2-announcements/"
+  ],
+  "security_notes": "Static review only. No live guard covers BGP, LB-IPAM or L2 announcement resources, so every change there is a proposal for the human change process. Never request BGP auth Secrets.",
+  "last_verified": "2026-11-25",
+  "path": "skills/cilium/cilium-external-connectivity-review",
+  "author": "github: VincentChuWaiChow",
+  "version": "0.1.0",
+  "lifecycle": "beta",
+  "execution_tier": "static-review",
+  "companion_skills": [
+    "cilium-evidence-boundary"
+  ]
+}

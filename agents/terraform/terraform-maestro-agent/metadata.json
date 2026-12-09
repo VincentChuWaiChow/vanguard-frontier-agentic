@@ -1,6 +1,7 @@
 {
   "id": "terraform-maestro-agent",
   "name": "Terraform Maestro",
+  "version": "0.1.0",
   "type": "agent",
   "provider": "terraform",
   "harnesses": [
@@ -11,19 +12,15 @@
     "gemini",
     "kiro"
   ],
-  "summary": "Agent for terraform-maestro. Classify the user's IaC task, select the right Terraform/IaC specialist or team from the cross-cloud catalog, and dispatch in parallel when the task spans multiple domains. Never auto-dispatch live-guard agents.",
-  "source_type": "adapted",
+  "summary": "Classify a Terraform or OpenTofu task and route it to the narrowest advisory specialist on the IaC board, dispatching up to four in parallel only when the change genuinely spans that many domains. Never answers an IaC question itself, never executes a live operation, and never auto-dispatches a live-guard agent.",
+  "source_type": "original",
   "official_docs": [
-    "https://developer.hashicorp.com/terraform/docs",
-    "https://developer.hashicorp.com/terraform/language",
     "https://developer.hashicorp.com/terraform/cli/commands/plan",
-    "https://registry.terraform.io/providers/hashicorp/aws/latest/docs",
-    "https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs",
-    "https://registry.terraform.io/providers/oracle/oci/latest/docs"
+    "https://opentofu.org/docs/cli/commands/"
   ],
-  "security_notes": "Live-guard gate is non-negotiable: never auto-dispatch aws-live-iac-change-guard-agent, azure-live-arm-deployment-stack-guard-agent, or oci-live-resource-manager-stack-guard-agent without explicit human confirmation, blast-radius assessment, and rollback path. Terraform destroy is irreversible without state backup.",
-  "last_verified": "2026-04-30",
-  "path": "agents/terraform/terraform-maestro-agent",
+  "security_notes": "Routing only. Never requests or relays cloud credentials, provider tokens, private keys, unredacted state, or account/subscription/tenant identifiers. Never executes apply, destroy, import, state mutation, or force-unlock, and never auto-dispatches a live-guard agent — every live path stops for written human confirmation with blast radius and rollback stated first.",
+  "last_verified": "2026-08-17",
+  "path": "agents/terraform/terraform-maestro-agent/",
   "harness_variants": {
     "codex": "agents/terraform/terraform-maestro-agent/harnesses/codex.toml",
     "copilot": "agents/terraform/terraform-maestro-agent/harnesses/copilot.agent.md",
@@ -33,6 +30,18 @@
     "kiro-ide": "agents/terraform/terraform-maestro-agent/harnesses/kiro-ide.agent.md",
     "kiro-cli": "agents/terraform/terraform-maestro-agent/harnesses/kiro-cli.agent.json"
   },
-  "author": "github: Raishin",
-  "version": "0.1.0"
+  "companion_skills": [
+    "terraform-maestro"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "route",
+    "which specialist",
+    "classify",
+    "iac task",
+    "terraform help",
+    "opentofu help"
+  ]
 }

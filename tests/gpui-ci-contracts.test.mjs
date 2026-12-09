@@ -12,7 +12,7 @@ const title = "Desktop static contracts—not native acceptance";
 const checkout = "actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10";
 // Captured before the path-only TUI edit. This protects ALL existing permissions,
 // concurrency, environment, job/step settings, action pins and command bytes.
-const preservedTuiHash = "1675fc6ec1b5806c1c07d2b3ecfbcd1adbc44febc7010ca9c64bcc6fa9af7a76";
+const preservedTuiHash = "a4f6ed86862a62d2d0c49cab707d3a584e36c5fb84a25c52f6c7361c09fadaa2";
 const sharedInputs = [
   "tools/vfa-tui/src/engine/mod.rs",
   "scripts/export-marketplace-agents.mjs",
@@ -72,7 +72,7 @@ function filters(text) {
   return Object.fromEntries([...events].map(([event, block]) => {
     const settings = fields(block.body, 4);
     keys(settings, event === "push" ? ["branches", "paths"] : ["paths"]);
-    if (event === "push") assert.equal(settings.get("branches").value, "[develop]");
+    if (event === "push") assert.equal(settings.get("branches").value, "[master, develop]");
     assert.equal(settings.get("paths").value, "", "path filters must be explicit YAML lists");
     const paths = settings.get("paths").body.map((line) => {
       const match = line.match(/^ {6}- (.+)$/);

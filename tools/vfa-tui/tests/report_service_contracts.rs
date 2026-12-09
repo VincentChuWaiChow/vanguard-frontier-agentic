@@ -69,6 +69,7 @@ fn request(
         report_types,
         format: OutputFormat::Json,
         workspace_filter: None,
+        allow_empty_policy: false,
         producer: ReportProducer {
             name: "vfa-tui".into(),
             version: env!("CARGO_PKG_VERSION").into(),
@@ -83,7 +84,11 @@ fn golden() -> Value {
 
 fn normalized(mut payload: Value, expected_version: &str) -> Value {
     assert_eq!(payload["console_version"], expected_version);
-    chrono::DateTime::parse_from_rfc3339(payload["timestamp"].as_str().unwrap()).unwrap();
+    time::OffsetDateTime::parse(
+        payload["timestamp"].as_str().unwrap(),
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
     payload["timestamp"] = json!("<timestamp>");
     payload["console_version"] = json!("<producer-version>");
     payload
@@ -100,7 +105,7 @@ fn service_matches_fixed_single_combined_and_default_report_contracts() {
             vec![ReportType::Coverage, ReportType::Summary],
             json!({
                 "report_type": "all", "timestamp": "<timestamp>",
-                "console_version": "<producer-version>", "exit_code": 0,
+                "console_version": "<producer-version>", "exit_code": 2,
                 "coverage": golden()["coverage"]["data"],
                 "summary": golden()["summary"]["data"]
             }),
@@ -108,7 +113,9 @@ fn service_matches_fixed_single_combined_and_default_report_contracts() {
     ] {
         let request = fixture.request(types);
         let result = ReportService::generate(&request);
-        assert_eq!(result.exit_code, 0);
+        // Absent registry and policy are an operational error (exit 2) since
+        // the fail-closed headless contract; the payload data is unchanged.
+        assert_eq!(result.exit_code, 2);
         assert_eq!(
             normalized(result.payload, &request.producer.version),
             expected
@@ -153,12 +160,18 @@ fn fixed_oracle_rejects_producer_envelope_exit_and_nested_data_mutations() {
     let request = fixture.request(vec![ReportType::Summary]);
     let result = ReportService::generate(&request);
     let accepts = |payload: Value, exit_code: u8, producer: &ReportProducer| {
-        exit_code == 0
+        exit_code == 2
             && producer == &request.producer
             && payload["console_version"] == request.producer.version
             && payload["timestamp"]
                 .as_str()
-                .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+                .and_then(|value| {
+                    time::OffsetDateTime::parse(
+                        value,
+                        &time::format_description::well_known::Rfc3339,
+                    )
+                    .ok()
+                })
                 .is_some()
             && normalized(payload, &request.producer.version) == golden()["summary"]
     };
@@ -171,7 +184,7 @@ fn fixed_oracle_rejects_producer_envelope_exit_and_nested_data_mutations() {
         ("/console_version", json!("wrong-version")),
         ("/timestamp", json!("not-a-timestamp")),
         ("/report_type", json!("coverage")),
-        ("/exit_code", json!(2)),
+        ("/exit_code", json!(0)),
         ("/data/total_agents", json!(999)),
         ("/data/total_violations", json!(99)),
     ] {
@@ -193,7 +206,7 @@ fn fixed_oracle_rejects_producer_envelope_exit_and_nested_data_mutations() {
         .unwrap()
         .extend(data.as_object().unwrap().clone());
     assert!(!accepts(flat_envelope, result.exit_code, &result.producer));
-    assert!(!accepts(result.payload.clone(), 2, &result.producer));
+    assert!(!accepts(result.payload.clone(), 0, &result.producer));
     let wrong_caller = ReportProducer {
         name: "implicit-caller".into(),
         ..result.producer.clone()
@@ -248,7 +261,8 @@ fn missing_invalid_and_partial_input_quality_is_not_healthy_zero() {
     assert_eq!(result.quality.registry, ReportInputStatus::NotConfigured);
     assert_eq!(result.quality.policy, ReportInputStatus::NotConfigured);
     assert_eq!(result.quality.workspaces, ReportInputStatus::NotConfigured);
-    assert_eq!(result.exit_code, 0); // Legacy exit semantics are not quality.
+    // Fail closed: a missing registry and zero evaluated rules are operational.
+    assert_eq!(result.exit_code, 2);
     assert_eq!(result.payload["data"]["total_violations"], 0);
 
     std::fs::write(&fixture.registry, "[[workspace]\n").unwrap();
@@ -264,6 +278,35 @@ fn missing_invalid_and_partial_input_quality_is_not_healthy_zero() {
     let result = ReportService::generate(&request);
     assert_eq!(result.quality.catalog, ReportInputStatus::Partial);
     assert_eq!(result.exit_code, 3);
+    assert!(!fixture.index.exists());
+}
+
+#[test]
+fn empty_policy_waiver_is_explicit_and_cannot_mask_a_missing_registry() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request(vec![ReportType::Summary]);
+    // The waiver covers zero evaluated rules only; an absent registry stays
+    // an operational error.
+    request.allow_empty_policy = true;
+    assert_eq!(ReportService::generate(&request).exit_code, 2);
+
+    // Present-but-empty registry plus the explicit waiver is the one clean
+    // exploratory path, and its data matches the fixed golden.
+    std::fs::write(&fixture.registry, "").unwrap();
+    let result = ReportService::generate(&request);
+    assert_eq!(result.exit_code, 0);
+    assert_eq!(result.quality.registry, ReportInputStatus::Current);
+    assert_eq!(result.payload["exit_code"], 0);
+    assert_eq!(result.payload["data"], golden()["summary"]["data"]);
+
+    // Without the waiver the same inputs fail closed.
+    request.allow_empty_policy = false;
+    let result = ReportService::generate(&request);
+    assert_eq!(result.exit_code, 2);
+    assert!(result
+        .diagnostics
+        .iter()
+        .any(|line| line.contains("refusing to report compliance over 0 evaluated rules")));
     assert!(!fixture.index.exists());
 }
 
@@ -378,7 +421,7 @@ fn existing_index_and_sidecars_are_untouched_by_read_only_generation() {
     assert!(fixture.index.with_extension("db-shm").exists());
     let before = directory_bytes(fixture.index.parent().unwrap());
     let result = ReportService::generate(&fixture.request(vec![ReportType::All]));
-    assert_eq!(result.exit_code, 0);
+    assert_eq!(result.exit_code, 2);
     assert_eq!(directory_bytes(fixture.index.parent().unwrap()), before);
     assert_eq!(
         conn.query_row("SELECT value FROM preserved", [], |row| row
@@ -481,7 +524,7 @@ fn service_has_no_stdio_or_global_subscriber_side_effects() {
         std::io::stdout().flush().unwrap();
         std::io::stderr().flush().unwrap();
         let result = ReportService::generate(&request);
-        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.exit_code, 2);
         let invalid_inputs = ReportRequest {
             registry_path: request.registry_path.with_extension("invalid.toml"),
             policy_path: request.policy_path.with_extension("invalid.toml"),

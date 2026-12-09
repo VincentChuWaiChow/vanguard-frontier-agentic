@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use crate::error::TuiError;
-use crate::models::{Agent, AssetIntegrity, McpReference, Role, Rule, Skill};
+use crate::models::{
+    Agent, AssetIntegrity, McpReference, Mod, ModelAssignments, ModelRegistry, Role, Rule, Skill,
+    WorkflowCatalog,
+};
 
 use super::loader;
 
@@ -53,7 +56,18 @@ pub struct CatalogStore {
     pub role_catalog_description: String,
     pub mcp_refs: Vec<McpReference>,
     pub rules: Vec<Rule>,
+    pub mods: Vec<Mod>,
     pub integrity: Option<AssetIntegrity>,
+    /// Resolved per-agent/per-harness model + reasoning assignments
+    /// (catalog/model-assignments.json); absent on older checkouts.
+    pub model_assignments: Option<ModelAssignments>,
+    /// Verified model / reasoning-effort matrix (catalog/model-registry.json).
+    /// Drives the Model Policy builder's pickers; `None` degrades them to
+    /// free-text entry rather than blocking the view.
+    pub model_registry: Option<ModelRegistry>,
+    /// Workflows declared in `.claude/workflows/`, generated into
+    /// `catalog/workflows.json`; absent on checkouts without any workflow.
+    pub workflows: Option<WorkflowCatalog>,
     pub load_errors: Vec<TuiError>,
     /// SHA-256 hex digest of each catalog JSON file's raw bytes, keyed by absolute path.
     pub content_hashes: HashMap<PathBuf, String>,
@@ -63,9 +77,20 @@ pub struct CatalogStore {
 
 /// Compute SHA-256 hex digest of a byte slice.
 fn sha256_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
     let mut hasher = Sha256::new();
     hasher.update(bytes);
-    format!("{:x}", hasher.finalize())
+    let result = hasher.finalize();
+    result.iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+/// Compute SHA-256 hex digest of a file on disk; returns None on I/O error.
+fn hash_file(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    Some(sha256_hex(&bytes))
 }
 
 impl CatalogStore {
@@ -130,6 +155,37 @@ impl CatalogStore {
         );
         load_errors.extend(errs);
 
+        let (model_assignments, errs) = loader::load_model_assignments(workspace_root);
+        load_errors.extend(errs);
+
+        let (model_registry, errs) = loader::load_model_registry(workspace_root);
+        load_errors.extend(errs);
+
+        let (workflows, errs) = loader::load_workflows(workspace_root);
+        load_errors.extend(errs);
+
+        let mut mods = Vec::new();
+        let mods_path = workspace_root.join("catalog/mods.json");
+        let mut mods_hash = None;
+        match std::path::absolute(&mods_path) {
+            Ok(path) => match loader::read_mods_snapshot(&path) {
+                Ok(Some(mut snapshot)) => {
+                    snapshot
+                        .entries
+                        .sort_by_key(|entry| (entry.id.to_lowercase(), entry.id.clone()));
+                    mods = snapshot.entries;
+                    mods_hash = Some((path, snapshot.content_hash));
+                }
+                Ok(None) => {}
+                Err(error) => load_errors.push(error),
+            },
+            Err(error) => load_errors.push(TuiError::CatalogParse {
+                path: mods_path.display().to_string(),
+                offset: 0,
+                detail: error.to_string(),
+            }),
+        }
+
         // Sort by ID, case-insensitive
         agents.sort_by_key(|a| a.id.to_lowercase());
         skills.sort_by_key(|a| a.id.to_lowercase());
@@ -141,6 +197,23 @@ impl CatalogStore {
             None => (HashMap::new(), String::new(), String::new()),
         };
 
+        // The six core catalog files were hashed by `capture` from the same
+        // bytes that were parsed. Files read by their own loaders, and the
+        // mods snapshot, are hashed separately here.
+        if let Some((path, hash)) = mods_hash {
+            content_hashes.insert(path, hash);
+        }
+        for filename in &[
+            "model-assignments.json",
+            "model-registry.json",
+            "workflows.json",
+        ] {
+            let path = catalog_dir.join(filename);
+            if let Some(hash) = hash_file(&path) {
+                content_hashes.insert(path, hash);
+            }
+        }
+
         CatalogStore {
             agents,
             skills,
@@ -149,10 +222,15 @@ impl CatalogStore {
             role_catalog_description,
             mcp_refs,
             rules,
+            mods,
             integrity,
+            model_assignments,
+            model_registry,
+            workflows,
             load_errors,
             content_hashes,
-            catalog_root: workspace_root.to_path_buf(),
+            catalog_root: std::path::absolute(workspace_root)
+                .unwrap_or_else(|_| workspace_root.to_path_buf()),
         }
     }
 
@@ -166,6 +244,9 @@ impl CatalogStore {
     ///   state and returns `ReloadOutcome::RetainedPrevious` with error detail
     ///   (including byte offset when available from serde_json).
     pub fn reload_file(&mut self, path: &Path) -> ReloadOutcome {
+        if path.file_name().and_then(|name| name.to_str()) == Some("mods.json") {
+            return self.reload_mods(path);
+        }
         // Read raw bytes for hashing, fall back gracefully on I/O error
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
@@ -309,6 +390,68 @@ impl CatalogStore {
                     ),
                 },
             },
+            "model-registry.json" => match serde_json::from_str::<ModelRegistry>(&content) {
+                Ok(new_registry) => {
+                    // Mirror loader::load_model_registry: refuse a tainted
+                    // reload rather than adopting what startup would reject.
+                    if loader::check_model_registry_tainted(&new_registry) {
+                        ReloadOutcome::RetainedPrevious {
+                            error: TuiError::TaintedEntry {
+                                path: path.display().to_string(),
+                                offset: 0,
+                                field: "control bytes detected".to_string(),
+                            }
+                            .to_string(),
+                        }
+                    } else {
+                        self.model_registry = Some(new_registry);
+                        self.content_hashes.insert(abs_path, new_hash);
+                        ReloadOutcome::Reloaded {
+                            catalog: "model-registry".to_string(),
+                        }
+                    }
+                }
+                Err(e) => ReloadOutcome::RetainedPrevious {
+                    error: format!(
+                        "parse error in {} at offset {}: {}",
+                        path.display(),
+                        e.column(),
+                        e
+                    ),
+                },
+            },
+            "model-assignments.json" => match serde_json::from_str::<ModelAssignments>(&content) {
+                Ok(new_assignments) => {
+                    // Mirror the initial-load path (catalog::loader::load_model_assignments):
+                    // reject a reload that carries control-byte-tainted data
+                    // rather than adopting it, so a hot-reload can't smuggle
+                    // in what the startup path would have refused.
+                    if loader::check_model_assignments_tainted(&new_assignments) {
+                        ReloadOutcome::RetainedPrevious {
+                            error: TuiError::TaintedEntry {
+                                path: path.display().to_string(),
+                                offset: 0,
+                                field: "control bytes detected".to_string(),
+                            }
+                            .to_string(),
+                        }
+                    } else {
+                        self.model_assignments = Some(new_assignments);
+                        self.content_hashes.insert(abs_path, new_hash);
+                        ReloadOutcome::Reloaded {
+                            catalog: "model-assignments".to_string(),
+                        }
+                    }
+                }
+                Err(e) => ReloadOutcome::RetainedPrevious {
+                    error: format!(
+                        "parse error in {} at offset {}: {}",
+                        path.display(),
+                        e.column(),
+                        e
+                    ),
+                },
+            },
             other => ReloadOutcome::RetainedPrevious {
                 error: format!("unknown catalog file: {other}"),
             },
@@ -327,6 +470,18 @@ impl CatalogStore {
     /// Look up a skill by its ID.
     pub fn skill_by_id(&self, id: &str) -> Option<&Skill> {
         self.skills.iter().find(|s| s.id == id)
+    }
+
+    /// Resolved model assignments for one agent (empty when the assignments
+    /// index is absent or the agent has no capable harness variants).
+    pub fn model_assignments_for_agent(
+        &self,
+        agent_id: &str,
+    ) -> Vec<&crate::models::ModelAssignment> {
+        self.model_assignments
+            .as_ref()
+            .map(|m| m.for_agent(agent_id))
+            .unwrap_or_default()
     }
 
     /// Return every asset ID (agents + skills + mcp_refs + rules).
@@ -477,6 +632,49 @@ impl CatalogStore {
         result
     }
 
+    fn reload_mods(&mut self, path: &Path) -> ReloadOutcome {
+        let path = match std::path::absolute(path) {
+            Ok(path) => path,
+            Err(error) => {
+                return ReloadOutcome::RetainedPrevious {
+                    error: error.to_string(),
+                }
+            }
+        };
+        match loader::read_mods_snapshot(&path) {
+            Ok(Some(mut snapshot)) => {
+                if self.content_hashes.get(&path) == Some(&snapshot.content_hash) {
+                    return ReloadOutcome::Unchanged;
+                }
+                snapshot
+                    .entries
+                    .sort_by_key(|entry| (entry.id.to_lowercase(), entry.id.clone()));
+                self.mods = snapshot.entries;
+                self.content_hashes.insert(path, snapshot.content_hash);
+                ReloadOutcome::Reloaded {
+                    catalog: "mods".to_string(),
+                }
+            }
+            Ok(None) => ReloadOutcome::RetainedPrevious {
+                error: TuiError::CatalogNotFound {
+                    path: path.display().to_string(),
+                }
+                .to_string(),
+            },
+            Err(error) => ReloadOutcome::RetainedPrevious {
+                error: error.to_string(),
+            },
+        }
+    }
+
+    pub fn mod_count(&self) -> usize {
+        self.mods.len()
+    }
+
+    pub fn mod_by_id(&self, id: &str) -> Option<&Mod> {
+        self.mods.iter().find(|entry| entry.id == id)
+    }
+
     /// Find skills whose id is in an agent's companion_skills.
     pub fn skills_for_agent(&self, agent_id: &str) -> Vec<&Skill> {
         let agent = match self.agents.iter().find(|a| a.id == agent_id) {
@@ -582,7 +780,11 @@ impl CatalogStore {
             role_catalog_description: String::new(),
             mcp_refs,
             rules,
+            mods: Vec::new(),
             integrity: None,
+            model_assignments: None,
+            model_registry: None,
+            workflows: None,
             load_errors: Vec::new(),
             content_hashes: HashMap::new(),
             catalog_root: PathBuf::from("/tmp"),
@@ -636,11 +838,17 @@ mod tests {
             assert_eq!(calls[&path], 1);
             assert_eq!(
                 store.content_hashes[&path],
-                format!("{:x}", Sha256::digest(&bytes))
+                Sha256::digest(&bytes)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
             );
             assert_ne!(
                 store.content_hashes[&path],
-                format!("{:x}", Sha256::digest(b"null"))
+                Sha256::digest(b"null")
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
             );
         }
     }
@@ -683,6 +891,163 @@ mod tests {
         assert!(!store.rules.is_empty());
         assert!(!store.roles.is_empty());
         assert!(store.integrity.is_some());
+    }
+
+    fn mod_entry(index: usize) -> serde_json::Value {
+        serde_json::json!({
+            "id": format!("mod-{index:02}"), "name": format!("Mod {index}"),
+            "version": "1.0.0", "description": "Example metadata", "reach_level": index % 4,
+            "events": ["PreToolUse"], "harnesses": ["codex"], "path": format!("mods/mod-{index:02}"),
+            "footprint": {"env_reads": ["EXAMPLE"], "file_writes": [], "spawns": [], "egress_hosts": []}
+        })
+    }
+
+    fn mods_workspace() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = dir.path().join("catalog");
+        std::fs::create_dir(&catalog).unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/catalog");
+        for entry in std::fs::read_dir(fixtures).unwrap() {
+            let entry = entry.unwrap();
+            if entry.path().is_file() {
+                std::fs::copy(entry.path(), catalog.join(entry.file_name())).unwrap();
+            }
+        }
+        dir
+    }
+
+    #[test]
+    fn store_mods_varied_counts_preserve_all_metadata_and_exact_hash() {
+        let dir = mods_workspace();
+        let path = dir.path().join("catalog/mods.json");
+        for count in 0..=32 {
+            let expected: Vec<Mod> = (0..count)
+                .map(|i| serde_json::from_value(mod_entry(i)).unwrap())
+                .collect();
+            let input: Vec<_> = expected.iter().rev().collect();
+            let bytes = serde_json::to_vec_pretty(&input).unwrap();
+            std::fs::write(&path, &bytes).unwrap();
+            let store = CatalogStore::load(dir.path());
+            assert!(store.load_errors.is_empty(), "{:?}", store.load_errors);
+            assert_eq!(store.mods, expected);
+            assert_eq!(store.mod_count(), count);
+            assert_eq!(store.content_hashes[&path], sha256_hex(&bytes));
+            assert!(store.mod_by_id("absent-mod").is_none());
+            assert!(
+                store.mod_by_id("MOD-00").is_none(),
+                "lookup is exact, not folded"
+            );
+            assert_eq!(store.mod_by_id("mod-00"), expected.first());
+        }
+    }
+
+    #[test]
+    fn store_mods_sort_case_insensitive_with_deterministic_ties() {
+        let dir = mods_workspace();
+        let entries: Vec<_> = ["z-mod", "a-mod", "A-mod"]
+            .iter()
+            .map(|id| {
+                let mut entry = mod_entry(0);
+                entry["id"] = serde_json::json!(id);
+                entry
+            })
+            .collect();
+        std::fs::write(
+            dir.path().join("catalog/mods.json"),
+            serde_json::to_vec(&entries).unwrap(),
+        )
+        .unwrap();
+        let store = CatalogStore::load(dir.path());
+        assert_eq!(
+            store.mods.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            ["A-mod", "a-mod", "z-mod"]
+        );
+    }
+
+    #[test]
+    fn store_mods_missing_invalid_and_relative_root_hash_contract() {
+        let dir = mods_workspace();
+        let path = dir.path().join("catalog/mods.json");
+        let store = CatalogStore::load(dir.path());
+        assert_eq!(store.mod_count(), 0);
+        assert!(!store.content_hashes.contains_key(&path));
+        std::fs::write(&path, b"malformed").unwrap();
+        let store = CatalogStore::load(dir.path());
+        assert_eq!(store.mod_count(), 0);
+        assert!(!store.content_hashes.contains_key(&path));
+        assert!(store
+            .load_errors
+            .iter()
+            .any(|error| error.to_string().contains("mods.json")));
+        let relative = tempfile::tempdir_in(".").unwrap();
+        std::fs::create_dir(relative.path().join("catalog")).unwrap();
+        std::fs::write(relative.path().join("catalog/mods.json"), b"[]").unwrap();
+        let store = CatalogStore::load(relative.path());
+        assert!(store.catalog_root.is_absolute());
+        let absolute = std::path::absolute(relative.path().join("catalog/mods.json")).unwrap();
+        assert_eq!(store.content_hashes[&absolute], sha256_hex(b"[]"));
+    }
+
+    #[test]
+    fn store_mods_reload_retains_failed_bytes_and_recovers() {
+        let dir = mods_workspace();
+        let path = dir.path().join("catalog/mods.json");
+        std::fs::write(&path, serde_json::to_vec(&vec![mod_entry(0)]).unwrap()).unwrap();
+        let mut store = CatalogStore::load(dir.path());
+        let original = store.mods.clone();
+        let hash = store.content_hashes[&path].clone();
+        assert!(matches!(store.reload_file(&path), ReloadOutcome::Unchanged));
+        let mut reach = mod_entry(0);
+        reach["reach_level"] = serde_json::json!(4);
+        let mut taint = mod_entry(0);
+        taint["footprint"]["egress_hosts"] = serde_json::json!(["bad\u{1b}host"]);
+        let mut unknown = mod_entry(0);
+        unknown["unknown"] = serde_json::json!(true);
+        for bytes in [
+            b"malformed".to_vec(),
+            vec![0xff],
+            serde_json::to_vec(&vec![reach]).unwrap(),
+            serde_json::to_vec(&vec![taint]).unwrap(),
+            serde_json::to_vec(&vec![unknown]).unwrap(),
+            vec![b' '; 20 * 1024 * 1024 + 1],
+        ] {
+            std::fs::write(&path, bytes).unwrap();
+            for _ in 0..2 {
+                assert!(matches!(
+                    store.reload_file(&path),
+                    ReloadOutcome::RetainedPrevious { .. }
+                ));
+                assert_eq!(store.mods, original);
+                assert_eq!(store.content_hashes[&path], hash);
+            }
+        }
+        std::fs::remove_file(&path).unwrap();
+        for _ in 0..2 {
+            assert!(matches!(
+                store.reload_file(&path),
+                ReloadOutcome::RetainedPrevious { .. }
+            ));
+            assert_eq!(store.mods, original);
+            assert_eq!(store.content_hashes[&path], hash);
+        }
+        let changed = serde_json::to_vec_pretty(&vec![mod_entry(2), mod_entry(1)]).unwrap();
+        std::fs::write(&path, &changed).unwrap();
+        assert!(
+            matches!(store.reload_file(&path), ReloadOutcome::Reloaded { catalog } if catalog == "mods")
+        );
+        assert_eq!(
+            store.mods.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            ["mod-01", "mod-02"]
+        );
+        assert_eq!(store.content_hashes[&path], sha256_hex(&changed));
+        std::fs::write(&path, b"[]").unwrap();
+        assert!(matches!(
+            store.reload_file(&path),
+            ReloadOutcome::Reloaded { .. }
+        ));
+        assert_eq!(store.mod_count(), 0);
+        assert_eq!(store.content_hashes[&path], sha256_hex(b"[]"));
+        assert!(matches!(store.reload_file(&path), ReloadOutcome::Unchanged));
     }
 
     #[test]
@@ -976,6 +1341,67 @@ mod tests {
         // Previous valid state (empty vec) should still be there
         assert_eq!(store.agent_count(), 0);
     }
+
+    #[test]
+    fn reload_model_assignments_rejects_tainted_control_bytes() {
+        use std::io::Write;
+
+        let tmp = tempfile::TempDir::new().unwrap();
+        let catalog_dir = tmp.path().join("catalog");
+        std::fs::create_dir_all(&catalog_dir).unwrap();
+
+        let assignments_path = catalog_dir.join("model-assignments.json");
+        let clean = r#"{
+          "manifest_version": 1,
+          "generated_by": "scripts/model-policy.mjs",
+          "policy_sha256": "abc123",
+          "capabilities": {},
+          "assignments": []
+        }"#;
+        std::fs::write(&assignments_path, clean).unwrap();
+
+        // Initial load (catalog::loader::load_model_assignments) accepts the
+        // clean file.
+        let mut store = CatalogStore::load(tmp.path());
+        assert!(store.model_assignments.is_some());
+        assert_eq!(
+            store.model_assignments.as_ref().unwrap().generated_by,
+            "scripts/model-policy.mjs"
+        );
+
+        // Overwrite with content carrying a control byte (ESC, 0x1B) — the
+        // same class of taint check_model_assignments_tainted rejects on the
+        // initial load path. The hot-reload arm must reuse that check rather
+        // than adopting the new value unchecked.
+        let tainted = r#"{
+          "manifest_version": 1,
+          "generated_by": "scripts/model-policy.mjs\u001b[31m",
+          "policy_sha256": "abc123",
+          "capabilities": {},
+          "assignments": []
+        }"#;
+        {
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(&assignments_path)
+                .unwrap();
+            f.write_all(tainted.as_bytes()).unwrap();
+        }
+
+        let outcome = store.reload_file(&assignments_path);
+        assert!(
+            matches!(outcome, ReloadOutcome::RetainedPrevious { .. }),
+            "Expected RetainedPrevious for a tainted reload, got {:?}",
+            outcome
+        );
+        // The prior, untainted value must still be in memory — not clobbered
+        // by the rejected parse.
+        assert_eq!(
+            store.model_assignments.as_ref().unwrap().generated_by,
+            "scripts/model-policy.mjs"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1076,6 +1502,7 @@ mod prop_tests {
             Just(Provider::Gcp),
             Just(Provider::Claude),
             Just(Provider::Kubernetes),
+            Just(Provider::Php),
         ]
     }
 

@@ -1,0 +1,29 @@
+{
+  "id": "graphql-client-security-review",
+  "name": "GraphQL Client Security Review",
+  "type": "skill",
+  "provider": "frontend",
+  "harnesses": [
+    "claude-code",
+    "cursor",
+    "codex",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Statically reviews Apollo Client (and urql-equivalent) GraphQL client configuration for production devtools/introspection exposure, normalized cache not cleared across user sessions, missing persisted-query allowlisting against client-driven query abuse, auth headers attached without CSRF protection, and sensitive fields normalized into the cache unmasked -- grounded in Apollo Client's own configuration, authentication, and caching documentation.",
+  "source_type": "original",
+  "official_docs": [
+    "https://www.apollographql.com/docs/react/development-testing/developer-tooling",
+    "https://www.apollographql.com/docs/react/networking/authentication",
+    "https://www.apollographql.com/docs/react/api/link/apollo-link-context",
+    "https://www.apollographql.com/docs/react/caching/advanced-topics",
+    "https://www.apollographql.com/docs/react/api/link/persisted-queries",
+    "https://owasp.org/www-project-top-ten/"
+  ],
+  "security_notes": "This skill's entire scope is security-critical: production-enabled devtools expose full schema introspection and the normalized cache inspector, an uncleared cache after logout is a cross-user/cross-tenant data-exposure defect, unallowlisted client-driven queries are a denial-of-service/cost-abuse vector, an auth header with no CSRF token weakens mutation-endpoint protection, and unmasked sensitive fields in the normalized cache are exposed to the devtools inspector for the life of the cache entry. Every finding in this skill defaults to HIGH severity unless proven otherwise with concrete configuration evidence. Static-review-only skill: it reads and greps GraphQL client setup, link chains, and cache configuration but never executes, builds, or runs application code, and never sends live GraphQL requests.",
+  "last_verified": "2026-07-03",
+  "path": "skills/frontend/graphql-client-security-review",
+  "author": "github: VincentChuWaiChow",
+  "version": "0.1.0"
+}

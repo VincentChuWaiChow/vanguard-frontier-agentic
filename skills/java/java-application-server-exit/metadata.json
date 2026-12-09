@@ -1,0 +1,27 @@
+{
+  "id": "java-application-server-exit",
+  "name": "java-application-server-exit",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "java",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Board-legible replatform-vs-renew exit call for a proprietary Java app-server and Oracle-JDK estate: synthesizes specialist findings (JDK lifecycle, jakarta debt, EJB/JAX-WS/SOAP, container-readiness) and user costs into per-component modernize/rehost/replatform/retire decisions plus a wave plan; refuses payback without supplied costs. Reads reports and sanitized costs only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://www.oracle.com/middleware/weblogic/",
+    "https://www.ibm.com/support/pages/lifecycle",
+    "https://access.redhat.com/support/policy/updates/jboss_notes",
+    "https://jakarta.ee/about/faq/"
+  ],
+  "security_notes": "Static review only — reads inventory exports, specialist agent reports, sanitized configuration, and user-supplied cost figures; never builds, runs, invokes a JDK, or contacts a live application server, license-management system, or vendor account. Never requests or embeds licence pricing, subscription tiers, contract terms, or customer/tenant headcount — those are user-supplied inputs only, never assumed or hardcoded.",
+  "last_verified": "2026-07-17",
+  "path": "skills/java/java-application-server-exit",
+  "author": "github: VincentChuWaiChow"
+}

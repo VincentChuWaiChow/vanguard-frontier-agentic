@@ -51,6 +51,7 @@ impl Fixture {
             ],
             format: OutputFormat::Json,
             workspace_filter: None,
+            allow_empty_policy: false,
             producer: ReportProducer {
                 name: "test".into(),
                 version: "1".into(),

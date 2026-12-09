@@ -1,0 +1,27 @@
+{
+  "id": "java-database-migration-safety",
+  "name": "java-database-migration-safety",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "java",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of Flyway/Liquibase migration PRs for rolling/blue-green deploy safety — immutable applied-migration discipline, expand-contract phasing for drops/renames, destructive DDL landing in the same release that stops using it, long-locking DDL on large tables, and out-of-order/non-idempotent migration hazards. Reads migration files and sanitized schema/config only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://flywaydb.org/documentation/",
+    "https://flywaydb.org/documentation/concepts/migrations",
+    "https://docs.liquibase.com/",
+    "https://docs.liquibase.com/concepts/changelogs/home.html"
+  ],
+  "security_notes": "Static review only — reads migration scripts (Flyway versioned/repeatable SQL or Java migrations) or Liquibase changelogs (XML/YAML/JSON/SQL), sanitized DDL/schema snapshots, and the application source that reads or writes the affected columns; never opens a database connection, runs a migration, or queries live schema state. Never requests connection strings, database credentials, tenant identifiers, or customer data — ask for migration files and schema snapshots with placeholders.",
+  "last_verified": "2026-07-17",
+  "path": "skills/java/java-database-migration-safety",
+  "author": "github: VincentChuWaiChow"
+}

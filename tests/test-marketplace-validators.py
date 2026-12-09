@@ -100,7 +100,13 @@ def _count_sentences(text: str) -> int:
 def _unquote(value: str) -> str:
     value = value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-        return value[1:-1]
+        # YAML quoting: "..." uses backslash escapes, '...' doubles ''.
+        if value[0] == '"':
+            try:
+                return json.loads(value)
+            except ValueError:  # YAML-only escape; keep the legacy strip
+                return value[1:-1]
+        return value[1:-1].replace("''", "'")
     return value
 
 
@@ -192,7 +198,7 @@ def run_kiro_powers_tests(r: Results) -> None:
         displayName: Test Power
         description: Routes test tasks correctly.
         keywords: [kubernetes, rbac]
-        author: Raishin
+        author: VincentChuWaiChow
         version: 1.0.0
         ---
         body
@@ -228,7 +234,7 @@ def run_kiro_powers_tests(r: Results) -> None:
         displayName: Test Power
         description: Routes test tasks correctly.
         keywords: [kubernetes, rbac]
-        author: Raishin
+        author: VincentChuWaiChow
         ---
         body
     """)
@@ -246,7 +252,7 @@ def run_kiro_powers_tests(r: Results) -> None:
         displayName: Test Power
         description: "First sentence. Second sentence. Third sentence. Fourth sentence."
         keywords: [kubernetes, rbac]
-        author: Raishin
+        author: VincentChuWaiChow
         ---
         body
     """)
@@ -264,7 +270,7 @@ def run_kiro_powers_tests(r: Results) -> None:
         displayName: Test Power
         description: "Routes MLPS 2.0 workloads. Enforces CN sovereignty. Delegates to Huawei-native agents."
         keywords: [mlps, sovereignty, huawei]
-        author: Raishin
+        author: VincentChuWaiChow
         ---
         body
     """)
@@ -282,7 +288,7 @@ def run_kiro_powers_tests(r: Results) -> None:
         displayName: Test Power
         description: Routes test tasks correctly.
         keywords: [cloud, kubernetes]
-        author: Raishin
+        author: VincentChuWaiChow
         ---
         body
     """)
@@ -300,7 +306,7 @@ def run_kiro_powers_tests(r: Results) -> None:
         displayName: Test Power
         description: Routes test tasks correctly.
         keywords: []
-        author: Raishin
+        author: VincentChuWaiChow
         ---
         body
     """)
@@ -318,7 +324,7 @@ def run_kiro_powers_tests(r: Results) -> None:
         displayName: AWS Power
         description: Routes AWS infrastructure tasks. Enforces least-privilege IAM. Delegates to AWS-native agents.
         keywords: [aws, iam, ec2]
-        author: Raishin
+        author: VincentChuWaiChow
         ---
         body
     """)

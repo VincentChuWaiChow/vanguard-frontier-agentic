@@ -1,0 +1,7 @@
+{
+  "name": "cilium-11-lb-ipam-pool",
+  "task": "Review our CiliumLoadBalancerIPPool overlap with the L2 announcement policy.",
+  "tags": [
+    "direct-cilium"
+  ]
+}

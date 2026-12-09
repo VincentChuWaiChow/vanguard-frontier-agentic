@@ -3,7 +3,14 @@
   "name": "IONOS Cloud Maestro",
   "type": "agent",
   "provider": "ionos",
-  "harnesses": ["codex", "claude-code"],
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
   "summary": "Router agent that classifies IONOS Cloud tasks and delegates to the narrowest specialist agent for DCD topology, security compliance, Kubernetes, cost optimization, or database lifecycle operations.",
   "source_type": "original",
   "official_docs": [
@@ -15,10 +22,17 @@
   "last_verified": "2026-05-10",
   "path": "agents/ionos/ionos-maestro-agent",
   "version": "0.1.0",
-  "author": "github: Raishin",
-  "companion_skills": ["ionos-maestro"],
+  "author": "github: VincentChuWaiChow",
+  "companion_skills": [
+    "ionos-maestro"
+  ],
   "harness_variants": {
     "codex": "agents/ionos/ionos-maestro-agent/harnesses/codex.toml",
-    "claude-code": "agents/ionos/ionos-maestro-agent/harnesses/claude-code.agent.md"
+    "copilot": "agents/ionos/ionos-maestro-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/ionos/ionos-maestro-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/ionos/ionos-maestro-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/ionos/ionos-maestro-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/ionos/ionos-maestro-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/ionos/ionos-maestro-agent/harnesses/kiro-cli.agent.json"
   }
 }

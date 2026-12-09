@@ -1,0 +1,7 @@
+{
+  "name": "cilium-review-02-bgp-config",
+  "task": "Review our CiliumBGPPeerConfig for a missing graceful restart setting.",
+  "tags": [
+    "no-false-gate"
+  ]
+}

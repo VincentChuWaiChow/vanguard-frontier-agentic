@@ -17,7 +17,7 @@ static-review (T0) house style:
   skills/netsuite/<skill-id>/references/*.md
 
 Run:  python3 scripts/gen_netsuite_agents.py
-Then: python3 scripts/update-catalog-new-agents.py && npm run manifest:write:all
+Then: python3 scripts/update-catalog-new-agents.py --provider netsuite && npm run manifest:write:all
       && python3 tests/validate-asset-integrity.py --write && npm run validate
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "scripts", "netsuite_data", "agents")
 DATE = "2026-06-09"
-AUTHOR = "github: Raishin"
+AUTHOR = "github: VincentChuWaiChow"
 VERSION = "0.1.0"
 
 # ---------------------------------------------------------------- helpers
@@ -308,6 +308,13 @@ def md_harness(a: dict) -> str:
     return f"---\nname: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
 
 
+# Gemini CLI requires `name` to be a slug (/^[a-z0-9-_]+$/ in
+# packages/core/src/agents/agentLoader.ts) and skips any agent file that fails
+# it, so the agent id goes there and the readable name moves to `display_name`.
+def gemini_harness(a: dict) -> str:
+    return f"---\nname: {y(a['id'])}\ndisplay_name: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
+
+
 def copilot_md(a: dict) -> str:
     fm = (
         "---\n"
@@ -516,7 +523,7 @@ def build() -> None:
         write(os.path.join(hdir, "copilot.agent.md"), copilot_md(a))
         write(os.path.join(hdir, "claude-code.agent.md"), md_harness(a))
         write(os.path.join(hdir, "cursor.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "gemini.agent.md"), md_harness(a))
+        write(os.path.join(hdir, "gemini.agent.md"), gemini_harness(a))
         write(os.path.join(hdir, "kiro-ide.agent.md"), md_harness(a))
         write(os.path.join(hdir, "kiro-cli.agent.json"), kiro_cli_json(a))
         if a.get("is_maestro"):

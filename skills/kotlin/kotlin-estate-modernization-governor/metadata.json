@@ -1,0 +1,27 @@
+{
+  "id": "kotlin-estate-modernization-governor",
+  "name": "kotlin-estate-modernization-governor",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "kotlin",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of Java-to-Kotlin migration strategy: strangler-fig module-by-module vs file-by-file sequencing, the mixed Java/Kotlin interop-boundary null-safety debt, reversibility of each migration step, when a module should not migrate, and J2K converter-output governance. Reads module and dependency inventories only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://kotlinlang.org/docs/mixing-java-kotlin-intellij.html",
+    "https://kotlinlang.org/docs/java-interop.html",
+    "https://kotlinlang.org/docs/comparison-to-java.html",
+    "https://developer.android.com/kotlin/add-kotlin"
+  ],
+  "security_notes": "Static review only — reads module inventories, dependency graphs, sanitized source diffs, and J2K converter output; never builds, runs, or executes the actual migration (invoking the converter, merging, deploying), never opens a live connection, and never requests real credentials. Claims about a module's actual runtime churn, ownership, or business justification are flagged as needing confirmation from the owning team rather than asserted from the artifacts alone. Never requests secrets, credentials, or customer data.",
+  "last_verified": "2026-07-21",
+  "path": "skills/kotlin/kotlin-estate-modernization-governor",
+  "author": "github: VincentChuWaiChow"
+}

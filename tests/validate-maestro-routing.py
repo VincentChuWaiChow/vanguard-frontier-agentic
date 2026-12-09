@@ -81,14 +81,42 @@ def evaluate(task: str, taxonomy: dict) -> dict:
     if live_guard_intent and re.search(live_guard_intent, task, re.IGNORECASE):
         # Identify which live-guard the task matches by keyword overlap.
         live_guards = taxonomy.get("live_guards", [])
+        # Optional explicit mutation-to-guard signals. Scoring the tokens of an
+        # agent id is a weak proxy: two guards that both own a kind of "policy"
+        # tie on that single shared token, and the tie breaks alphabetically —
+        # which silently hands an approved mutation to a guard that does not own
+        # it. A taxonomy may therefore declare the phrases that identify each
+        # guard's mutation. Absent the key, behaviour is unchanged.
+        guard_keywords = taxonomy.get("live_guard_keywords", {})
         if live_guards:
             scored = []
             for agent_id in live_guards:
+                explicit = guard_keywords.get(agent_id, [])
+                if explicit:
+                    # Explicit signals outrank id tokens: a guard whose declared
+                    # mutation phrase appears in the task wins outright, so the
+                    # shared-token tie never decides ownership.
+                    score = _score_domain(task, explicit) * 10
+                else:
+                    score = 0
                 # Score the agent id tokens against the task.
                 tokens = re.split(r"[-_]", agent_id.replace("agent", "").strip("-"))
-                score = sum(1 for t in tokens if t and re.search(rf"\b{re.escape(t)}\b", task.lower()))
+                score += sum(1 for t in tokens if t and re.search(rf"\b{re.escape(t)}\b", task.lower()))
                 scored.append((agent_id, score))
             scored.sort(key=lambda kv: (-kv[1], kv[0]))
+            # Optional: a taxonomy whose gate also covers mutations that no
+            # registered guard owns (e.g. a BGP or Helm change) sets
+            # live_guard_require_keyword. Then a guard is chosen only when one of
+            # its declared live_guard_keywords appears; otherwise the mutation is
+            # gated with an empty route (no guard owns it, so nothing may be
+            # dispatched). Id-token scoring alone never picks the guard here: a
+            # word like "live" or "network" in the task would otherwise hand an
+            # unowned mutation to whichever guard sorts first. Absent the key,
+            # behaviour is unchanged.
+            if taxonomy.get("live_guard_require_keyword") and not any(
+                _score_domain(task, guard_keywords.get(agent_id, [])) > 0 for agent_id in live_guards
+            ):
+                return {"route": [], "mode": gate_mode}
             if scored[0][1] > 0:
                 return {"route": [scored[0][0]], "mode": gate_mode}
             # Generic live-guard intent without a clear specific match: emit
@@ -115,6 +143,9 @@ def evaluate(task: str, taxonomy: dict) -> dict:
     return {"route": agents, "mode": mode}
 
 
+DATE_SHAPED_KEYWORD = re.compile(r"^\d{4}(-\d{2}){0,2}$")
+
+
 def _validate_taxonomy(taxonomy: dict, catalog_ids: set[str]) -> list[str]:
     errors: list[str] = []
     provider = taxonomy.get("provider", "?")
@@ -124,6 +155,18 @@ def _validate_taxonomy(taxonomy: dict, catalog_ids: set[str]) -> list[str]:
             errors.append(f"[{provider}] regression: domain {domain!r} maps to unknown agent {agent_id!r}")
         if not conf.get("keywords"):
             errors.append(f"[{provider}] regression: domain {domain!r} has empty keywords list")
+        # A date is never a domain signal. Keywords containing a non-word
+        # character match as substrings, so a spec or release date quoted in an
+        # agent summary (e.g. an MCP protocol revision) silently captures every
+        # task that mentions that year-month for any unrelated reason. The
+        # generator filters these out of mined tokens; this gate stops one
+        # re-entering through a hand edit.
+        for kw in conf.get("keywords", []):
+            if DATE_SHAPED_KEYWORD.match(kw):
+                errors.append(
+                    f"[{provider}] regression: domain {domain!r} carries date-shaped "
+                    f"keyword {kw!r} — a date is not a routing signal"
+                )
     for guard in taxonomy.get("live_guards", []):
         if guard not in catalog_ids:
             errors.append(f"[{provider}] regression: live_guard {guard!r} not in catalog")

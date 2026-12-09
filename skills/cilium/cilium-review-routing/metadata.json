@@ -1,0 +1,29 @@
+{
+  "id": "cilium-review-routing",
+  "name": "Cilium Review Routing",
+  "type": "skill",
+  "provider": "cilium",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Routing rules the Kubernetes maestro loads for a multi-domain or ambiguous Cilium request: the minimum set of Cilium specialists, ordered by evidence dependency, with minimized evidence per owner, verdict precedence without voting, preserved disagreements, and handoffs for every live change and out-of-board request.",
+  "source_type": "original",
+  "official_docs": [
+    "https://docs.cilium.io/en/stable/"
+  ],
+  "security_notes": "Static routing only; never auto-dispatches a live guard and never grants a specialist tools.",
+  "last_verified": "2026-11-25",
+  "path": "skills/cilium/cilium-review-routing",
+  "author": "github: VincentChuWaiChow",
+  "version": "0.2.0",
+  "lifecycle": "beta",
+  "execution_tier": "static-review",
+  "companion_skills": [
+    "cilium-evidence-boundary"
+  ]
+}

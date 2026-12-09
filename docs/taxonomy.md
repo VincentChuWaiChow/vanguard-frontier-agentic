@@ -29,31 +29,39 @@
 - `terraform`
 - `multi-cloud`
 - `generic`
+- `frontend`
 - `marketing`
 - `dotnet`
+- `java`
+- `kotlin`
 - `hr`
 - `legal`
 - `salesforce`
 - `netsuite`
+- `atlassian`
 - `accounting`
 - `finance`
 - `sap`
 - `microsoft`
 - `databricks`
 - `snowflake`
+- `php`
+- `python`
+- `typescript`
 
 ## Language and stack boards
 
 `provider` is a faceting axis. Cloud and platform boards (`aws`, `azure`,
 `kubernetes`, ...) are the original members, but the axis also carries
-non-cloud **topical and language/stack boards**: `marketing`, `dotnet`, `hr`,
-`legal`, `salesforce`, `netsuite`, `accounting`, `finance`, `sap`,
-`microsoft`, `databricks`, and `snowflake` each have a dedicated `provider`
+non-cloud **topical and language/stack boards**: `frontend`, `marketing`, `dotnet`, `hr`,
+`legal`, `salesforce`, `netsuite`, `atlassian`, `accounting`, `finance`, `sap`,
+`microsoft`, `databricks`, `snowflake`, `php`, and `python` each have a dedicated `provider`
 enum value, a shared ID prefix (`dotnet-*`, `hr-*`, `legal-*`, `salesforce-*`,
 `netsuite-*`, `sap-*`, `microsoft-*`, `databricks-*`, `snowflake-*`, etc.),
 and a dedicated topical directory under `agents/` and `skills/`. `microsoft`
-covers the Microsoft 365 and Dynamics 365 estate; `databricks` and `snowflake`
-cover data and analytics platforms on Azure.
+covers the Microsoft 365 and Dynamics 365 estate; `databricks` ships a
+cloud-neutral lakehouse and AI board alongside three Azure-specific `-at-azure`
+assets, and `snowflake` covers the Snowflake data platform on Azure.
 
 A topical board earns its own `provider` value once it ships a coherent
 agent/skill set; until then a board uses `provider: generic` (the `qa` board

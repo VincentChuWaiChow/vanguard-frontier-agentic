@@ -1,6 +1,7 @@
 {
   "id": "terraform-maestro",
-  "name": "Terraform Maestro",
+  "name": "terraform-maestro",
+  "version": "0.1.0",
   "type": "skill",
   "provider": "terraform",
   "harnesses": [
@@ -11,20 +12,14 @@
     "kiro",
     "other"
   ],
-  "summary": "Route Terraform and IaC tasks to the right specialist from the cross-cloud IaC catalog. Classifies by domain (review, aws-iac, azure-iac, oci-iac, live-guard), dispatches single or parallel (max 4), and enforces live-guard gate for live apply, destroy, or stack mutations.",
-  "source_type": "adapted",
+  "summary": "Classify a Terraform or OpenTofu task and route it to the narrowest advisory specialist on the IaC board, dispatching up to four in parallel only when the change genuinely spans that many domains. Never answers an IaC question itself, never executes a live operation, and never auto-dispatches a live-guard agent.",
+  "source_type": "original",
   "official_docs": [
-    "https://developer.hashicorp.com/terraform/docs",
-    "https://developer.hashicorp.com/terraform/language",
     "https://developer.hashicorp.com/terraform/cli/commands/plan",
-    "https://developer.hashicorp.com/terraform/cli/commands/apply",
-    "https://registry.terraform.io/providers/hashicorp/aws/latest/docs",
-    "https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs",
-    "https://registry.terraform.io/providers/oracle/oci/latest/docs"
+    "https://opentofu.org/docs/cli/commands/"
   ],
-  "security_notes": "Live-guard gate is non-negotiable: never auto-dispatch live apply, destroy, or stack mutation agents without explicit human confirmation, blast-radius assessment, and rollback path. Terraform destroy is irreversible without state backup.",
-  "last_verified": "2026-04-30",
+  "security_notes": "Routing only. Never requests or relays cloud credentials, provider tokens, private keys, unredacted state, or account/subscription/tenant identifiers. Never executes apply, destroy, import, state mutation, or force-unlock, and never auto-dispatches a live-guard agent — every live path stops for written human confirmation with blast radius and rollback stated first.",
+  "last_verified": "2026-08-17",
   "path": "skills/terraform/terraform-maestro",
-  "author": "github: Raishin",
-  "version": "0.1.0"
+  "author": "github: VincentChuWaiChow"
 }

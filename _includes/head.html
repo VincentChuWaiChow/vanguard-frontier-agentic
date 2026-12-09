@@ -1,0 +1,22 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#05070d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfcfe" media="(prefers-color-scheme: light)">
+<script>
+  /* Resolve the theme before first paint so there is no flash. Storage can be
+     blocked (private mode, strict settings); fall back to the OS preference. */
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("vfa-theme"); } catch (e) {}
+    if (t !== "light" && t !== "dark") {
+      t = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    }
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<link rel="preload" href="{{ '/static/fonts/inter-latin-wght-normal.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ '/static/css/site.css' | relative_url }}">
+<link rel="icon" href="{{ '/static/img/favicon.svg' | relative_url }}" type="image/svg+xml">
+{% seo %}
+<script type="module" src="{{ '/static/js/app.js' | relative_url }}"></script>

@@ -127,9 +127,14 @@ function verifyFixedPlan(plan, env, contract) {
     if (file.kind === "agent") {
       const variantFile = { codex: "codex.toml", "claude-code": "claude.md", cursor: "cursor.md", "kiro-ide": "kiro.md", "kiro-cli": "kiro.json" }[file.variant];
       assert.equal(file.source.path, `agents/aws/${file.id}/${variantFile}`);
+      // Agent artifacts carry the `# VFA-EXPORT:` marker, except `.json` (kiro-cli).
+      // The fixture agents declare no version, so the marker payload is the id alone.
+      const marker = { assetId: file.id, version: null };
       assert.deepEqual(file.transformation, platform === "codex" ? {
-        id: "codex-skill-paths/v1", options: { targetRoot: env.target, skillsDirectory: ".codex/skills" },
-      } : { id: "identity/v1", options: {} });
+        id: "codex-skill-paths+vfa-export-marker/v1",
+        options: { ...marker, targetRoot: env.target, skillsDirectory: ".codex/skills" },
+      } : file.variant === "kiro-cli" ? { id: "identity/v1", options: {} }
+        : { id: "vfa-export-marker/v1", options: marker });
     } else {
       const provider = file.id === "rival" ? "azure" : file.id === "shared-ref" ? "shared" : "aws";
       assert.equal(file.source.path, `skills/${provider}/${file.id}/${rel.split(`/skills/${file.id}/`)[1]}`);

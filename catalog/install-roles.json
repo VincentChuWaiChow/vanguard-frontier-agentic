@@ -66,8 +66,12 @@
     },
     "cloud-ai-platform-engineer": {
       "label": "Cloud AI Platform Engineer",
-      "description": "Build, deploy, harden, and govern AI / GenAI platforms on NVIDIA, GCP Vertex/Gemini, Huawei ModelArts, and adjacent stacks. Covers GenAI guardrails, agentic platform review, model promotion gating, CUDA / TensorRT / Triton review, and MLOps pipelines.",
+      "description": "Build, deploy, harden, and govern AI / GenAI platforms on NVIDIA, GCP Vertex/Gemini, Huawei ModelArts, and adjacent stacks. Covers GenAI guardrails, agentic platform review, model promotion gating, CUDA / TensorRT / Triton review, and MLOps pipelines. Includes the vendor-neutral agentic board: agentic system architecture review and agentic security review with the shared agentic-board-protocol handoff and decision contract.",
       "agents": [
+        "agentic-security-review-agent",
+        "agentic-system-architecture-review-agent",
+        "finance-capital-allocation-advisor-agent",
+        "gcp-agent-runtime-review-agent",
         "gcp-alloydb-ai-developer-agent",
         "gcp-gemini-api-developer-agent",
         "gcp-vertex-ai-mlops-engineer-agent",
@@ -86,6 +90,11 @@
         "nvidia-triton-inference-serving-review-agent"
       ],
       "skills": [
+        "agentic-board-protocol",
+        "agentic-security-review",
+        "agentic-system-architecture-review",
+        "capital-allocation-advisor",
+        "gcp-agent-runtime-review",
         "gcp-alloydb-ai-developer",
         "gcp-gemini-api-developer",
         "gcp-vertex-ai-mlops-engineer",
@@ -112,18 +121,23 @@
         "alibaba-live-rds-polardb-mutation-guard-agent",
         "alibaba-maxcompute-dataworks-analyst-agent",
         "alibaba-polardb-rds-dba-agent",
+        "alibaba-tablestore-architect-agent",
         "aws-dynamodb-data-modeling-performance-review-agent",
+        "aws-dynamodb-patterns-agent",
         "aws-rds-aurora-performance-investigator-agent",
         "azure-cosmosdb-application-developer-agent",
+        "azure-cosmosdb-pattern-agent",
         "azure-cosmosdb-performance-investigator-agent",
         "azure-cosmosdb-platform-operator-agent",
         "gcp-alloydb-cloudsql-dba-agent",
         "gcp-bigquery-cost-performance-analyst-agent",
+        "gcp-bigtable-architect-agent",
         "gcp-live-bigquery-dataset-deletion-guard-agent",
         "gcp-spanner-architect-agent",
         "huawei-drs-data-replication-operator-agent",
         "huawei-dws-dli-data-analyst-agent",
         "huawei-gaussdb-rds-dba-agent",
+        "huawei-geminidb-architect-agent",
         "huawei-live-gaussdb-mutation-guard-agent",
         "ionos-live-database-lifecycle-guard-agent",
         "oci-autonomous-database-architect-agent",
@@ -133,6 +147,8 @@
         "oci-goldengate-replication-operator-agent",
         "oci-live-autonomous-db-lifecycle-guard-agent",
         "oci-mysql-heatwave-ai-specialist-agent",
+        "oci-nosql-database-architect-agent",
+        "oci-nosql-pattern-agent",
         "oci-recovery-service-operator-agent"
       ],
       "skills": [
@@ -140,18 +156,25 @@
         "alibaba-live-rds-polardb-mutation-guard",
         "alibaba-maxcompute-dataworks-analyst",
         "alibaba-polardb-rds-dba",
+        "alibaba-tablestore-architect",
+        "aws-documentdb-architect",
         "aws-dynamodb-data-modeling-performance-review",
+        "aws-dynamodb-patterns",
+        "aws-keyspaces-architect",
         "aws-rds-aurora-performance-investigator",
         "azure-cosmosdb-application-developer",
+        "azure-cosmosdb-pattern",
         "azure-cosmosdb-performance-investigator",
         "azure-cosmosdb-platform-operator",
         "gcp-alloydb-cloudsql-dba",
         "gcp-bigquery-cost-performance-analyst",
+        "gcp-bigtable-architect",
         "gcp-live-bigquery-dataset-deletion-guard",
         "gcp-spanner-architect",
         "huawei-drs-data-replication-operator",
         "huawei-dws-dli-data-analyst",
         "huawei-gaussdb-rds-dba",
+        "huawei-geminidb-architect",
         "huawei-live-gaussdb-mutation-guard",
         "ionos-live-database-lifecycle-guard",
         "oci-autonomous-database-architect",
@@ -162,7 +185,11 @@
         "oci-goldengate-replication-operator",
         "oci-live-autonomous-db-lifecycle-guard",
         "oci-mysql-heatwave-ai-specialist",
-        "oci-recovery-service-operator"
+        "oci-nosql-database-architect",
+        "oci-nosql-pattern",
+        "oci-recovery-service-operator",
+        "ovhcloud-mongodb-architect",
+        "scaleway-managed-mongodb-architect"
       ]
     },
     "cloud-devops-engineer": {
@@ -229,7 +256,11 @@
         "oci-observability-incident-responder-agent",
         "oci-registry-artifact-governor-agent",
         "oci-support-incident-coordinator-agent",
-        "oci-waf-reliability-review-agent"
+        "oci-waf-reliability-review-agent",
+        "terraform-engine-compatibility-agent",
+        "terraform-estate-reconciliation-agent",
+        "terraform-execution-governance-agent",
+        "terraform-plan-blast-radius-agent"
       ],
       "skills": [
         "alibaba-daily-operations-briefing-coordinator",
@@ -294,7 +325,12 @@
         "oci-registry-artifact-governor",
         "oci-support-incident-coordinator",
         "oci-waf-reliability-review",
-        "opentelemetry-collector-config-review"
+        "opentelemetry-collector-config-review",
+        "terraform-engine-compatibility",
+        "terraform-estate-reconciliation",
+        "terraform-execution-governance",
+        "terraform-plan-blast-radius",
+        "terraform-verification-strategy"
       ]
     },
     "cloud-finops-analyst": {
@@ -449,8 +485,15 @@
         "scaleway-kapsule-platform-operator-agent",
         "scaleway-live-kapsule-rollout-guard-agent",
         "scaleway-network-architect-agent",
+        "terraform-engine-compatibility-agent",
+        "terraform-estate-reconciliation-agent",
+        "terraform-execution-governance-agent",
         "terraform-maestro-agent",
-        "terraform-reviewer"
+        "terraform-plan-blast-radius-agent",
+        "terraform-policy-evidence-agent",
+        "terraform-reviewer",
+        "terraform-state-reliability-agent",
+        "terraform-supply-chain-integrity-agent"
       ],
       "skills": [
         "alibaba-ack-container-platform-operator",
@@ -478,6 +521,7 @@
         "azure-network-topology-review",
         "azure-private-endpoint-adoption-planner",
         "azure-subscription-resource-organization",
+        "cilium-evidence-boundary",
         "cilium-network-policy-review",
         "contabo-live-instance-lifecycle-guard",
         "contabo-live-storage-operations-guard",
@@ -526,13 +570,24 @@
         "scaleway-kapsule-platform-operator",
         "scaleway-live-kapsule-rollout-guard",
         "scaleway-network-architect",
-        "terraform-maestro"
+        "terraform-engine-compatibility",
+        "terraform-estate-reconciliation",
+        "terraform-execution-governance",
+        "terraform-maestro",
+        "terraform-module-contract",
+        "terraform-plan-blast-radius",
+        "terraform-policy-evidence",
+        "terraform-state-reliability",
+        "terraform-supply-chain-integrity",
+        "terraform-verification-strategy"
       ]
     },
     "cloud-security-engineer": {
       "label": "Cloud Security Engineer",
       "description": "IAM/RBAC review, secrets lifecycle, security posture hardening, identity governance, live guards for access and key mutations across AWS, Azure, OCI, GCP, Alibaba Cloud, Huawei Cloud, and Kubernetes.",
       "agents": [
+        "agentic-security-review-agent",
+        "agentic-system-architecture-review-agent",
         "alibaba-actiontrail-audit-analyst-agent",
         "alibaba-certificate-manager-issuer-review-agent",
         "alibaba-china-compliance-agent",
@@ -563,6 +618,7 @@
         "azure-security-posture-hardening-agent",
         "azure-waf-security-review-agent",
         "contabo-security-hardening-agent",
+        "finance-capital-allocation-advisor-agent",
         "gcp-certificate-manager-issuer-review-agent",
         "gcp-cloud-auth-advisor-agent",
         "gcp-compliance-assured-workloads-agent",
@@ -602,9 +658,16 @@
         "oci-waf-security-review-agent",
         "ovhcloud-iam-policy-review-agent",
         "ovhcloud-live-kms-key-destruction-guard-agent",
-        "scaleway-iam-policy-review-agent"
+        "scaleway-iam-policy-review-agent",
+        "terraform-execution-governance-agent",
+        "terraform-policy-evidence-agent",
+        "terraform-state-reliability-agent",
+        "terraform-supply-chain-integrity-agent"
       ],
       "skills": [
+        "agentic-board-protocol",
+        "agentic-security-review",
+        "agentic-system-architecture-review",
         "alibaba-actiontrail-audit-analyst",
         "alibaba-certificate-manager-issuer-review",
         "alibaba-china-compliance",
@@ -634,6 +697,7 @@
         "azure-role-selector",
         "azure-security-posture-hardening",
         "azure-waf-security-review",
+        "capital-allocation-advisor",
         "contabo-security-hardening",
         "gcp-certificate-manager-issuer-review",
         "gcp-cloud-auth-advisor",
@@ -674,7 +738,11 @@
         "oci-waf-security-review",
         "ovhcloud-iam-policy-review",
         "ovhcloud-live-kms-key-destruction-guard",
-        "scaleway-iam-policy-review"
+        "scaleway-iam-policy-review",
+        "terraform-execution-governance",
+        "terraform-policy-evidence",
+        "terraform-state-reliability",
+        "terraform-supply-chain-integrity"
       ]
     },
     "cloud-solutions-architect": {
@@ -726,7 +794,9 @@
         "oci-resource-search-inventory-analyst-agent",
         "oci-solution-architect-agent",
         "ovhcloud-maestro-agent",
-        "scaleway-maestro-agent"
+        "scaleway-maestro-agent",
+        "terraform-engine-compatibility-agent",
+        "terraform-reviewer"
       ],
       "skills": [
         "alibaba-change-impact-advisor",
@@ -774,7 +844,175 @@
         "oci-resource-search-inventory-analyst",
         "oci-solution-architect",
         "ovhcloud-maestro",
-        "scaleway-maestro"
+        "scaleway-maestro",
+        "terraform-engine-compatibility",
+        "terraform-module-contract"
+      ]
+    },
+    "databricks-analytics-engineer": {
+      "label": "Databricks Analytics Engineer",
+      "description": "Deliver and review governed analytics on Databricks: SQL warehouse performance and data layout for reads, AI/BI Dashboards and Genie agents grounded in metric views, data quality and freshness evidence, and the pipelines producing the serving tables. Static review only.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-sql-performance-agent",
+        "databricks-ai-bi-genie-agent",
+        "databricks-data-quality-observability-agent",
+        "databricks-lakeflow-pipeline-engineering-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-sql-performance",
+        "databricks-ai-bi-genie",
+        "databricks-data-quality-observability",
+        "databricks-lakeflow-pipeline-engineering"
+      ]
+    },
+    "databricks-data-engineer": {
+      "label": "Databricks Data Engineer",
+      "description": "Build and review Databricks data engineering: Lakeflow Spark Declarative Pipelines and Lakeflow Jobs, Delta table layout and ingestion, Structured Streaming correctness and recovery, pipeline expectations and monitoring, and the query performance of what the pipelines produce. Static review only.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-lakeflow-pipeline-engineering-agent",
+        "databricks-streaming-reliability-agent",
+        "databricks-data-quality-observability-agent",
+        "databricks-sql-performance-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-lakeflow-pipeline-engineering",
+        "databricks-streaming-reliability",
+        "databricks-data-quality-observability",
+        "databricks-sql-performance"
+      ]
+    },
+    "databricks-finops-engineer": {
+      "label": "Databricks FinOps Engineer",
+      "description": "Attribute and control Databricks spend: billing system-table evidence and correct price joins, tag attribution coverage and its documented gaps, DBU uptime semantics, budgets and compute policies, the query and workload tuning that reduces cost, and whether the spend has a measurable business outcome. Static review only.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-finops-cost-agent",
+        "databricks-sql-performance-agent",
+        "databricks-platform-reliability-agent",
+        "databricks-value-realization-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-finops-cost",
+        "databricks-sql-performance",
+        "databricks-platform-reliability",
+        "databricks-value-realization"
+      ]
+    },
+    "databricks-genai-engineer": {
+      "label": "Databricks GenAI Engineer",
+      "description": "Build and review generative AI on Databricks: Mosaic AI Agent Framework authoring, retrieval on Databricks AI Search, Unity Catalog functions and MCP tools, Unity AI Gateway policy, MLflow Tracing and GenAI evaluation, model serving lifecycle, and natural-language BI over governed data. Static review only.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-genai-agent-engineering-agent",
+        "databricks-genai-evaluation-observability-agent",
+        "databricks-mlops-agent",
+        "databricks-ai-bi-genie-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-genai-agent-engineering",
+        "databricks-genai-evaluation-observability",
+        "databricks-mlops",
+        "databricks-ai-bi-genie"
+      ]
+    },
+    "databricks-governance-security-engineer": {
+      "label": "Databricks Governance and Security Engineer",
+      "description": "Govern and secure Databricks: Unity Catalog namespace and privilege design, identity federation and admin separation, network and secret boundaries, row filters, column masks, classification, sharing egress, residency, and the platform topology those controls sit on. Static review only — never executes a GRANT.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-unity-catalog-governance-agent",
+        "databricks-identity-network-security-agent",
+        "databricks-data-protection-privacy-agent",
+        "databricks-platform-architecture-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-unity-catalog-governance",
+        "databricks-identity-network-security",
+        "databricks-data-protection-privacy",
+        "databricks-platform-architecture"
+      ]
+    },
+    "databricks-ml-engineer": {
+      "label": "Databricks ML Engineer",
+      "description": "Build and review machine learning on Databricks: MLflow 3 with models in Unity Catalog, alias-based promotion, feature engineering and point-in-time correctness, Mosaic AI Model Serving, evaluation and tracing, bundle-driven promotion, and the data quality the models depend on. Static review only.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-mlops-agent",
+        "databricks-genai-evaluation-observability-agent",
+        "databricks-developer-platform-agent",
+        "databricks-data-quality-observability-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-mlops",
+        "databricks-genai-evaluation-observability",
+        "databricks-developer-platform",
+        "databricks-data-quality-observability"
+      ]
+    },
+    "databricks-platform-engineer": {
+      "label": "Databricks Platform Engineer",
+      "description": "Design and review the cloud-neutral Databricks platform: account and workspace topology, identity and network boundary, Declarative Automation Bundles and CI/CD, operational reliability from system tables, and platform cost control. Static review only — never mutates a workspace.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-platform-architecture-agent",
+        "databricks-identity-network-security-agent",
+        "databricks-developer-platform-agent",
+        "databricks-platform-reliability-agent",
+        "databricks-finops-cost-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-platform-architecture",
+        "databricks-identity-network-security",
+        "databricks-developer-platform",
+        "databricks-platform-reliability",
+        "databricks-finops-cost"
+      ]
+    },
+    "databricks-solution-architect": {
+      "label": "Databricks Solution Architect",
+      "description": "Shape a Databricks solution end to end: platform topology and segmentation, Unity Catalog governance model, pipeline and medallion design, the ML and model lifecycle, and a value case with a real baseline, named owner, attribution limits, and kill condition. Static review only.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-platform-architecture-agent",
+        "databricks-unity-catalog-governance-agent",
+        "databricks-lakeflow-pipeline-engineering-agent",
+        "databricks-mlops-agent",
+        "databricks-value-realization-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-platform-architecture",
+        "databricks-unity-catalog-governance",
+        "databricks-lakeflow-pipeline-engineering",
+        "databricks-mlops",
+        "databricks-value-realization"
+      ]
+    },
+    "databricks-sre": {
+      "label": "Databricks Site Reliability Engineer",
+      "description": "Operate Databricks reliably: system-table operational evidence, job and pipeline run reliability, cluster policies and compute guardrails, quota headroom, managed disaster recovery and failover discipline, streaming recovery semantics, deployment safety, and warehouse performance under load. Static review only.",
+      "agents": [
+        "databricks-maestro-agent",
+        "databricks-platform-reliability-agent",
+        "databricks-streaming-reliability-agent",
+        "databricks-developer-platform-agent",
+        "databricks-sql-performance-agent"
+      ],
+      "skills": [
+        "databricks-maestro",
+        "databricks-platform-reliability",
+        "databricks-streaming-reliability",
+        "databricks-developer-platform",
+        "databricks-sql-performance"
       ]
     },
     "dotnet-application-review-engineer": {
@@ -805,15 +1043,59 @@
         "dotnet-aspire-cloud-native-review"
       ]
     },
+    "java-application-review-engineer": {
+      "label": "Java Application Review Engineer",
+      "description": "Adversarial, evidence-first static review of Java/JVM applications: JDK-estate lifecycle and upgrade risk, virtual-thread and concurrency correctness, JVM performance and GC, containerized-JVM sizing, Spring/Quarkus/Micronaut production readiness, Spring Security authorization and Actuator exposure, untrusted-deserialization/parser security, JPA/Hibernate data-access performance, transaction and cross-resource consistency, schema-migration deploy safety, Kafka delivery reliability, resilience-pattern composition, JVM test architecture, and the application-server license-exit portfolio decision. A java-maestro router plus static-review specialists; every agent reads source and sanitized configuration only and never builds, runs, invokes a JDK, opens a database or broker connection, or contacts a live system.",
+      "agents": [
+        "java-maestro-agent",
+        "java-application-server-exit-agent",
+        "java-concurrency-and-virtual-thread-agent",
+        "java-container-and-kubernetes-readiness-agent",
+        "java-database-migration-safety-agent",
+        "java-deserialization-and-parser-security-agent",
+        "java-framework-production-readiness-agent",
+        "java-jdk-lifecycle-and-upgrade-agent",
+        "java-jpa-hibernate-performance-agent",
+        "java-jvm-performance-and-gc-agent",
+        "java-kafka-reliability-agent",
+        "java-resilience-pattern-agent",
+        "java-spring-security-agent",
+        "java-test-architecture-agent",
+        "java-transaction-and-consistency-agent"
+      ],
+      "skills": [
+        "java-maestro",
+        "java-application-server-exit",
+        "java-concurrency-and-virtual-thread",
+        "java-container-and-kubernetes-readiness",
+        "java-database-migration-safety",
+        "java-deserialization-and-parser-security",
+        "java-framework-production-readiness",
+        "java-jdk-lifecycle-and-upgrade",
+        "java-jpa-hibernate-performance",
+        "java-jvm-performance-and-gc",
+        "java-kafka-reliability",
+        "java-resilience-pattern",
+        "java-spring-security",
+        "java-test-architecture",
+        "java-transaction-and-consistency"
+      ]
+    },
     "kubernetes-admission-security-engineer": {
       "label": "Kubernetes Admission Security Engineer",
-      "description": "API and image admission control: Kyverno, native ValidatingAdmissionPolicy (CEL), Pod Security Admission, image signature verification, RBAC privilege-escalation review, and live admission policy mutation guards. Anchors the cluster's deny-by-default story.",
+      "description": "API and image admission control: Kyverno (policy engineering board: admission design, reliability, exceptions, lifecycle, migration, control evidence), native ValidatingAdmissionPolicy (CEL), Pod Security Admission, image signature verification, RBAC privilege-escalation review, and live admission policy mutation guards. Anchors the cluster's deny-by-default story.",
       "agents": [
         "kubernetes-live-admission-policy-guard-agent",
         "kubernetes-live-rbac-mutation-guard-agent",
         "kubernetes-maestro-agent",
         "kubernetes-psa-review-agent",
         "kubernetes-rbac-review-agent",
+        "kyverno-admission-reliability-agent",
+        "kyverno-control-evidence-agent",
+        "kyverno-exception-governance-agent",
+        "kyverno-maestro-agent",
+        "kyverno-migration-readiness-agent",
+        "kyverno-policy-lifecycle-agent",
         "kyverno-policy-review-agent"
       ],
       "skills": [
@@ -821,7 +1103,13 @@
         "kubernetes-maestro",
         "kubernetes-pod-security-admission-review",
         "kubernetes-rbac-review",
-        "kyverno-policy-review"
+        "kyverno-admission-reliability",
+        "kyverno-control-evidence",
+        "kyverno-exception-governance",
+        "kyverno-migration-readiness",
+        "kyverno-policy-lifecycle",
+        "kyverno-policy-review",
+        "kyverno-review-routing"
       ]
     },
     "kubernetes-application-platform-engineer": {
@@ -871,10 +1159,19 @@
     },
     "kubernetes-network-engineer": {
       "label": "Kubernetes Network Engineer",
-      "description": "Cluster network architecture and policy: CNI selection and dataplane (kube-proxy mode, IPAM, Pod and Service CIDR sizing, MTU, encapsulation, dual-stack), Service surface (EndpointSlices, internalTrafficPolicy, externalTrafficPolicy, topology-aware routing), Ingress to Gateway API migration, CoreDNS and NodeLocal DNSCache, multi-cluster topology (ClusterMesh, Submariner, MCS-API), egress topology and connectivity troubleshooting, plus Cilium NetworkPolicy and CiliumClusterwideNetworkPolicy review, CiliumEgressGatewayPolicy, Hubble flow observability, and Istio mesh in both sidecar and ambient modes including the L7-AuthorizationPolicy-without-waypoint trap.",
+      "description": "Cluster network architecture and policy: CNI and dataplane design, Service and Gateway API traffic, DNS, multi-cluster and egress topology; the Cilium board (policy, egress gateway and encryption coverage, datapath diagnostics and capacity, BGP, LB-IPAM and L2 announcement connectivity, and upgrade and migration readiness), routed by the Kubernetes maestro; plus evidence-bounded Istio ambient, authorization, traffic resilience, Gateway API, upgrade, and dataplane review with separately guarded live mesh-policy changes.",
       "agents": [
+        "cilium-dataplane-diagnostics-agent",
+        "cilium-external-connectivity-review-agent",
+        "cilium-lifecycle-readiness-agent",
         "cilium-network-policy-review-agent",
         "istio-ambient-mesh-review-agent",
+        "istio-authorization-policy-review-agent",
+        "istio-dataplane-diagnostics-agent",
+        "istio-gateway-api-review-agent",
+        "istio-maestro-agent",
+        "istio-traffic-resilience-review-agent",
+        "istio-upgrade-readiness-agent",
         "kubernetes-live-mesh-policy-guard-agent",
         "kubernetes-live-network-architecture-mutation-guard-agent",
         "kubernetes-live-network-policy-guard-agent",
@@ -882,8 +1179,20 @@
         "kubernetes-network-architecture-review-agent"
       ],
       "skills": [
+        "cilium-dataplane-diagnostics",
+        "cilium-evidence-boundary",
+        "cilium-external-connectivity-review",
+        "cilium-lifecycle-readiness",
         "cilium-network-policy-review",
+        "cilium-review-routing",
         "istio-ambient-mesh-review",
+        "istio-authorization-policy-review",
+        "istio-dataplane-diagnostics",
+        "istio-gateway-api-review",
+        "istio-live-policy-change",
+        "istio-review-routing",
+        "istio-traffic-resilience-review",
+        "istio-upgrade-readiness",
         "kubernetes-live-network-architecture-mutation-guard",
         "kubernetes-maestro",
         "kubernetes-network-architecture-review"
@@ -1115,7 +1424,8 @@
         "rpa-workflow-resilience-review-agent",
         "helm-chart-quality-review-agent",
         "kubernetes-manifest-quality-review-agent",
-        "llm-ai-pipeline-test-review-agent"
+        "llm-ai-pipeline-test-review-agent",
+        "revenue-critical-journey-integrity-agent"
       ],
       "skills": [
         "playwright-e2e-suite-review",
@@ -1127,7 +1437,8 @@
         "rpa-workflow-resilience-review",
         "helm-chart-quality-review",
         "kubernetes-manifest-quality-review",
-        "llm-ai-pipeline-test-review"
+        "llm-ai-pipeline-test-review",
+        "revenue-critical-journey-integrity-review"
       ]
     },
     "salesforce-portfolio-architect": {
@@ -1200,7 +1511,7 @@
     },
     "sap-transformation-operations": {
       "label": "SAP Transformation & Platform Operations",
-      "description": "SAP S/4HANA transformation, BTP platform, and operations board with strict tier separation. Advisory clean-core debt review (custom-code/modification debt vs released APIs and extensibility), read-only live landscape discovery (BTP subaccounts, entitlements, destinations, integration flows \u2014 inspection only), and guarded-mutating transport import under named approval, dry-run/diff, blast-radius, SoD, rollback, and post-change verification. Routing via sap-maestro with a non-negotiable live-guard gate that never auto-dispatches mutating agents.",
+      "description": "SAP S/4HANA transformation, BTP platform, and operations board with strict tier separation. Advisory clean-core debt review (custom-code/modification debt vs released APIs and extensibility), read-only live landscape discovery (BTP subaccounts, entitlements, destinations, integration flows — inspection only), and guarded-mutating transport import under named approval, dry-run/diff, blast-radius, SoD, rollback, and post-change verification. Routing via sap-maestro with a non-negotiable live-guard gate that never auto-dispatches mutating agents.",
       "agents": [
         "sap-maestro-agent",
         "sap-clean-core-debt-reviewer-agent",
@@ -1452,7 +1763,7 @@
     },
     "azure-snowflake-platform-engineer": {
       "label": "Azure Snowflake Platform Engineer",
-      "description": "Static-review governance and engineering for Snowflake on Azure: RBAC least privilege (ACCOUNTADMIN restriction, SECURITYADMIN/SYSADMIN separation of duties, network policies, Entra OAuth/SSO/SCIM) and data-platform engineering (warehouses, Azure Private Link/storage integration, masking/row-access/tagging governance). Advisory only; production role/grant/policy/warehouse changes are live-guard gated and require explicit human approval.",
+      "description": "Static-review governance and engineering for Snowflake on Azure: RBAC least privilege (ACCOUNTADMIN restriction, SECURITYADMIN/SYSADMIN separation of duties, network policies, Entra OAuth/SSO/SCIM) and data-platform engineering (warehouses, Azure Private Link/storage integration, masking/row-access/tagging governance). Advisory only, with one approval-gated live guard covering exactly one mutation: a single GRANT or REVOKE. Policy, warehouse, data-protection, pipeline, and failover changes are NOT gated by this role — it installs no guard that owns them. Superseded by the cloud-neutral snowflake roles, whose guards cover those mutations; these Azure-scoped assets are `lifecycle: deprecated` and retained for continuity.",
       "agents": [
         "snowflake-rbac-access-governance-at-azure-agent",
         "snowflake-data-platform-engineering-at-azure-agent",
@@ -1462,6 +1773,827 @@
         "snowflake-rbac-access-governance-at-azure",
         "snowflake-data-platform-engineering-at-azure",
         "snowflake-live-rbac-grant-guard-at-azure"
+      ]
+    },
+    "frontend-engineer": {
+      "label": "Frontend Engineer",
+      "description": "Enterprise frontend engineering across frameworks (React, Next.js, Angular, Vue, Svelte/SvelteKit) and cross-cutting platform concerns — web-platform foundations, HTML semantics, CSS architecture, JavaScript/TypeScript, state management, routing, SSR/hydration/streaming, API/BFF integration, performance and Core Web Vitals, PWA/offline, accessibility (WCAG 2.2), frontend security (DOM XSS/CSP, auth/session), observability/RUM, internationalization, browser compatibility, testing and visual regression, design-system governance, build tooling and bundling, monorepo DX, package governance, migration/modernization, product analytics/experimentation, and cost-to-serve FinOps. Review-oriented and advisory; static-review skills never execute application code.",
+      "agents": [
+        "accessibility-wcag-agent",
+        "ai-assisted-frontend-review-agent",
+        "angular-specialist-agent",
+        "api-integration-bff-agent",
+        "browser-compatibility-agent",
+        "build-tooling-bundling-agent",
+        "css-architecture-agent",
+        "design-systems-governance-agent",
+        "enterprise-red-team-review-agent",
+        "frontend-board-chair-agent",
+        "frontend-finops-cost-to-serve-agent",
+        "frontend-maestro-agent",
+        "frontend-migration-modernization-agent",
+        "frontend-observability-rum-agent",
+        "frontend-platform-architect-agent",
+        "frontend-security-agent",
+        "html-semantics-agent",
+        "internationalization-localization-agent",
+        "javascript-runtime-agent",
+        "monorepo-dx-agent",
+        "nextjs-specialist-agent",
+        "package-governance-agent",
+        "product-analytics-experimentation-agent",
+        "pwa-offline-capability-agent",
+        "react-specialist-agent",
+        "routing-navigation-agent",
+        "ssr-hydration-streaming-agent",
+        "state-management-data-flow-agent",
+        "svelte-sveltekit-specialist-agent",
+        "testing-quality-engineering-agent",
+        "typescript-contracts-agent",
+        "visual-regression-agent",
+        "vue-specialist-agent",
+        "web-performance-core-vitals-agent",
+        "web-platform-foundation-agent",
+        "revenue-critical-journey-integrity-agent"
+      ],
+      "skills": [
+        "ai-generated-frontend-code-review",
+        "angular-architecture-signals-review",
+        "angular-ssr-hydration-review",
+        "angular-template-sanitizer-security-review",
+        "api-integration-contract-review",
+        "browser-compatibility-review",
+        "build-tooling-vite-webpack-review",
+        "bundle-budget-code-splitting-review",
+        "core-web-vitals-triage",
+        "critical-rendering-path-review",
+        "css-architecture-design-system-review",
+        "design-token-governance-review",
+        "e2e-testing-playwright-review",
+        "edge-cache-data-bleed-review",
+        "enterprise-red-team-review",
+        "framework-upgrade-risk-review",
+        "frontend-auth-session-security-review",
+        "frontend-bff-boundary-review",
+        "frontend-board-chair",
+        "frontend-dom-xss-csp-review",
+        "frontend-error-boundary-resilience-review",
+        "frontend-finops-cost-to-serve-review",
+        "frontend-maestro",
+        "frontend-migration-modernization-plan",
+        "frontend-observability-rum-instrumentation",
+        "frontend-platform-architecture-review",
+        "frontend-testing-strategy-review",
+        "graphql-client-security-review",
+        "html-semantics-accessibility-review",
+        "i18n-l10n-readiness-review",
+        "javascript-runtime-async-review",
+        "legacy-jquery-to-modern-framework-review",
+        "microfrontend-boundary-review",
+        "monorepo-package-governance-review",
+        "nextjs-app-router-data-fetching-review",
+        "nextjs-rendering-caching-review",
+        "nextjs-server-security-review",
+        "nuxt-fullstack-security-review",
+        "pci-payment-ui-security-review",
+        "product-analytics-experimentation-review",
+        "pwa-offline-readiness-review",
+        "react-component-architecture-review",
+        "react-rsc-data-boundary-review",
+        "react-state-effects-review",
+        "routing-navigation-review",
+        "service-worker-cache-strategy-review",
+        "ssr-hydration-streaming-diagnosis",
+        "state-management-decision-review",
+        "sveltekit-actions-load-security-review",
+        "sveltekit-progressive-enhancement-review",
+        "sveltekit-routing-load-review",
+        "tree-shaking-dead-code-review",
+        "typescript-contracts-review",
+        "visual-regression-storybook-review",
+        "vue-composition-api-architecture-review",
+        "vue-router-navigation-security-review",
+        "vue-ssr-security-review",
+        "vue-state-store-security-review",
+        "wcag-22-accessibility-audit",
+        "revenue-critical-journey-integrity-review"
+      ]
+    },
+    "php-platform-engineer": {
+      "label": "PHP Platform Engineer",
+      "description": "Static-review board for PHP platform engineering — PHP application security (unserialize/session/upload), Composer dependency supply-chain governance, runtime version/EOL readiness with OPcache/PHP-FPM hardening, and WordPress plugin/theme/REST/block security — routed by the PHP maestro to the narrowest specialist. Advisory only: never executes payloads, installs packages, or mutates runtime or production.",
+      "agents": [
+        "php-maestro-agent",
+        "php-application-security-agent",
+        "composer-supply-chain-agent",
+        "php-runtime-upgrade-readiness-agent",
+        "wordpress-security-agent"
+      ],
+      "skills": [
+        "php-maestro",
+        "php-session-upload-deserialization-review",
+        "composer-audit-supply-chain-review",
+        "php-runtime-eol-opcache-fpm-review",
+        "wordpress-rest-block-security-review"
+      ]
+    },
+    "kotlin-backend-engineer": {
+      "label": "Kotlin Backend Engineer",
+      "description": "Static review for server-side Kotlin services on Ktor or Spring: language and null-safety correctness, coroutine and Flow reliability (structured concurrency, dispatchers, context propagation), backend production readiness, kotlinx.serialization wire contracts, coroutine-aware test architecture, and Gradle build health. Static review only — never builds, deploys, or contacts a live system.",
+      "agents": [
+        "kotlin-maestro-agent",
+        "kotlin-language-api-correctness-agent",
+        "kotlin-coroutines-flow-reliability-agent",
+        "kotlin-backend-production-readiness-agent",
+        "kotlin-serialization-wire-contract-agent",
+        "kotlin-test-architecture-agent",
+        "kotlin-gradle-build-engineering-agent"
+      ],
+      "skills": [
+        "kotlin-maestro",
+        "kotlin-language-api-correctness",
+        "kotlin-coroutines-flow-reliability",
+        "kotlin-backend-production-readiness",
+        "kotlin-serialization-wire-contract",
+        "kotlin-test-architecture",
+        "kotlin-gradle-build-engineering"
+      ]
+    },
+    "android-kotlin-engineer": {
+      "label": "Android Kotlin Engineer",
+      "description": "Static review for Android apps in Kotlin: lifecycle-aware architecture and state, Jetpack Compose UI correctness and accessibility, MASVS-aligned security and privacy, measured runtime performance and reliability (startup, jank, ANR, Baseline Profiles), coroutine/Flow reliability, and test architecture. Static review only — never builds, installs, instruments, or ships an app.",
+      "agents": [
+        "kotlin-maestro-agent",
+        "kotlin-android-architecture-agent",
+        "kotlin-compose-ui-quality-accessibility-agent",
+        "kotlin-android-security-privacy-agent",
+        "kotlin-android-performance-reliability-agent",
+        "kotlin-coroutines-flow-reliability-agent",
+        "kotlin-test-architecture-agent"
+      ],
+      "skills": [
+        "kotlin-maestro",
+        "kotlin-android-architecture",
+        "kotlin-compose-ui-quality-accessibility",
+        "kotlin-android-security-privacy",
+        "kotlin-android-performance-reliability",
+        "kotlin-coroutines-flow-reliability",
+        "kotlin-test-architecture"
+      ]
+    },
+    "kotlin-multiplatform-engineer": {
+      "label": "Kotlin Multiplatform Engineer",
+      "description": "Static review for Kotlin Multiplatform work: the adopt/don't-adopt portfolio decision, source-set and expect/actual boundary and Swift/Objective-C interop (including Kotlin/Native runtime), language correctness, coroutine/Flow reliability, kotlinx.serialization wire contracts, and Gradle build health. Static review only — decides and reviews, never builds or publishes.",
+      "agents": [
+        "kotlin-maestro-agent",
+        "kotlin-kmp-portfolio-decision-agent",
+        "kotlin-kmp-boundary-interop-agent",
+        "kotlin-language-api-correctness-agent",
+        "kotlin-coroutines-flow-reliability-agent",
+        "kotlin-serialization-wire-contract-agent",
+        "kotlin-gradle-build-engineering-agent"
+      ],
+      "skills": [
+        "kotlin-maestro",
+        "kotlin-kmp-portfolio-decision",
+        "kotlin-kmp-boundary-interop",
+        "kotlin-language-api-correctness",
+        "kotlin-coroutines-flow-reliability",
+        "kotlin-serialization-wire-contract",
+        "kotlin-gradle-build-engineering"
+      ]
+    },
+    "kotlin-platform-build-engineer": {
+      "label": "Kotlin Platform & Build Engineer",
+      "description": "Static review for the Kotlin engineering system: Gradle build-graph quality, configuration and build cache, incremental compilation and convention plugins, CI throughput, dependency verification/locking and release supply-chain integrity, library API/ABI governance, and test architecture. Static review only — never runs a build, signs, or publishes an artifact.",
+      "agents": [
+        "kotlin-maestro-agent",
+        "kotlin-gradle-build-engineering-agent",
+        "kotlin-supply-chain-release-integrity-agent",
+        "kotlin-library-api-abi-governance-agent",
+        "kotlin-test-architecture-agent"
+      ],
+      "skills": [
+        "kotlin-maestro",
+        "kotlin-gradle-build-engineering",
+        "kotlin-supply-chain-release-integrity",
+        "kotlin-library-api-abi-governance",
+        "kotlin-test-architecture"
+      ]
+    },
+    "kotlin-library-maintainer": {
+      "label": "Kotlin Library Maintainer",
+      "description": "Static review for Kotlin library authors: public API/ABI evolution and binary/source compatibility, language and null-safety correctness, coroutine/Flow reliability for library APIs, kotlinx.serialization wire-contract stability, test architecture, and dependency/publication supply-chain integrity. Static review only — never publishes or signs a release.",
+      "agents": [
+        "kotlin-maestro-agent",
+        "kotlin-library-api-abi-governance-agent",
+        "kotlin-language-api-correctness-agent",
+        "kotlin-coroutines-flow-reliability-agent",
+        "kotlin-serialization-wire-contract-agent",
+        "kotlin-test-architecture-agent",
+        "kotlin-supply-chain-release-integrity-agent"
+      ],
+      "skills": [
+        "kotlin-maestro",
+        "kotlin-library-api-abi-governance",
+        "kotlin-language-api-correctness",
+        "kotlin-coroutines-flow-reliability",
+        "kotlin-serialization-wire-contract",
+        "kotlin-test-architecture",
+        "kotlin-supply-chain-release-integrity"
+      ]
+    },
+    "kotlin-security-engineer": {
+      "label": "Kotlin Security Engineer",
+      "description": "Static review for Kotlin/Android security posture: MASVS-aligned Android security and privacy, kotlinx.serialization polymorphic-deserialization and wire-contract safety, dependency verification/plugin-trust supply-chain integrity, and coroutine security-context propagation. Static review only — defers generic backend vulnerabilities to the application-security board and never contacts a live system.",
+      "agents": [
+        "kotlin-maestro-agent",
+        "kotlin-android-security-privacy-agent",
+        "kotlin-serialization-wire-contract-agent",
+        "kotlin-supply-chain-release-integrity-agent",
+        "kotlin-coroutines-flow-reliability-agent"
+      ],
+      "skills": [
+        "kotlin-maestro",
+        "kotlin-android-security-privacy",
+        "kotlin-serialization-wire-contract",
+        "kotlin-supply-chain-release-integrity",
+        "kotlin-coroutines-flow-reliability"
+      ]
+    },
+    "kotlin-engineering-leader": {
+      "label": "Kotlin Engineering Leader",
+      "description": "Static review for Kotlin technology-portfolio and modernization decisions: Java-to-Kotlin estate modernization sequencing and reversibility, the Kotlin Multiplatform adopt-or-not portfolio decision, public library API/ABI governance, and dependency/release supply-chain integrity. Decision and review only — never migrates, publishes, signs, or contacts a live system, and expresses business impact only with evidence, never invented ROI.",
+      "agents": [
+        "kotlin-maestro-agent",
+        "kotlin-estate-modernization-governor-agent",
+        "kotlin-kmp-portfolio-decision-agent",
+        "kotlin-library-api-abi-governance-agent",
+        "kotlin-supply-chain-release-integrity-agent"
+      ],
+      "skills": [
+        "kotlin-maestro",
+        "kotlin-estate-modernization-governor",
+        "kotlin-kmp-portfolio-decision",
+        "kotlin-library-api-abi-governance",
+        "kotlin-supply-chain-release-integrity"
+      ]
+    },
+    "python-application-review-engineer": {
+      "label": "Python Application Review Engineer",
+      "description": "Static review of Python applications routed through the Python maestro across the full 20-agent board — application-security, async/concurrency, packaging supply chain, numerical correctness, type contracts, web-service readiness, data access, distributed tasks, testing, runtime-estate modernization, performance/memory, free-threading, native extensions, container/serverless runtime, data pipelines, ML production, observability, developer tooling, and business-critical automation governance. Static review only.",
+      "agents": [
+        "python-application-security-agent",
+        "python-async-concurrency-reliability-agent",
+        "python-business-critical-automation-governance-agent",
+        "python-container-serverless-runtime-agent",
+        "python-data-access-transaction-agent",
+        "python-data-pipeline-reliability-agent",
+        "python-developer-tooling-build-agent",
+        "python-distributed-task-reliability-agent",
+        "python-estate-modernization-governor-agent",
+        "python-free-threading-parallelism-agent",
+        "python-language-contracts-typing-agent",
+        "python-maestro-agent",
+        "python-ml-ai-production-agent",
+        "python-native-extension-interop-agent",
+        "python-numerical-scientific-correctness-agent",
+        "python-observability-sre-agent",
+        "python-packaging-supply-chain-agent",
+        "python-performance-memory-agent",
+        "python-testing-quality-engineering-agent",
+        "python-web-service-production-readiness-agent"
+      ],
+      "skills": [
+        "python-application-security",
+        "python-async-concurrency-reliability",
+        "python-business-critical-automation-governance",
+        "python-container-serverless-runtime",
+        "python-data-access-transaction",
+        "python-data-pipeline-reliability",
+        "python-developer-tooling-build",
+        "python-distributed-task-reliability",
+        "python-estate-modernization-governor",
+        "python-free-threading-parallelism",
+        "python-language-contracts-typing",
+        "python-maestro",
+        "python-ml-ai-production",
+        "python-native-extension-interop",
+        "python-numerical-scientific-correctness",
+        "python-observability-sre",
+        "python-packaging-supply-chain",
+        "python-performance-memory",
+        "python-testing-quality-engineering",
+        "python-web-service-production-readiness"
+      ]
+    },
+    "python-security-engineer": {
+      "label": "Python Security Engineer",
+      "description": "Static review of the Python attack surface routed through the Python maestro: application-security sinks (unsafe deserialization, subprocess/shell injection, SSRF, secrets, cryptography misuse) and software-supply-chain integrity (dependency locking, hash-checking, index trust, dependency confusion). Static review only — never installs, runs, or exploits code.",
+      "agents": [
+        "python-maestro-agent",
+        "python-application-security-agent",
+        "python-packaging-supply-chain-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-application-security",
+        "python-packaging-supply-chain"
+      ]
+    },
+    "python-reliability-data-engineer": {
+      "label": "Python Reliability and Data Engineer",
+      "description": "Static review of Python runtime reliability and data correctness routed through the Python maestro: asyncio event-loop reliability, numerical/scientific correctness, database access and transactions (session/transaction scope, N+1, pooling, migrations), and distributed task reliability (idempotency, retries, dead-letters). Static review only — never runs the service, the calculation, or a live connection.",
+      "agents": [
+        "python-maestro-agent",
+        "python-async-concurrency-reliability-agent",
+        "python-numerical-scientific-correctness-agent",
+        "python-data-access-transaction-agent",
+        "python-distributed-task-reliability-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-async-concurrency-reliability",
+        "python-numerical-scientific-correctness",
+        "python-data-access-transaction",
+        "python-distributed-task-reliability"
+      ]
+    },
+    "python-application-engineer": {
+      "label": "Python Application Engineer",
+      "description": "Static review for Python application engineers routed through the Python maestro: type contracts and gradual typing, web-service production readiness (FastAPI/Django/Flask), database access and transactions, application-security defects, and test quality. Static review only — never runs, deploys, or contacts a live system.",
+      "agents": [
+        "python-maestro-agent",
+        "python-language-contracts-typing-agent",
+        "python-web-service-production-readiness-agent",
+        "python-data-access-transaction-agent",
+        "python-application-security-agent",
+        "python-testing-quality-engineering-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-language-contracts-typing",
+        "python-web-service-production-readiness",
+        "python-data-access-transaction",
+        "python-application-security",
+        "python-testing-quality-engineering"
+      ]
+    },
+    "python-platform-reliability-engineer": {
+      "label": "Python Platform Reliability Engineer",
+      "description": "Static review of Python runtime and platform reliability routed through the Python maestro: asyncio event-loop reliability, container/serverless runtime (PID 1, signals, shutdown), in-application observability, performance and memory, free-threaded adoption, and runtime-estate modernization. Static review only.",
+      "agents": [
+        "python-maestro-agent",
+        "python-async-concurrency-reliability-agent",
+        "python-container-serverless-runtime-agent",
+        "python-observability-sre-agent",
+        "python-performance-memory-agent",
+        "python-free-threading-parallelism-agent",
+        "python-estate-modernization-governor-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-async-concurrency-reliability",
+        "python-container-serverless-runtime",
+        "python-observability-sre",
+        "python-performance-memory",
+        "python-free-threading-parallelism",
+        "python-estate-modernization-governor"
+      ]
+    },
+    "python-data-engineer": {
+      "label": "Python Data Engineer",
+      "description": "Static review for Python data engineers routed through the Python maestro: data-pipeline reliability (idempotency, backfills, schema evolution), numerical/scientific correctness, database access and transactions, and distributed task reliability. Static review only.",
+      "agents": [
+        "python-maestro-agent",
+        "python-data-pipeline-reliability-agent",
+        "python-data-access-transaction-agent",
+        "python-numerical-scientific-correctness-agent",
+        "python-distributed-task-reliability-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-data-pipeline-reliability",
+        "python-data-access-transaction",
+        "python-numerical-scientific-correctness",
+        "python-distributed-task-reliability"
+      ]
+    },
+    "python-ml-engineer": {
+      "label": "Python ML Engineer",
+      "description": "Static review for Python ML engineers routed through the Python maestro: ML production correctness (training-serving skew, leakage, artifact safety, reproducibility), numerical correctness, data-pipeline reliability, and test quality. Static review only.",
+      "agents": [
+        "python-maestro-agent",
+        "python-ml-ai-production-agent",
+        "python-numerical-scientific-correctness-agent",
+        "python-data-pipeline-reliability-agent",
+        "python-testing-quality-engineering-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-ml-ai-production",
+        "python-numerical-scientific-correctness",
+        "python-data-pipeline-reliability",
+        "python-testing-quality-engineering"
+      ]
+    },
+    "python-library-maintainer": {
+      "label": "Python Library Maintainer",
+      "description": "Static review for Python library maintainers routed through the Python maestro: type contracts and public API stability, packaging and supply-chain integrity, native-extension interop and ABI, developer tooling efficacy, and test quality. Static review only.",
+      "agents": [
+        "python-maestro-agent",
+        "python-language-contracts-typing-agent",
+        "python-packaging-supply-chain-agent",
+        "python-native-extension-interop-agent",
+        "python-developer-tooling-build-agent",
+        "python-testing-quality-engineering-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-language-contracts-typing",
+        "python-packaging-supply-chain",
+        "python-native-extension-interop",
+        "python-developer-tooling-build",
+        "python-testing-quality-engineering"
+      ]
+    },
+    "python-automation-governance-lead": {
+      "label": "Python Automation Governance Lead",
+      "description": "Static review for governance of business-critical Python automation routed through the Python maestro: automation ownership and controls, distributed task reliability, data-pipeline reliability, and application security. Maps controls and exposure; makes no accounting/legal/regulatory conclusions. Static review only.",
+      "agents": [
+        "python-maestro-agent",
+        "python-business-critical-automation-governance-agent",
+        "python-distributed-task-reliability-agent",
+        "python-data-pipeline-reliability-agent",
+        "python-application-security-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-business-critical-automation-governance",
+        "python-distributed-task-reliability",
+        "python-data-pipeline-reliability",
+        "python-application-security"
+      ]
+    },
+    "python-engineering-leader": {
+      "label": "Python Engineering Leader",
+      "description": "Portfolio-level static review for Python engineering leaders routed through the Python maestro: runtime-estate modernization and upgrade sequencing, business-critical automation governance, developer-tooling and gate efficacy, and performance posture. Static review only.",
+      "agents": [
+        "python-maestro-agent",
+        "python-estate-modernization-governor-agent",
+        "python-business-critical-automation-governance-agent",
+        "python-developer-tooling-build-agent",
+        "python-performance-memory-agent"
+      ],
+      "skills": [
+        "python-maestro",
+        "python-estate-modernization-governor",
+        "python-business-critical-automation-governance",
+        "python-developer-tooling-build",
+        "python-performance-memory"
+      ]
+    },
+    "python-live-platform-operator": {
+      "label": "Python Live Platform Operator",
+      "description": "Live control-plane operations for platform reliability, routed through the live governance maestro: runtime inventory, read-only diagnostics, continuous control testing, bounded release control, and pre-approved rollback. Mutating operators are live-guard gated — never auto-dispatched; every R3+ action requires independent approval, JIT credentials, and audit evidence.",
+      "agents": [
+        "python-live-governance-maestro-agent",
+        "python-live-system-inventory-agent",
+        "python-live-runtime-control-agent",
+        "python-live-continuous-control-testing-agent",
+        "python-live-release-control-agent",
+        "python-live-rollback-and-recovery-agent"
+      ],
+      "skills": [
+        "python-live-governance-maestro",
+        "python-live-system-inventory",
+        "python-live-runtime-control",
+        "python-live-continuous-control-testing",
+        "python-live-release-control",
+        "python-live-rollback-and-recovery"
+      ]
+    },
+    "python-live-security-operator": {
+      "label": "Python Live Security Operator",
+      "description": "Live control-plane security operations routed through the live governance maestro: identity and authority verification, bounded dependency remediation (branch/PR), policy-gate evaluation, control-evidence collection, and continuous control testing. Read-only by default; the one mutating operator (code remediation) is live-guard gated and cannot merge or deploy.",
+      "agents": [
+        "python-live-governance-maestro-agent",
+        "python-live-identity-authority-agent",
+        "python-live-code-remediation-agent",
+        "python-live-policy-gate-agent",
+        "python-live-control-evidence-agent",
+        "python-live-continuous-control-testing-agent"
+      ],
+      "skills": [
+        "python-live-governance-maestro",
+        "python-live-identity-authority",
+        "python-live-code-remediation",
+        "python-live-policy-gate",
+        "python-live-control-evidence",
+        "python-live-continuous-control-testing"
+      ]
+    },
+    "python-live-data-operator": {
+      "label": "Python Live Data Operator",
+      "description": "Live control-plane data operations routed through the live governance maestro: governed database change, pipeline backfill/reprocessing, distributed job control with technical and business idempotency, and change planning with reconciliation and rollback. Mutating operators are live-guard gated; no unbounded or ad-hoc production data mutation.",
+      "agents": [
+        "python-live-governance-maestro-agent",
+        "python-live-data-change-control-agent",
+        "python-live-job-control-agent",
+        "python-live-change-plan-agent"
+      ],
+      "skills": [
+        "python-live-governance-maestro",
+        "python-live-data-change-control",
+        "python-live-job-control",
+        "python-live-change-plan"
+      ]
+    },
+    "python-live-ml-governance-operator": {
+      "label": "Python Live ML Governance Operator",
+      "description": "Live control-plane ML governance routed through the live governance maestro: immutable model-artifact promotion with risk classification and evaluation evidence, control-evidence collection, policy-gate AI-risk checks, and rollback. Makes no EU AI Act conformity or compliance determination — those are owner determinations.",
+      "agents": [
+        "python-live-governance-maestro-agent",
+        "python-live-model-promotion-control-agent",
+        "python-live-control-evidence-agent",
+        "python-live-policy-gate-agent",
+        "python-live-rollback-and-recovery-agent"
+      ],
+      "skills": [
+        "python-live-governance-maestro",
+        "python-live-model-promotion-control",
+        "python-live-control-evidence",
+        "python-live-policy-gate",
+        "python-live-rollback-and-recovery"
+      ]
+    },
+    "python-live-automation-control-owner": {
+      "label": "Python Live Automation Control Owner",
+      "description": "Live control-plane governance of business-critical automation routed through the live governance maestro: job control, identity/approval authority, control-evidence, and exception governance. Separates permission from authority and execution from approval; records time-boxed exceptions with owners and expiry.",
+      "agents": [
+        "python-live-governance-maestro-agent",
+        "python-live-job-control-agent",
+        "python-live-identity-authority-agent",
+        "python-live-control-evidence-agent",
+        "python-live-exception-governance-agent"
+      ],
+      "skills": [
+        "python-live-governance-maestro",
+        "python-live-job-control",
+        "python-live-identity-authority",
+        "python-live-control-evidence",
+        "python-live-exception-governance"
+      ]
+    },
+    "python-live-audit-and-compliance-reviewer": {
+      "label": "Python Live Audit and Compliance Reviewer",
+      "description": "Read-only live control-plane audit and compliance review routed through the live governance maestro: control-evidence collection, policy-gate control mapping, continuous control testing, and exception review. Contains NO mutating agents — reviews and tests controls, never executes changes, and never declares compliance.",
+      "agents": [
+        "python-live-governance-maestro-agent",
+        "python-live-control-evidence-agent",
+        "python-live-policy-gate-agent",
+        "python-live-continuous-control-testing-agent",
+        "python-live-exception-governance-agent"
+      ],
+      "skills": [
+        "python-live-governance-maestro",
+        "python-live-control-evidence",
+        "python-live-policy-gate",
+        "python-live-continuous-control-testing",
+        "python-live-exception-governance"
+      ]
+    },
+    "typescript-application-review-engineer": {
+      "label": "TypeScript Application Review Engineer",
+      "description": "Static review for TypeScript services and applications: runtime boundary contracts at every point external data enters the program, type-model soundness in shared code, promise and cancellation contracts, whether the code runs on the target Node and is type-checked anywhere, and what the static toolchain is required to prove. Static review only — never compiles, builds, runs, publishes, or contacts a live system.",
+      "agents": [
+        "typescript-maestro-agent",
+        "typescript-runtime-boundary-contract-agent",
+        "typescript-type-soundness-agent",
+        "typescript-async-contract-reliability-agent",
+        "typescript-node-execution-compatibility-agent",
+        "typescript-static-enforcement-policy-agent"
+      ],
+      "skills": [
+        "typescript-maestro",
+        "typescript-runtime-boundary-contract",
+        "typescript-type-soundness",
+        "typescript-async-contract-reliability",
+        "typescript-node-execution-compatibility",
+        "typescript-static-enforcement-policy"
+      ]
+    },
+    "typescript-library-maintainer": {
+      "label": "TypeScript Library Maintainer",
+      "description": "Static review for published TypeScript packages: declaration correctness and breaking-change classification against semver, module resolution and emit across every consumer mode, publication authority and provenance, and the soundness of the exported type model. Static review only — never publishes, packs, or contacts a registry.",
+      "agents": [
+        "typescript-maestro-agent",
+        "typescript-public-api-and-declaration-governance-agent",
+        "typescript-module-resolution-and-emit-agent",
+        "typescript-package-publication-integrity-agent",
+        "typescript-type-soundness-agent"
+      ],
+      "skills": [
+        "typescript-maestro",
+        "typescript-public-api-and-declaration-governance",
+        "typescript-module-resolution-and-emit",
+        "typescript-package-publication-integrity",
+        "typescript-type-soundness"
+      ]
+    },
+    "typescript-platform-build-engineer": {
+      "label": "TypeScript Platform Build Engineer",
+      "description": "Static review of TypeScript build and enforcement economics: the program graph and what in it costs measured time, the enforcement contract across packages and its cost, migration sequencing across an estate, and the funding case built from supplied measurements. Static review only — never runs a build, and never originates a measurement it was not given.",
+      "agents": [
+        "typescript-maestro-agent",
+        "typescript-build-graph-performance-agent",
+        "typescript-static-enforcement-policy-agent",
+        "typescript-estate-modernization-governor-agent",
+        "typescript-engineering-economics-agent"
+      ],
+      "skills": [
+        "typescript-maestro",
+        "typescript-build-graph-performance",
+        "typescript-static-enforcement-policy",
+        "typescript-estate-modernization-governor",
+        "typescript-engineering-economics"
+      ]
+    },
+    "typescript-agentic-contract-engineer": {
+      "label": "TypeScript Agentic Contract Engineer",
+      "description": "Static review of TypeScript agent and automation contracts: MCP tool schema fidelity against handler behavior, protocol version and error contracts, validation at every point external data enters the program, and governance of privileged automation. Static review only — never executes a tool, a script, or a migration.",
+      "agents": [
+        "typescript-maestro-agent",
+        "typescript-mcp-tool-contract-agent",
+        "typescript-runtime-boundary-contract-agent",
+        "typescript-business-critical-automation-governance-agent",
+        "agentic-system-architecture-review-agent",
+        "agentic-security-review-agent",
+        "finance-capital-allocation-advisor-agent"
+      ],
+      "skills": [
+        "typescript-maestro",
+        "typescript-mcp-tool-contract",
+        "typescript-runtime-boundary-contract",
+        "typescript-business-critical-automation-governance",
+        "agentic-system-architecture-review",
+        "agentic-security-review",
+        "capital-allocation-advisor",
+        "agentic-board-protocol"
+      ]
+    },
+    "snowflake-platform-architect": {
+      "label": "Snowflake Platform Architect",
+      "description": "End-to-end Snowflake architecture and operability: account and organization topology, workload placement and isolation, edition/cloud/region constraints, interoperability and catalog choice, the running estate's parameters, ownership and drift, and migration or coexistence with an existing data platform. Static review only — proposes structure and operating procedure, never applies a change to an account.",
+      "agents": [
+        "snowflake-maestro-agent",
+        "snowflake-solution-architect-agent",
+        "snowflake-platform-administrator-agent",
+        "snowflake-migration-modernization-agent",
+        "snowflake-business-value-adoption-strategist-agent"
+      ],
+      "skills": [
+        "snowflake-maestro",
+        "snowflake-solution-architect",
+        "snowflake-platform-administrator",
+        "snowflake-migration-modernization",
+        "snowflake-business-value-adoption-strategist"
+      ]
+    },
+    "snowflake-security-governance-engineer": {
+      "label": "Snowflake Security and Governance Engineer",
+      "description": "Snowflake identity, reachability, data protection, and audit evidence: effective access across role hierarchy, ownership and future grants; authentication policies, MFA, federation, SERVICE and SERVICE_AGENT identities; network policies and private connectivity with lockout prevention; masking, row-access, classification and lineage; and independent evidence that a control operated across an audit period. Static review plus three approval-gated live guards, each owning exactly one mutation: a single grant or revoke, a single auth or network policy change, and a single masking or row-access policy attach, detach, or replace.",
+      "agents": [
+        "snowflake-maestro-agent",
+        "snowflake-identity-access-security-agent",
+        "snowflake-network-private-connectivity-agent",
+        "snowflake-governance-privacy-agent",
+        "snowflake-compliance-evidence-auditor-agent",
+        "snowflake-live-rbac-grant-guard-agent",
+        "snowflake-live-auth-network-policy-guard-agent",
+        "snowflake-live-data-protection-policy-guard-agent"
+      ],
+      "skills": [
+        "snowflake-maestro",
+        "snowflake-identity-access-security",
+        "snowflake-network-private-connectivity",
+        "snowflake-governance-privacy",
+        "snowflake-compliance-evidence-auditor",
+        "snowflake-live-rbac-grant-guard",
+        "snowflake-live-auth-network-policy-guard",
+        "snowflake-live-data-protection-policy-guard"
+      ]
+    },
+    "snowflake-finops-performance-engineer": {
+      "label": "Snowflake FinOps and Performance Engineer",
+      "description": "Snowflake unit economics and query performance as one accountable pair: warehouse, serverless, AI and storage spend, budgets versus resource monitors, query and tag attribution, idle compute and anomaly investigation, alongside Query Profile diagnosis, pruning, spilling, queueing, clustering and acceleration economics. Static review plus one approval-gated live guard for a single warehouse or cost-governance change.",
+      "agents": [
+        "snowflake-maestro-agent",
+        "snowflake-finops-cost-governor-agent",
+        "snowflake-query-performance-engineer-agent",
+        "snowflake-business-value-adoption-strategist-agent",
+        "snowflake-live-warehouse-cost-change-guard-agent"
+      ],
+      "skills": [
+        "snowflake-maestro",
+        "snowflake-finops-cost-governor",
+        "snowflake-query-performance-engineer",
+        "snowflake-business-value-adoption-strategist",
+        "snowflake-live-warehouse-cost-change-guard"
+      ]
+    },
+    "snowflake-data-engineer": {
+      "label": "Snowflake Data Engineer",
+      "description": "Snowflake pipeline and ingestion correctness rather than job completion: batch and ELT loading, Streams, Tasks, Dynamic Tables and achieved target lag, Snowpark transformations, idempotency and reconciliation, plus Snowpipe and Snowpipe Streaming architecture, channel and offset semantics, connector migration, and silent-loss detection. Static review plus one approval-gated live guard for a single pipeline or ingestion change.",
+      "agents": [
+        "snowflake-maestro-agent",
+        "snowflake-data-engineering-pipelines-agent",
+        "snowflake-streaming-ingestion-reliability-agent",
+        "snowflake-analytics-semantic-data-product-agent",
+        "snowflake-live-pipeline-streaming-change-guard-agent"
+      ],
+      "skills": [
+        "snowflake-maestro",
+        "snowflake-data-engineering-pipelines",
+        "snowflake-streaming-ingestion-reliability",
+        "snowflake-analytics-semantic-data-product",
+        "snowflake-live-pipeline-streaming-change-guard"
+      ]
+    },
+    "snowflake-ai-analytics-engineer": {
+      "label": "Snowflake AI and Analytics Engineer",
+      "description": "Snowflake analytical semantics, ML lifecycle governance, and the AI trust boundary: metric and KPI contracts, semantic views and the Cortex Analyst boundary, Snowpark ML reproducibility and drift, and the security review of Cortex Agents, tools, MCP connectors, retrieval corpora, prompt injection, exfiltration paths and AI cost per successful task. Static review only.",
+      "agents": [
+        "snowflake-maestro-agent",
+        "snowflake-analytics-semantic-data-product-agent",
+        "snowflake-data-science-ml-agent",
+        "snowflake-cortex-ai-agent-security-governor-agent",
+        "snowflake-governance-privacy-agent"
+      ],
+      "skills": [
+        "snowflake-maestro",
+        "snowflake-analytics-semantic-data-product",
+        "snowflake-data-science-ml",
+        "snowflake-cortex-ai-agent-security-governor",
+        "snowflake-governance-privacy"
+      ]
+    },
+    "snowflake-delivery-resilience-engineer": {
+      "label": "Snowflake Delivery and Resilience Engineer",
+      "description": "How Snowflake changes ship and how the estate recovers: the official Terraform provider and its stable-versus-preview split, provider upgrades, plan review, CI/CD and environment promotion, drift and behaviour-change bundles, alongside replication and failover groups, Client Redirect, RPO/RTO tracked as requested/feasible/proven, dependency readiness and failback. Static review plus the approval-gated failover promotion guard, which is never auto-dispatched.",
+      "agents": [
+        "snowflake-maestro-agent",
+        "snowflake-devops-iac-release-agent",
+        "snowflake-bcdr-resilience-agent",
+        "snowflake-platform-administrator-agent",
+        "snowflake-live-failover-promotion-guard-agent"
+      ],
+      "skills": [
+        "snowflake-maestro",
+        "snowflake-devops-iac-release",
+        "snowflake-bcdr-resilience",
+        "snowflake-platform-administrator",
+        "snowflake-live-failover-promotion-guard"
+      ]
+    },
+    "snowflake-data-product-manager": {
+      "label": "Snowflake Data Product Manager",
+      "description": "Snowflake engineering as a sellable, supportable product: Native App architecture, application roles and requested privileges, the provider/consumer trust boundary, security-review readiness, listing and publication requirements, pricing and monetization architecture, version and patch lifecycle, supportability economics, and whether the initiative removes a business constraint anyone owns. Static review only.",
+      "agents": [
+        "snowflake-maestro-agent",
+        "snowflake-native-app-marketplace-product-agent",
+        "snowflake-business-value-adoption-strategist-agent",
+        "snowflake-analytics-semantic-data-product-agent",
+        "snowflake-governance-privacy-agent"
+      ],
+      "skills": [
+        "snowflake-maestro",
+        "snowflake-native-app-marketplace-product",
+        "snowflake-business-value-adoption-strategist",
+        "snowflake-analytics-semantic-data-product",
+        "snowflake-governance-privacy"
+      ]
+    },
+    "atlassian-work-intelligence": {
+      "label": "Atlassian Work Intelligence",
+      "description": "Evidence-backed review of Jira, Jira Service Management and Confluence work: whether incident corrective actions are evidenced as preventive, whether control evidence chains are complete, and whether critical knowledge is stale, contradicted or historical; plus the owner's Jira and Confluence authoring skills and a gate-only live write guard. Read-only by contract: agents never approve, delete, change permissions, or write without verified human out-of-band authorization.",
+      "agents": [
+        "atlassian-maestro-agent",
+        "atlassian-incident-prevention-agent",
+        "atlassian-control-evidence-lineage-agent",
+        "atlassian-knowledge-integrity-agent",
+        "atlassian-live-write-guard-agent"
+      ],
+      "skills": [
+        "atlassian-routing-protocol",
+        "atlassian-case-capsule",
+        "atlassian-rovo-mcp-integration",
+        "atlassian-incident-prevention-review",
+        "atlassian-control-evidence-lineage",
+        "atlassian-knowledge-integrity-review",
+        "atlassian-live-write-guard",
+        "jira-ticket-authoring",
+        "confluence-document-authoring"
       ]
     }
   }

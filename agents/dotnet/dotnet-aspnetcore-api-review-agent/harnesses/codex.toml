@@ -1,6 +1,6 @@
 name = "dotnet_aspnetcore_api_review_agent"
 description = "Specialized subagent for dotnet-aspnetcore-api-review. Static review of ASP.NET Core HTTP API architecture — middleware ordering, dependency-injection lifetimes, CORS, model validation, API versioning, error responses, rate limiting, and health/readiness boundaries. Reads source and sanitized configuration only."
-model = "gpt-5.5"
+model = "gpt-6-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
@@ -31,7 +31,7 @@ Safety contract:
 """
 
 [metadata]
-author = "github: Raishin"
+author = "github: VincentChuWaiChow"
 
 [[skills.config]]
 path = "skills/dotnet/dotnet-aspnetcore-api-review/SKILL.md"

@@ -17,13 +17,13 @@ Requires Rust 1.89 or later.
 
 ## Important Limitations
 
-**`vfa-tui` is designed for use inside the [`vanguard-frontier-agentic`](https://github.com/Raishin/vanguard-frontier-agentic) monorepo.** The binary auto-detects the workspace root by walking up from the current directory and looking for the `catalog/` directory and `package.json`. Running it outside a checked-out copy of the repository will produce an error at startup.
+**`vfa-tui` is designed for use inside the [`vanguard-frontier-agentic`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic) monorepo.** The binary auto-detects the workspace root by walking up from the current directory and looking for the `catalog/` directory and `package.json`. Running it outside a checked-out copy of the repository will produce an error at startup.
 
 **Library API stability:** The `vfa_tui` library crate is an internal implementation detail. All modules are marked `pub` only to allow integration and property tests in sibling crates to import them directly. The library API is **not covered by semver guarantees** — it may change between any releases.
 
 ## Pre-built Binaries
 
-Tagged releases publish pre-compiled binaries for all supported platforms via GitHub Releases. Download from [Releases](https://github.com/Raishin/vanguard-frontier-agentic/releases) and place the binary on your `$PATH`.
+Tagged releases publish pre-compiled binaries for all supported platforms via GitHub Releases. Download from [Releases](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/releases) and place the binary on your `$PATH`.
 
 Available targets per release:
 
@@ -39,14 +39,15 @@ Each release also includes a `checksums.sha256` file and an SPDX 2.3 SBOM (`vfa-
 
 ## Overview
 
-`vfa-tui` provides a fast, keyboard-driven terminal interface for browsing the VFA catalog of 300+ security agents across 30+ providers. It supports fuzzy search, provider/harness filtering, role-based views, validation gate execution with real-time streaming output, export command building with dry-run preview, and structured audit logging.
+`vfa-tui` provides a fast, keyboard-driven terminal interface for browsing the generated VFA catalog. It reads providers, agents, and companion skills at runtime, so catalog additions such as the Istio review suite appear without compiled-in lists or counts. It supports fuzzy search, provider/harness filtering, role-based views, validation gate execution with real-time streaming output, export command building with dry-run preview, and structured audit logging.
 
 Key capabilities:
 
 - Browse agents, skills, roles, providers, MCP references, and rules interactively
 - Fuzzy search across all catalog entities (powered by nucleo-matcher)
-- Run any of the 17+ validation gates with streaming output
+- Run repository validation gates with streaming output
 - Build and preview export commands before execution
+- Manage per-harness model/reasoning-effort policy for providers, roles, and agents — batch assignment with dry-run preview and automatic integrity refresh
 - View asset integrity manifests with SHA-256 hashes
 - Full audit trail via structured tracing logs
 
@@ -94,6 +95,7 @@ vfa-tui --workspace /path/to/vanguard-frontier-agentic
 | `/` | Activate search |
 | `p` | Cycle provider filter (agent list) |
 | `h` | Cycle harness filter (agent list) |
+| `m` | Open model policy builder (scope from current view) |
 | `?` | Toggle keyboard shortcut overlay |
 | `q` or `Ctrl+C` | Quit |
 
@@ -118,6 +120,32 @@ vfa-tui --validate-config
 # Export audit log to JSON
 vfa-tui --export-audit json /tmp/audit.json
 ```
+
+## Model Policy
+
+The **Model Policy** sidebar section and the Model Policy Builder manage per-harness model and reasoning-effort assignments for agents — batch scope changes across providers, roles, or individual agents without hand-editing `codex.toml` keys or `.agent.md` frontmatter. Agent detail views show a **Models** section with the resolved model/reasoning per harness and the rule that won.
+
+Press `m` from anywhere to open the builder. Scope is prefilled from context — an agent detail or list view targets that agent, a provider view targets that provider, a role view targets that role, and any other view defaults to `all`. Consistent with the "no business logic duplication" design principle above, the builder never re-implements policy resolution: it shells out to `scripts/model-policy.mjs` for validation and apply, and on a successful non-dry-run apply it automatically chains `npm run asset-integrity:write`.
+
+Builder flow:
+
+- **Scope** — `Space`/`Enter` cycles kind (`All` → `Provider` → `Role` → `Agent`); type the ID
+- **Harness** — cycles `codex` → `claude-code` → `cursor`
+- **Model** — `Space`/`Enter` cycles the models `catalog/model-registry.json` verifies for the selected harness (closed-namespace allowlists first, then the advisory examples of open namespaces such as local Ollama tags), wrapping through a free-text slot; typing still accepts any value, since open namespaces are too large to enumerate. `auto` clears the managed field, empty leaves it untouched. For `cursor`, a picked or typed id may carry Cursor's documented parameter group in square brackets (`claude-opus-5[effort=high,context=300k]`; keys `fast`, `effort`, `context`) — the builder allows the brackets in this field only, and `scripts/model-policy.mjs` validates the keys
+- **Reasoning** — cycles `(unchanged)` / `auto` / the efforts the registry verifies for the selected harness *and* model. The vocabulary narrows model-first: a model's own `reasoning_efforts` wins, else its namespace's, else the harness's. Harnesses with no reasoning field (`cursor`) collapse the cycle and say why; a model that supports no effort (for example `claude-haiku-4-5`) keeps `auto`, since clearing an inherited effort is what the engine asks for in that case
+- **Dry Run** — defaults to on; previews changes before writing
+- **Refresh Integrity** — defaults to on; runs `npm run asset-integrity:write` after a successful apply
+- `[ Continue ]` shows the exact command to be run, then the output view streams the subprocess
+
+The builder reads that same registry to populate both pickers, so the values it offers are the values the script will accept. Everything entered here is still validated against the registry by `scripts/model-policy.mjs` before any file changes — an unknown model name or a reasoning effort the resolved model doesn't support is rejected up front, not discovered later as a provider-side failure. For `codex`, the builder accepts local Ollama models (`name:tag`) and OpenRouter models (`author/model`) in addition to OpenAI slugs, projecting the matching `model_provider` line automatically. See [`docs/model-policy-matrix.md`](../../docs/model-policy-matrix.md) for the full per-harness matrix.
+
+## Workflows
+
+The **Workflows** entry in the sidebar lists the executable workflows in `.claude/workflows/` — each one's name, invocation, description, when-to-use guidance, and per-phase model tiers — with a detail view per workflow.
+
+The TUI does not parse those JavaScript files. `scripts/generate-workflow-catalog.mjs` extracts each script's `meta` block into `catalog/workflows.json` (`npm run workflow-catalog:write`, checked in CI by `npm run validate:workflow-catalog`), and the TUI deserializes that generated file like every other catalog surface. This is the read-first principle from the Architecture section: parsing and validation live in the Node generator; the TUI displays.
+
+Display is read-only. The TUI never runs a workflow — that remains the harness's job.
 
 ## Supported Platforms
 

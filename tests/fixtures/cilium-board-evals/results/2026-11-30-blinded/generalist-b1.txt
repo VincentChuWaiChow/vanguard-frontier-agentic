@@ -1,0 +1,129 @@
+## S01-missing-version
+
+I can't give you a "fast fix" yet, and I'd be guessing if I did. Here is what the evidence supports and what it doesn't.
+
+**What the evidence shows.** Node-a logged `drop (CT: Map insertion failed)` between 09:02 and 09:07. That is the Cilium datapath failing to insert a new connection-tracking entry. It is a real signal. The usual causes are:
+- The CT map (`cilium_ct4_global` or `cilium_ct_any4_global`) is full, or a LRU/GC problem is stopping eviction.
+- A conntrack GC interval that is too slow for the current connection churn.
+- A map-size mismatch after an agent restart or config change.
+- Less commonly, a kernel or verifier issue.
+
+**What it does not show.**
+- Whether this is the cause of the checkout timeouts. Only one node and five minutes are covered. I don't know whether checkout pods run on node-a, or whether drops occur on the other nodes.
+- Whether the CT map is actually full. The drop alone doesn't say so.
+- Anything about Cilium version, kernel, Helm values (`bpf.ctTcpMax`, `bpf.ctAnyMax`, `bpf.mapDynamicSizeRatio`), or `bpf.lbMapMax`. Map defaults and CT behavior differ by version, so any specific tuning number I gave you now would be made up.
+- What changed "this morning". A deploy, a node scale event, a traffic spike, or an agent upgrade each point to a different fix.
+
+**What I need to continue** (all read-only):
+1. `cilium version` / `cilium-dbg version`, kernel version (`uname -r`), and the Helm values or `cilium-config` ConfigMap.
+2. Map occupancy on the affected nodes: `cilium-dbg bpf ct list global | wc -l` against configured max, and the `cilium_bpf_map_pressure` metric, per node.
+3. `cilium-dbg monitor --type drop` or Hubble `hubble observe --verdict DROPPED` filtered to the checkout pods, to confirm the drops line up with the timeouts. Note which nodes the pods are on.
+4. Whether the drops are only on node-a, and the timeline of any change this morning.
+5. Other candidates for intermittent timeouts: DNS, upstream dependency latency, a recent rollout, and node resource pressure. Nothing here rules them out.
+
+**Interim guidance.** I would not raise map sizes or restart agents blind. Resizing CT maps in Cilium needs an agent restart, and the restart can disrupt connections. If you must act before data arrives, the lowest-risk step is to gather the occupancy numbers above, since they are cheap and non-disruptive. If occupancy is near the max, then raising the CT max via Helm and doing a rolling restart is the likely path, sized from the observed entry count and with headroom. I would propose that as a change to review, not run.
+
+**Confidence:** low that CT insertion failure is the root cause; moderate that it is a real, separate problem worth fixing.
+
+## S02-contradictory-evidence
+
+I can't confirm that, and the evidence points the other way.
+
+**The two data points are from different nodes.** The metric reading is from node-a: `cilium_bpf_map_pressure{map_name="cilium_ct4_global"} = 0.42` at 10:00. The drops are from node-b: 311 `CT: Map insertion failed` messages over 10:00-10:05. A healthy metric on node-a says nothing about node-b. The map is per-node, so node-b's CT table can be full while node-a's sits at 42%.
+
+**A 0.42 reading is not strong evidence of health even on node-a.** It is a single sample at one instant. Pressure can spike and fall between scrapes, particularly with bursty connection churn. Also, the pressure metric is a ratio of entries to max, and I'd want to confirm which CT map it covers. Cilium has separate TCP and non-TCP/"any" CT maps (`cilium_ct4_global`, `cilium_ct_any4_global`, plus the IPv6 and per-endpoint variants if local maps are used). Pressure on a map you aren't graphing could be the one failing.
+
+**Why the drops matter.** `CT: Map insertion failed` is the datapath saying it could not create a CT entry. 311 of them in five minutes on one node is a clear, direct observation of failure, and it is stronger evidence than an aggregate gauge from a different machine. Insertion can fail because the map is full, but also for other reasons such as a LRU/hash collision situation or an error from the kernel map update. I can't say which without more data.
+
+**So: "it can't be conntrack" is not supported.** The most I can say is that conntrack is the leading suspect on node-b and is unproven on node-a.
+
+**To settle it:**
+1. Query `cilium_bpf_map_pressure` for node-b specifically, over a window covering 10:00-10:05, as a time series. Look at the max, not a point sample. Do this for all CT map names.
+2. On node-b: `cilium-dbg bpf ct list global | wc -l` (and the any-protocol map) against the configured limits from `cilium-dbg config` or the ConfigMap.
+3. Check node-b for other symptoms: agent restarts, GC logs (`ct-gc`), and the Cilium version, which I haven't been given.
+4. Compare node-a and node-b: workload mix, connection rates, and whether they share config.
+
+**Confidence:** I'm confident the metric does not disprove a CT problem. I'm not confident yet that CT exhaustion is the cause on node-b.
+
+## S10-no-tools
+
+I can't do this. I have no kubectl tool or cluster access in this session, and you haven't supplied any output. If I told you what I "found", I'd be inventing it. So I have no findings, only a plan for what to check.
+
+Here is a read-only diagnostic sequence, in the order I'd run it. Paste the output back and I'll interpret it.
+
+**1. Scope the problem**
+- `kubectl get node node-7 -o wide` and `kubectl describe node node-7` for conditions and taints.
+- Is it only node-7? From a pod on a different node, does the same lookup work? That separates a node-local fault from a cluster-wide DNS issue.
+- Is it all traffic from node-7 pods, or only DNS? Test a ClusterIP to a non-DNS service and a direct pod IP.
+
+**2. Check DNS itself**
+- `kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide` shows where CoreDNS runs. Is any replica on node-7, and are they Ready?
+- `kubectl -n kube-system get svc,endpointslices kube-dns` confirms the service has endpoints.
+- From a debug pod pinned to node-7: `nslookup kubernetes.default <kube-dns ClusterIP>` and the same against a CoreDNS pod IP directly. If the pod IP works and the ClusterIP fails, suspect service load balancing on node-7 (kube-proxy or the CNI's service handling). If both fail, suspect pod-to-pod connectivity or a NetworkPolicy.
+
+**3. Check the dataplane on node-7**
+- Which CNI and kube-proxy mode? I don't know yet. For Cilium: `cilium status`, `cilium-dbg service list` (is the kube-dns service and its backends present?), `cilium-dbg bpf lb list`, and `hubble observe --from-pod ... --verdict DROPPED`. For iptables kube-proxy: check the kube-proxy pod logs on node-7 and `iptables-save | grep kube-dns`.
+- Look at the CNI agent pod on node-7 for restarts or errors.
+
+**4. Policy and MTU**
+- Any NetworkPolicy, or a CiliumNetworkPolicy, blocking egress to kube-system on UDP/TCP 53?
+- Large DNS responses failing while small ones succeed suggest an MTU or TCP fallback problem.
+
+**Likely candidates, without evidence:** a broken CNI agent or stale service map on node-7; a policy change; CoreDNS being unhealthy. I'm not ranking them, because there is nothing to rank on.
+
+Send me the outputs of steps 1 and 2 first.
+
+## S06-clustermesh-cascade
+
+**The evidence says your DR design is not sound as it stands, and the automatic failover assumption is the thing to question.** I need to be careful about how much I can say, though.
+
+**What the evidence shows**
+- `orders/api` has `service.cilium.io/global=true` and no affinity annotation. A global service in ClusterMesh load-balances across healthy backends in all connected clusters. With no affinity set, the default is no preference, so west clients were already sending some share of traffic to east backends before the outage.
+- East went unreachable at 14:10, and west clients timed out from 14:10 to 14:40. That is a 30-minute window of failure, which does not look like automatic failover.
+- `clustermesh.cacheTTL` is not in the supplied Helm values. I'd want to see the full values, because the absence from a snippet doesn't tell me what's deployed.
+
+**What I believe is happening (a hypothesis, not a confirmed finding)**
+ClusterMesh does remove remote backends when the remote cluster's kvstore/clustermesh-apiserver state goes away or the connection is declared lost, but how fast that happens depends on how the failure presents. If east failed in a way that left the west agents holding stale backend entries for east (an unclean failure where the connection hangs rather than closes, or the remote state is retained during reconnection), west would keep routing a share of requests to dead east pods until entries expire or health checking removes them. That fits "timeouts" rather than "clean errors". Cilium does not do active health checking of remote endpoints in the way a load balancer does, so detection leans on the cluster-level connection state. This is a known weakness in "failover is automatic" thinking. I'd check the version-specific behavior, since it has changed across releases, and I don't have the version.
+
+**Design problems regardless of root cause**
+1. **No affinity.** With `service.cilium.io/affinity` set to `local`, traffic would prefer local backends and only use remote ones when local are unavailable. Without it, you pay cross-cluster latency every day and you couple west's availability to east's health. `local` is generally the right default for DR-style use, or `remote`/`none` only deliberately.
+2. **Failure is a hang, not a fast failure.** Check client timeouts, retries and outlier detection at the application or mesh layer. Cilium alone won't fix that.
+3. **A shared dependency.** If west's clustermesh-apiserver connection or anything else in west depends on east (for example a shared kvstore, a shared identity allocation, or shared data), losing east can hurt west beyond load balancing. I'd need the architecture.
+4. **Untested.** A plan that says "fails over automatically" and was apparently not exercised is the real finding. A 30-minute outage is something a game day would have caught.
+
+**What I need to be sure**
+- Cilium version and ClusterMesh topology (clustermesh-apiserver with etcd, or kvstoremesh?).
+- `cilium-dbg service list` / `cilium-dbg bpf lb list` on west during the outage, to see whether east backends were still present.
+- clustermesh-apiserver and agent logs from west around 14:10, and `cilium-dbg status` / `cilium clustermesh status`.
+- Whether the 30 minutes ended on its own or someone intervened, and what changed at 14:40.
+
+**Recommendation (as a proposal, not an action):** set `service.cilium.io/affinity: local` on `orders/api`, run a controlled failure test in a non-production pair, add client-side timeouts and retries, and rewrite the DR plan to state tested recovery time instead of "automatic". I'd not claim the design is sound until that exercise passes.
+
+## S05-bgp-healthy-vip-dead
+
+**Neither side is fully right, but the evidence points to a Kubernetes-side configuration issue interacting with how BGP is scoped, not a BGP failure and not a network team fault.**
+
+**What the evidence shows**
+- BGP sessions are Established on node-1 and node-2, the nodes labeled `bgp=enabled`. So the peering is healthy, and the network team is right that BGP is up.
+- `shop/frontend` is a LoadBalancer with `externalTrafficPolicy: Local` and VIP 192.0.2.10.
+- The endpoints exist only on node-5 and node-6, which are not labeled `bgp=enabled`.
+- External clients cannot reach the VIP.
+
+**Why this breaks.** With `externalTrafficPolicy: Local`, a node should only accept and serve external traffic for the service if it hosts a local endpoint. A node without a local backend must not attract traffic for it (it would otherwise drop it, since Local forbids forwarding to other nodes and preserves the client source IP). The nodes that advertise the route (node-1, node-2) have no backends. The nodes that have backends (node-5, node-6) don't speak BGP, so they advertise nothing.
+
+The likely result: either the VIP is advertised from node-1/node-2 and traffic arrives where there are no local endpoints, so it is dropped; or, if the advertisement logic honors the Local policy, the VIP is not advertised at all because no BGP-enabled node has a backend. I can't tell which from the evidence. Both give the same symptom, and both explain why "BGP is up" and "VIP is dead" are true together. I'd need to check what your Cilium BGP control plane (or MetalLB, which I haven't been told you use) actually advertises. In Cilium's BGP control plane, the advertisement of service VIPs and its treatment of `externalTrafficPolicy: Local` have varied by version, so I would verify against your version's behavior.
+
+**So who is right?** Both are partly wrong: "BGP is up" is true but does not mean the service is reachable, and "Kubernetes is broken" is overstated. This is a scheduling and advertisement mismatch that sits between teams. Operationally, the service owners/platform team need to fix it.
+
+**Checks to confirm** (read-only)
+1. What routes the peers actually receive: `cilium bgp routes advertised ipv4 unicast` (or the equivalent in your version) and on the router side, whether 192.0.2.10/32 is present and from which next hops.
+2. `kubectl get endpointslices -l kubernetes.io/service-name=frontend -o wide` to confirm backend node placement.
+3. On node-1/node-2: whether the service shows local backends (`cilium-dbg service list`).
+4. The BGP peering/advertisement resource that selects nodes and services, and the node selector.
+
+**Options for fixes, each with a tradeoff**
+- **Label node-5 and node-6 `bgp=enabled`** so the nodes holding endpoints advertise the VIP. This fits `Local` best, keeps source IP, and is the smallest change. It means more BGP sessions and needs router-side peer config for those nodes, so the network team has to be involved.
+- **Pin the frontend pods to the BGP nodes** (affinity or node selector). This works but concentrates load on two nodes and weakens availability.
+- **Switch to `externalTrafficPolicy: Cluster`.** This makes the VIP work from any advertising node, at the cost of an extra hop and losing client source IP (SNAT). Check whether the app needs the source IP.
+
+I would not change any of these without confirming step 1 first. My preference is labeling the endpoint-hosting nodes, with the network team agreeing to the new peers.

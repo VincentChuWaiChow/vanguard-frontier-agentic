@@ -10,6 +10,28 @@ function cleanBody(body) {
     .trim() || undefined;
 }
 
+// Conventional-commit type -> human section. A custom writerOpts.transform
+// replaces the preset's own transform, so we reproduce its responsibilities
+// here: map types to sections, drop hidden types, set the short hash, and
+// normalize the breaking-change note title.
+const RELEASE_SECTIONS = {
+  feat: "✨ Features",
+  fix: "🐛 Bug Fixes",
+  security: "🔒 Security",
+  perf: "⚡ Performance",
+  refactor: "♻️ Refactor",
+  docs: "📚 Documentation",
+  build: "📦 Build & Dependencies",
+  revert: "⏪ Reverts",
+};
+
+// Render order for the grouped sections (breaking changes are note groups and
+// always render first via the preset's main template).
+const SECTION_ORDER = [
+  ...Object.values(RELEASE_SECTIONS),
+  "🔧 Other Changes",
+];
+
 module.exports = {
   branches: [
     "master",
@@ -42,7 +64,7 @@ module.exports = {
             { type: "perf", section: "⚡ Performance" },
             { type: "refactor", section: "♻️ Refactor" },
             { type: "docs", section: "📚 Documentation" },
-            { type: "build", section: "📦 Build" },
+            { type: "build", section: "📦 Build & Dependencies" },
             { type: "revert", section: "⏪ Reverts" },
             { type: "test", hidden: true },
             { type: "ci", hidden: true },
@@ -50,20 +72,79 @@ module.exports = {
             { type: "style", hidden: true },
           ],
         },
+        // conventional-changelog-writer@9 (required by the conventionalcommits
+        // preset from v10) takes render functions, not Handlebars strings. The
+        // preset's main template joins header, note groups, commit groups and
+        // footer with blank lines, and its list() adds the "* " bullet and
+        // indents a commit's body lines beneath it — so none of these partials
+        // carries its own bullet or surrounding blank lines.
         writerOpts: {
-          headerPartial:
-            "## 🛡️ v{{version}} — *Provenance, Policy, Portability* &mdash; {{date}}\n\n" +
-            "> _Multi-cloud agent marketplace · `AWS` · `Azure` · `OCI` · `Terraform`_\n" +
-            ">\n" +
-            "> Built for operators on the cloud frontier — least privilege, live evidence, safe rollback paths.\n\n",
-          commitPartial:
-            "*{{#if scope}} **{{scope}}:**{{~/if}} {{subject}}{{#if shortHash}} ({{shortHash}}){{/if}}\n" +
-            "{{#if body}}\n{{body}}\n{{/if}}\n",
-          // conventional-changelog-writer v8 freezes the commit object,
-          // so mutating fields directly throws "Cannot modify immutable
-          // object". Return a shallow copy with the cleaned body instead.
+          // Enterprise-style header: versioned title + release-type banner.
+          // The conventionalcommits preset renders the "⚠ BREAKING CHANGES"
+          // block immediately after this, so a major release leads with the
+          // migration-critical information.
+          headerPartial: (context) =>
+            `## 🛡️ v${context.version} — *Provenance · Policy · Portability*\n` +
+            `${context.date ? `_Released ${context.date}_` : ""}\n\n` +
+            "> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._\n" +
+            "> Least privilege, live evidence, safe rollback paths.\n\n" +
+            (context.isPatch
+              ? "**Release type:** Maintenance & hardening."
+              : "**Release type:** New capabilities — review the sections below before upgrading."),
+          // Deterministic commit line with a linked short hash.
+          commitPartial: (context, commit) =>
+            `${commit.scope ? `**${commit.scope}:** ` : ""}${commit.subject || ""}` +
+            (commit.shortHash
+              ? ` ([\`${commit.shortHash}\`](${
+                  context.host
+                    ? `${context.host}/${context.owner}/${context.repository}/commit/${commit.hash}`
+                    : "#"
+                }))`
+              : "") +
+            (commit.body ? `\n${commit.body}` : ""),
+          // Enterprise footer: install path, supply-chain provenance, and a
+          // deterministic full-changelog compare link.
+          footerPartial: (context) =>
+            "---\n\n" +
+            "### 📥 Install\n" +
+            `\`\`\`bash\nnpm install @raishin/vanguard-frontier-agentic@${context.version}\n\`\`\`\n\n` +
+            "### 🔐 Supply-chain provenance\n" +
+            "Every release ships a build attestation (SLSA provenance) and an SBOM. " +
+            "Verify the tag with `gh attestation verify` before installing." +
+            (context.previousTag
+              ? "\n\n**Full changelog:** " +
+                `${context.host}/${context.owner}/${context.repository}/compare/${context.previousTag}...${context.currentTag}`
+              : ""),
+          // Deterministic section ordering (note groups / breaking changes
+          // render first regardless).
+          commitGroupsSort(a, b) {
+            return SECTION_ORDER.indexOf(a.title) - SECTION_ORDER.indexOf(b.title);
+          },
+          commitsSort: ["scope", "subject"],
+          // conventional-changelog-writer v9 passes a read-only commit and
+          // merges the returned object over it as a patch, so we return only
+          // the fields we change. We also assume the preset's transform
+          // duties: map type -> section, drop hidden types (unless they carry
+          // a breaking-change note), set the short hash, and title the note
+          // group. Returning a falsy value drops the commit from the notes.
           transform(commit) {
-            return { ...commit, body: cleanBody(commit.body) };
+            // Normalize the note title to the plural form; the preset's main
+            // template already prepends the "⚠" warning sign to the heading.
+            const notes = commit.notes.map((note) => ({
+              ...note,
+              title: "BREAKING CHANGES",
+            }));
+            const section = RELEASE_SECTIONS[commit.type];
+            if (!section && notes.length === 0) return false;
+            return {
+              notes,
+              type: section || "🔧 Other Changes",
+              shortHash:
+                typeof commit.hash === "string"
+                  ? commit.hash.substring(0, 7)
+                  : commit.shortHash,
+              body: cleanBody(commit.body),
+            };
           },
         },
       },
@@ -96,6 +177,14 @@ module.exports = {
       {
         successComment: false,
         failComment: false,
+        // Custom, branded GitHub Release title (lodash template). Defaults to
+        // the tag (`v3.0.0`); we lead with the shield + theme for a polished
+        // release page while keeping the version front-and-center.
+        releaseNameTemplate:
+          "🛡️ v<%= nextRelease.version %> — Provenance · Policy · Portability",
+        // Link prior releases on the release page and label shipped work.
+        addReleases: "bottom",
+        releasedLabels: ["released"],
       },
     ],
     [

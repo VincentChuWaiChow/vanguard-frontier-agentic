@@ -1,6 +1,6 @@
 # `powers/` — Kiro Powers
 
-This directory holds **39 Kiro Powers** for `vanguard-frontier-agentic`, one
+This directory holds **46 Kiro Powers** for `vanguard-frontier-agentic`, one
 per cloud/platform/IaC provider. Each Power is a directory containing a
 `POWER.md` file with strict-5 frontmatter and steering content.
 
@@ -11,6 +11,7 @@ powers/
 ├── vanguard-accounting/POWER.md
 ├── vanguard-alibaba/POWER.md
 ├── vanguard-argocd/POWER.md
+├── vanguard-atlassian/POWER.md
 ├── vanguard-aws/POWER.md
 ├── vanguard-azure/POWER.md
 ├── vanguard-backstage/POWER.md
@@ -22,6 +23,7 @@ powers/
 ├── vanguard-falco/POWER.md
 ├── vanguard-finance/POWER.md
 ├── vanguard-fluxcd/POWER.md
+├── vanguard-frontend/POWER.md
 ├── vanguard-gcp/POWER.md
 ├── vanguard-generic/POWER.md
 ├── vanguard-hetzner/POWER.md
@@ -29,6 +31,8 @@ powers/
 ├── vanguard-huawei/POWER.md
 ├── vanguard-ionos/POWER.md
 ├── vanguard-istio/POWER.md
+├── vanguard-java/POWER.md
+├── vanguard-kotlin/POWER.md
 ├── vanguard-kubernetes/POWER.md
 ├── vanguard-kyverno/POWER.md
 ├── vanguard-legal/POWER.md
@@ -40,13 +44,16 @@ powers/
 ├── vanguard-oci/POWER.md
 ├── vanguard-opentelemetry/POWER.md
 ├── vanguard-ovhcloud/POWER.md
+├── vanguard-php/POWER.md
 ├── vanguard-prometheus/POWER.md
+├── vanguard-python/POWER.md
 ├── vanguard-salesforce/POWER.md
 ├── vanguard-sap/POWER.md
 ├── vanguard-scaleway/POWER.md
 ├── vanguard-sigstore/POWER.md
 ├── vanguard-snowflake/POWER.md
-└── vanguard-terraform/POWER.md
+├── vanguard-terraform/POWER.md
+└── vanguard-typescript/POWER.md
 ```
 
 Each `POWER.md` declares:
@@ -67,7 +74,7 @@ need via the Kiro UI:
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/Raishin/vanguard-frontier-agentic
+git clone https://github.com/VincentChuWaiChow/vanguard-frontier-agentic
 cd vanguard-frontier-agentic
 ```
 
@@ -83,7 +90,7 @@ cd vanguard-frontier-agentic
 ## How to update
 
 ```bash
-# Regenerate the 39 Powers from catalog/agents.json + per-provider config:
+# Regenerate the 46 Powers from catalog/agents.json + per-provider config:
 npm run kiro-powers:write
 
 # Then verify everything is in sync:

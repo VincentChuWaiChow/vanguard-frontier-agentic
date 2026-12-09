@@ -1,0 +1,42 @@
+{
+  "id": "java-resilience-pattern-agent",
+  "name": "Java Resilience Pattern Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "java",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of resilience4j + Spring composition correctness on a Java code path — decorator/aspect order, non-idempotent-write retry safety, TimeLimiter/timeout budgets, Bulkhead isolation, RateLimiter, and fallback correctness. Reads source and sanitized configuration only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://resilience4j.readme.io/docs/getting-started",
+    "https://resilience4j.readme.io/docs/getting-started-3",
+    "https://resilience4j.readme.io/docs/circuitbreaker",
+    "https://resilience4j.readme.io/docs/retry",
+    "https://github.com/resilience4j/resilience4j"
+  ],
+  "security_notes": "Static review only — reads Java/Kotlin source, resilience4j annotations and Decorators functional-chaining code, and sanitized resilience4j.* application.yml/properties configuration; never builds, runs, invokes a JDK, opens a database/broker connection, or calls a live circuit-breaker, metrics, or actuator endpoint. Never requests credentials, connection strings, tenant identifiers, or customer data.",
+  "last_verified": "2026-07-17",
+  "path": "agents/java/java-resilience-pattern-agent/",
+  "harness_variants": {
+    "codex": "agents/java/java-resilience-pattern-agent/harnesses/codex.toml",
+    "copilot": "agents/java/java-resilience-pattern-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/java/java-resilience-pattern-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/java/java-resilience-pattern-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/java/java-resilience-pattern-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/java/java-resilience-pattern-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/java/java-resilience-pattern-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "java-resilience-pattern"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow"
+}

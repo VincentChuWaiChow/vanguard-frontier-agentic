@@ -1312,7 +1312,7 @@ def agent_md(agent):
     body = harness_body(agent)
     return f"""---
 metadata:
-  author: "github: Raishin"
+  author: "github: VincentChuWaiChow"
   version: "0.1.0"
 ---
 
@@ -1336,7 +1336,26 @@ metadata:
 """
 
 
+def codex_policy_default_lines(policy_path) -> list:
+    """First-generation Codex model lines from the policy's `all`-scope codex rule.
+
+    catalog/model-policy.json is the source of truth (npm run model-policy:apply rewrites these
+    lines anyway); reading it keeps a freshly generated adapter from pinning a stale model.
+    `auto` or an absent field emits nothing, matching what model-policy:apply leaves for auto.
+    """
+    with open(policy_path, encoding="utf-8") as fh:
+        rules = json.load(fh)["rules"]
+    rule = next((r for r in rules if r.get("scope") == "all" and r.get("harness") == "codex"), {})
+    lines = []
+    for key, toml_key in (("model", "model"), ("reasoning_effort", "model_reasoning_effort")):
+        value = rule.get(key)
+        if value and value != "auto":
+            lines.append(f'{toml_key} = "{value}"')
+    return lines
+
+
 def codex_toml(agent):
+    codex_model_lines = "".join(f"{line}\n" for line in codex_policy_default_lines(os.path.join(ROOT, "catalog", "model-policy.json")))
     rules = "\n".join([
         "- Load and follow the bound OCI skill first; do not drift into generic cloud advice.",
         "- This role is for repos or sessions that may be connected to live OCI credentials, CLI profiles, or real environments.",
@@ -1348,9 +1367,7 @@ def codex_toml(agent):
     ])
     return f"""name = "{agent['id']}_agent"
 description = "Specialized subagent for {agent['id']}. {agent['summary']}"
-model = "gpt-5.4"
-model_reasoning_effort = "high"
-sandbox_mode = "workspace-write"
+{codex_model_lines}sandbox_mode = "workspace-write"
 
 developer_instructions = \"\"\"
 Load and follow the bound `{agent['id']}` skill first. This agent exists only for that guarded live-OCI role; do not drift into generic cloud advice.
@@ -1371,7 +1388,7 @@ path = "skills/oci/{agent['id']}/SKILL.md"
 enabled = true
 
 [metadata]
-author = "github: Raishin"
+author = "github: VincentChuWaiChow"
 """
 
 
@@ -1394,7 +1411,7 @@ def metadata_json(agent):
         "security_notes": agent["security_notes"],
         "last_verified": DATE,
         "path": f"agents/oci/{agent['id']}-agent",
-        "author": "github: Raishin",
+        "author": "github: VincentChuWaiChow",
         "version": "0.1.0",
     }, indent=2) + "\n"
 
@@ -1405,7 +1422,7 @@ def skill_md(agent):
 name: {agent['id']}
 description: {agent['skill_desc']}
 metadata:
-  author: "github: Raishin"
+  author: "github: VincentChuWaiChow"
   version: "0.1.0"
 ---
 
@@ -1464,7 +1481,7 @@ def skill_metadata_json(agent):
         "security_notes": agent["security_notes"],
         "last_verified": DATE,
         "path": f"skills/oci/{agent['id']}",
-        "author": "github: Raishin",
+        "author": "github: VincentChuWaiChow",
         "version": "0.1.0",
     }, indent=2) + "\n"
 
@@ -1490,7 +1507,8 @@ def build():
 
         write(os.path.join(hdir, "claude-code.agent.md"), f"---\nname: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
         write(os.path.join(hdir, "cursor.agent.md"), f"---\nname: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
-        write(os.path.join(hdir, "gemini.agent.md"), f"---\nname: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
+        # Gemini CLI requires a slug `name`; see gemini_harness in gen_python_agents.py.
+        write(os.path.join(hdir, "gemini.agent.md"), f"---\nname: \"{aid}-agent\"\ndisplay_name: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
         write(os.path.join(hdir, "kiro-ide.agent.md"), f"---\nname: \"{ag['name']}\"\ndescription: \"{ag['summary']}\"\n---\n\n{body}\n")
         write(os.path.join(hdir, "copilot.agent.md"), HARNESS_TEMPLATE_COPILOT.format(name=ag["name"], summary=ag["summary"], body=body))
         write(os.path.join(hdir, "codex.toml"), codex_toml(ag))

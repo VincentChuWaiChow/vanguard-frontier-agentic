@@ -1,6 +1,6 @@
 name: vfa-tui CI
 
-# Pre-release GATE for the vfa-tui crate. Runs on PRs and on develop pushes.
+# Pre-release GATE for the vfa-tui crate. Runs on PRs and on master and develop pushes.
 # Proves the crate is releasable — formatting, lints, tests, license/advisory
 # scans, and a publish dry-run — WITHOUT publishing anything (no registry token,
 # no upload). Real stable releases happen only on master via vfa-tui-release.yml
@@ -12,25 +12,33 @@ on:
     paths:
       - 'tools/vfa-tui/**'
       - 'scripts/**'
-      - 'schemas/**'
-      - 'catalog/**'
       - 'package.json'
       - 'tests/export-plan.test.mjs'
       - 'tests/fixtures/export-plan/**'
       - 'tests/gpui-ci-contracts.test.mjs'
       - '.github/workflows/vfa-tui-ci.yml'
+      # The TUI deserialises catalog/*.json with strict, closed enums (e.g.
+      # models::provider::Provider).  A catalog- or schema-only change can
+      # therefore break `cargo test` without touching tools/vfa-tui, so those
+      # paths must trigger this gate too.
+      - 'catalog/**'
+      - 'schemas/**'
   push:
-    branches: [develop]
+    # Both release branches: master (stable) and develop (alpha, per
+    # .releaserc.js). This once listened on develop alone, so the gate never ran
+    # on a default-branch push; dropping develop instead would let a push there
+    # reach the alpha channel ungated.
+    branches: [master, develop]
     paths:
       - 'tools/vfa-tui/**'
       - 'scripts/**'
-      - 'schemas/**'
-      - 'catalog/**'
       - 'package.json'
       - 'tests/export-plan.test.mjs'
       - 'tests/fixtures/export-plan/**'
       - 'tests/gpui-ci-contracts.test.mjs'
       - '.github/workflows/vfa-tui-ci.yml'
+      - 'catalog/**'
+      - 'schemas/**'
 
 permissions:
   contents: read
@@ -50,7 +58,7 @@ jobs:
       run:
         working-directory: tools/vfa-tui
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -59,7 +67,7 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/vfa-tui
 
@@ -79,7 +87,7 @@ jobs:
       # so `defaults.run.working-directory` does NOT apply — manifest-path must
       # be repo-root-relative, not relative to tools/vfa-tui.
       - name: License, advisory, ban, and source check (cargo deny)
-        uses: EmbarkStudios/cargo-deny-action@8a45e1c7c9a95dfae3276e89a553705e40ae45a2 # v2.0.20
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: tools/vfa-tui/Cargo.toml
           log-level: warn

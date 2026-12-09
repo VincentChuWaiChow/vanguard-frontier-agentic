@@ -75,6 +75,7 @@ impl Fixture {
             report_types: vec![ReportType::Summary],
             format: OutputFormat::Json,
             workspace_filter: None,
+            allow_empty_policy: false,
             producer: ReportProducer {
                 name: "runtime-bridge-fixture".into(),
                 version: "fixture-owned-version".into(),
@@ -98,7 +99,7 @@ impl Fixture {
 
 fn normalized(mut payload: Value) -> Value {
     let timestamp = payload["timestamp"].as_str().expect("observed report time");
-    chrono::DateTime::parse_from_rfc3339(timestamp).unwrap();
+    time::OffsetDateTime::parse(timestamp, &time::format_description::well_known::Rfc3339).unwrap();
     payload["timestamp"] = json!("<observed-time>");
     payload
 }
