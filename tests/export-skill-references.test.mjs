@@ -132,6 +132,30 @@ for (const platform of ["cursor", "kiro"]) {
   }
 }
 
+// A --provider export ships no other provider's skill, so a declared companion from another
+// provider is left out; the exporter must name it, never drop it silently.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vfa-skillref-"));
+  try {
+    const run = (provider) => spawnSync(
+      process.execPath,
+      [exporter, "--platform", "cursor", "--provider", provider, "--repo", dir, "--dry-run"],
+      { encoding: "utf8", cwd: dir },
+    );
+    const scoped = run("kubernetes");
+    assert.equal(scoped.status, 0, scoped.stderr);
+    assert.match(scoped.stderr, /--provider kubernetes leaves out \d+ declared companion skill/);
+    assert.match(scoped.stderr, /kubernetes-live-network-policy-guard-agent -> cilium-network-policy-review \(cilium\)/);
+    assert.doesNotMatch(scoped.stdout, /export skill: cilium-/, "provider scope leaked a rival skill");
+    const own = run("cilium");
+    assert.equal(own.status, 0, own.stderr);
+    assert.doesNotMatch(own.stderr, /leaves out/, "a board whose companions are its own was warned");
+    console.log("PASS  --provider: cross-provider companions are named, not bundled");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // Unit: only a bundled skill under its own provider is rewritten.
 {
   const bundled = new Map([["a", "skills/p/a"]]);

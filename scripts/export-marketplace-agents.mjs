@@ -476,6 +476,9 @@ function resolveCompanionSkills(selectedAgents, skillsByName, role, includeAll, 
     }
   }
   const orphans = [];
+  // Declared companions the provider gate keeps out: the agent names them, but a
+  // provider-scoped export ships no rival-provider skill, so they are reported instead.
+  const outOfScope = [];
   for (const agent of selectedAgents) {
     // Prefer explicit companion_skills if declared (even if empty — that means intentional no-pair)
     if (Array.isArray(agent.companion_skills)) {
@@ -488,6 +491,8 @@ function resolveCompanionSkills(selectedAgents, skillsByName, role, includeAll, 
         // otherwise --provider would export agents without their required protocols.
         if (meta && (!selectedProvider || meta.provider === selectedProvider || meta.provider === "shared" || meta.provider === "generic")) {
           skillNames.add(skillId);
+        } else if (meta) {
+          outOfScope.push(`${agent.id} -> ${skillId} (${meta.provider})`);
         }
       }
       // companion_skills: [] is intentional no-pair — do NOT count as orphan
@@ -504,7 +509,18 @@ function resolveCompanionSkills(selectedAgents, skillsByName, role, includeAll, 
       orphans.push(agent.id);
     }
   }
-  return { skillNames: [...skillNames].sort(), orphans };
+  return { skillNames: [...skillNames].sort(), orphans, outOfScope: outOfScope.sort() };
+}
+
+/** Name each declared companion a provider-scoped export leaves out, so it is not silent. */
+function reportOutOfScope(skillPlan, provider) {
+  if (!skillPlan || skillPlan.outOfScope.length === 0) return;
+  process.stderr.write(
+    `[vfa] Warning: --provider ${provider} leaves out ${skillPlan.outOfScope.length} declared ` +
+    `companion skill(s) from other providers; those agents still name them and cannot load ` +
+    `them. Export the agents with --agents to bundle them:\n` +
+    skillPlan.outOfScope.map((entry) => `  ${entry}\n`).join("")
+  );
 }
 
 function copyFile(source, destination, force, targetRoot, metadata) {
@@ -923,6 +939,8 @@ function main() {
       );
     }
   }
+
+  reportOutOfScope(skillPlan, args.provider);
 
   if (args.dryRun) {
     for (const agent of selectedAgents) {

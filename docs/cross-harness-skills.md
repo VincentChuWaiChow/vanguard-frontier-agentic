@@ -6,7 +6,8 @@ Last reviewed: 2026-05-05. Cursor and Kiro re-checked 2026-12-09.
 > Current official docs, retrieved through Context7, say otherwise: both load `SKILL.md`
 > folders (see their sections below). Since 2026-12-09 the exporter ships skills to both
 > (`.cursor/skills/` and `.kiro/skills/`) and points every exported agent at the installed
-> skill. The rest of this document records the 2026-05-05 assessment as written.
+> skill, except a companion from another provider in a `--provider` export, which it names
+> on stderr. The rest of this document records the 2026-05-05 assessment as written.
 
 ## Purpose
 

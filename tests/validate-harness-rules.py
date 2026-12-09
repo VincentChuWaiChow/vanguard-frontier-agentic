@@ -588,22 +588,34 @@ def generator_problems(source: str) -> list[str]:
 def generators_off_base(repo: Path = REPO, errors: list | None = None) -> dict[str, list[str]]:
     """HR-BASE: board generators that render adapters or grants outside the shared base.
 
-    A Python script is read through the AST. Any other script cannot import the Python
-    base, so one that names an adapter file is checked for a grant literal only, in its
-    text and with string escapes such as \\n read as newlines; review must ask why it
-    writes adapters at all.
+    A script that names an adapter file, or imports the base and so names its files
+    through adapter(h).file, is a board generator. A Python script is read through the
+    AST; one that imports the base but names no adapter file writes none of its own, so
+    only a grant literal counts against it. A non-Python script cannot import the base,
+    so one that names an adapter file is checked for a grant literal only, in its text
+    and with string escapes such as \\n read as newlines; review must ask why it writes
+    adapters at all. A script that is not UTF-8 is an HR-PARSE error, never skipped.
     """
     out: dict[str, list[str]] = {}
     scripts = repo / "scripts"
     for path in sorted(p for p in scripts.rglob("*") if p.is_file()):
-        if path.relative_to(scripts).parts[0] == "lib":
+        parts = path.relative_to(scripts).parts
+        # scripts/lib holds the base itself; __pycache__ holds Python's compiled output.
+        if parts[0] == "lib" or "__pycache__" in parts:
             continue
         rel = path.relative_to(repo).as_posix()
         try:
             source = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
+        except UnicodeDecodeError as exc:
+            # A script that is not UTF-8 cannot be scanned, so it is not let through.
+            if errors is not None:
+                errors.append(f"HR-PARSE {rel}: not UTF-8 ({exc.reason}); a generator "
+                              "under scripts/ is scanned as UTF-8")
             continue
-        if not any(f in source for f in ADAPTER_FILES):
+        # A generator on the base names its files through adapter(h).file, so importing
+        # the base makes it a board generator as surely as spelling an adapter file name.
+        names_file = any(f in source for f in ADAPTER_FILES)
+        if not names_file and "harness_base" not in source:
             continue
         if path.suffix != ".py":
             if GRANT_LITERAL.search(source) or GRANT_LITERAL.search(
@@ -616,6 +628,10 @@ def generators_off_base(repo: Path = REPO, errors: list | None = None) -> dict[s
             if errors is not None:
                 errors.append(f"HR-PARSE {rel}: {exc}")
             continue
+        if not names_file:
+            # It uses the base without writing an adapter of its own (a doc block, say):
+            # only a grant it spells itself is drift.
+            problems = [p for p in problems if p == "grant:literal"]
         if problems:
             out[rel] = problems
     return out
@@ -781,9 +797,16 @@ def collect(repo: Path = REPO) -> dict:
                           f"{tier!r}; a maestro is {STATIC!r}")
         if maestro:
             bodies = {f: body for f, (_data, body) in adapters.items()}
-            if (adir / "AGENT.md").is_file():
+            if not (adir / "AGENT.md").is_file():
+                errors.append(f"HR-DISPATCH {rel_dir}/AGENT.md: missing; a maestro's "
+                              "AGENT.md carries the dispatch-plan sentence")
+            else:
+                # The sentence counts in the body only, as it does in every adapter: a
+                # frontmatter value is metadata, not an instruction the agent follows.
                 try:
-                    bodies["AGENT.md"] = read_text(adir / "AGENT.md")
+                    text = read_text(adir / "AGENT.md")
+                    bodies["AGENT.md"] = (split_frontmatter(text)[1]
+                                          if text.startswith("---") else text)
                 except ParseError as exc:
                     errors.append(f"HR-PARSE {rel_dir}/AGENT.md: {exc}")
             for f, body in sorted(bodies.items()):

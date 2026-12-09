@@ -76,6 +76,7 @@ class Synthetic(unittest.TestCase):
             shutil.copy(ROOT / rel, self.repo / rel)
 
     def agent(self, agent_id: str, tier="static-review", skills=("s",), **overrides):
+        """A synthetic agent; a maestro also gets an AGENT.md whose body carries the plan."""
         adir = self.repo / "agents" / "p" / agent_id
         shutil.rmtree(adir, ignore_errors=True)
         (adir / "harnesses").mkdir(parents=True)
@@ -90,6 +91,8 @@ class Synthetic(unittest.TestCase):
         (adir / "metadata.json").write_text(json.dumps(data))
         for fname, text in files.items():
             (adir / "harnesses" / fname).write_text(text)
+        if agent_id.endswith("-maestro-agent"):
+            (adir / "AGENT.md").write_text(f"---\nname: {agent_id}\n---\n\n# P\n\n{PLAN}\n")
         return adir
 
     def skill(self, rel: str, lines: int):
@@ -327,6 +330,15 @@ class DispatchAndSkill(Synthetic):
         self.assertFails("HR-DISPATCH agents/p/p-maestro-agent/AGENT.md")
         (adir / "AGENT.md").write_text(f"# P\n\n{PLAN}\n")
         self.assertEqual(self.errors(), [])
+        # The sentence counts in AGENT.md's body only, as in every adapter.
+        (adir / "AGENT.md").write_text(f"---\ndescription: {json.dumps(PLAN)}\n---\n\n"
+                                       "# P\n\nI dispatch.\n")
+        self.assertFails("HR-DISPATCH agents/p/p-maestro-agent/AGENT.md: carries no "
+                         "dispatch-plan sentence")
+        # A maestro without an AGENT.md fails rather than skipping the check.
+        (adir / "AGENT.md").unlink()
+        self.assertFails("HR-DISPATCH agents/p/p-maestro-agent/AGENT.md: missing")
+        (adir / "AGENT.md").write_text(f"# P\n\n{PLAN}\n")
         # A non-maestro needs no plan sentence.
         self.agent("ok-agent")
         self.assertEqual(self.errors(), [])
@@ -425,6 +437,34 @@ class GeneratorBase(Synthetic):
                          {"scripts/gen_x_agents.py": ["base:not-imported", "base:not-rendering",
                                                      "grant:literal"]})
         self.generator("gen_x_agents.py", ON_BASE)
+        self.assertEqual(self.errors(), [])
+
+    def test_a_generator_on_the_base_is_scanned_without_naming_a_file(self):
+        # It names its files through adapter(h).file, so importing the base is what makes
+        # it a board generator; a grant it spells after render() is still drift.
+        on_base = ("from harness_base import adapter\n"
+                   "def render(h, spec):\n    a = adapter(h)\n    return a.file, a.render(spec)\n")
+        self.generator("gen_x_board.py", on_base)
+        self.assertEqual(self.errors(), [])
+        self.generator("gen_x_board.py", on_base + 'EXTRA = "---\\ntools: Read, Bash\\n---"\n')
+        self.assertEqual(VHR.collect(self.repo)["generator_base"],
+                         {"scripts/gen_x_board.py": ["grant:literal"]})
+        # A script that uses the base for something other than adapters (a doc block)
+        # writes none of its own, so only a grant literal counts against it.
+        self.generator("gen_x_board.py", "import harness_base\nprint(harness_base.BASE)\n")
+        self.assertEqual(self.errors(), [])
+
+    def test_a_script_that_is_not_utf8_is_an_error_and_pycache_is_skipped(self):
+        path = self.repo / "scripts" / "gen_x_agents.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9\n" + HAND_ROLLED.encode())
+        errs = VHR.compare(VHR.collect(self.repo), EMPTY)
+        self.assertTrue(any(e.startswith("HR-PARSE scripts/gen_x_agents.py: not UTF-8")
+                            for e in errs), errs)
+        path.unlink()
+        cache = self.repo / "scripts" / "__pycache__" / "gen_x_agents.cpython-313.pyc"
+        cache.parent.mkdir(parents=True)
+        cache.write_bytes(b"\xe9\x00claude-code.agent.md")
         self.assertEqual(self.errors(), [])
 
     def test_an_unused_import_or_a_docstring_does_not_count(self):
