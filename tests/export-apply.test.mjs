@@ -534,7 +534,9 @@ test("an artifact rendered past the source limit can be inspected and re-exporte
   const first = env.preview(args);
   assertSuccess(env.run(["--apply-plan", env.planFile]), first, expected);
   const destination = path.join(env.target, ".codex/agents/alpha-agent.toml");
-  assert.ok(fs.statSync(destination).size > limit, "the exporter's own output exceeds the source limit");
+  // Read the output rather than stat it: the test rewrites this path below, and a stat-then-write
+  // pair on one path is what CodeQL's js/file-system-race query flags.
+  assert.ok(fs.readFileSync(destination).length > limit, "the exporter's own output exceeds the source limit");
   // Without --force the existing output is a conflict, not a size refusal.
   const blocked = env.run([...args, "--repo", env.target, "--plan-json"]);
   assert.equal(blocked.status, 1, blocked.stderr);

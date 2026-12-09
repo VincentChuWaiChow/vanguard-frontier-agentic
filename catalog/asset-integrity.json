@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "6a81a61568a9032f014ee9acf193a1e0a9f73d40a634040ebc439ae1cd435faf",
+      "aggregate_sha256": "f994cbc77654db42eeb0bd18a7cc1301bcad4c299f370b9c9d55ad4c969f61cc",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39996,8 +39996,8 @@
         },
         {
           "path": "tests/export-apply.test.mjs",
-          "sha256": "60b25a94b5052ea1b231d14b8176c0915af4372604e961f81d1ddf6f722e7d4f",
-          "bytes": 31474
+          "sha256": "a3bfd3c71c40af77559702cc6305caf953f39f79892545f03d9edf2eb716a4c9",
+          "bytes": 31651
         },
         {
           "path": "tests/export-plan.test.mjs",
@@ -54329,5 +54329,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "93cf7da507be950ef1c20e2e0bd27c5615d8f3df57921c13e6d838b78b233b99"
+  "aggregate_sha256": "50afed274046af5a627c09d92d97772e1f9be907401f16276b51410808fd3564"
 }
