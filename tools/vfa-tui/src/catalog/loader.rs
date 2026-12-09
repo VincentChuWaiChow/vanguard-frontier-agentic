@@ -135,9 +135,11 @@ fn read_catalog_file_with_limit(path: &std::path::Path, max_size: u64) -> Result
     String::from_utf8(bytes).map_err(|_| not_utf8(path))
 }
 
-/// `CatalogNotFound` only when nothing exists at `path`. A file that is present
-/// but unusable keeps its cause (non-regular file, permission or I/O error) as
-/// `CatalogParse`, so a report never calls an existing file missing.
+/// `CatalogNotFound` only when nothing resolves at `path` (nothing there, or a
+/// dangling symbolic link, which the optional collections treat as absent). A
+/// file that is present but unusable keeps its cause (non-regular file,
+/// permission or I/O error) as `CatalogParse`, so a report never calls an
+/// existing file missing.
 fn catalog_io_error(path: &Path, what: &str, error: std::io::Error) -> TuiError {
     if error.kind() == std::io::ErrorKind::NotFound {
         TuiError::CatalogNotFound {
@@ -160,8 +162,64 @@ pub(crate) fn not_utf8(path: &Path) -> TuiError {
     }
 }
 
+/// Reader errors embed the raw path; mods errors have always been sanitized
+/// before they reach a terminal, whichever reader produced them.
+pub(crate) fn sanitized_mod_error(error: TuiError) -> TuiError {
+    match error {
+        TuiError::CatalogParse {
+            path,
+            offset,
+            detail,
+        } => TuiError::CatalogParse {
+            path: sanitize_catalog_string(&path),
+            offset,
+            detail: sanitize_catalog_string(&detail),
+        },
+        TuiError::CatalogNotFound { path } => TuiError::CatalogNotFound {
+            path: sanitize_catalog_string(&path),
+        },
+        other => other,
+    }
+}
+
+/// A conflicting file lease makes an O_NONBLOCK open fail with EWOULDBLOCK
+/// after starting the lease break, where a blocking open waited for it
+/// (fcntl(2), "Leases"). Retry on a fixed schedule until the kernel's default
+/// lease-break-time (45 s) has passed; the bound is a sum of sleeps, not a
+/// clock reading.
+const LEASE_RETRY_LIMIT: std::time::Duration = std::time::Duration::from_secs(46);
+
+/// Opens `path` once for reading without blocking on a FIFO, so every later
+/// check runs on the handle that is read, not on a second lookup by path.
+fn open_catalog_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let mut waited = std::time::Duration::ZERO;
+    let mut delay = std::time::Duration::from_millis(10);
+    loop {
+        match options.open(path) {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::WouldBlock && waited < LEASE_RETRY_LIMIT =>
+            {
+                std::thread::sleep(delay);
+                waited += delay;
+                delay = (delay * 2).min(std::time::Duration::from_millis(500));
+            }
+            result => return result,
+        }
+    }
+}
+
 fn read_catalog_bytes_with_limit(path: &Path, max_size: u64) -> Result<Vec<u8>, TuiError> {
-    let metadata = std::fs::metadata(path)
+    let file =
+        open_catalog_file(path).map_err(|error| catalog_io_error(path, "could not open", error))?;
+    let metadata = file
+        .metadata()
         .map_err(|error| catalog_io_error(path, "could not inspect", error))?;
     if !metadata.is_file() {
         return Err(TuiError::CatalogParse {
@@ -181,8 +239,6 @@ fn read_catalog_bytes_with_limit(path: &Path, max_size: u64) -> Result<Vec<u8>, 
             ),
         });
     }
-    let file = std::fs::File::open(path)
-        .map_err(|error| catalog_io_error(path, "could not open", error))?;
     let mut bytes = Vec::new();
     file.take(max_size.saturating_add(1))
         .read_to_end(&mut bytes)

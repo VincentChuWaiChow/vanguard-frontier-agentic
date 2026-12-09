@@ -147,14 +147,16 @@ impl CatalogStore {
         );
         load_errors.extend(errs);
 
-        // Optional collections are absent only when nothing exists at the name.
-        // Anything present there, symlinks and FIFOs included, goes through
+        // Optional collections are absent only when nothing resolves at the
+        // name: nothing there, or a dangling symbolic link, which reads nothing
+        // and which the public `loader::load_*` functions also treat as absent.
+        // Anything else, live symlinks and FIFOs included, goes through
         // `reader`, so a caller's checks (Desktop refuses links, non-regular
         // files and oversize input) cover them, and their hashes are computed
         // from the bytes that were parsed rather than from a second read.
         let absent = |name: &str| {
             matches!(
-                std::fs::symlink_metadata(catalog_dir.join(name)),
+                std::fs::metadata(catalog_dir.join(name)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound
             )
         };
@@ -198,6 +200,7 @@ impl CatalogStore {
         if !absent("mods.json") {
             match std::path::absolute(&mods_path) {
                 Ok(path) => match reader(&path)
+                    .map_err(loader::sanitized_mod_error)
                     .and_then(|bytes| loader::parse_mods_snapshot(&path, &bytes))
                 {
                     Ok(mut snapshot) => {
@@ -266,12 +269,13 @@ impl CatalogStore {
         if path.file_name().and_then(|name| name.to_str()) == Some("mods.json") {
             return self.reload_mods(path);
         }
-        // Read raw bytes for hashing, fall back gracefully on I/O error
-        let bytes = match std::fs::read(path) {
+        // The same checked reader as a full load: a FIFO, an oversized or
+        // non-regular file is refused instead of blocking the event loop.
+        let bytes = match loader::read_catalog_bytes(path) {
             Ok(b) => b,
             Err(e) => {
                 return ReloadOutcome::RetainedPrevious {
-                    error: format!("could not read {}: {}", path.display(), e),
+                    error: e.to_string(),
                 };
             }
         };
@@ -660,8 +664,11 @@ impl CatalogStore {
                 }
             }
         };
-        match loader::read_mods_snapshot(&path) {
-            Ok(Some(mut snapshot)) => {
+        match loader::read_catalog_bytes(&path)
+            .map_err(loader::sanitized_mod_error)
+            .and_then(|bytes| loader::parse_mods_snapshot(&path, &bytes))
+        {
+            Ok(mut snapshot) => {
                 if self.content_hashes.get(&path) == Some(&snapshot.content_hash) {
                     return ReloadOutcome::Unchanged;
                 }
@@ -674,12 +681,6 @@ impl CatalogStore {
                     catalog: "mods".to_string(),
                 }
             }
-            Ok(None) => ReloadOutcome::RetainedPrevious {
-                error: TuiError::CatalogNotFound {
-                    path: path.display().to_string(),
-                }
-                .to_string(),
-            },
             Err(error) => ReloadOutcome::RetainedPrevious {
                 error: error.to_string(),
             },
@@ -1067,6 +1068,84 @@ mod tests {
         assert_eq!(store.mod_count(), 0);
         assert_eq!(store.content_hashes[&path], sha256_hex(b"[]"));
         assert!(matches!(store.reload_file(&path), ReloadOutcome::Unchanged));
+    }
+
+    const OPTIONAL: [&str; 4] = [
+        "mods.json",
+        "workflows.json",
+        "model-assignments.json",
+        "model-registry.json",
+    ];
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_symlinks_at_optional_names_are_absent_like_the_public_loaders() {
+        let dir = mods_workspace();
+        for name in OPTIONAL {
+            let link = dir.path().join("catalog").join(name);
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(dir.path().join("deleted-target.json"), &link).unwrap();
+        }
+        let store = CatalogStore::load(dir.path());
+        assert!(store.load_errors.is_empty(), "{:?}", store.load_errors);
+        assert!(store.workflows.is_none() && store.model_registry.is_none());
+        assert!(store.model_assignments.is_none() && store.mods.is_empty());
+        assert!(loader::load_workflows(dir.path()).1.is_empty());
+        assert!(loader::load_mods(dir.path()).1.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hot_reload_refuses_a_fifo_instead_of_blocking_the_event_loop() {
+        for name in OPTIONAL.into_iter().chain(["agents.json"]) {
+            let dir = mods_workspace();
+            let mut store = CatalogStore::load(dir.path());
+            let path = dir.path().join("catalog").join(name);
+            let _ = std::fs::remove_file(&path);
+            let fifo = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+            // SAFETY: a valid NUL-terminated path and a plain mode; no other state.
+            assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                let outcome = store.reload_file(&path);
+                let _ = sender.send(outcome);
+                drop(dir);
+            });
+            let outcome = receiver
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap_or_else(|_| panic!("a FIFO at catalog/{name} blocked reload_file"));
+            worker.join().unwrap();
+            assert!(
+                matches!(&outcome, ReloadOutcome::RetainedPrevious { error } if error.contains("not a regular file")),
+                "{name}: {outcome:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn mods_reader_errors_are_sanitized_like_every_other_mods_error() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("ws\u{1b}]0;title\u{7}");
+        std::fs::create_dir_all(root.join("catalog/mods.json")).unwrap();
+        let store = CatalogStore::load(&root);
+        let rendered = store
+            .load_errors
+            .iter()
+            .map(ToString::to_string)
+            .find(|error| error.contains("mods.json"))
+            .expect("an unreadable mods.json is reported");
+        assert!(rendered.contains("not a regular file"), "{rendered}");
+        assert!(
+            !rendered.chars().any(|c| c == '\u{1b}' || c == '\u{7}'),
+            "{rendered:?}"
+        );
+        let mut store = store;
+        let outcome = store.reload_file(&root.join("catalog/mods.json"));
+        assert!(
+            matches!(&outcome, ReloadOutcome::RetainedPrevious { error } if !error.contains('\u{1b}')),
+            "{outcome:?}"
+        );
     }
 
     #[test]
