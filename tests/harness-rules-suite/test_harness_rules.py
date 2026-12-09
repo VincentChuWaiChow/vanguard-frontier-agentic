@@ -376,6 +376,39 @@ class GeneratorBase(Synthetic):
         self.assertEqual(sorted(VHR.collect(self.repo)["generator_base"]),
                          ["scripts/boards/build_x.py"])
 
+    def test_rendering_is_resolved_through_the_import_binding(self):
+        cases = {
+            "alias": ("from harness_base import adapter as render_for\n"
+                      'OUT = "codex.toml"\nrender_for("codex")\n', []),
+            "module alias": ('import harness_base as hb\nOUT = "codex.toml"\n'
+                             'hb.adapter("codex")\n', []),
+            "shadowed": ("from harness_base import BASE\ndef adapter(h):\n    return h\n"
+                         'OUT = "codex.toml"\nadapter("codex")\n', ["base:not-rendering"]),
+            "foreign attribute": ('import harness_base\nimport other\nOUT = "codex.toml"\n'
+                                  'other.adapter("codex")\n', ["base:not-rendering"]),
+        }
+        for name, (text, want) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(VHR.generator_problems(text), want)
+
+    def test_every_grant_spelling_is_a_literal(self):
+        head = 'import harness_base\nharness_base.adapter("x")\nOUT = "cursor.agent.md"\n'
+        for name, line in {
+                "yaml bool case": 'T = "---\\nreadonly: True\\n---"\n',
+                "json key": 'T = \'{\\n  "tools": ["read"]\\n}\'\n',
+                "space before colon": 'T = "tools : Read"\n',
+                "dict key": 'T = {"tools": ["Read", "Bash"]}\n',
+                "keyword": "T = dict(readonly=True)\n"}.items():
+            with self.subTest(name):
+                self.assertEqual(VHR.generator_problems(head + line), ["grant:literal"])
+
+    def test_a_javascript_script_that_names_an_adapter_is_checked_for_grants(self):
+        self.generator("gen_x.mjs", 'const f = "claude-code.agent.md";\n'
+                                    "const t = `---\ntools: Read, Bash\n---`;\n")
+        self.generator("names_only.mjs", 'const f = "claude-code.agent.md";\n')
+        self.assertEqual(VHR.collect(self.repo)["generator_base"],
+                         {"scripts/gen_x.mjs": ["grant:literal"]})
+
     def test_debt_is_per_problem_and_only_for_the_seeded_generators(self):
         seeded = sorted(VHR.HR_BASE_SEED)[0]
         self.generator(seeded.removeprefix("scripts/"), "import harness_base\n" + HAND_ROLLED)
@@ -511,6 +544,54 @@ class BaseResolution(unittest.TestCase):
             self.resolve(bad)
 
 
+class BaseShape(unittest.TestCase):
+    """A malformed profile is a ProfileError (a clean HR-PROFILE line), never a traceback."""
+
+    def load(self, edit):
+        data = json.loads((ROOT / PROFILE_FILES[0]).read_text())
+        edit(data)
+        tmp = Path(tempfile.mkdtemp(prefix="harness-shape-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        path = tmp / "profiles.json"
+        path.write_text(json.dumps(data))
+        return HB.load_profiles(path)
+
+    def test_shape_errors_are_profile_errors(self):
+        cases = {
+            "base is missing forbidden_keys": lambda d: d["base"].pop("forbidden_keys"),
+            "base is missing missing_skill_sentence": lambda d: d["base"].pop("missing_skill_sentence"),
+            "grant.check must be a non-empty string": lambda d: d["harnesses"]["cursor"]["grant"].update(
+                check=["bool_true"]),
+            "skill_export.status must be a non-empty string": lambda d: d["harnesses"]["cursor"]["skill_export"]
+            .update(status=["shipped"]),
+            "field must be a non-empty string": lambda d: d["harnesses"]["codex"]["grant"]
+            .update(field=5),
+            "notice must be a non-empty string": lambda d: d["harnesses"]["cursor"]
+            ["skill_export"].update(notice=""),
+            "cannot render a bool_true grant": lambda d: d["harnesses"]["cursor"]["adapter"]
+            .update(format="json"),
+            "renderer writes markdown": lambda d: d["harnesses"]["gemini"]["adapter"]
+            .update(format="json"),
+        }
+        for needle, edit in cases.items():
+            with self.subTest(needle):
+                with self.assertRaisesRegex(HB.ProfileError, re.escape(needle)):
+                    self.load(edit)
+
+    def test_the_schema_agrees_on_empty_strings_and_format(self):
+        schema = json.loads((ROOT / "schemas" / "harness-profiles.schema.json").read_text())
+        import jsonschema
+        validator = jsonschema.Draft202012Validator(schema)
+        for name, edit in {
+                "empty notice": lambda h: h["cursor"]["skill_export"].update(notice=""),
+                "empty dir": lambda h: h["gemini"]["skill_export"].update(dir=""),
+                "json bool grant": lambda h: h["cursor"]["adapter"].update(format="json")}.items():
+            with self.subTest(name):
+                data = json.loads((ROOT / PROFILE_FILES[0]).read_text())
+                edit(data["harnesses"])
+                self.assertTrue(list(validator.iter_errors(data)), name)
+
+
 class ExporterLoader(unittest.TestCase):
     def test_the_node_loader_refuses_a_profile_it_cannot_export(self):
         data = json.loads((ROOT / PROFILE_FILES[0]).read_text())
@@ -526,6 +607,26 @@ class ExporterLoader(unittest.TestCase):
                              capture_output=True, text=True)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("skill_export.notice is required", run.stderr)
+
+
+class ExporterComposite(unittest.TestCase):
+    def test_a_composite_whose_members_disagree_is_refused(self):
+        data = json.loads((ROOT / PROFILE_FILES[0]).read_text())
+        data["harnesses"]["kiro-cli"]["skill_export"] = {"status": "shipped",
+                                                         "dir": ".kiro/skills"}
+        tmp = Path(tempfile.mkdtemp(prefix="harness-js-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bad = tmp / "profiles.json"
+        bad.write_text(json.dumps(data))
+        lib = (ROOT / "scripts" / "lib" / "harness-profiles.mjs").as_uri()
+        for fn in ("exportPlatforms", "skillExportDirs", "skillExportNotices"):
+            with self.subTest(fn):
+                script = (f'import {{loadHarnessProfiles, {fn}}} from "{lib}";'
+                          f'{fn}(loadHarnessProfiles({json.dumps(str(bad))}));')
+                run = subprocess.run(["node", "--input-type=module", "-e", script],
+                                     capture_output=True, text=True)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("composite platform kiro", run.stderr)
 
 
 class RuleSync(unittest.TestCase):

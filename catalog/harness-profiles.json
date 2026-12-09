@@ -2,7 +2,6 @@
   "$schema": "../schemas/harness-profiles.schema.json",
   "version": 1,
   "base": {
-    "summary": "What every harness inherits. A harness entry extends this base and states only what differs.",
     "missing_skill_sentence": "If that skill is not installed in this workspace (some harness exports ship the agent without its companion skill), say so and stop: never substitute a review from memory.",
     "forbidden_keys": [
       "hooks",
@@ -84,7 +83,7 @@
     },
     "copilot": {
       "adapter": {"file": "copilot.agent.md", "format": "markdown", "variant_keys": ["copilot"], "export_dir": ".github/agents", "export_ext": ".agent.md"},
-      "grant": {"check": "external", "field": "tools", "style": "quoted-list", "static_review": ["read", "search", "search/codebase"], "checked_by": "tests/validate-agent-tool-tiers.py"},
+      "grant": {"check": "external", "field": "tools", "style": "list", "static_review": ["read", "search", "search/codebase"], "checked_by": "tests/validate-agent-tool-tiers.py"},
       "skill_export": {"status": "shipped", "dir": ".github/skills"},
       "facts": []
     }

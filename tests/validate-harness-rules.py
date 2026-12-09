@@ -72,6 +72,24 @@ SKILL_ROOTS = ("skills", ".claude/skills", "plugins", "templates")
 MAX_SKILL_LINES = 70
 STATIC = "static-review"
 
+
+def profile_schema_errors(repo: Path = REPO) -> list[str]:
+    """HR-PROFILE: catalog/harness-profiles.json against its schema. Never baselined."""
+    import jsonschema  # tests/requirements-ci.txt
+
+    schema = json.loads((repo / "schemas" / "harness-profiles.schema.json").read_text())
+    data = json.loads((repo / "catalog" / "harness-profiles.json").read_text())
+    validator = jsonschema.Draft202012Validator(schema)
+    return [f"HR-PROFILE catalog/harness-profiles.json: {'/'.join(map(str, e.absolute_path))}"
+            f": {e.message}" for e in sorted(validator.iter_errors(data), key=str)]
+
+
+# The schema runs before the base loads, so a malformed profile fails as HR-PROFILE lines,
+# never as a traceback from the resolver or the doc renderer.
+if __name__ == "__main__" and (_SCHEMA_ERRORS := profile_schema_errors()):
+    sys.exit("FAIL: harness rules (docs/harness-authoring-rules.md)\n"
+             + "\n".join(f"  {e}" for e in _SCHEMA_ERRORS))
+
 sys.path.insert(0, str(REPO / "scripts" / "lib"))
 try:
     from harness_base import (BASE, PROFILES, by_file, doc_block_problem,  # noqa: E402
@@ -164,7 +182,11 @@ RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
 # or docstring satisfies nothing. Detection is by name: a generator that assembles an
 # adapter file name from pieces escapes it, which review must catch.
 ADAPTER_FILES = tuple(PROFILE_BY_FILE)
-GRANT_LITERAL = re.compile(r"(?m)^\s*(?:readonly:\s*true|shell_tool\s*=\s*false|tools:)")
+# A grant spelled by hand: a YAML/TOML/JSON line in any letter case (`readonly: True`,
+# `"tools": [...]`, `tools :`), or a dict literal or keyword naming a grant field.
+GRANT_LITERAL = re.compile(
+    r'(?im)^\s*(?:"?readonly"?\s*:\s*true\b|"?shell_tool"?\s*=\s*false\b|"?tools"?\s*:)')
+GRANT_KEYS = frozenset({"tools", "readonly", "shell_tool"})
 # The generators that predated HR-BASE, seeded with the rule. The baseline may only hold a
 # subset: a new generator starts on the base, so its debt can never be baselined.
 HR_BASE_SEED = frozenset({
@@ -280,15 +302,30 @@ def tool_list(tools):
     return None
 
 
-def profile_schema_errors(repo: Path = REPO) -> list[str]:
-    """HR-PROFILE: catalog/harness-profiles.json against its schema. Never baselined."""
-    import jsonschema  # tests/requirements-ci.txt
+def _base_bindings(tree: ast.Module) -> tuple[set[str], set[str]]:
+    """Names bound to harness_base.adapter, and names bound to the harness_base module."""
+    funcs, modules = set(), set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ImportFrom) and n.module and n.module.split(".")[-1] == "harness_base":
+            funcs |= {a.asname or a.name for a in n.names if a.name == "adapter"}
+        elif isinstance(n, ast.ImportFrom):
+            modules |= {a.asname or a.name for a in n.names if a.name == "harness_base"}
+        elif isinstance(n, ast.Import):
+            modules |= {a.asname or a.name for a in n.names if a.name == "harness_base"}
+    # A name the generator rebinds itself (def, class, assignment) is not the base's.
+    rebound = {n.name for n in ast.walk(tree)
+               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    rebound |= {t.id for n in ast.walk(tree) if isinstance(n, (ast.Assign, ast.AnnAssign))
+                for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
+                if isinstance(t, ast.Name)}
+    return funcs - rebound, modules - rebound
 
-    schema = json.loads((repo / "schemas" / "harness-profiles.schema.json").read_text())
-    data = json.loads((repo / "catalog" / "harness-profiles.json").read_text())
-    validator = jsonschema.Draft202012Validator(schema)
-    return [f"HR-PROFILE catalog/harness-profiles.json: {'/'.join(map(str, e.absolute_path))}"
-            f": {e.message}" for e in sorted(validator.iter_errors(data), key=str)]
+
+def _grant_key(node: ast.AST) -> bool:
+    """A dict literal or keyword that spells a grant field (built, then dumped)."""
+    if isinstance(node, ast.Dict):
+        return any(isinstance(k, ast.Constant) and k.value in GRANT_KEYS for k in node.keys)
+    return isinstance(node, ast.keyword) and node.arg in GRANT_KEYS
 
 
 def generator_problems(source: str) -> list[str]:
@@ -296,31 +333,41 @@ def generator_problems(source: str) -> list[str]:
     with warnings.catch_warnings():  # a legacy generator's own escape warnings are noise
         warnings.simplefilter("ignore", SyntaxWarning)
         tree = ast.parse(source)
-    imported = any(
-        (isinstance(n, ast.ImportFrom) and n.module == "harness_base")
-        or (isinstance(n, ast.Import) and any(a.name == "harness_base" for a in n.names))
+    funcs, modules = _base_bindings(tree)
+    imported = bool(funcs or modules) or any(
+        isinstance(n, ast.ImportFrom) and n.module and n.module.split(".")[-1] == "harness_base"
         for n in ast.walk(tree))
     renders = any(
         isinstance(n, ast.Call) and (
-            (isinstance(n.func, ast.Name) and n.func.id == "adapter")
-            or (isinstance(n.func, ast.Attribute) and n.func.attr == "adapter"))
+            (isinstance(n.func, ast.Name) and n.func.id in funcs)
+            or (isinstance(n.func, ast.Attribute) and n.func.attr == "adapter"
+                and isinstance(n.func.value, ast.Name) and n.func.value.id in modules))
         for n in ast.walk(tree))
-    literal = any(isinstance(n, ast.Constant) and isinstance(n.value, str)
-                  and GRANT_LITERAL.search(n.value) for n in ast.walk(tree))
+    literal = any((isinstance(n, ast.Constant) and isinstance(n.value, str)
+                   and GRANT_LITERAL.search(n.value)) or _grant_key(n) for n in ast.walk(tree))
     return ([] if imported else ["base:not-imported"]) + \
         ([] if renders else ["base:not-rendering"]) + (["grant:literal"] if literal else [])
 
 
 def generators_off_base(repo: Path = REPO, errors: list | None = None) -> dict[str, list[str]]:
-    """HR-BASE: board generators that render adapters or grants outside the shared base."""
+    """HR-BASE: board generators that render adapters or grants outside the shared base.
+
+    Python generators are read through the AST. A JavaScript script cannot import the
+    Python base, so one that names an adapter file is checked textually for a grant literal
+    only; if it writes adapters at all, review must ask why it is not a Python generator.
+    """
     out: dict[str, list[str]] = {}
     scripts = repo / "scripts"
-    for path in sorted(scripts.rglob("*.py")):
+    for path in sorted(p for p in scripts.rglob("*") if p.suffix in (".py", ".mjs", ".js")):
         if path.relative_to(scripts).parts[0] == "lib":
             continue
         rel = path.relative_to(repo).as_posix()
         source = path.read_text(encoding="utf-8")
         if not any(f in source for f in ADAPTER_FILES):
+            continue
+        if path.suffix != ".py":
+            if GRANT_LITERAL.search(source):
+                out[rel] = ["grant:literal"]
             continue
         try:
             problems = generator_problems(source)

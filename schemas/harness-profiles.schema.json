@@ -21,14 +21,10 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "summary",
         "missing_skill_sentence",
         "forbidden_keys"
       ],
       "properties": {
-        "summary": {
-          "type": "string"
-        },
         "missing_skill_sentence": {
           "type": "string",
           "minLength": 20
@@ -121,13 +117,13 @@
               ]
             },
             "field": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "style": {
               "enum": [
                 "csv",
-                "list",
-                "quoted-list"
+                "list"
               ]
             },
             "read_only_allowlist": {
@@ -138,7 +134,8 @@
               "minItems": 1
             },
             "checked_by": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           },
           "allOf": [
@@ -219,13 +216,16 @@
               ]
             },
             "dir": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "native_dir": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "notice": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           },
           "allOf": [
@@ -317,7 +317,94 @@
             ]
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "grant"
+            ],
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "json"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "grant": {
+                "properties": {
+                  "check": {
+                    "const": "tool_list"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "grant"
+            ],
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "toml"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "grant": {
+                "properties": {
+                  "check": {
+                    "const": "toml_feature_false"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "grant"
+            ],
+            "properties": {
+              "adapter": {
+                "properties": {
+                  "format": {
+                    "const": "markdown"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "grant": {
+                "properties": {
+                  "check": {
+                    "enum": [
+                      "tool_list",
+                      "bool_true",
+                      "external"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

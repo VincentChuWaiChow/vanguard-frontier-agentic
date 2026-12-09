@@ -62,36 +62,56 @@ function requireExportFields(name, profile) {
   }
 }
 
-/** Export platforms: one per harness, plus `kiro`, which writes both Kiro adapters. */
-export function exportPlatforms(profiles, composites = { kiro: ["kiro-ide", "kiro-cli"] }) {
+// A composite platform writes several harnesses' adapters in one export. It can bundle
+// companion skills only one way, so its members must agree on skill export exactly; a
+// composite whose members disagree is refused instead of exporting one member's adapter
+// without the skill its fail-closed sentence was dropped for.
+export const COMPOSITES = { kiro: ["kiro-ide", "kiro-cli"] };
+
+function compositeSkillExport(profiles, name, members) {
+  const [first, ...rest] = members.map((h) => JSON.stringify(profiles[h].skill_export));
+  if (rest.some((s) => s !== first)) {
+    throw new Error(`catalog/harness-profiles.json: composite platform ${name} (${members.join(", ")}) needs one skill_export for every member`);
+  }
+  return profiles[members[0]].skill_export;
+}
+
+/** Export platforms: one per harness, plus each composite, which writes all its members. */
+export function exportPlatforms(profiles, composites = COMPOSITES) {
   const variant = (h) => [h, profiles[h].adapter.export_dir, profiles[h].adapter.export_ext];
   const out = {};
   for (const h of Object.keys(profiles)) out[h] = { variants: [variant(h)] };
   for (const [name, members] of Object.entries(composites)) {
+    compositeSkillExport(profiles, name, members);
     out[name] = { variants: members.map(variant) };
   }
   return out;
 }
 
-/** Destination skill directory per harness whose skill export ships. */
-export function skillExportDirs(profiles) {
-  return Object.fromEntries(
+/** Destination skill directory per platform whose skill export ships. */
+export function skillExportDirs(profiles, composites = COMPOSITES) {
+  const out = Object.fromEntries(
     Object.entries(profiles)
       .filter(([, p]) => p.skill_export.status === "shipped")
       .map(([h, p]) => [h, p.skill_export.dir]),
   );
+  for (const [name, members] of Object.entries(composites)) {
+    const exp = compositeSkillExport(profiles, name, members);
+    if (exp.status === "shipped") out[name] = exp.dir;
+  }
+  return out;
 }
 
-/** Notice per harness whose skill export is not implemented (a composite inherits). */
-export function skillExportNotices(profiles, composites = { kiro: ["kiro-ide", "kiro-cli"] }) {
+/** Notice per platform whose skill export is not implemented. */
+export function skillExportNotices(profiles, composites = COMPOSITES) {
   const out = Object.fromEntries(
     Object.entries(profiles)
       .filter(([, p]) => p.skill_export.status === "not-implemented")
       .map(([h, p]) => [h, p.skill_export.notice]),
   );
   for (const [name, members] of Object.entries(composites)) {
-    const notices = [...new Set(members.map((h) => out[h]).filter(Boolean))];
-    if (notices.length === 1) out[name] = notices[0];
+    const exp = compositeSkillExport(profiles, name, members);
+    if (exp.status === "not-implemented") out[name] = exp.notice;
   }
   return out;
 }

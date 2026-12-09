@@ -47,6 +47,12 @@ GRANT_REQUIRES = {
     "external": ("field", "style", "static_review", "checked_by"),
 }
 SKILL_EXPORT_REQUIRES = {"shipped": ("dir",), "not-implemented": ("native_dir", "notice")}
+BASE_REQUIRES = ("missing_skill_sentence", "forbidden_keys")
+# Required keys whose value is a list of names; every other required key is a non-empty string.
+LIST_KEYS = frozenset({"variant_keys", "read_only_allowlist", "static_review", "forbidden_keys"})
+# The grant checks each adapter format's renderer can draw.
+FORMAT_CHECKS = {"markdown": ("tool_list", "bool_true", "external"), "json": ("tool_list",),
+                 "toml": ("toml_feature_false",)}
 TOML_FEATURE = re.compile(r"^([a-z_]+)\.([a-z_]+)$")
 
 
@@ -64,6 +70,13 @@ def _require(name: str, part: str, data: object, keys) -> None:
     missing = [k for k in keys if k not in data]
     if missing:
         raise ProfileError(f"{name}: {part} is missing {', '.join(missing)}")
+    for k in keys:
+        value = data[k]
+        ok = (isinstance(value, list) and all(isinstance(i, str) and i for i in value)
+              if k in LIST_KEYS else isinstance(value, str) and value != "")
+        if not ok:
+            kind = "a list of names" if k in LIST_KEYS else "a non-empty string"
+            raise ProfileError(f"{name}: {part}.{k} must be {kind}")
 
 
 def _check(name: str, merged: dict) -> None:
@@ -73,6 +86,11 @@ def _check(name: str, merged: dict) -> None:
     if grant["check"] not in GRANT_REQUIRES:
         raise ProfileError(f"{name}: unknown grant check {grant['check']!r}")
     _require(name, f"grant ({grant['check']})", grant, GRANT_REQUIRES[grant["check"]])
+    fmt = merged["adapter"]["format"]
+    if grant["check"] not in FORMAT_CHECKS.get(fmt, ()):
+        raise ProfileError(f"{name}: a {fmt!r} adapter cannot render a {grant['check']} grant")
+    if name in _CLASSES and fmt != "markdown":
+        raise ProfileError(f"{name}: its renderer writes markdown, not {fmt!r}")
     if grant["check"] == "toml_feature_false":
         toml_feature(grant["field"])
     if "static_review" in grant and not grant["static_review"]:
@@ -116,11 +134,16 @@ def _resolve(base: dict, harnesses: dict) -> dict:
 def load_profiles(path: Path = PROFILES_PATH) -> tuple[dict, dict]:
     """Return (base, resolved harness profiles keyed by harness name)."""
     raw = json.loads(path.read_text(encoding="utf-8"))
-    return raw["base"], _resolve(raw["base"], raw["harnesses"])
+    if not isinstance(raw, dict) or not isinstance(raw.get("harnesses"), dict):
+        raise ProfileError("the file must hold a base and a harnesses object")
+    _require("catalog/harness-profiles.json", "base", raw.get("base"), BASE_REQUIRES)
+    try:
+        return raw["base"], _resolve(raw["base"], raw["harnesses"])
+    except (KeyError, TypeError, AttributeError) as exc:  # a shape the checks above missed
+        raise ProfileError(f"does not match schemas/harness-profiles.schema.json ({exc!r})") \
+            from exc
 
 
-BASE, PROFILES = load_profiles()
-MISSING_SKILL_SENTENCE = BASE["missing_skill_sentence"]
 
 
 def by_file() -> dict[str, dict]:
@@ -236,6 +259,10 @@ class CodexAdapter(HarnessAdapter):
 
 _CLASSES = {"gemini": GeminiAdapter, "copilot": CopilotAdapter}
 _BY_FORMAT = {"markdown": MarkdownAdapter, "json": JsonAdapter, "toml": CodexAdapter}
+
+# Loaded at import, after the renderers, so _check can see which harness has its own class.
+BASE, PROFILES = load_profiles()
+MISSING_SKILL_SENTENCE = BASE["missing_skill_sentence"]
 
 
 def adapter(harness: str) -> HarnessAdapter:
