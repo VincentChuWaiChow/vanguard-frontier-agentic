@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Validate Kiro Powers under powers/ for spec conformance.
 
-Kiro Powers (kirodotdev/powers) frontmatter is strictly limited to FIVE
-fields: name, displayName, description, keywords, author. Any extra
-field — version, repository, license, tags — is forbidden and will be
-rejected by the Kiro Powers UI.
+This repo limits Kiro Powers (kirodotdev/powers) POWER.md frontmatter to
+FIVE fields: name, displayName, description, keywords, author, the fields
+Kiro's power-builder maps. Any extra field (version, repository, license,
+tags) fails closed here. That is a house rule: Kiro documents no five-field
+limit, and official powers also carry version.
 
 Gates:
   1. Every powers/<name>/ subdirectory has a POWER.md.

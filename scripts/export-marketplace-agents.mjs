@@ -59,44 +59,28 @@ const SKILLS_PLATFORM_CONFIG = {
 };
 
 /**
- * Platforms that will NEVER support skill bundling because they have no native
- * skill primitive. The value is an explicit notice that replaces the generic
- * "not yet supported" fallback for these platforms.
+ * Platforms whose skill export is not implemented yet. The value is an explicit
+ * notice that replaces the generic "not yet supported" fallback.
  *
- * Design rationale: docs/cross-harness-skills.md
- *   Cursor — uses Project Rules (.cursor/rules/*.mdc), not skills.
- *   Kiro   — uses Steering files (.kiro/steering/*.md), not skills.
- * Both mismatches are large enough that skill export is intentionally omitted
- * as a permanent design decision, not a pending TODO.
+ * Both harnesses document native skills (docs/cross-harness-skills.md, re-checked
+ * 2026-12-09): Cursor loads .cursor/skills/ (and .claude/skills/), Kiro loads
+ * .kiro/skills/ and custom agents need skill:// resources. Shipping skills there is
+ * an open decision, not a harness limitation; until then the adapters fail closed
+ * (HR-SKILL in docs/harness-authoring-rules.md).
  */
+const KIRO_SKILL_NOTICE =
+  "[vfa] Skill export to Kiro is not implemented yet. Kiro supports Agent " +
+  "Skills (.kiro/skills/<name>/SKILL.md), and custom agents load them only " +
+  "through skill:// resources. See docs/cross-harness-skills.md.\n";
+
 const SKIP_SKILLS_PLATFORM_NOTICES = {
   cursor:
-    "[vfa] Skill export is not supported on Cursor. Cursor uses Project Rules " +
-    "(.cursor/rules/*.mdc), not skills. The semantics (style guides, glob-based " +
-    "triggers) differ significantly from our multi-section operating playbooks; " +
-    "this is a permanent design decision, not a pending TODO. " +
-    "See docs/cross-harness-skills.md for the full rationale.\n",
-  kiro:
-    "[vfa] Skill export is not supported on Kiro. Kiro uses Steering files " +
-    "(.kiro/steering/*.md), not skills. Steering is single-file guidance with " +
-    "plural-by-default inclusion; our SKILL packages bundle scripts/ and " +
-    "references/ siblings that Steering cannot accommodate. " +
-    "This is a permanent design decision, not a pending TODO. " +
-    "See docs/cross-harness-skills.md for the full rationale.\n",
-  "kiro-ide":
-    "[vfa] Skill export is not supported on Kiro. Kiro uses Steering files " +
-    "(.kiro/steering/*.md), not skills. Steering is single-file guidance with " +
-    "plural-by-default inclusion; our SKILL packages bundle scripts/ and " +
-    "references/ siblings that Steering cannot accommodate. " +
-    "This is a permanent design decision, not a pending TODO. " +
-    "See docs/cross-harness-skills.md for the full rationale.\n",
-  "kiro-cli":
-    "[vfa] Skill export is not supported on Kiro. Kiro uses Steering files " +
-    "(.kiro/steering/*.md), not skills. Steering is single-file guidance with " +
-    "plural-by-default inclusion; our SKILL packages bundle scripts/ and " +
-    "references/ siblings that Steering cannot accommodate. " +
-    "This is a permanent design decision, not a pending TODO. " +
-    "See docs/cross-harness-skills.md for the full rationale.\n",
+    "[vfa] Skill export to Cursor is not implemented yet. Cursor supports Agent " +
+    "Skills (.cursor/skills/<name>/SKILL.md, and it also loads .claude/skills/). " +
+    "See docs/cross-harness-skills.md.\n",
+  kiro: KIRO_SKILL_NOTICE,
+  "kiro-ide": KIRO_SKILL_NOTICE,
+  "kiro-cli": KIRO_SKILL_NOTICE,
 };
 
 function usage(exitCode = 0) {

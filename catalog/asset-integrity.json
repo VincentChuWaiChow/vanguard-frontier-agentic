@@ -37484,7 +37484,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "0dee54d427a26d7caa2bcebe8f945322d83eaccfb09f6b2f9a64067368540c12",
+      "aggregate_sha256": "95e5f493c690a05eab5a1711463266909ed2cfc7142e309500b34c0bf043073d",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37538,7 +37538,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "80ceef2cdddaefc0bb4f9d0819f3bc17b423225663db1ce927c44923b3375297",
+          "sha256": "dbb3daa0941139268f89eccf011f6731f6f0c210f23610b043f734c80bf63fb4",
           "bytes": 1251212
         },
         {
@@ -37555,7 +37555,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "06876023f6ab93ca228d73af2c93dbfcaa1e6d4f1005b5cfe73d70e4f8c05d59",
+      "aggregate_sha256": "9666dfef39abc465d62c0e7692f32a1d76c84e7af21861579fbef076cbaed02a",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37654,8 +37654,8 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "7a08f3e9cc17bd781721504e0ef3a6428178714eec2cc7ad648ea6da516643bb",
-          "bytes": 36673
+          "sha256": "ed623a3af79e1db86ea529d2518cb83e3d7c0c3842eaffdd7817491ba4edd1ab",
+          "bytes": 35502
         },
         {
           "path": "scripts/gen_azure_live_guards.py",
@@ -38877,7 +38877,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "5d9d23cfe9c16a77f1642c76815942b2ac6d51cedfa95cb822cd8d1c41979808",
+      "aggregate_sha256": "f43ec002879fd7d38e2c6aa8fea89e6e27d811321605fe92fe297f91ad7cd168",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39911,8 +39911,8 @@
         },
         {
           "path": "tests/export-cursor-kiro-skill-notice.test.mjs",
-          "sha256": "01302802a31a99e5919bbc3a0225440bf650fd90bd196fa4739c4256b3b464b8",
-          "bytes": 3275
+          "sha256": "d077eee88409113cf49b472de0232308dbd2a0455ec771c351fdd41a0a2abf78",
+          "bytes": 3470
         },
         {
           "path": "tests/fixtures/README.md",
@@ -53676,8 +53676,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "d78e92c67228b568f77f30bb55750a07d8f8e9122d3b0d9d497cf70bca6a8a1c",
-          "bytes": 16748
+          "sha256": "b523dece199dad6a14f9daf4aa7e03fca1fa45a6205b2ca2f9f4deb138e08645",
+          "bytes": 17923
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -53856,13 +53856,13 @@
         },
         {
           "path": "tests/validate-harness-rules.py",
-          "sha256": "8c0d51f2fd93fefea4bd98e1e0a4710c3eeb85637e019029055bd72394a5c718",
-          "bytes": 23573
+          "sha256": "6e0e2911e46aacb4fad01f72655859a7bdf375050628fdf37e0650342ba5aa8d",
+          "bytes": 24517
         },
         {
           "path": "tests/validate-kiro-powers.py",
-          "sha256": "6500ebec9cd05dbc05d8cb06d69bacdea9e42ee7f5c08ba41e5b851dddb93a8c",
-          "bytes": 8087
+          "sha256": "c119fc20a83ac1cd88393fedf69ce2c9e63cc1882fb5ff2c7afe80495f83acae",
+          "bytes": 8185
         },
         {
           "path": "tests/validate-links.py",
@@ -54005,8 +54005,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "367fb9a078e3397c35401b80beb4d1680bb4a5a01609d26923669f1d36f457fa",
-      "bytes": 26506
+      "sha256": "46545a2109fbdf986dd3c66d89c29ba28d39c2a9c4635c36f37d11dcde601431",
+      "bytes": 26652
     },
     {
       "path": "AGENTS.md",
@@ -54029,5 +54029,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "17c8817766b1cba51dbb25be7b0801590d12ae5dd804466b97c525002ab67501"
+  "aggregate_sha256": "bc6eee6538ca9607fdb6bac8f0a55bcc3e1a0c645cb6dbce6b10a3ccac9e9cef"
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Tests that export-marketplace-agents.mjs emits harness-specific
- * skill-skip notices for Cursor and Kiro (no native skill primitive)
+ * skill-skip notices for Cursor and Kiro (native skills exist; export not implemented yet)
  * and does NOT create any skill directories for those platforms.
  *
  * RED → GREEN driven by the SKIP_SKILLS_PLATFORM_NOTICES map added to
@@ -47,10 +47,10 @@ function withTmpDir(fn) {
 withTmpDir((tmpRepo) => {
   const { stderr } = runExport("cursor", tmpRepo);
 
-  // Must contain cursor-specific language referencing Project Rules
+  // Must name the native skill directory and say the export is not implemented yet
   assert.ok(
-    stderr.includes("Project Rules"),
-    `[cursor] Expected stderr to mention "Project Rules". Got:\n${stderr}`
+    stderr.includes(".cursor/skills") && stderr.includes("not implemented yet"),
+    `[cursor] Expected stderr to name .cursor/skills and "not implemented yet". Got:\n${stderr}`
   );
 
   // No .cursor/skills/ or .cursor/rules/ skill directory should be created
@@ -74,18 +74,19 @@ for (const platform of ["kiro", "kiro-ide", "kiro-cli"]) {
   withTmpDir((tmpRepo) => {
     const { stderr } = runExport(platform, tmpRepo);
 
-    // Must contain kiro-specific language referencing Steering
+    // Must name the native skill directory and the skill:// resource requirement
     assert.ok(
-      stderr.includes("Steering"),
-      `[${platform}] Expected stderr to mention "Steering". Got:\n${stderr}`
+      stderr.includes(".kiro/skills") && stderr.includes("skill://"),
+      `[${platform}] Expected stderr to name .kiro/skills and skill://. Got:\n${stderr}`
     );
 
-    // No .kiro/steering/ skill directory should be created
-    const kiroSteeringDir = path.join(tmpRepo, ".kiro", "steering");
-    assert.ok(
-      !fs.existsSync(kiroSteeringDir),
-      `[${platform}] Unexpected .kiro/steering/ directory was created`
-    );
+    // No skill directory should be created while the export is not implemented
+    for (const dir of ["steering", "skills"]) {
+      assert.ok(
+        !fs.existsSync(path.join(tmpRepo, ".kiro", dir)),
+        `[${platform}] Unexpected .kiro/${dir}/ directory was created`
+      );
+    }
 
     console.log(`PASS  ${platform}: harness-specific notice + no skill directory created`);
   });

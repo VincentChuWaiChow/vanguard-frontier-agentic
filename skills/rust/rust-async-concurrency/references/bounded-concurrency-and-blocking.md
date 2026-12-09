@@ -147,7 +147,7 @@ What the review still asks for (design judgment unless measured):
   - **Stop:** after `close()`, keep calling `recv` until it returns `None` but run nothing:
     record each buffered job, and the held one, as not run. `abort_all` on the `JoinSet` may
     keep queued blocking tasks from starting, but is not guaranteed to [RS-ASY-E19], and
-    aborted tasks stay in the set until joined [RS-ASY-E20]. Join every entry and record a
+    aborted tasks stay in the set until joined [RS-ASY-E08]. Join every entry and record a
     cancelled result as not run. The wait still covers every job already running. An
     in-memory queue does not survive the process (section 9).
   - Hand the drain contract and its deadline to `rust-operational-reliability-agent`.
@@ -198,6 +198,6 @@ durability decision for the domain owner, not a concurrency fix.
   pool's thread limit wait in its queue, the pool also serves file-system, DNS and stdio
   work, and Tokio documents a default for that limit: [RS-ASY-E18]. Aborting a blocking task
   that has not started may prevent it from starting, without a guarantee: [RS-ASY-E19].
-  `abort_all` leaves aborted tasks in the `JoinSet` until they are joined: [RS-ASY-E20]. A
+  `abort_all` leaves aborted tasks in the `JoinSet` until they are joined: [RS-ASY-E08]. A
   project's runtime builder can override the limit, and no source here establishes capacity
   numbers for a given project. Treat them as configuration to read, not facts to assume.

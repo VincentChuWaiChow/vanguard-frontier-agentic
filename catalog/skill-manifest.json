@@ -23464,7 +23464,7 @@
     {
       "id": "rust-async-concurrency",
       "path": "skills/rust/rust-async-concurrency",
-      "aggregate_sha256": "6653664170d9e1a2d2365f4d0499b19a07f1125db28107edf4450db63edfbc73",
+      "aggregate_sha256": "6fedd3100a58abcb7bd85bafc72cde07643729de1dd7578a3045d01112dfc76d",
       "files": [
         {
           "path": "skills/rust/rust-async-concurrency/SKILL.md",
@@ -23483,7 +23483,7 @@
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/bounded-concurrency-and-blocking.md",
-          "sha256": "05f56af414d78d1e3b180c75af01b9f5c1a9caa6332694ad33224963692de1af",
+          "sha256": "7473c85eaa499442620195b6b42a4c26cfc4b964853a9e8a9f20f1d93ad5e93d",
           "bytes": 12699
         },
         {
@@ -23493,8 +23493,8 @@
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/evidence-ledger.md",
-          "sha256": "5b732a1423b95ccc6d420669b935447e155c99430601da4ad1f440e7610a67bc",
-          "bytes": 6634
+          "sha256": "161710a3061b4e4d300530cb44b9ef6b8a2b3b3025bd431fd69ce67a8465e609",
+          "bytes": 6536
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/review-contract.md",

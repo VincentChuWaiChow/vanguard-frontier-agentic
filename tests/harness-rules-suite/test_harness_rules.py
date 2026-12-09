@@ -147,12 +147,32 @@ class Grants(Synthetic):
             ("kiro-cli.agent.json", json.dumps({"tools": ["read"], "prompt": SENTENCE,
                                                 "hooks": {"agentSpawn": [{"command": "x"}]}}),
              "key:hooks"),
+            ("claude-code.agent.md", FM.format('tools: "Read"\nmemory: user\n', SENTENCE),
+             "key:memory"),
+            ("gemini.agent.md", FM.format("tools:\n  - read_file\nmcp_servers: {}\n", ""),
+             "key:mcp_servers"),
+            ("kiro-cli.agent.json", json.dumps({"tools": ["read"], "prompt": SENTENCE,
+                                                "includeMcpJson": True}),
+             "key:includeMcpJson"),
+            ("kiro-ide.agent.md", FM.format('tools:\n  - read\nincludePowers: "false"\n',
+                                            SENTENCE),
+             "key:includePowers"),
         ]
         for fname, text, code in cases:
             with self.subTest(fname=fname, code=code):
                 self.agent("a-agent", **{fname: text})
                 self.assertIn(f"HR-GRANT a-agent/{fname}: {code}: violation not in baseline",
                               self.errors())
+
+    def test_kiro_inclusion_switches_pass_only_when_false(self):
+        self.agent("a-agent", **{
+            "kiro-cli.agent.json": json.dumps({"tools": ["read"], "prompt": SENTENCE,
+                                               "includeMcpJson": False,
+                                               "includePowers": False}),
+            "kiro-ide.agent.md": FM.format(
+                "tools:\n  - read\nincludeMcpJson: false\nincludePowers: false\n", SENTENCE),
+        })
+        self.assertFalse([e for e in self.errors() if "key:include" in e])
 
     def test_claude_code_grant_with_bash_write_or_agent_fails(self):
         for tools, code in (('"Read, Bash"', "tool:Bash"), ("\n  - Read\n  - Write", "tool:Write"),

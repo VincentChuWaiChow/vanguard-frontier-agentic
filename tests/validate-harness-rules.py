@@ -15,8 +15,9 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                JSON), and Codex ``[features] shell_tool = false``. An omitted grant
                inherits every tool on Claude Code and Gemini, so omission is a violation.
                Keys that add tools or run commands outside the grant (hooks, MCP servers,
-               permission modes, tool aliases) are violations too. Copilot grants are
-               checked by tests/validate-agent-tool-tiers.py.
+               permission modes, Claude Code agent memory, tool aliases) are violations
+               too, and so are Kiro's MCP and Powers inclusion switches unless false.
+               Copilot grants are checked by tests/validate-agent-tool-tiers.py.
   HR-DISPATCH  A maestro (``*-maestro-agent``) holds no dispatch tool, whatever its tier:
                it returns a dispatch plan and the caller dispatches (ADR 0006, D-2). On
                Claude Code that means an explicit ``tools`` without ``Agent``/``Task``.
@@ -97,12 +98,23 @@ CLAUDE_DISPATCH = {"Agent", "Task"}
 
 # Keys that add tools, run commands or lift permission checks outside the grant. A
 # static-review adapter carries none of them. Codex is absent on purpose: its docs say
-# mcp_servers and sandbox_mode in a custom agent file do not override the parent.
+# session settings such as mcp_servers and sandbox_mode in a custom agent file do not
+# override the parent. Claude Code `memory` adds Read, Write and Edit even to an explicit
+# `tools` list (code.claude.com/docs/en/tools-reference). Gemini's subagents doc names the
+# inline-MCP field `mcpServers` while its agent loader's strict schema reads
+# `mcp_servers`, so both spellings are rejected. docs/harness-authoring-rules.md cites each.
 FORBIDDEN_KEYS = {
-    "claude-code.agent.md": ("hooks", "mcpServers", "permissionMode"),
-    "gemini.agent.md": ("hooks", "mcpServers"),
+    "claude-code.agent.md": ("hooks", "mcpServers", "permissionMode", "memory"),
+    "gemini.agent.md": ("hooks", "mcpServers", "mcp_servers"),
     "kiro-ide.agent.md": ("hooks", "mcpServers", "toolAliases"),
     "kiro-cli.agent.json": ("hooks", "mcpServers", "toolAliases"),
+}
+
+# Kiro switches that pull in every configured MCP server or installed power. Allowed only
+# when explicitly false (kiro.dev/docs/custom-agents/configuration-reference/).
+FORBIDDEN_UNLESS_FALSE = {
+    "kiro-ide.agent.md": ("includeMcpJson", "includePowers"),
+    "kiro-cli.agent.json": ("includeMcpJson", "includePowers"),
 }
 
 GRANT_HARNESSES = ("claude-code.agent.md", "gemini.agent.md", "cursor.agent.md",
@@ -218,6 +230,8 @@ def tool_list(tools):
 def grant_problems(fname: str, data: dict) -> list[str]:
     """Problem codes for a static-review adapter's grant; empty when it is read-only."""
     problems = [f"key:{k}" for k in FORBIDDEN_KEYS.get(fname, ()) if k in data]
+    problems += [f"key:{k}" for k in FORBIDDEN_UNLESS_FALSE.get(fname, ())
+                 if k in data and data[k] is not False]
     if fname == "codex.toml":
         features = data.get("features")
         if not isinstance(features, dict) or features.get("shell_tool") is not False:

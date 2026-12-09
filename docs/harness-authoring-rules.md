@@ -1,7 +1,8 @@
 # Harness Authoring Rules for Agents and Skills
 
 > Status: enforced from 2026-12-09 by `npm run validate:harness-rules` (ratchet).
-> Sources fetched 2026-12-08 and 2026-12-09; re-check them before changing a rule.
+> Sources fetched 2026-12-08 and 2026-12-09, and grounded in Context7 on 2026-12-09; re-check
+> them before changing a rule.
 
 These rules came out of the review of the Rust engineering board (PR 260). Each one closes
 a defect that the review actually found in an adapter, a skill, or a generator. They
@@ -51,66 +52,100 @@ an ADR).
 
 A `static-review` agent gets an explicit read-only grant in every adapter. Leaving the
 grant out is never least privilege. On Claude Code and Gemini CLI an omitted grant
-inherits every tool, Bash included (documented below). On Codex the sandbox, approval
-settings and MCP servers always come from the parent session. What Kiro and Cursor grant
-when the field is omitted was not verified, so the rule requires the field there too.
+inherits every tool available to subagents, the shell tool included (`Bash` on Claude Code,
+`run_shell_command` on Gemini CLI). On Cursor an omitted `readonly` defaults to `false`, and
+subagents inherit every parent tool, MCP tools included. On Codex the sandbox, approval
+settings and MCP servers always come from the parent session. All of this is documented
+below. What Kiro grants when `tools` is omitted was not verified, so the rule requires an
+explicit grant there too.
 
 Every agent declares `execution_tier` (**HR-TIER**, gated), because HR-GRANT keys off the
 tier. Choosing the tier is a review decision: a reviewer rejects an agent that reads like
 static review but claims a runtime tier to avoid HR-GRANT.
 
 A `static-review` adapter also carries no key that adds tools, runs commands or lifts
-permission checks outside its grant. The gate rejects `hooks`, `mcpServers` and
-`permissionMode` on Claude Code; `hooks` and `mcpServers` on Gemini; and `hooks`,
-`mcpServers` and `toolAliases` on Kiro (Markdown and JSON). Codex is not on the list,
-because its documentation says those settings in a custom agent file do not override the
-parent.
+permission checks outside its grant. The gate rejects:
+
+- **Claude Code:** `hooks`, `mcpServers`, `permissionMode` and `memory`. With `memory`
+  set, "it also gets Read, Write, and Edit", even when `tools` lists them
+  ([tools reference](https://code.claude.com/docs/en/tools-reference)). The field has no effect
+  when the user turns auto memory off, which the adapter cannot control. Plugin installs ignore
+  the first three keys but honour `memory`; an agent exported to `.claude/agents/` honours all
+  four ([sub-agents](https://code.claude.com/docs/en/sub-agents),
+  [plugin components](https://code.claude.com/docs/en/plugins/components)).
+- **Gemini CLI:** `mcpServers` and `mcp_servers`. The
+  [subagents doc](https://geminicli.com/docs/core/subagents/) names the inline-MCP field
+  `mcpServers`, but the agent loader's strict frontmatter schema
+  (`packages/core/src/agents/agentLoader.ts` on the main branch, read 2026-12-09) reads
+  `mcp_servers`, so the gate rejects both spellings. `hooks` is rejected as defence in depth:
+  it is not a documented subagent field.
+- **Kiro (Markdown and JSON):** `hooks` and `mcpServers`; `includeMcpJson` and
+  `includePowers` unless `false`, because `includeMcpJson: true` gives the agent "access to all
+  MCP servers defined in the global and local configurations" and `includePowers`
+  auto-includes the installed powers; and `toolAliases`, a CLI 2.x field that renames tools
+  and that CLI V3 no longer applies
+  ([configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/)).
+
+Codex is not on the list. Its documentation says that "other session settings, including
+`sandbox_mode`, `approval_policy`, `model_provider`, and `mcp_servers`", do not override the
+parent when placed in a custom agent file.
 
 | ID | Harness | Required grant | Evidence |
 |---|---|---|---|
 | HR-GRANT-CC | Claude Code | `tools:` drawn from `Read, Grep, Glob, WebFetch, WebSearch` | Documented fact: an omitted `tools` field "inherits every tool available to subagents" ([sub-agents](https://code.claude.com/docs/en/sub-agents)) |
 | HR-GRANT-GEM | Gemini CLI | `tools:` drawn from `read_file, grep_search, glob, list_directory` | Documented fact: "If omitted, it inherits all tools from the parent session" ([subagents](https://geminicli.com/docs/core/subagents/)). The four names are listed with kind `Read` or `Search` in the [tools reference](https://geminicli.com/docs/reference/tools/). Other tool names are added only with a cited source |
-| HR-GRANT-CX | Codex | `[features]` with `shell_tool = false`. Never rely on `sandbox_mode` | **Partial.** Documented fact: "To reduce a custom agent's capabilities, set supported feature keys to `false`", and `features.shell_tool` is one of them. That removes the shell tool only. "Subagents inherit the parent turn's current sandbox and approval settings", MCP servers come from the parent too, and agent instructions "don't create a separate read-only sandbox" ([subagents](https://developers.openai.com/codex/subagents), which now redirects to learn.chatgpt.com) |
-| HR-GRANT-CUR | Cursor | `readonly: true`, as a YAML boolean. The string `"true"` fails, and so do YAML 1.1 forms such as `yes` and `on` | **Partial.** Repository observation: `readonly` restricts edits and state-changing shell commands, per the source cited in [execution tiers](execution-tiers.md). Re-checking it on 2026-12-09 failed: Cursor's subagents URLs now redirect to docs.grok.com, so what an omitted grant inherits on Cursor is not verified here |
-| HR-GRANT-KIRO | Kiro | `tools:` drawn from `read, web` in both adapters (`kiro-ide.agent.md` frontmatter and `kiro-cli.agent.json`). Never `write`, `shell`, `subagent`, `@builtin` or `*` | Documented fact: `tools` "lists all tools that the agent can potentially use" ([configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/)). Not verified: that Markdown frontmatter honours the field as the JSON configuration does, and what an omitted field grants. So the rule requires the field in both. ADR 0006 calls the Cilium board's Kiro adapters prompt-only; that remains true of adapters without `tools` |
+| HR-GRANT-CX | Codex | `[features]` with `shell_tool = false`. Never rely on `sandbox_mode` | **Partial.** Documented fact: "To reduce a custom agent's capabilities, set supported feature keys to `false`", and `features.shell_tool` is one of them. That removes the shell tool only: in
+the Codex source (`spec_plan.rs`) the `apply_patch` edit tool is registered by model, not by
+`shell_tool`, so file edits stay possible unless the parent session is read-only. "Subagents inherit the parent turn's current sandbox and approval settings", MCP servers come from the parent too, and agent instructions "don't create a separate read-only sandbox" ([subagents](https://developers.openai.com/codex/subagents), which now redirects to learn.chatgpt.com) |
+| HR-GRANT-CUR | Cursor | `readonly: true`, as a YAML boolean. The string `"true"` fails, and so do YAML 1.1 forms such as `yes` and `on` | **Partial.** Documented fact: `readonly` is an optional boolean that defaults to `false`; `true` means "restricted write permissions (no file edits, no state-changing shell commands)". "Subagents inherit all tools from the parent, including MCP tools from configured servers" ([subagents](https://cursor.com/docs/subagents), retrieved through Context7 on 2026-12-09; the live URL now redirects to docs.grok.com). So an omitted `readonly` leaves every parent tool, with write access. The docs do not say that `readonly: true` removes inherited MCP tools, so the grant stays partial |
+| HR-GRANT-KIRO | Kiro | `tools:` drawn from `read, web` in both adapters (`kiro-ide.agent.md` frontmatter and `kiro-cli.agent.json`). Never `write`, `shell`, `subagent`, `@builtin` or `*` | Documented fact: `tools` "lists all tools that the agent can potentially use" ([configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/)). Documented fact: agent files come in JSON and Markdown, and "Both support identical fields" ([custom agents](https://kiro.dev/docs/custom-agents/)). Not verified: what an omitted field grants, and Markdown parity in a live install. So the rule requires the field in both. ADR 0006 calls the Cilium board's Kiro adapters prompt-only; that remains true of adapters without `tools` |
 | HR-GRANT-COP | Copilot | `tools:` read and search aliases only | Gated by `validate:agent-tool-tiers` |
 
 HR-GRANT is **gated** for `static-review` agents on Claude Code, Gemini, Cursor, Kiro and
 Codex. A gated grant on Cursor or Codex is still a partial restriction. `read-only-runtime` and `mutating-runtime` agents need grants designed one agent
 at a time, so they are reviewed rather than gated. Network tools (`WebFetch`, `web`) are
-allowed, matching `validate:agent-tool-tiers`, which reports egress rather than failing
-it.
+allowed where an allowlist names them (`WebFetch` and `WebSearch` on Claude Code, `web` on
+Kiro), matching `validate:agent-tool-tiers`, which reports egress rather than failing it. The
+Gemini allowlist names no web tool yet: `google_web_search` and `web_fetch` are documented,
+but a static-review Gemini adapter that lists either fails until one is added with a citation.
 
 ## Agents: behaviour across harnesses
 
 | ID | Rule | Enforced |
 |---|---|---|
-| HR-DISPATCH | A maestro holds no dispatch tool on any harness, whatever its tier. It returns a dispatch plan (a routing table plus one handoff per specialist), the caller dispatches, and the maestro synthesises only the findings the caller returns. On Claude Code this means an explicit `tools:` without `Agent` or `Task`. The rule covers agent adapters. A maestro's companion skill may list `Agent` in `allowed-tools`: a skill runs in the caller's conversation, and the caller is the one that dispatches. `allowed-tools` only pre-approves a tool and grants nothing to a maestro subagent that lacks it (see HR-TOOLS). Documented fact: in a subagent definition the type list in `Agent(...)` is ignored, so a grant cannot be narrowed to the board's specialists ([sub-agents](https://code.claude.com/docs/en/sub-agents)). Repository observation: decision D-2 in [ADR 0006](adr/0006-cilium-agent-board.md). | gated for Claude Code adapters |
+| HR-DISPATCH | A maestro holds no dispatch tool on any harness, whatever its tier. It returns a dispatch plan (a routing table plus one handoff per specialist), the caller dispatches, and the maestro synthesises only the findings the caller returns. On Claude Code this means an explicit `tools:` without `Agent` or `Task`. The rule covers agent adapters. A maestro's companion skill may list `Agent` in `allowed-tools`: a skill runs in the caller's conversation, and the caller is the one that dispatches. Inference from the documented resolution rule: `allowed-tools` only pre-approves a tool, so it grants nothing to a maestro subagent whose `tools` lacks it (see HR-TOOLS). Documented facts ([sub-agents](https://code.claude.com/docs/en/sub-agents)): by default "a subagent can spawn subagents of its own, up to three layers below the main conversation", so an `Agent` grant is a live dispatch capability. `Agent(agent_type)` narrows spawning only when the agent runs as the main thread with `claude --agent`; in a subagent definition "any type list inside the parentheses is ignored". An adapter cannot choose its mode, so no `Agent` grant stays narrowed to the board's specialists in both, and withholding it is the only grant that is safe in both. Repository observation: decision D-2 in [ADR 0006](adr/0006-cilium-agent-board.md). | gated for Claude Code adapters |
 | HR-SKILL | An agent with a companion skill carries this sentence in its Cursor, Kiro IDE and Kiro CLI adapters: "If that skill is not installed in this workspace (some harness exports ship the agent without its companion skill), say so and stop: never substitute a review from memory." Repository observation: `scripts/export-marketplace-agents.mjs` exports Cursor and Kiro agents without skills. | Gated: the whole sentence (whitespace aside) must appear in the adapter body, outside frontmatter and HTML comments. Pairing follows the exporter. Whether the agent's other instructions honour the sentence is review |
 | HR-PARSE | Every shipped adapter parses with the parser its harness uses: YAML frontmatter with only YAML 1.2 booleans and no duplicate keys, TOML, or JSON. It is UTF-8 without a byte-order mark, and it is the file `harness_variants` names. A test reads a grant with that parser, never with a regex or substring, because comments, flow lists and quoted booleans all defeat text matching. | Parsing, encoding and paths: gated, never baselined. Tests elsewhere: review |
 | HR-TOML | Generated Codex `developer_instructions` must round-trip through a TOML parser. A multi-line basic string processes backslash escapes, a `"""` inside the value ends the string, and the newline before the closing delimiter is part of the value ([TOML v1.0.0](https://toml.io/en/v1.0.0#string)). | gated only in the Rust generator |
 | HR-MODEL | Never hand-edit `model`, `model_reasoning_effort`, `model_provider` or `effort` lines. Set them in `catalog/model-policy.json` and run `npm run model-policy:apply`. | gated by `validate:model-policy` |
 | HR-ID | Agent and skill ids are slugs (`[a-z0-9][a-z0-9-]*`). A skill category is read from the enum in `schemas/skill.frontmatter.schema.json`, never retyped. A generator rejects any other value before it writes a path. | Ids: `validate:catalog`. Skill name: `validate:skill-schema`. Generator rejection: only in `scripts/gen_rust_agents.py` |
 | HR-EVAL | An eval input holds only what the agent would see: the prompt, the execution context and the supplied evidence. Case ids, agent ids, expected kinds and every other grading label live in the manifest. | The Rust board suite checks that no case id, agent id or expected kind appears in an input; other labels are review |
-| HR-KIRO-POWER | Kiro Power frontmatter has exactly five fields: `name`, `displayName`, `description`, `keywords` and `author`. | gated by `validate:kiro-powers` |
+| HR-KIRO-POWER | Kiro Power (`POWER.md`) frontmatter has exactly five fields: `name`, `displayName`, `description`, `keywords` and `author`. This is a house rule: those are the fields Kiro's power-builder maps, but Kiro documents no five-field limit and official powers also carry `version`. Kiro now calls `POWER.md` its legacy format, replaced by Agent Plugins ([kirodotdev/powers](https://github.com/kirodotdev/powers)). | gated by `validate:kiro-powers` |
 
 ## Known gaps (not yet fixed)
 
-- **Skill export to Cursor and Kiro.** The exporter skips skills for both, citing
-  [cross-harness skills](cross-harness-skills.md) (last reviewed 2026-05-05), which says
-  neither harness has a skill primitive. Current official sources disagree. The
-  [Cursor 2.4 changelog](https://cursor.com/changelog/2-4) (January 22, 2026) announces
-  Agent Skills. [Kiro skills](https://kiro.dev/docs/skills/) documents `.kiro/skills/`,
-  and custom agents reference skills with `skill://` resources. Until the exporter ships
-  skills to those harnesses, HR-SKILL makes the adapters fail closed.
+- **Skill export to Cursor and Kiro.** The exporter skips skills for both. Its old
+  rationale, that neither harness has a skill primitive, is wrong (Context7, 2026-12-09).
+  Cursor loads `SKILL.md` folders from `.cursor/skills/` and `.agents/skills/`, and for
+  compatibility from `.claude/skills/` and `.codex/skills/`
+  ([skills](https://cursor.com/docs/skills)). Kiro loads Agent Skills from `.kiro/skills/`
+  ([skills](https://kiro.dev/docs/skills/)), but custom agents do not load skills by default:
+  they list them in `resources` with `skill://` URIs
+  ([context](https://kiro.dev/docs/cli/chat/context.md)). Not verified: whether a Cursor subagent
+  discovers skills on its own, and how either harness treats our `allowed-tools` key. Kiro
+  caps `description` at 1024 characters, which some skills exceed. Until the exporter ships
+  skills there, HR-SKILL makes the adapters fail closed.
 - **Legacy debt.** The baseline lists the agents and skills that broke these rules when
   the gate landed. Run `--report` for the current counts. Grant debt is a security gap:
   on Claude Code and Gemini, an adapter with no grant holds every tool, even when its
   metadata says `static-review`.
-- **Gemini CLI's successor.** A banner on the Gemini CLI docs (fetched 2026-12-09) reads:
-  "Unpaid tier and Google One users: Gemini CLI was replaced by Antigravity CLI on June
-  18th, 2026." The Gemini rules here describe Gemini CLI. They have not been checked
-  against Antigravity CLI.
+- **Antigravity CLI for some Gemini users.** The Gemini CLI README says free individual
+  access and Google AI Pro / Ultra "moved to Antigravity CLI on June 18, 2026", while Gemini
+  CLI continues for Gemini Code Assist Standard / Enterprise and Code Assist for GitHub
+  ([README](https://github.com/google-gemini/gemini-cli/blob/main/README.md)). Releases
+  continued after that date (v0.54.0 on 2026-08-06, per the
+  [changelog](https://geminicli.com/docs/changelogs/)). The Gemini rules here describe Gemini
+  CLI. They have not been checked against Antigravity CLI.
 - **A line limit can be gamed** with very long lines. Reviewers should reject a
   `SKILL.md` that keeps to 70 lines by joining paragraphs instead of moving detail into
   references.
