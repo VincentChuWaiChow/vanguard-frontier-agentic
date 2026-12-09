@@ -299,7 +299,9 @@ Prepare sequence:
 1. User asks Preview; establish current execution trust and acknowledged audit
    start record before launching the dry-run helper.
 2. Parse a bounded, versioned plan; validate source/context, all relative-path
-   containment, canonical/native identities and protocol fields. A valid dry-run
+   containment (path components split by the platform's own separators, so a
+   backslash is a filename character on POSIX), canonical/native identities and
+   protocol fields. A valid dry-run
    does not authorize apply. It performs no target writes, including lock files.
 3. Show actual plan, conflicts, force/no-skills behavior and residual concurrency
    limits. Store plan/digest in app-private storage; mint a single-use preview ID.
@@ -323,6 +325,9 @@ redacted stderr. The engine verifies paths/counts/terminal summary against the
 approved plan and child exit status. Exit zero without a complete valid summary
 is protocol failure, not verified full success. Oversized plan/result payloads
 produce an explicit `PLAN_LIMIT`/`PROTOCOL_LIMIT` error, never truncation-as-success.
+A plan binds each existing destination directory once, in one table, rather than
+once per file, so a full-install refresh plan fits the bound; each file and table
+entry still carries the absolute destination root, so a long root reaches it sooner.
 
 Protocol stdout is not lossy display text. The engine incrementally parses bounded
 raw records before display dropping, control sanitization or redaction can alter

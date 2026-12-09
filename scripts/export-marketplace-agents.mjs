@@ -1246,6 +1246,10 @@ function buildPlan(args, agents, byId, platform, notices) {
   const groups = [];
   const conflicts = [];
   const destinations = new Set();
+  // The directory table's bindings, one lstat per distinct destination ancestor for the
+  // whole plan (destinationState still walks each destination's own path): path -> stable
+  // directory identity, or MISSING_DIRECTORY for a destination's first absent component.
+  const directoryMemo = new Map();
   let renderedBytes = 0;
   function addArtifact(source, destRelative, kind, id, variant, group, render = null, skillDir = null) {
     const dest = path.join(targetRoot, destRelative);
@@ -1258,7 +1262,8 @@ function buildPlan(args, agents, byId, platform, notices) {
     renderedBytes += rendered.content.length;
     if (renderedBytes > MAX_RENDER_BYTES) throw new Error("PLAN_LIMIT: rendered artifacts exceed 256 MiB.");
     const refuse = destinationRefusals(targetRoot, kind, skillDir);
-    const destination = { path: dest, relative: relativePath(targetRoot, dest), ...destinationState(dest, refuse), parent_chain: directoryBindings(dest) };
+    const destination = { path: dest, relative: relativePath(targetRoot, dest), ...destinationState(dest, refuse) };
+    bindDirectories(dest, directoryMemo);
     const action = destination.exists ? (args.force ? "overwrite" : "conflict") : "create";
     if (action === "conflict") conflicts.push({
       code: "EXISTS_WITHOUT_FORCE", path: destination.relative,
@@ -1359,6 +1364,7 @@ function buildPlan(args, agents, byId, platform, notices) {
       root: targetRoot, requested: args.repo, ...rootState,
       identity: rootState.exists ? stableDirectoryIdentity(rootState.identity) : null,
       anchor: { path: rootState.anchor.path, identity: stableDirectoryIdentity(rootState.anchor.identity) },
+      directories: directoryTable(directoryMemo),
     },
     files, conflicts, confirmable: conflicts.length === 0,
   };
@@ -1393,26 +1399,35 @@ function parentPaths(file) {
   return paths;
 }
 
-function directoryBindings(file) {
-  const bindings = [];
+const MISSING_DIRECTORY = "missing";
+
+// Record a destination's existing ancestors, from the filesystem root down to the first
+// missing component, in the plan-wide memo. This pass inspects each distinct directory once
+// per plan, so files that share parents share one binding instead of repeating the chain.
+function bindDirectories(file, memo) {
   for (const directory of parentPaths(file)) {
-    let stat;
-    try { stat = fs.lstatSync(directory, { bigint: true }); }
-    catch (error) { if (error.code === "ENOENT") break; throw error; }
-    bindings.push({ path: directory, identity: directoryIdentity(stat) });
+    let binding = memo.get(directory);
+    if (binding === undefined) {
+      try { binding = directoryIdentity(fs.lstatSync(directory, { bigint: true })); }
+      catch (error) { if (error.code !== "ENOENT") throw error; binding = MISSING_DIRECTORY; }
+      memo.set(directory, binding);
+    }
+    if (binding === MISSING_DIRECTORY) return;
   }
-  return bindings;
+}
+
+// plan.destination.directories: every existing destination ancestor once, ordered by
+// UTF-16 code unit comparison of its path (the order validateApprovedPlan requires).
+function directoryTable(memo) {
+  return [...memo]
+    .filter(([, binding]) => binding !== MISSING_DIRECTORY)
+    .map(([directory, binding]) => ({ path: directory, identity: binding }))
+    .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
 
 function applyDirectories(plan) {
-  const known = new Map();
-  for (const file of plan.files) {
-    for (const binding of file.destination.parent_chain) {
-      const previous = known.get(binding.path);
-      if (previous && canonicalJson(previous) !== canonicalJson(binding.identity)) throw applyError("PLAN_STALE", "Destination parent bindings disagree.");
-      known.set(binding.path, binding.identity);
-    }
-  }
+  // validateApprovedPlan guarantees one entry per path, so the table is the map.
+  const known = new Map(plan.destination.directories.map((binding) => [binding.path, binding.identity]));
   return (destination) => {
     // Earlier successful paths depend on their owned/bound parents too. Detect
     // their replacement before recording any further effects.
@@ -1463,9 +1478,23 @@ function validateDirectoryIdentity(value) {
   planCheck(Number.isSafeInteger(value.mode) && value.mode >= 0 && value.mode <= 0o7777);
 }
 
+// Path components of a plan field, split by the separators of the platform that plans and
+// applies it: on Windows both "\\" and "/" separate; elsewhere only "/" does, and a
+// backslash is an ordinary filename character (checkPath, relativePath and parentPaths
+// all split by path.sep). A component is never empty, ".", ".." or NUL-bearing.
+const PATH_SEPARATORS = process.platform === "win32" ? /[\\/]/ : /\//;
+function validComponent(part) {
+  return typeof part === "string" && part !== "" && part !== "." && part !== ".." && !part.includes("\0") && !PATH_SEPARATORS.test(part);
+}
+
+// A source record path is relativePath(repoRoot, file): repository-relative, "/"-joined.
+// Absoluteness is the platform's own (path.isAbsolute is path.win32.isAbsolute on Windows).
+// On POSIX "C:/codex.toml" and "\\codex.toml" are ordinary relative names, which the planner
+// records for an adapter path such as "./C:/codex.toml", so refusing them here would reject
+// a plan --plan-json printed as confirmable.
 function validateSourceRecord(value) {
   exactFields(value, ["path", "identity", "sha256"]);
-  planCheck(typeof value.path === "string" && value.path.length > 0 && !path.isAbsolute(value.path) && !path.win32.isAbsolute(value.path) && !value.path.split(/[\\/]/).includes(".."));
+  planCheck(typeof value.path === "string" && !path.isAbsolute(value.path) && value.path.split(PATH_SEPARATORS).every(validComponent));
   validateIdentity(value.identity);
   planCheck(typeof value.sha256 === "string" && /^[a-f0-9]{64}$/.test(value.sha256));
 }
@@ -1540,7 +1569,7 @@ function validateApprovedPlan(plan) {
       validateSourceRecord(record);
     } else exactFields(catalog, ["path", "exists"]);
   }
-  exactFields(plan.destination, ["root", "requested", "exists", "identity", "anchor", "missing"]);
+  exactFields(plan.destination, ["root", "requested", "exists", "identity", "anchor", "missing", "directories"]);
   planCheck(typeof plan.destination.root === "string" && path.isAbsolute(plan.destination.root));
   planCheck(typeof plan.destination.requested === "string" && path.isAbsolute(plan.destination.requested));
   planCheck(typeof plan.destination.exists === "boolean");
@@ -1549,19 +1578,13 @@ function validateApprovedPlan(plan) {
   exactFields(plan.destination.anchor, ["path", "identity"]);
   planCheck(typeof plan.destination.anchor.path === "string" && path.isAbsolute(plan.destination.anchor.path));
   validateDirectoryIdentity(plan.destination.anchor.identity);
-  planCheck(Array.isArray(plan.destination.missing) && plan.destination.missing.every((part) => typeof part === "string" && part.length > 0 && part !== ".." && !/[\\/]/.test(part)));
+  planCheck(Array.isArray(plan.destination.missing) && plan.destination.missing.every(validComponent));
   planCheck(Array.isArray(plan.files) && plan.files.length > 0 && plan.files.length <= MAX_FILES);
   for (const file of plan.files) {
     exactFields(file, ["kind", "id", "variant", "source", "destination", "action", "transformation", "final"]);
     planCheck(["agent", "skill"].includes(file.kind) && validId(file.id) && typeof file.variant === "string");
     validateSourceRecord(file.source);
-    exactFields(file.destination, ["path", "relative", "exists", "identity", "sha256", "parent_chain"]);
-    planCheck(Array.isArray(file.destination.parent_chain) && file.destination.parent_chain.length > 0);
-    for (const binding of file.destination.parent_chain) {
-      exactFields(binding, ["path", "identity"]);
-      planCheck(typeof binding.path === "string" && path.isAbsolute(binding.path));
-      validateDirectoryIdentity(binding.identity);
-    }
+    exactFields(file.destination, ["path", "relative", "exists", "identity", "sha256"]);
     planCheck(typeof file.destination.path === "string" && typeof file.destination.relative === "string" && typeof file.destination.exists === "boolean");
     if (file.destination.exists) {
       validateIdentity(file.destination.identity);
@@ -1573,6 +1596,62 @@ function validateApprovedPlan(plan) {
     planCheck(typeof file.final.sha256 === "string" && /^[a-f0-9]{64}$/.test(file.final.sha256));
     planCheck(Number.isSafeInteger(file.final.size) && file.final.size >= 0 && file.final.size <= MAX_RENDER_BYTES);
     planCheck(Number.isSafeInteger(file.final.mode) && file.final.mode >= 0 && file.final.mode <= 0o1777);
+  }
+  validateDirectoryTable(plan.destination.directories, plan.files);
+}
+
+// plan.destination.directories binds each existing destination ancestor once. It must be
+// what the planner emits: normalized absolute paths in strictly ascending order (so each
+// path once), closed under parent, every entry an ancestor of some destination, and every
+// destination's filesystem root bound. Sets, one sort and binary searches keep this
+// n log n in the plan's size, however deep a re-signed destination path is. It is not
+// cross-checked against destination.identity or anchor: the re-plan comparison binds those.
+function validateDirectoryTable(directories, files) {
+  planCheck(Array.isArray(directories) && directories.length > 0);
+  const paths = new Set();
+  let previous = null;
+  for (const entry of directories) {
+    exactFields(entry, ["path", "identity"]);
+    // Normalized: path.resolve is the identity on it. path.resolve drops the trailing
+    // separator of a Windows namespace root such as \\?\C:\, which parentPaths emits as
+    // path.parse gives it, so a path that is its own root is accepted as it stands.
+    planCheck(typeof entry.path === "string" && path.isAbsolute(entry.path) && (path.resolve(entry.path) === entry.path || path.parse(entry.path).root === entry.path));
+    validateDirectoryIdentity(entry.identity);
+    planCheck(previous === null || previous < entry.path);
+    previous = entry.path;
+    paths.add(entry.path);
+  }
+  for (const directory of paths) {
+    const parent = path.dirname(directory);
+    planCheck(parent === directory || paths.has(parent));
+  }
+  // An entry is an ancestor of a destination when it is that destination's parent, or a
+  // prefix of the parent that ends at a separator. The distinct parents are sorted once and
+  // each entry is found by binary search. Building every ancestor of every parent instead
+  // costs a string per level: quadratic in the depth of a re-signed path, enough to exhaust
+  // the heap before the re-plan comparison could refuse the plan.
+  const parents = new Set();
+  for (const file of files) {
+    const destination = file.destination.path;
+    planCheck(paths.has(path.parse(destination).root));
+    parents.add(path.dirname(path.resolve(destination)));
+  }
+  const sorted = [...parents].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  const firstAtOrAfter = (value) => {
+    let low = 0;
+    let high = sorted.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (sorted[middle] < value) low = middle + 1;
+      else high = middle;
+    }
+    return sorted[low];
+  };
+  for (const directory of paths) {
+    if (firstAtOrAfter(directory) === directory) continue;
+    // A filesystem root already ends with its separator.
+    const prefix = directory.endsWith(path.sep) ? directory : directory + path.sep;
+    planCheck(firstAtOrAfter(prefix)?.startsWith(prefix) === true);
   }
 }
 

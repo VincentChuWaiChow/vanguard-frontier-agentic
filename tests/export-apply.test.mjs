@@ -247,7 +247,7 @@ test("digest/shape and recomputed-digest semantic tampering cannot bypass the cu
     (p) => { p.files[0].transformation.options.targetRoot += "-different"; },
     (p) => { p.selection.agents = ["gamma-agent"]; p.selection_sha256 = hash(canonical(p.selection)); },
     (p) => { p.files[0].unknown_effect = "delete"; },
-    (p) => { delete p.files[0].destination.parent_chain; },
+    (p) => { delete p.destination.directories; },
     (p) => { p.confirmable = false; },
     (p) => { p.source.root += "-foreign"; },
   ]) {
@@ -996,5 +996,280 @@ fs.fchmodSync = () => {
     assert.equal(plan.files.find((file) => file.destination.relative === relative).final.mode, 0o664);
     assertSuccess(run(["--apply-plan", env.planFile]), plan, expected);
     assertOverwritten();
+  }
+});
+
+// Every existing ancestor of a planned destination, each once: the filesystem root down to
+// the first missing component, worked out here from the filesystem, not from the plan.
+function existingAncestors(destinations) {
+  const found = new Set();
+  for (const destination of destinations) {
+    const chain = [];
+    for (let directory = path.dirname(destination); ; directory = path.dirname(directory)) {
+      chain.unshift(directory);
+      if (path.dirname(directory) === directory) break;
+    }
+    for (const directory of chain) {
+      if (!fs.existsSync(directory)) break;
+      found.add(directory);
+    }
+  }
+  return found;
+}
+function assertDirectoryTable(plan) {
+  const table = plan.destination.directories;
+  const paths = table.map((entry) => entry.path);
+  for (const [index, entry] of table.entries()) {
+    assert.deepEqual(Object.keys(entry).sort(), ["identity", "path"]);
+    if (index > 0) assert.ok(paths[index - 1] < entry.path, `strictly ascending: ${paths[index - 1]} < ${entry.path}`);
+    const parent = path.dirname(entry.path);
+    assert.ok(parent === entry.path || paths.includes(parent), `ancestor-closed: ${entry.path}`);
+    const stat = fs.lstatSync(entry.path, { bigint: true });
+    assert.deepEqual(entry.identity, {
+      device: String(BigInt.asUintN(64, stat.dev)), inode: String(BigInt.asUintN(64, stat.ino)),
+      type: "directory", mode: Number(stat.mode & 0o7777n),
+    });
+  }
+  assert.deepEqual(new Set(paths), existingAncestors(plan.files.map((file) => file.destination.path)));
+  assert.equal(new Set(paths).size, paths.length);
+  for (const file of plan.files) assert.deepEqual(Object.keys(file.destination).sort(), ["exists", "identity", "path", "relative", "sha256"]);
+}
+
+test("a refresh plan binds each existing destination directory once, sorted and ancestor-closed, and applies", (t) => {
+  const env = setup(t);
+  const contract = contracts.find((item) => item.name === "codex");
+  const expected = expectedFiles(contract, env.target);
+  // Two skill directories whose traversal order differs from the required code-unit order:
+  // "references-x" sorts between "references" and "references/nested" ("-" < "/"), and an
+  // uppercase "Zeta" sorts before every lowercase sibling (locale order puts it last).
+  for (const directory of ["references-x", "Zeta"]) {
+    const file = path.join(env.source, "skills/aws/alpha", directory, "extra.md");
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, `${directory}\n`);
+    fs.chmodSync(file, 0o644);
+    expected[`.codex/skills/alpha/${directory}/extra.md`] = { bytes: Buffer.from(`${directory}\n`), mode: 0o644 };
+  }
+  // Fresh: only the ancestors that exist are bound, down to the consumer directory.
+  const fresh = env.preview(contract.args);
+  assertDirectoryTable(fresh);
+  assert.equal(fresh.destination.directories.at(-1).path, env.consumer);
+  assertSuccess(env.run(["--apply-plan", env.planFile]), fresh, expected);
+  // Refresh: every destination parent exists, and files share them.
+  const refresh = env.preview([...contract.args, "--force"]);
+  assert.equal(refresh.confirmable, true);
+  assert.ok(refresh.files.every((file) => file.action === "overwrite"));
+  assertDirectoryTable(refresh);
+  const chains = refresh.files.reduce((sum, file) => sum + existingAncestors([file.destination.path]).size, 0);
+  assert.ok(refresh.destination.directories.length < chains, `${refresh.destination.directories.length} bindings, not files x depth (${chains})`);
+  for (const shared of [env.target, path.join(env.target, ".codex/skills"), path.join(env.target, ".codex/skills/alpha")]) {
+    assert.equal(refresh.destination.directories.filter((entry) => entry.path === shared).length, 1, shared);
+  }
+  const alpha = path.join(env.target, ".codex/skills/alpha");
+  assert.deepEqual(refresh.destination.directories.map((entry) => entry.path).filter((directory) => path.dirname(directory) === alpha || path.dirname(path.dirname(directory)) === alpha),
+    ["Zeta", "references", "references-x", "references/nested", "scripts"].map((name) => path.join(alpha, name)));
+  assertSuccess(env.run(["--apply-plan", env.planFile]), refresh, expected);
+  assertFiles(env, expected);
+});
+
+test("re-signed plans with a malformed directory table fail shape validation before effects", (t) => {
+  const contract = contracts.find((item) => item.name === "codex");
+  const middle = (p) => p.destination.directories.findIndex((entry) => entry.path === path.join(p.destination.root, ".codex"));
+  for (const [name, mutate] of [
+    ["absent", (p) => { delete p.destination.directories; }],
+    ["not an array", (p) => { p.destination.directories = null; }],
+    ["empty", (p) => { p.destination.directories = []; }],
+    ["duplicate", (p) => { const at = middle(p); p.destination.directories.splice(at, 0, structuredClone(p.destination.directories[at])); }],
+    ["swapped", (p) => { const d = p.destination.directories; const at = middle(p); [d[at], d[at + 1]] = [d[at + 1], d[at]]; }],
+    ["relative", (p) => { const d = p.destination.directories; d.at(-1).path = path.relative(path.parse(d.at(-1).path).root, d.at(-1).path); }],
+    ["trailing separator", (p) => { const d = p.destination.directories; d.at(-1).path += path.sep; }],
+    ["dot-dot segment", (p) => { const entry = p.destination.directories[middle(p)]; entry.path = [entry.path, "agents", ".."].join(path.sep); }],
+    ["middle ancestor removed", (p) => { p.destination.directories.splice(middle(p), 1); }],
+    ["filesystem root removed", (p) => { p.destination.directories.shift(); }],
+    ["unrelated directory", (p, env) => {
+      const stat = fs.lstatSync(env.source, { bigint: true });
+      p.destination.directories.push({ path: env.source, identity: { device: String(BigInt.asUintN(64, stat.dev)), inode: String(BigInt.asUintN(64, stat.ino)), type: "directory", mode: Number(stat.mode & 0o7777n) } });
+      p.destination.directories.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    }],
+    ["file identity", (p) => { p.destination.directories[middle(p)].identity.type = "file"; }],
+    ["parent_chain re-added", (p) => { p.files[0].destination.parent_chain = p.destination.directories.filter((entry) => p.files[0].destination.path.startsWith(entry.path)); }],
+    ["extra entry field", (p) => { p.destination.directories[middle(p)].note = "extra"; }],
+    ["entry path not a string", (p) => { p.destination.directories[middle(p)].path = 5; }],
+    // Every other check passes for a relative destination that shares its parent with an
+    // absolute one; only the filesystem-root binding refuses it.
+    ["relative destination", (p) => {
+      const parents = p.files.map((file) => path.dirname(file.destination.path));
+      const file = p.files[parents.findIndex((parent, index) => parents.indexOf(parent) !== index)];
+      file.destination.path = path.relative(path.parse(file.destination.path).root, file.destination.path);
+    }],
+  ]) {
+    const env = setup(t);
+    // A refresh plan, so the table holds directories below the target root.
+    env.preview(contract.args);
+    assert.equal(env.run(["--apply-plan", env.planFile]).status, 0);
+    const plan = env.preview([...contract.args, "--force"]);
+    assert.equal(plan.confirmable, true);
+    mutate(plan, env);
+    fs.writeFileSync(env.planFile, JSON.stringify(resign(plan)));
+    assert.match(rejectedWithoutEffects(env).stderr, /PLAN_INVALID: Invalid export plan shape/, name);
+  }
+});
+
+test("a re-signed destination path 20,000 levels deep is refused before effects without exhausting the heap", (t) => {
+  const contract = contracts.find((item) => item.name === "codex");
+  const env = setup(t);
+  const plan = env.preview(contract.args);
+  assert.equal(plan.confirmable, true);
+  // About 40 KB of path. Building each of its ancestors as a string, as a relevance check
+  // could, needs gigabytes; the 256 MB heap makes such a check fail fast instead of slowly.
+  plan.files[0].destination.path = path.join(path.parse(env.target).root, "a/".repeat(20000) + "x.md");
+  fs.writeFileSync(env.planFile, JSON.stringify(resign(plan)));
+  const result = rejectedWithoutEffects(env, undefined, { env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" } });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /^\[vfa\] PLAN_STALE: /);
+});
+
+test("the directory table inspects each destination ancestor once however many files share it", (t) => {
+  const env = setup(t);
+  const contract = contracts.find((item) => item.name === "codex");
+  env.preview(contract.args);
+  assert.equal(env.run(["--apply-plan", env.planFile]).status, 0);
+  const marker = instrument(env, (script, marker) => script.replace("      try { binding = directoryIdentity(fs.lstatSync(directory, { bigint: true })); }",
+    `      fs.appendFileSync(${JSON.stringify(marker)}, directory + "\\n");\n      try { binding = directoryIdentity(fs.lstatSync(directory, { bigint: true })); }`));
+  const plan = env.preview([...contract.args, "--force"]);
+  assert.equal(plan.confirmable, true);
+  const inspected = fs.readFileSync(marker, "utf8").trimEnd().split("\n");
+  assert.equal(new Set(inspected).size, inspected.length, "each directory inspected once");
+  assert.deepEqual(inspected.sort(), plan.destination.directories.map((entry) => entry.path));
+});
+
+test("the directory table stops at a destination's first missing component", (t) => {
+  const env = setup(t);
+  const contract = contracts.find((item) => item.name === "codex");
+  const marker = instrument(env, (script, marker) => script.replace("      try { binding = directoryIdentity(fs.lstatSync(directory, { bigint: true })); }",
+    `      fs.appendFileSync(${JSON.stringify(marker)}, directory + "\\n");\n      try { binding = directoryIdentity(fs.lstatSync(directory, { bigint: true })); }`));
+  // A fresh plan: every destination is below the target root, which does not exist yet.
+  const plan = env.preview(contract.args);
+  assert.equal(plan.confirmable, true);
+  assert.equal(plan.destination.directories.at(-1).path, env.consumer);
+  const inspected = fs.readFileSync(marker, "utf8").trimEnd().split("\n");
+  assert.deepEqual(inspected.sort(), [...plan.destination.directories.map((entry) => entry.path), env.target].sort());
+});
+
+test("a destination ancestor replaced by a file before its binding is refused, with no plan", (t) => {
+  const env = setup(t);
+  const args = ["--platform", "codex", "--agents", "alpha-agent", "--no-skills"];
+  // One destination, so nothing planned after the replacement walks the replaced directory.
+  assert.equal(env.preview(args).files.length, 1);
+  const marker = instrument(env, (script, marker) => script.replace("    bindDirectories(dest, directoryMemo);",
+    `    fs.rmdirSync(${JSON.stringify(env.consumer)});\n    fs.writeFileSync(${JSON.stringify(env.consumer)}, "a file now");\n    fs.writeFileSync(${JSON.stringify(marker)}, "ancestor replaced");\n    bindDirectories(dest, directoryMemo);`));
+  const result = env.run([...args, "--repo", env.target, "--plan-json"]);
+  assert.equal(fs.readFileSync(marker, "utf8"), "ancestor replaced");
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "[vfa] PLAN_STALE: A destination parent is not a regular directory.\n");
+});
+
+test("a directory several destinations share, replaced after preview, stales the plan before any write", (t) => {
+  const env = setup(t);
+  const contract = contracts.find((item) => item.name === "codex");
+  env.preview(contract.args);
+  assert.equal(env.run(["--apply-plan", env.planFile]).status, 0);
+  const shared = path.join(env.target, ".codex/skills/alpha");
+  const plan = env.preview([...contract.args, "--force"]);
+  assert.ok(plan.files.filter((file) => path.dirname(file.destination.path) === shared).length > 1, "several files share the directory");
+  assert.equal(plan.destination.directories.filter((entry) => entry.path === shared).length, 1, "bound once");
+  const moved = path.join(env.consumer, "moved-alpha");
+  fs.renameSync(shared, moved);
+  fs.mkdirSync(shared);
+  for (const name of fs.readdirSync(moved)) fs.renameSync(path.join(moved, name), path.join(shared, name));
+  fs.chmodSync(shared, fs.lstatSync(moved).mode & 0o7777);
+  fs.rmdirSync(moved);
+  assert.match(rejectedWithoutEffects(env).stderr, /PLAN_STALE/);
+});
+
+// On POSIX a backslash is an ordinary filename character, so the planner and the validator
+// must both read a component holding one as one name.
+test("a missing destination component with a backslash plans confirmable and applies under its literal name", (t) => {
+  if (process.platform === "win32") return t.skip("a backslash separates path components on Windows");
+  const env = setup(t);
+  const contract = contracts.find((item) => item.name === "codex");
+  const target = path.join(env.consumer, "missing\\suffix");
+  const result = env.run([...contract.args, "--repo", target, "--plan-json"]);
+  assert.equal(result.status, 0, result.stderr);
+  const plan = JSON.parse(result.stdout);
+  assert.equal(plan.confirmable, true);
+  assert.deepEqual(plan.destination.missing, ["missing\\suffix"]);
+  fs.writeFileSync(env.planFile, result.stdout, { mode: 0o600 });
+  const expected = expectedFiles(contract, target);
+  assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
+  assert.deepEqual(fs.readdirSync(env.consumer), ["missing\\suffix"]);
+  assertFiles({ target }, expected);
+});
+
+test("companion-skill files whose names hold a backslash plan confirmable and land inside the skill", (t) => {
+  if (process.platform === "win32") return t.skip("a backslash separates path components on Windows");
+  const env = setup(t);
+  const contract = contracts.find((item) => item.name === "codex");
+  const skill = path.join(env.source, "skills/aws/alpha");
+  const extra = { "..\\note.md": "dot-dot backslash name\n", "a\\b.md": "inner backslash name\n" };
+  for (const [name, text] of Object.entries(extra)) {
+    fs.writeFileSync(path.join(skill, name), text);
+    fs.chmodSync(path.join(skill, name), 0o644);
+  }
+  const plan = env.preview(contract.args);
+  assert.equal(plan.confirmable, true);
+  for (const name of Object.keys(extra)) {
+    assert.ok(plan.files.some((file) => file.source.path === `skills/aws/alpha/${name}`), name);
+  }
+  const before = fs.readdirSync(env.root).sort();
+  const expected = expectedFiles(contract, env.target);
+  for (const [name, text] of Object.entries(extra)) expected[`.codex/skills/alpha/${name}`] = { bytes: Buffer.from(text), mode: 0o644 };
+  assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
+  assertFiles(env, expected);
+  assert.deepEqual(fs.readdirSync(env.consumer), ["not yet created"]);
+  assert.deepEqual(fs.readdirSync(env.root).sort(), before);
+  assert.deepEqual(fs.readdirSync(path.join(env.target, ".codex/skills")).sort(), ["alpha", "rival", "shared-ref"]);
+});
+
+test("an adapter path whose repository-relative form looks absolute on Windows plans confirmable and applies on POSIX", (t) => {
+  if (process.platform === "win32") return t.skip("a drive letter or leading backslash is absolute on Windows");
+  const contract = contracts.find((item) => item.name === "codex");
+  // The planner checks the adapter path as written; the plan records its normalized
+  // repository-relative form ("C:/codex.toml", "\\codex.toml"), an ordinary relative name here.
+  for (const [adapter, recorded] of [["./C:/codex.toml", "C:/codex.toml"], ["./\\codex.toml", "\\codex.toml"], ["./C:\\codex.toml", "C:\\codex.toml"]]) {
+    const env = setup(t);
+    const copy = path.join(env.source, recorded);
+    fs.mkdirSync(path.dirname(copy), { recursive: true });
+    fs.copyFileSync(path.join(env.source, "agents/aws/alpha-agent/codex.toml"), copy);
+    const metadata = path.join(env.source, "agents/aws/alpha-agent/metadata.json");
+    const agent = JSON.parse(fs.readFileSync(metadata, "utf8"));
+    fs.writeFileSync(metadata, JSON.stringify({ ...agent, harness_variants: { ...agent.harness_variants, codex: adapter } }));
+    const plan = env.preview(contract.args);
+    assert.equal(plan.confirmable, true, adapter);
+    assert.ok(plan.files.some((file) => file.source.path === recorded), adapter);
+    const expected = expectedFiles(contract, env.target);
+    assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
+    assertFiles(env, expected);
+  }
+});
+
+test("missing components and source paths that name a traversal or separator stay invalid on every platform", (t) => {
+  for (const [name, mutate] of [
+    ["slash in a missing component", (p) => { p.destination.missing = ["a/b"]; }],
+    ["empty missing component", (p) => { p.destination.missing = [""]; }],
+    ["dot missing component", (p) => { p.destination.missing = ["."]; }],
+    ["dot-dot missing component", (p) => { p.destination.missing = [".."]; }],
+    ["NUL in a missing component", (p) => { p.destination.missing = ["a\0b"]; }],
+    ["dot-dot source segment", (p) => { p.files[0].source.path = `agents/../${p.files[0].source.path}`; }],
+    ["dot source segment", (p) => { p.files[0].source.path = p.files[0].source.path.replace("/", "/./"); }],
+    ["empty source segment", (p) => { p.files[0].source.path = p.files[0].source.path.replace("/", "//"); }],
+    ["NUL in a source segment", (p) => { p.files[0].source.path = p.files[0].source.path.replace("/", "/a\0b/"); }],
+  ]) {
+    const env = setup(t);
+    const plan = env.preview();
+    assert.deepEqual(plan.destination.missing, ["not yet created"]);
+    mutate(plan);
+    fs.writeFileSync(env.planFile, JSON.stringify(resign(plan)));
+    assert.match(rejectedWithoutEffects(env).stderr, /PLAN_INVALID: Invalid export plan shape/, name);
   }
 });
