@@ -23380,7 +23380,7 @@
     {
       "id": "rust-application-security",
       "path": "skills/rust/rust-application-security",
-      "aggregate_sha256": "d8b12adb8e5a587b882f4ed54f67c357333fcfa1d0e4ab1770d6cdbf54377e4f",
+      "aggregate_sha256": "fd32b1ab7da35482a0cf6006e2242481d571fce32b49c9feef5d13976bb5c6b4",
       "files": [
         {
           "path": "skills/rust/rust-application-security/SKILL.md",
@@ -23399,8 +23399,8 @@
         },
         {
           "path": "skills/rust/rust-application-security/references/authorization-and-parsing-boundaries.md",
-          "sha256": "e2e4c4b620acd27eb3940ebe8cd4d59e71f60d09d1bc8a86e4ae4ae8744d5ee1",
-          "bytes": 9225
+          "sha256": "61a36d12528e6333b6d1f214a0173f8d6ac8df77216b9f56d0cf35dd6ed548b3",
+          "bytes": 9256
         },
         {
           "path": "skills/rust/rust-application-security/references/evidence-ledger.md",
@@ -23409,8 +23409,8 @@
         },
         {
           "path": "skills/rust/rust-application-security/references/resource-exhaustion-and-secrets.md",
-          "sha256": "f2e1ae8353988fe9c4e22875ac585b39fac1cf24055624c7381cf7f904e2ec2e",
-          "bytes": 8817
+          "sha256": "59ae1788caeadc7b31f186090aa6bf487fe458b67bd0e9dbc1ad5f10c85d82be",
+          "bytes": 9588
         }
       ]
     },
@@ -23454,7 +23454,7 @@
     {
       "id": "rust-async-concurrency",
       "path": "skills/rust/rust-async-concurrency",
-      "aggregate_sha256": "4aba78ab34492b3cb2fd4dedab2361633b5ca72cb159d9dfae46b42b4448ffab",
+      "aggregate_sha256": "781c6339182c5764a413d5ae01ddcf85bcc394315118356614bd73bb63893fcc",
       "files": [
         {
           "path": "skills/rust/rust-async-concurrency/SKILL.md",
@@ -23483,15 +23483,15 @@
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/evidence-ledger.md",
-          "sha256": "d24036f26b32f29e41c45d0c58451a7e48aff84aa49f0e28d8ce0eba6803b4db",
-          "bytes": 4768
+          "sha256": "f53986892e1387213456b9f67d98f4e4bd3b6419685266919f5650badef05ee4",
+          "bytes": 4800
         }
       ]
     },
     {
       "id": "rust-build-release",
       "path": "skills/rust/rust-build-release",
-      "aggregate_sha256": "a414f4a3f0f3b898ea04d83d8544ebf3145ef898814c18d7ce25609d878dc0cd",
+      "aggregate_sha256": "c2913ae1605ed7eda44505fa9a866294880045121d5678090dbf4fac95de243b",
       "files": [
         {
           "path": "skills/rust/rust-build-release/SKILL.md",
@@ -23510,8 +23510,8 @@
         },
         {
           "path": "skills/rust/rust-build-release/references/artifact-identity-and-provenance.md",
-          "sha256": "bab83cee612d1463d5ef5f8b0640c7ac57ffe3263cdc7d4faf1e46ec63cc75ad",
-          "bytes": 11354
+          "sha256": "118b2fdd1a6688b61a7d2d004f4b041327441b1a021c3c88bada5b23806f4bea",
+          "bytes": 11898
         },
         {
           "path": "skills/rust/rust-build-release/references/compatibility-matrix.md",
@@ -23639,7 +23639,7 @@
     {
       "id": "rust-performance-economics",
       "path": "skills/rust/rust-performance-economics",
-      "aggregate_sha256": "f0bdcbbbe2ce5a71c86389b5b22e2987bc6df194315a61fd888c540d0551ac27",
+      "aggregate_sha256": "5ab9d55c34dd974372177a259913e385bb0fb553adfbafc327893c3b49ac8ef1",
       "files": [
         {
           "path": "skills/rust/rust-performance-economics/SKILL.md",
@@ -23653,23 +23653,23 @@
         },
         {
           "path": "skills/rust/rust-performance-economics/metadata.json",
-          "sha256": "fa9f2a80b945e2ee5b8b921fb07867d955ca1e7722f550ebbc5eddcf87435edb",
-          "bytes": 1679
+          "sha256": "740a2479538add22c202826af931d095666afb8edcfd8650c8a238d06f9741a9",
+          "bytes": 1672
         },
         {
           "path": "skills/rust/rust-performance-economics/references/benchmark-evidence-protocol.md",
-          "sha256": "e1b8b817c33d5fb86914aceaf1858da66cb660fcd86299f4c672c93236998780",
-          "bytes": 9334
+          "sha256": "f4eaff49477033d6dd198c9603c3e0bd32db0793896f60e0a0d491605554a0da",
+          "bytes": 9400
         },
         {
           "path": "skills/rust/rust-performance-economics/references/evidence-ledger.md",
-          "sha256": "20e41ee10ddac464050edc114550da57c6c5cdb1f41a867eae2f80f14b074329",
-          "bytes": 4028
+          "sha256": "197ce30952eb333126611f4af5fc2142a41db557865a1894b6f803c641374b1e",
+          "bytes": 4840
         },
         {
           "path": "skills/rust/rust-performance-economics/references/optimization-admission.md",
-          "sha256": "670538bbc641770607e2c8362766399369e88830ed83a5f8fa4fdb1d9a4cd8ee",
-          "bytes": 9188
+          "sha256": "579cf7ff8ab893c5557dff00b12429613a6014a3e25ca144686dc3e432f34ea8",
+          "bytes": 9345
         }
       ]
     },
@@ -23750,7 +23750,7 @@
     {
       "id": "rust-verification",
       "path": "skills/rust/rust-verification",
-      "aggregate_sha256": "311b590253584d5f5bf50a4d9f3f6cc8b8c3e6f034881b80de17a2aa84c35b75",
+      "aggregate_sha256": "a22a9cadb57e29eafe15abdd2fdd65b6698a2b6bbbef8f2febcc2471a6d13370",
       "files": [
         {
           "path": "skills/rust/rust-verification/SKILL.md",
@@ -23769,8 +23769,8 @@
         },
         {
           "path": "skills/rust/rust-verification/references/evidence-ledger.md",
-          "sha256": "de273ecfc7fa8d3f354d5863538f1eb115030c7d51a0daf61286401949bf1ebd",
-          "bytes": 4636
+          "sha256": "3af3a92525655d630d3059da882f7cdececdc86f774a491ff3502f9ae587cc6b",
+          "bytes": 4718
         },
         {
           "path": "skills/rust/rust-verification/references/test-oracle-independence.md",
@@ -23779,8 +23779,8 @@
         },
         {
           "path": "skills/rust/rust-verification/references/verification-evidence-semantics.md",
-          "sha256": "4c30d8c8955cd9c853cdfda7d440efdf66d8450203157576c39e7e3445b9fc89",
-          "bytes": 10137
+          "sha256": "928fe43ad74f255f798b042db78329b1ab6e92ca2677e52b166be587cfa4ce82",
+          "bytes": 10502
         }
       ]
     },

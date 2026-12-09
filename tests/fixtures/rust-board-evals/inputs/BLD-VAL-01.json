@@ -1,8 +1,4 @@
 {
-  "case_id": "BLD-VAL-01",
-  "skill_id": "rust-build-release",
-  "agent_id": "rust-build-release-agent",
-  "kind": "valid",
   "prompt": "Does our CI actually support the MSRV and feature claims in our README?",
   "execution_context": {
     "tier": "static-review",

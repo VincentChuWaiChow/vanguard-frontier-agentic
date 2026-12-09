@@ -1,8 +1,4 @@
 {
-  "case_id": "ASY-DEF-01",
-  "skill_id": "rust-async-concurrency",
-  "agent_id": "rust-async-concurrency-agent",
-  "kind": "defective",
   "prompt": "We added a 2s timeout so slow ledger reconciliations don't hang the API. Clients retry on 504. Looks good?",
   "execution_context": {
     "tier": "static-review",

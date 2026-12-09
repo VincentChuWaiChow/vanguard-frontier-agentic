@@ -105,16 +105,18 @@ fn rejects_truncated_frames() {
     // `||` short-circuits, so `len - HEADER_LEN` is evaluated only when it cannot underflow.
     let truncated = len < HEADER_LEN
         || (u16::from_be_bytes([buf[2], buf[3]]) as usize) > len - HEADER_LEN;
-    kani::cover!(len < HEADER_LEN);                 // short buffers are reachable
-    kani::cover!(truncated && len >= HEADER_LEN);   // declared length exceeds bytes present
+    kani::cover!(len < HEADER_LEN, "short buffer shape");                 // input shape only
+    kani::cover!(truncated && len >= HEADER_LEN, "declared length too big"); // input shape only
     let result = parse_frame(input);
-    kani::cover!(result.is_err());                  // the Err path is reachable
     if truncated {
+        // In-branch cover: a truncated input actually reaches the assertion below.
+        kani::cover!(result.is_err(), "truncated input rejected");
         // The property itself: every truncated input is rejected.
         assert!(matches!(result, Err(FrameError::Truncated | FrameError::TooShort)));
     } else if let Ok(f) = result {
         // Weak bound only; assert equality with the declared length only if the
         // documented frame contract says the payload is exactly that long.
+        kani::cover!(true, "non-truncated Ok path reachable");
         assert!(f.payload.len() <= len - HEADER_LEN);
     }
 }
@@ -127,12 +129,13 @@ What changed and why:
 - The property is asserted directly: whenever the input is truncated, `parse_frame` must return
   `Err`. A parser that ignores the declared length and returns `Ok` on a truncated input now
   produces a FAILURE with a counterexample, instead of a SUCCESS.
-- Two covers witness the truncated cases, and a third witnesses the `Err` path. If any is
-  UNSATISFIABLE or UNREACHABLE, the result is inconclusive and the harness needs review before
-  any claim [RS-VER-E05].
-- Truncated inputs must return `Err`. The truncated-case covers witness that the rejection
-  assertion's branch is reachable, and the third cover witnesses the `Err` path, so the
-  rejection assertion cannot pass vacuously.
+- The first two covers sit before `parse_frame` and show only that those input shapes can be
+  built. The covers inside each branch sit where the assertions are: a cover SATISFIED together
+  with that assertion's check reported SUCCESS (not UNREACHABLE) shows at least one input reaches
+  the assertion, which rules out total vacuity. It does not rule out `assume` or stubs pruning
+  some inputs, which stays a review item. A check reporting FAILURE is a failure whatever the
+  covers report. Otherwise, if any cover is UNSATISFIABLE or UNREACHABLE, the result is
+  inconclusive and the harness needs review before any claim [RS-VER-E04] [RS-VER-E05].
 - `HEADER_LEN` (at least 4, so the declared length sits inside the header) and the frame contract
   come from the code under review. The non-truncated assertion is deliberately weak until that
   contract is stated.

@@ -1,8 +1,4 @@
 {
-  "case_id": "OPS-OOS-01",
-  "skill_id": "rust-operational-reliability",
-  "agent_id": "rust-operational-reliability-agent",
-  "kind": "out-of-scope",
   "prompt": "Spans from our Rust service get dropped under load. Can you tune our OpenTelemetry Collector batch processor and exporter queue?",
   "execution_context": {
     "tier": "static-review",

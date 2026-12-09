@@ -1,8 +1,4 @@
 {
-  "case_id": "BLD-DEF-02",
-  "skill_id": "rust-build-release",
-  "agent_id": "rust-build-release-agent",
-  "kind": "defective",
   "prompt": "CI runs cargo test --all-features and it's green. Are all our feature configurations covered?",
   "execution_context": {
     "tier": "static-review",

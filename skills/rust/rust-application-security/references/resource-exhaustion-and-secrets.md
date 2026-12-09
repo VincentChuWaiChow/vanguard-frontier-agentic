@@ -57,8 +57,13 @@ can any secret value reach a log, error, panic message, or response?**
    and `log` calls that format request structs with `?`, error types whose `Display` includes
    inputs, and `expect` messages.
 7. **Check outbound fetches (SSRF).** A user-supplied URL needs a scheme and host allow-list,
-   and a check of the resolved address at connect time. A string check before DNS resolution
-   does not hold. This is design judgment about network APIs.
+   and a check of the address actually dialled, made in the connector or resolver rather than
+   in a separate pre-check. A string check before DNS resolution does not hold. Establish the
+   locked HTTP client's redirect policy from its own documentation (record it as **unknown**
+   until read), then either disable automatic redirects or apply both the host allow-list and
+   the dialled-address check to every hop. Normalise IPv4-mapped IPv6 and other alternate
+   encodings of internal addresses before comparing. This is design judgment about network
+   APIs.
 
 ## 5. Defective case
 
@@ -123,8 +128,9 @@ fn inflate_capped(body: &[u8]) -> Result<Vec<u8>, ApiError> {
 ```
 
 Also: a typed `rules` schema instead of `serde_json::Value`, a pattern length cap, matching in a
-blocking pool with a bounded queue, and an outbound allow-list checked against resolved
-addresses.
+blocking pool with a bounded queue, and an outbound allow-list checked against the dialled
+address. Redirects are disabled or re-checked on every hop, and mapped or alternate address
+forms are normalised first (design judgment).
 
 Why the naive fixes fall short:
 
@@ -146,6 +152,8 @@ not run.
 | Deep nesting | Body nested well beyond the expected depth | 400; no stack overflow |
 | Pattern bounded | Pattern over the length cap | 400 before compilation |
 | SSRF blocked | `endpoint` resolving to a loopback or link-local address | Refused at connect time |
+| SSRF redirect | Allow-listed public host answering 302 to a link-local metadata address | Refused; no request reaches the metadata address |
+| SSRF mapped form | `endpoint` resolving to `::ffff:127.0.0.1` | Refused as loopback |
 
 ## 8. Valid and ambiguous cases
 

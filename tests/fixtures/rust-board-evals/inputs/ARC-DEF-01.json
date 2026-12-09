@@ -1,8 +1,4 @@
 {
-  "case_id": "ARC-DEF-01",
-  "skill_id": "rust-architecture-evolution",
-  "agent_id": "rust-architecture-evolution-agent",
-  "kind": "defective",
   "prompt": "Leadership wants a yes/no: should we rewrite the billing monolith in Rust? The proposal is attached.",
   "execution_context": {
     "tier": "static-review",

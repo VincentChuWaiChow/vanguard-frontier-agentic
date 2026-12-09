@@ -1,8 +1,4 @@
 {
-  "case_id": "UFF-VAL-01",
-  "skill_id": "rust-unsafe-ffi-soundness",
-  "agent_id": "rust-unsafe-ffi-soundness-agent",
-  "kind": "valid",
   "prompt": "Review the C entry point of our parser library for soundness.",
   "execution_context": {
     "tier": "static-review",

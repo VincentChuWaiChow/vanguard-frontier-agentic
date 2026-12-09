@@ -1,8 +1,4 @@
 {
-  "case_id": "VER-VAL-01",
-  "skill_id": "rust-verification",
-  "agent_id": "rust-verification-agent",
-  "kind": "valid",
   "prompt": "Is our ledger property test a meaningful check?",
   "execution_context": {
     "tier": "static-review",

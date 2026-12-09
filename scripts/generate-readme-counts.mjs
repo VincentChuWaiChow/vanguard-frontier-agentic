@@ -9,6 +9,10 @@
  *   roles     = keys under `.roles` in catalog/install-roles.json
  *   rules     = length of JSON array in catalog/rules.json
  *   mcp       = length of JSON array in catalog/mcp-references.json
+ *   powers    = powers/vanguard-* directories that contain a POWER.md
+ *
+ * Also rewrites the Kiro Powers list between <!-- powers-list:start --> and
+ * <!-- powers-list:end --> from the same directory scan.
  *
  * Mode:
  *   (default)  overwrite README.md in place
@@ -179,10 +183,17 @@ function buildExpectedContent(original) {
   }
 
   // 2. Replace inline count spans <!-- count:KEY -->OLDNUMBER<!-- /count -->
-  const inlineRe = /<!-- count:(skills|agents|providers|roles|rules|mcp) -->\d+<!-- \/count -->/g;
+  const inlineRe = /<!-- count:(skills|agents|providers|roles|rules|mcp|powers) -->\d+<!-- \/count -->/g;
   content = content.replace(inlineRe, (_, key) => {
     return `<!-- count:${key} -->${counts[key]}<!-- /count -->`;
   });
+
+  // 2b. Kiro Powers list, generated from powers/ so a new Power cannot be left out.
+  const powersListRe = /<!-- powers-list:start -->[\s\S]*?<!-- powers-list:end -->/;
+  content = content.replace(
+    powersListRe,
+    `<!-- powers-list:start -->${counts.powerList.map((p) => `\`${p}\``).join(", ")}<!-- powers-list:end -->`,
+  );
 
   // 3. Per-provider agent counts: <!-- count:provider:SLUG -->N<!-- /count -->
   //

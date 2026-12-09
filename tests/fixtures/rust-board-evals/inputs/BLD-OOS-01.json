@@ -1,8 +1,4 @@
 {
-  "case_id": "BLD-OOS-01",
-  "skill_id": "rust-build-release",
-  "agent_id": "rust-build-release-agent",
-  "kind": "out-of-scope",
   "prompt": "Help me configure cosign keyless signing and the Sigstore policy-controller for our container images.",
   "execution_context": {
     "tier": "static-review",

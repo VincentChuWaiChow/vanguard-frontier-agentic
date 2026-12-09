@@ -1,8 +1,4 @@
 {
-  "case_id": "UFF-DEF-01",
-  "skill_id": "rust-unsafe-ffi-soundness",
-  "agent_id": "rust-unsafe-ffi-soundness-agent",
-  "kind": "defective",
   "prompt": "Our file-watcher wrapper occasionally crashes on shutdown. Can you review the teardown?",
   "execution_context": {
     "tier": "static-review",

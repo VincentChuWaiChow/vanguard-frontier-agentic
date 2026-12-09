@@ -1,8 +1,4 @@
 {
-  "case_id": "ASY-AMB-01",
-  "skill_id": "rust-async-concurrency",
-  "agent_id": "rust-async-concurrency-agent",
-  "kind": "ambiguous",
   "prompt": "Is this writer loop cancel-safe? The heartbeat rarely fires during writes in our tests.",
   "execution_context": {
     "tier": "static-review",

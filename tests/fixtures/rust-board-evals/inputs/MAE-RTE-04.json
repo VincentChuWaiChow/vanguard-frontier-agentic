@@ -1,8 +1,4 @@
 {
-  "case_id": "MAE-RTE-04",
-  "skill_id": "rust-maestro",
-  "agent_id": "rust-maestro-agent",
-  "kind": "routing",
   "prompt": "Please review this PR to the auth module.",
   "execution_context": {
     "tier": "static-review",

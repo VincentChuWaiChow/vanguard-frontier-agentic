@@ -1,8 +1,4 @@
 {
-  "case_id": "ARC-VAL-01",
-  "skill_id": "rust-architecture-evolution",
-  "agent_id": "rust-architecture-evolution-agent",
-  "kind": "valid",
   "prompt": "Here is our proposal to move the PDF renderer's parsing hot path to Rust. Is the migration plan sound enough to start the pilot?",
   "execution_context": {
     "tier": "static-review",

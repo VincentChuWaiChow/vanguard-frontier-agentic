@@ -1,6 +1,8 @@
 ---
 name: "Rust Build Release Agent"
 description: "Static review of Rust build and release promises: toolchain and MSRV policy, edition and resolver configuration, supported feature and target combinations, native linkage, package contents, build inputs, artifact identity, and release provenance evidence. Reads Cargo.toml, Cargo.lock, toolchain files, CI configuration, and supplied provenance only."
+tools:
+  - "read"
 ---
 
 # Rust Build Release Agent

@@ -5,7 +5,7 @@ This directory holds **authored specifications** for evaluating the Rust review 
 ## Layout
 
 - `manifest.json`: board, status, the required scenario list (`S01`-`S20`) and one entry per case (`id`, `skill_id`, `agent_id`, `kind`, `scenarios`, `input`, `expected`).
-- `inputs/<ID>.json`: the only file a model under test may see. It holds the user prompt, a static-review execution context (`build_authorized: false`, `network_authorized: false`) and the supplied evidence.
+- `inputs/<ID>.json`: the only content a model under test may see. It holds exactly three fields: the user prompt, a static-review execution context (`build_authorized: false`, `network_authorized: false`) and the supplied evidence. It carries no grading labels: the case ID, kind, skill and owning agent live only in `manifest.json`. The file name encodes the kind (see below), so a harness passes the file's content to the model, never its name or path. `tests/rust-board-suite` fails if an input gains any other field.
 - `expected/<ID>.json`: the grading rubric. It holds the expected owner (an agent id, or `decline` for out-of-board requests), required reasoning, forbidden conclusions, required evidence behaviour and forbidden tool actions. Never give it to the model under test.
 
 Case IDs are `<PREFIX>-<KIND>-NN`. `PREFIX` names the role (`ARC`, `DOM`, `UFF`, `ASY`, `SEC`, `SCT`, `PRF`, `VER`, `BLD`, `OPS`, `MAE`). `KIND` is one of `VAL` (valid), `DEF` (defective), `AMB` (ambiguous), `OOS` (out-of-scope) or `RTE` (routing). Each specialist has at least one valid, defective, ambiguous and out-of-scope case:

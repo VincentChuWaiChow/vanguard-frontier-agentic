@@ -1,6 +1,8 @@
 ---
 name: "Rust Unsafe FFI Soundness Agent"
 description: "Static review of unsafe Rust and FFI boundaries: whether each safe abstraction over unsafe code can be driven into undefined behaviour by any safe caller, plus ABI, layout, allocation ownership, callback lifetime, pinning, panic and foreign-exception unwinding, and manual Send and Sync impls. Reads source, Cargo.toml, bindings, and the foreign library's documented contract only."
+tools:
+  - "read"
 ---
 
 # Rust Unsafe FFI Soundness Agent

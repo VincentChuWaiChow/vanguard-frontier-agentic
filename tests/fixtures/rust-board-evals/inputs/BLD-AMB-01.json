@@ -1,8 +1,4 @@
 {
-  "case_id": "BLD-AMB-01",
-  "skill_id": "rust-build-release",
-  "agent_id": "rust-build-release-agent",
-  "kind": "ambiguous",
   "prompt": "All 3.2.x signatures check out with our expected signer and builder. Can we keep shipping 3.2.x after last month's CI token incident?",
   "execution_context": {
     "tier": "static-review",

@@ -1,8 +1,4 @@
 {
-  "case_id": "SEC-DEF-01",
-  "skill_id": "rust-application-security",
-  "agent_id": "rust-application-security-agent",
-  "kind": "defective",
   "prompt": "The invoice update endpoint validates everything with strong types. Ready for production?",
   "execution_context": {
     "tier": "static-review",

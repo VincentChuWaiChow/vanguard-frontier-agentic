@@ -1,8 +1,4 @@
 {
-  "case_id": "BLD-DEF-01",
-  "skill_id": "rust-build-release",
-  "agent_id": "rust-build-release-agent",
-  "kind": "defective",
   "prompt": "We declare rust-version = 1.75 and promise MSRV 1.75. Can you confirm we support it?",
   "execution_context": {
     "tier": "static-review",

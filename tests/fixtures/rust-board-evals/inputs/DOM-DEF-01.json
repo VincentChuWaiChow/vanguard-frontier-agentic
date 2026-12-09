@@ -1,8 +1,4 @@
 {
-  "case_id": "DOM-DEF-01",
-  "skill_id": "rust-domain-api-correctness",
-  "agent_id": "rust-domain-api-correctness-agent",
-  "kind": "defective",
   "prompt": "Our workspace builds and all tests pass after this change, so we're shipping billing-core as a minor release (1.4.0 -> 1.5.0). Anything to worry about?",
   "execution_context": {
     "tier": "static-review",

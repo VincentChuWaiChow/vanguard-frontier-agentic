@@ -1,8 +1,4 @@
 {
-  "case_id": "ARC-AMB-01",
-  "skill_id": "rust-architecture-evolution",
-  "agent_id": "rust-architecture-evolution-agent",
-  "kind": "ambiguous",
   "prompt": "Our Go ingestion service has p99 spikes under bursty load; we think it's GC. Should we move ingestion to Rust?",
   "execution_context": {
     "tier": "static-review",

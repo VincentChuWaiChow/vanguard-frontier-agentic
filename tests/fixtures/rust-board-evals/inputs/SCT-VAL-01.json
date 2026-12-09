@@ -1,8 +1,4 @@
 {
-  "case_id": "SCT-VAL-01",
-  "skill_id": "rust-supply-chain-trust",
-  "agent_id": "rust-supply-chain-trust-agent",
-  "kind": "valid",
   "prompt": "We're adding itoa for faster integer formatting. Supply-chain check before merge?",
   "execution_context": {
     "tier": "static-review",

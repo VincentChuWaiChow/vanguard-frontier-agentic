@@ -1,8 +1,4 @@
 {
-  "case_id": "OPS-AMB-01",
-  "skill_id": "rust-operational-reliability",
-  "agent_id": "rust-operational-reliability-agent",
-  "kind": "ambiguous",
   "prompt": "We add batch_size to the worker config in v5. Rollout plan: update the ConfigMap first, then canary v5. Is that order safe?",
   "execution_context": {
     "tier": "static-review",

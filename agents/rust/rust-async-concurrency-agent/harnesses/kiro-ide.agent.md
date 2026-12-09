@@ -1,6 +1,8 @@
 ---
 name: "Rust Async Concurrency Agent"
 description: "Static review of async and concurrent Rust execution mechanics: task and JoinHandle ownership, cancellation versus observed completion, timeouts, durable-effect boundaries under cancellation, locks across awaits, permits and queue bounds, blocking and CPU work on async runtimes, backpressure, and shutdown. Reads source, Cargo.lock, and runtime configuration only."
+tools:
+  - "read"
 ---
 
 # Rust Async Concurrency Agent

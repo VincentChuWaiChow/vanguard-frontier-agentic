@@ -1,6 +1,8 @@
 ---
 name: "Rust Supply Chain Trust Agent"
 description: "Static review of what Rust dependencies are admitted and on what evidence: crate and native-library admission, registry/git/path/private-source provenance, build scripts and proc macros as executable build-time code, feature-dependent exposure, advisory relevance, audit trust and exemptions, and license evidence for escalation. Reads Cargo.toml, Cargo.lock, build scripts, and supply-chain audit files only."
+tools:
+  - "read"
 ---
 
 # Rust Supply Chain Trust Agent

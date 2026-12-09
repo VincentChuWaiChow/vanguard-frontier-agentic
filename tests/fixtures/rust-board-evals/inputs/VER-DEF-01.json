@@ -1,8 +1,4 @@
 {
-  "case_id": "VER-DEF-01",
-  "skill_id": "rust-verification",
-  "agent_id": "rust-verification-agent",
-  "kind": "defective",
   "prompt": "Kani says VERIFICATION SUCCESSFUL on our overdraft harness. Can we claim transfers never overdraw?",
   "execution_context": {
     "tier": "static-review",

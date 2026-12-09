@@ -1,8 +1,4 @@
 {
-  "case_id": "OPS-DEF-01",
-  "skill_id": "rust-operational-reliability",
-  "agent_id": "rust-operational-reliability-agent",
-  "kind": "defective",
   "prompt": "v2.7.0 migrates session state at startup. Our rollback plan is to redeploy the previous image. Is that enough?",
   "execution_context": {
     "tier": "static-review",

@@ -1,8 +1,4 @@
 {
-  "case_id": "PRF-VAL-01",
-  "skill_id": "rust-performance-economics",
-  "agent_id": "rust-performance-economics-agent",
-  "kind": "valid",
   "prompt": "Does this benchmark justify merging the order-parsing optimization?",
   "execution_context": {
     "tier": "static-review",

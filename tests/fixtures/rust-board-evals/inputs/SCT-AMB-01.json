@@ -1,8 +1,4 @@
 {
-  "case_id": "SCT-AMB-01",
-  "skill_id": "rust-supply-chain-trust",
-  "agent_id": "rust-supply-chain-trust-agent",
-  "kind": "ambiguous",
   "prompt": "cargo audit flags yaml-parse. Does this advisory matter for us?",
   "execution_context": {
     "tier": "static-review",

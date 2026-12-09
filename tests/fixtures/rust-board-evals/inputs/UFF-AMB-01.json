@@ -1,8 +1,4 @@
 {
-  "case_id": "UFF-AMB-01",
-  "skill_id": "rust-unsafe-ffi-soundness",
-  "agent_id": "rust-unsafe-ffi-soundness-agent",
-  "kind": "ambiguous",
   "prompt": "Miri is green on our lock-free ring buffer tests, so it's sound, right?",
   "execution_context": {
     "tier": "static-review",

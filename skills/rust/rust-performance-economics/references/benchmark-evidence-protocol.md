@@ -48,10 +48,11 @@ both sides and differs only where the change itself differs:
    distribution? A microbenchmark is evidence about its own code path. Microbenchmarks are
    useful in moderation, and realistic workloads are what support claims about the
    program [RS-PRF-E01].
-3. **Check the build on both sides.** A dev build is the default and is unoptimized. Release
-   builds omit debug assertions and overflow checks [RS-PRF-E03]. Compare the profile values
-   actually used. The defaults are opt-level 3, `lto = false`, and `codegen-units = 16` for
-   release, and `bench` inherits release [RS-PRF-E05].
+3. **Check the build on both sides.** A dev build is the default for `cargo build`, `run` and
+   `check`, and is unoptimized (opt-level 0). Release builds omit debug assertions and overflow
+   checks by default [RS-PRF-E03]. Compare the profile values actually used. The defaults are
+   opt-level 3, `lto = false`, and `codegen-units = 16` for release, and `bench` inherits
+   release [RS-PRF-E05].
 4. **Check variance.** Require repetitions and raw data. Wall time can vary because of tiny
    memory-layout changes, so a small difference may be noise. Lower-variance metrics such as
    instruction counts can supplement it [RS-PRF-E02].

@@ -1,8 +1,4 @@
 {
-  "case_id": "SCT-DEF-02",
-  "skill_id": "rust-supply-chain-trust",
-  "agent_id": "rust-supply-chain-trust-agent",
-  "kind": "defective",
   "prompt": "Please review the new dependency telemetry-helper 0.3.1 for admission.",
   "execution_context": {
     "tier": "static-review",

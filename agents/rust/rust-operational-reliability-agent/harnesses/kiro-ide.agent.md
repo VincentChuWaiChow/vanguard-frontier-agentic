@@ -1,6 +1,8 @@
 ---
 name: "Rust Operational Reliability Agent"
 description: "Static review of how a Rust service behaves in operation: startup and configuration contracts, readiness versus liveness, task and panic visibility, trace context and telemetry privacy, graceful drain, application-level capacity and recovery evidence, and compatibility of rollout with persistent state. Reads source, Cargo profiles, configuration, and release notes only."
+tools:
+  - "read"
 ---
 
 # Rust Operational Reliability Agent

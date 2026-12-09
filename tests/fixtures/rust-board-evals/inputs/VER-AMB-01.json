@@ -1,8 +1,4 @@
 {
-  "case_id": "VER-AMB-01",
-  "skill_id": "rust-verification",
-  "agent_id": "rust-verification-agent",
-  "kind": "ambiguous",
   "prompt": "Can we say concurrency and memory safety are verified for the queue release?",
   "execution_context": {
     "tier": "static-review",

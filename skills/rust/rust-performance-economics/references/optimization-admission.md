@@ -49,10 +49,11 @@ An optimization is admitted only when every gate holds:
    author's responsibility [RS-PRF-E10]. A function that is fast only when callers pass valid
    indices must either be `unsafe fn` with a documented contract or validate internally. Route
    the decision to `rust-unsafe-ffi-soundness-agent`.
-5. **Check profile and feature tuning as tradeoffs.** Most build-configuration choices improve
-   some characteristics while worsening others, and performance choices should be validated by
-   benchmarking [RS-PRF-E04]. Profile settings take effect only in the workspace-root manifest
-   [RS-PRF-E06], so tuning inside a library crate has no effect for its consumers.
+5. **Check profile and feature tuning as tradeoffs.** Cargo documents optimization level and LTO
+   as tradeoffs (faster code against longer compile or link time), warns that results can be
+   surprising, and recommends experimenting with levels [RS-PRF-E04]. Validate each choice by
+   benchmarking (design judgment). Profile settings take effect only in the workspace-root
+   manifest [RS-PRF-E06], so tuning inside a library crate has no effect for its consumers.
 6. **Run equivalence on the measured profile.** Release disables overflow checks and debug
    assertions by default [RS-PRF-E05]. Equivalence tests run only under the dev/test profile do
    not exercise the arithmetic that ships.
@@ -147,8 +148,8 @@ Nothing has been run. These are runs for the change owner.
 
 - `get_unchecked` out of bounds is UB even if the result is unused: [RS-PRF-E09]. Soundness is
   the unsafe author's responsibility: [RS-PRF-E10].
-- Build-configuration choices are tradeoffs to validate by benchmarking: [RS-PRF-E04]. Release
-  profile defaults, including disabled debug assertions and overflow checks: [RS-PRF-E05].
+- Optimization level, LTO and codegen units are documented tradeoffs, and Cargo recommends
+  experimenting with optimization levels: [RS-PRF-E04]. Release profile defaults, including disabled debug assertions and overflow checks: [RS-PRF-E05].
   Root-only profiles: [RS-PRF-E06]. `black_box` is best-effort: [RS-PRF-E08].
 - No source here establishes which bounds checks the compiler removes, the performance of any
   allocator, SIMD, or lock-free structure, or the speed-up of any profile setting for a given

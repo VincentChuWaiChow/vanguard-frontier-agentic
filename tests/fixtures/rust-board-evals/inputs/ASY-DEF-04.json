@@ -1,8 +1,4 @@
 {
-  "case_id": "ASY-DEF-04",
-  "skill_id": "rust-async-concurrency",
-  "agent_id": "rust-async-concurrency-agent",
-  "kind": "defective",
   "prompt": "We cap concurrency at 32 with a semaphore, so the job service is protected from overload. Agree?",
   "execution_context": {
     "tier": "static-review",

@@ -1,8 +1,4 @@
 {
-  "case_id": "SEC-VAL-01",
-  "skill_id": "rust-application-security",
-  "agent_id": "rust-application-security-agent",
-  "kind": "valid",
   "prompt": "Security review of the tenant file download handler, please.",
   "execution_context": {
     "tier": "static-review",

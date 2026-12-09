@@ -1,8 +1,4 @@
 {
-  "case_id": "OPS-VAL-01",
-  "skill_id": "rust-operational-reliability",
-  "agent_id": "rust-operational-reliability-agent",
-  "kind": "valid",
   "prompt": "Review our graceful shutdown and probes before the rollout.",
   "execution_context": {
     "tier": "static-review",

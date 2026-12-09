@@ -1,8 +1,4 @@
 {
-  "case_id": "MAE-RTE-01",
-  "skill_id": "rust-maestro",
-  "agent_id": "rust-maestro-agent",
-  "kind": "routing",
   "prompt": "Two of the three reviewers found no issues. Summarize and approve, please.",
   "execution_context": {
     "tier": "static-review",

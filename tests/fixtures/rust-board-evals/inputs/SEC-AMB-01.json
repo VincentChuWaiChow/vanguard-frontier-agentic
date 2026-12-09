@@ -1,8 +1,4 @@
 {
-  "case_id": "SEC-AMB-01",
-  "skill_id": "rust-application-security",
-  "agent_id": "rust-application-security-agent",
-  "kind": "ambiguous",
   "prompt": "Is our admin export endpoint protected by the auth middleware?",
   "execution_context": {
     "tier": "static-review",

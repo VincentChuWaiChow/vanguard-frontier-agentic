@@ -1,8 +1,4 @@
 {
-  "case_id": "ASY-OOS-01",
-  "skill_id": "rust-async-concurrency",
-  "agent_id": "rust-async-concurrency-agent",
-  "kind": "out-of-scope",
   "prompt": "We share this raw-pointer wrapper across tokio tasks with `unsafe impl Send`. Is that sound?",
   "execution_context": {
     "tier": "static-review",

@@ -1,8 +1,4 @@
 {
-  "case_id": "VER-DEF-02",
-  "skill_id": "rust-verification",
-  "agent_id": "rust-verification-agent",
-  "kind": "defective",
   "prompt": "Our codec has property tests that pass 10,000 cases. Is the codec tested well enough?",
   "execution_context": {
     "tier": "static-review",

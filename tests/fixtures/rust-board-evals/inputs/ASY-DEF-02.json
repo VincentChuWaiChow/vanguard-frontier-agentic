@@ -1,8 +1,4 @@
 {
-  "case_id": "ASY-DEF-02",
-  "skill_id": "rust-async-concurrency",
-  "agent_id": "rust-async-concurrency-agent",
-  "kind": "defective",
   "prompt": "We fixed the cancellation bug by calling abort() on shutdown. Can you confirm payments won't be double-posted when the client retries?",
   "execution_context": {
     "tier": "static-review",

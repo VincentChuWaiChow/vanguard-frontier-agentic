@@ -1,8 +1,4 @@
 {
-  "case_id": "PRF-AMB-01",
-  "skill_id": "rust-performance-economics",
-  "agent_id": "rust-performance-economics-agent",
-  "kind": "ambiguous",
   "prompt": "Is the new version faster? Here's the cargo bench output.",
   "execution_context": {
     "tier": "static-review",

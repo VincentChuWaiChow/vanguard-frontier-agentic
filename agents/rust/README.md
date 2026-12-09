@@ -91,11 +91,11 @@ vendor behaviour, and this repository has not tested it live.
 | Codex | `[features] shell_tool = false`, and no `sandbox_mode` line | Documented fact: a custom agent can disable `features.shell_tool`; `sandbox_mode` in a custom agent file does not override the parent ([subagents](https://developers.openai.com/codex/subagents)). File edits are limited only by the parent session's sandbox |
 | Cursor | `readonly: true` | Repository observation: verified by this repo as a partial restriction (no file edits or state-changing shell), see `docs/execution-tiers.md` |
 | Copilot | `tools:` read, search, search/codebase | Repository observation only; enforcement unverified here |
-| Kiro IDE / CLI | none | No verified restricting field. The limit is the prompt only |
+| Kiro IDE / CLI | `tools: [read]` in both the Markdown frontmatter and the CLI JSON | Documented fact (fetched 2026-12-09): `tools` "lists all tools that the agent can potentially use", and `read` is its read-only category tag, in both the JSON and Markdown formats for IDE 1.0 / CLI V3 ([configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/)). Unknown: what Kiro grants when `tools` is omitted is not documented, so the grant is always explicit. CLI 2.x named tools differently (`fs_read`); how a 2.x CLI reads `read` is unverified |
 | Skills | `allowed-tools` pre-approves; `disallowed-tools: Write Edit NotebookEdit Bash` removes | Documented fact: partial. In the main conversation the removal clears after the next user message ([skills](https://code.claude.com/docs/en/skills)) |
 
-`tests/rust-board-suite` checks the parsed grant in every adapter, with negative probes. It
-does not check prose.
+`tests/rust-board-suite` parses the grant in every adapter with a YAML, TOML or JSON parser,
+as the harness would, and runs negative probes for each format. It does not check prose.
 
 ## Layout and generation
 

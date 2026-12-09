@@ -17,7 +17,7 @@
   "summary": "Static review of Rust performance and cost claims: whether the workload is representative, whether a baseline, profile, and controlled before/after comparison exist, whether the optimized code is semantically equivalent, how the system saturates, and what each successful business operation costs. Rejects optimizations without bottleneck evidence. Reads source, Cargo.toml profiles, benchmark code, and user-supplied measurements only.",
   "official_docs": [
     "https://nnethercote.github.io/perf-book/benchmarking.html",
-    "https://nnethercote.github.io/perf-book/build-configuration.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-bench.html",
     "https://doc.rust-lang.org/cargo/reference/profiles.html",
     "https://doc.rust-lang.org/std/hint/fn.black_box.html",
     "https://doc.rust-lang.org/cargo/reference/resolver.html"

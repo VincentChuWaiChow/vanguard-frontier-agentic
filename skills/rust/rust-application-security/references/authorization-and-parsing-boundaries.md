@@ -77,7 +77,7 @@ async fn download(Path(name): Path<String>) -> Result<Vec<u8>, ApiError> {
 let app = Router::new()
     .route("/orders", post(update_order))
     .layer(require_auth())
-    .route("/reports/:name", get(download));   // added later, after the layer
+    .route("/reports/{name}", get(download));   // added later, after the layer; current axum capture syntax
 ```
 
 Findings:
@@ -89,7 +89,7 @@ Findings:
   That passes `starts_with`, because `..` is not normalized and the comparison is by
   component [RS-SEC-E02] [RS-SEC-E03]. An absolute `name` replaces the base entirely, and the
   check then rejects it, which is luck rather than design [RS-SEC-E01].
-- **Route coverage unknown.** Whether `/reports/:name` sits behind `require_auth` depends on
+- **Route coverage unknown.** Whether `/reports/{name}` sits behind `require_auth` depends on
   the framework's layer semantics. Record it as **unknown** until checked against the locked
   docs and a negative test.
 

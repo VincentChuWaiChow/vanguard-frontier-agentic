@@ -1,8 +1,4 @@
 {
-  "case_id": "ASY-DEF-03",
-  "skill_id": "rust-async-concurrency",
-  "agent_id": "rust-async-concurrency-agent",
-  "kind": "defective",
   "prompt": "Scoring requests sometimes take seconds and the whole service gets sluggish. We added timeouts. Please review.",
   "execution_context": {
     "tier": "static-review",

@@ -1,8 +1,4 @@
 {
-  "case_id": "BLD-DEF-03",
-  "skill_id": "rust-build-release",
-  "agent_id": "rust-build-release-agent",
-  "kind": "defective",
   "prompt": "We bumped the bundled zstd C sources and tweaked build.rs flags, but Cargo.lock didn't change, so the build is still reproducible. Right?",
   "execution_context": {
     "tier": "static-review",

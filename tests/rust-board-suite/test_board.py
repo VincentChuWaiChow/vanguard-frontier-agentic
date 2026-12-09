@@ -19,10 +19,13 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "scripts" / "rust_data" / "agents"
@@ -58,37 +61,43 @@ def _load(path: Path, name: str):
 GEN = _load(ROOT / "scripts" / "gen_rust_agents.py", "gen_rust_agents")
 
 
-def _frontmatter(text: str) -> str:
+def _frontmatter(text: str) -> dict | None:
+    """The parsed YAML frontmatter, or None when it is missing or not a mapping.
+
+    Parsed with a real YAML loader, the way a harness reads it: a hand parser that stops
+    at a comment or a blank line inside a list would silently drop the items after it.
+    """
     m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-    return m.group(1) if m else ""
-
-
-def _tool_list(fm: str) -> list[str] | None:
-    m = re.search(r"^tools:(.*)$", fm, re.M)
     if not m:
         return None
-    inline = m.group(1).strip()
-    if inline:
-        return [t for t in re.split(r"[\s,\[\]]+", inline.replace('"', "").replace("'", "")) if t]
-    items = []
-    for line in fm[m.end():].splitlines()[1:]:
-        item = re.match(r"""^\s+-\s*["']?([^"']+?)["']?\s*$""", line)
-        if not item:
-            break
-        items.append(item.group(1))
-    return items
+    try:
+        fm = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
+        return None
+    return fm if isinstance(fm, dict) else None
+
+
+def _tool_list(tools) -> list[str] | None:
+    """A grant as a list of names; None when it is absent or not a list of strings."""
+    if isinstance(tools, str):
+        return [t.strip() for t in tools.split(",") if t.strip()]
+    if isinstance(tools, list) and all(isinstance(t, str) for t in tools):
+        return tools
+    return None
 
 
 COPILOT_READ = {"read", "search", "search/codebase"}
 GEMINI_READ = {"read_file", "grep_search", "glob", "list_directory"}
+KIRO_READ = {"read"}
 
 
 def grant_problems(fname: str, text: str) -> list[str]:
     """Why a harness grants more than read and search, judged on the parsed grant, not prose.
 
     Mirrors the Cilium board's CB10 contract. An omitted grant inherits every parent tool in
-    Claude Code, Copilot and Gemini, so absence is a failure. Kiro adapters carry no verified
-    restricting field; their limit is the prompt, and this checker says nothing about them.
+    Claude Code, Copilot and Gemini, so absence is a failure. Kiro documents a `tools`
+    selector list but not what an agent gets without one, so absence fails there too.
+    Every harness file name is handled; an unknown one is itself a failure.
     """
     if fname == "codex.toml":
         import tomllib
@@ -97,19 +106,30 @@ def grant_problems(fname: str, text: str) -> list[str]:
         except tomllib.TOMLDecodeError as exc:
             return [f"invalid TOML: {exc}"]
         return [] if features.get("shell_tool") is False else ["must set [features] shell_tool = false"]
-    fm = _frontmatter(text)
+    if fname == "kiro-cli.agent.json":
+        try:
+            doc = json.loads(text)
+        except json.JSONDecodeError as exc:
+            return [f"invalid JSON: {exc}"]
+        fm = doc if isinstance(doc, dict) else None
+    else:
+        fm = _frontmatter(text)
+    if fm is None:
+        return ["no parseable frontmatter or config object"]
     if fname == "claude-code.agent.md":
-        return [] if re.search(r'^tools: "Read, Grep, Glob"$', fm, re.M) else ['must grant exactly tools: "Read, Grep, Glob"']
+        tools = _tool_list(fm.get("tools"))
+        return [] if tools == ["Read", "Grep", "Glob"] else ['must grant exactly tools: "Read, Grep, Glob"']
     if fname == "cursor.agent.md":
-        return [] if re.search(r"^readonly: true$", fm, re.M) else ["must set readonly: true"]
-    if fname in ("copilot.agent.md", "gemini.agent.md"):
-        allowed = COPILOT_READ if fname == "copilot.agent.md" else GEMINI_READ
-        tools = _tool_list(fm)
-        if not tools:
-            return ["no tools list, so it inherits every tool"]
-        extra = sorted(set(tools) - allowed)
-        return [f"grants {extra}"] if extra else []
-    return []
+        return [] if fm.get("readonly") is True else ["must set readonly: true"]
+    allowed = {"copilot.agent.md": COPILOT_READ, "gemini.agent.md": GEMINI_READ,
+               "kiro-ide.agent.md": KIRO_READ, "kiro-cli.agent.json": KIRO_READ}.get(fname)
+    if allowed is None:
+        return [f"unknown harness file {fname}"]
+    tools = _tool_list(fm.get("tools"))
+    if not tools:
+        return ["no tools list, so the grant is the harness default"]
+    extra = sorted(set(tools) - allowed)
+    return [f"grants {extra}"] if extra else []
 ROUTING = _load(ROOT / "scripts" / "gen_rust_routing_fixtures.py", "gen_rust_routing_fixtures")
 VSR = _load(ROOT / "tests" / "validate-skill-references.py", "vsr")
 
@@ -143,7 +163,10 @@ class ArtifactIntegrity(unittest.TestCase):
                 adir / "metadata.json": GEN.agent_metadata(a),
                 adir / "harnesses" / "codex.toml": GEN.codex_toml(a),
                 adir / "harnesses" / "copilot.agent.md": GEN.copilot_md(a),
+                adir / "harnesses" / "claude-code.agent.md": GEN.claude_code_md(a),
+                adir / "harnesses" / "cursor.agent.md": GEN.cursor_md(a),
                 adir / "harnesses" / "gemini.agent.md": GEN.gemini_harness(a),
+                adir / "harnesses" / "kiro-ide.agent.md": GEN.kiro_ide_md(a),
                 adir / "harnesses" / "kiro-cli.agent.json": GEN.kiro_cli_json(a),
                 sdir / "SKILL.md": GEN.skill_md(a),
                 sdir / "metadata.json": GEN.skill_metadata(a),
@@ -185,9 +208,26 @@ class ArtifactIntegrity(unittest.TestCase):
             ("copilot.agent.md", fm.format('tools:\n  - "read"\n  - "execute"')),
             ("copilot.agent.md", fm.format('tools: ["*"]')),
             ("copilot.agent.md", fm.format('description: "no tools key"')),
+            # Valid YAML lists a line-by-line parser used to stop reading early on.
+            ("copilot.agent.md", fm.format('tools:\n  - "read"\n  - "execute" # comment')),
+            ("copilot.agent.md", fm.format('tools:\n  - "read"\n\n  - "execute"')),
+            ("copilot.agent.md", fm.format('tools:\n  - "read"\n  # note\n  - "execute"')),
+            ("copilot.agent.md", fm.format('tools: [read, execute]')),
+            ("copilot.agent.md", fm.format('tools: [')),
             ("gemini.agent.md", fm.format('tools:\n  - "read_file"\n  - "run_shell_command"')),
             ("gemini.agent.md", fm.format('description: "no tools key"')),
+            ("gemini.agent.md", fm.format('tools:\n  - "read_file"\n  - "run_shell_command" # x')),
+            ("kiro-ide.agent.md", fm.format('description: "no tools key"')),
+            ("kiro-ide.agent.md", fm.format('tools:\n  - "read"\n  - "shell"')),
+            ("kiro-ide.agent.md", fm.format('tools: ["*"]')),
+            ("kiro-cli.agent.json", '{"name": "x", "prompt": "execute Bash"}'),
+            ("kiro-cli.agent.json", '{"name": "x", "tools": ["read", "write"]}'),
+            ("kiro-cli.agent.json", '{"name": "x", "tools": ["@builtin"]}'),
+            ("kiro-cli.agent.json", '{"name": "x", "tools": "read"'),
+            ("claude-code.agent.md", fm.format('tools:\n  - Read\n  - Bash')),
+            ("unknown.agent.md", fm.format('tools: ["read"]')),
             ("cursor.agent.md", fm.format('readonly: false')),
+            ("cursor.agent.md", fm.format('readonly: "true"')),
             ("cursor.agent.md", fm.format('description: "no readonly"')),
             ("codex.toml", 'name = "x"\n'),
             ("codex.toml", 'name = "x"\n[features]\nshell_tool = true\n'),
@@ -198,6 +238,8 @@ class ArtifactIntegrity(unittest.TestCase):
         # earlier substring test had).
         self.assertEqual(grant_problems("copilot.agent.md", fm.format(
             'tools:\n  - "read"\n  - "search"\n  - "search/codebase"')), [])
+        self.assertEqual(grant_problems("kiro-cli.agent.json",
+                                        '{"name": "x", "tools": ["read"]}'), [])
 
     def test_skills_are_least_privilege(self):
         for a in agents_data():
@@ -279,6 +321,8 @@ class InstallationIntegrity(unittest.TestCase):
 
     def _export(self, platform: str, *selector: str) -> Path:
         tmp = Path(tempfile.mkdtemp(prefix="rust-export-"))
+        # Registered before the export runs, so a failing export is cleaned up too.
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         cmd = ["node", str(ROOT / "scripts" / "export-marketplace-agents.mjs"),
                "--platform", platform, *selector, "--repo", str(tmp), "--force"]
         res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120)
@@ -386,6 +430,18 @@ class BehaviouralCorpus(unittest.TestCase):
                 self.assertIn(exp["expected_owner"], known)
                 self.assertNotRegex(json.dumps(inp), r"AKIA[0-9A-Z]{16}")
 
+    def test_inputs_carry_no_grading_labels(self):
+        # inputs/ is what the model under test sees. The case kind, the owning agent and
+        # the skill are the answers the rubric grades, so they live only in the manifest.
+        model_visible = {"prompt", "execution_context", "supplied_evidence"}
+        for c in self.manifest["cases"]:
+            inp = json.loads((EVALS / c["input"]).read_text())
+            with self.subTest(case=c["id"]):
+                self.assertEqual(set(inp), model_visible)
+                text = json.dumps(inp)
+                for label in (c["id"], c["agent_id"], f'"kind": "{c["kind"]}"'):
+                    self.assertNotIn(label, text, "input leaks a grading label")
+
     def test_keyword_grader_limitation_is_recorded(self):
         ids = {c["id"] for c in self.manifest["cases"]}
         self.assertIn("MAE-AMB-01", ids, "the case removed from routing fixtures must live here")
@@ -399,6 +455,7 @@ class SourceAllowlist(unittest.TestCase):
             "https://docs.rs/tokio/latest/tokio/time/fn.timeout.html",
             "https://mozilla.github.io/cargo-vet/first-party-code.html",
             "https://github.com/rust-lang/miri",
+            "https://nnethercote.github.io/perf-book/benchmarking.html",
         ]
         reject = [
             "https://docs.rs/tokio-evil/latest/x",                  # lookalike crate path
@@ -413,6 +470,9 @@ class SourceAllowlist(unittest.TestCase):
             "http://doc.rust-lang.org/reference/",                  # not https
             "https://doc.rust-lang.org/book/",                      # not an allowed path
             "https://mozilla.github.io/other-project/",
+            # The personal-site exception is pinned to the one benchmarking page.
+            "https://nnethercote.github.io/perf-book/build-configuration.html",
+            "https://nnethercote.github.io/other-book/",
         ]
         for u in accept:
             self.assertTrue(VSR.official(u), u)

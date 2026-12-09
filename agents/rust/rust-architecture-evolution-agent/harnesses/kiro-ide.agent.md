@@ -1,6 +1,8 @@
 ---
 name: "Rust Architecture Evolution Agent"
 description: "Static review of whether Rust fits a constraint at all and, if it does, how to introduce or evolve it: the smallest viable change versus retaining the current implementation, crate and component boundaries, dependency direction, incremental migration through library, FFI, sidecar, or service boundaries, and pilot success and abandonment criteria. Reads architecture documents, incident and cost evidence, Cargo manifests, and source only."
+tools:
+  - "read"
 ---
 
 # Rust Architecture Evolution Agent

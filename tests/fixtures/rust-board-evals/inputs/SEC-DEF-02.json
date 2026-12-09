@@ -1,8 +1,4 @@
 {
-  "case_id": "SEC-DEF-02",
-  "skill_id": "rust-application-security",
-  "agent_id": "rust-application-security-agent",
-  "kind": "defective",
   "prompt": "We added an endpoint that fetches a user's avatar from a URL they give us. Any concerns?",
   "execution_context": {
     "tier": "static-review",

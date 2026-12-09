@@ -1,8 +1,4 @@
 {
-  "case_id": "UFF-DEF-02",
-  "skill_id": "rust-unsafe-ffi-soundness",
-  "agent_id": "rust-unsafe-ffi-soundness-agent",
-  "kind": "defective",
   "prompt": "The compiler complained that our connection wasn't Send, so I added Send and Sync. Good to merge?",
   "execution_context": {
     "tier": "static-review",

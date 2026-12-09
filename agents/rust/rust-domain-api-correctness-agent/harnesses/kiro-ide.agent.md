@@ -1,6 +1,8 @@
 ---
 name: "Rust Domain API Correctness Agent"
 description: "Static review of what must remain true in a Rust domain model and its public contracts: invariants and state transitions carried by types, newtypes, and enums; checked numeric conversions and arithmetic; error and retry semantics; public API and trait stability under SemVer; and serialization compatibility for external consumers, including unknown variants. Reads source, Cargo.toml, public API surface, and wire-format schemas only."
+tools:
+  - "read"
 ---
 
 # Rust Domain API Correctness Agent

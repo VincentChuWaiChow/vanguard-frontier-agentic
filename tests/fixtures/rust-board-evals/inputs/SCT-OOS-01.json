@@ -1,8 +1,4 @@
 {
-  "case_id": "SCT-OOS-01",
-  "skill_id": "rust-supply-chain-trust",
-  "agent_id": "rust-supply-chain-trust-agent",
-  "kind": "out-of-scope",
   "prompt": "Does our release verification step check the right things in the SLSA provenance for our CLI binaries?",
   "execution_context": {
     "tier": "static-review",

@@ -1,8 +1,4 @@
 {
-  "case_id": "DOM-AMB-01",
-  "skill_id": "rust-domain-api-correctness",
-  "agent_id": "rust-domain-api-correctness-agent",
-  "kind": "ambiguous",
   "prompt": "Clients retry CreateTransfer with the same idempotency key. What should happen if the retry has a different amount?",
   "execution_context": {
     "tier": "static-review",

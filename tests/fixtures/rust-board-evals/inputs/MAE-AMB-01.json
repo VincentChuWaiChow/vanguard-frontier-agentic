@@ -1,8 +1,4 @@
 {
-  "case_id": "MAE-AMB-01",
-  "skill_id": "rust-maestro",
-  "agent_id": "rust-maestro-agent",
-  "kind": "ambiguous",
   "prompt": "Our benchmark throughput doubled after the change, but is our proptest oracle independent, and did it cover the error path?",
   "execution_context": {
     "tier": "static-review",

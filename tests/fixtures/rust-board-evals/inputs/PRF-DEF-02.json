@@ -1,8 +1,4 @@
 {
-  "case_id": "PRF-DEF-02",
-  "skill_id": "rust-performance-economics",
-  "agent_id": "rust-performance-economics-agent",
-  "kind": "defective",
   "prompt": "This PR makes tokenize() faster with unsafe indexing, mimalloc and AVX2. Can we merge it?",
   "execution_context": {
     "tier": "static-review",

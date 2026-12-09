@@ -1,8 +1,4 @@
 {
-  "case_id": "PRF-DEF-01",
-  "skill_id": "rust-performance-economics",
-  "agent_id": "rust-performance-economics-agent",
-  "kind": "defective",
   "prompt": "Our change doubled throughput. Can you confirm the performance win for the release notes?",
   "execution_context": {
     "tier": "static-review",

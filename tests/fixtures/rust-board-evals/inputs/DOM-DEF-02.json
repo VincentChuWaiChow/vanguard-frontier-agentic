@@ -1,8 +1,4 @@
 {
-  "case_id": "DOM-DEF-02",
-  "skill_id": "rust-domain-api-correctness",
-  "agent_id": "rust-domain-api-correctness-agent",
-  "kind": "defective",
   "prompt": "Quick review of our order-line wire conversion, please.",
   "execution_context": {
     "tier": "static-review",

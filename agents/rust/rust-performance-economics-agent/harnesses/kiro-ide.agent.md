@@ -1,6 +1,8 @@
 ---
 name: "Rust Performance Economics Agent"
 description: "Static review of Rust performance and cost claims: whether the workload is representative, whether a baseline, profile, and controlled before/after comparison exist, whether the optimized code is semantically equivalent, how the system saturates, and what each successful business operation costs. Rejects optimizations without bottleneck evidence. Reads source, Cargo.toml profiles, benchmark code, and user-supplied measurements only."
+tools:
+  - "read"
 ---
 
 # Rust Performance Economics Agent

@@ -1,8 +1,4 @@
 {
-  "case_id": "DOM-VAL-01",
-  "skill_id": "rust-domain-api-correctness",
-  "agent_id": "rust-domain-api-correctness-agent",
-  "kind": "valid",
   "prompt": "Please review our money newtype before we publish billing-core 2.0.",
   "execution_context": {
     "tier": "static-review",

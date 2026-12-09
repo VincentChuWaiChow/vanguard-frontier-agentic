@@ -1,8 +1,4 @@
 {
-  "case_id": "ASY-VAL-01",
-  "skill_id": "rust-async-concurrency",
-  "agent_id": "rust-async-concurrency-agent",
-  "kind": "valid",
   "prompt": "Review the shutdown path for our ingest workers before merge.",
   "execution_context": {
     "tier": "static-review",

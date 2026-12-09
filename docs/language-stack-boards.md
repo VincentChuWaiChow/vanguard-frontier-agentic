@@ -529,15 +529,18 @@ scripts/notebooks, segregation of duties, reconciliation, key-person risk).
 > [evidence-output-spec.md](evidence-output-spec.md) and
 > [docs/compliance/](compliance/).
 >
-> **Where the tier is mechanically enforced.** Be precise about this rather than assuming
-> the tier is a sandbox everywhere. The read-only/mutating split is enforced *mechanically*
-> in three places: the Codex adapter (`sandbox_mode` — `read-only` vs `workspace-write`),
-> the companion `SKILL.md` (`allowed-tools` — only mutating operators are granted `Bash`),
-> and the Copilot adapter (only mutating operators are granted `execute/*` tools). The
-> Markdown-family adapters (claude-code, cursor, gemini, kiro-ide) carry `name` and
-> `description` only — no adapter of those four types in this catalog declares a `tools:`
-> block, and the `kiro-cli.agent.json` adapter has no tools key at all — so in those
-> harnesses the tier is carried by the agent's operating rules and its bound skill's
+> **Where the tier is declared, and where it is enforced.** Be precise about this rather than assuming
+> the tier is a sandbox everywhere. The read-only/mutating split is *declared* in three
+> places: the Codex adapter (`sandbox_mode` — `read-only` vs `workspace-write`), the
+> companion `SKILL.md` (`allowed-tools` — only mutating operators are granted `Bash`), and
+> the Copilot adapter (only mutating operators are granted `execute/*` tools). Only the
+> Copilot grant is a per-agent tool restriction. OpenAI documents that `sandbox_mode` in a
+> custom agent file does not override the parent session's sandbox, and `allowed-tools`
+> pre-approves tools rather than removing others, so neither enforces the tier on its own
+> ([agents/rust/README.md](../agents/rust/README.md) records the evidence per harness).
+> This board's Markdown-family adapters (claude-code, cursor, gemini, kiro-ide) carry
+> `name` and `description` only — none declares a `tools:` block, and its
+> `kiro-cli.agent.json` adapters have no tools key at all — so in those harnesses the tier is carried by the agent's operating rules and its bound skill's
 > `allowed-tools`, not by a per-agent tool grant. A deploying organization that needs the
 > boundary enforced in-harness must apply its own tool policy there; treat the agent
 > contract as necessary, not sufficient. The Copilot grant is enforced catalog-wide by

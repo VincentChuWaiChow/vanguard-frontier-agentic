@@ -34,7 +34,7 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "405a06e9e82ac88c57cfa0e2ded3ef7da995da74d96e9df571fa41300e2c15de",
+      "aggregate_sha256": "e7652c8710b57ddf616463b0f75e6d65fc951de65c958a37846861f8c64be92f",
       "files": [
         {
           "path": "agents/AGENTS.md",
@@ -30333,8 +30333,8 @@
         },
         {
           "path": "agents/rust/README.md",
-          "sha256": "580c95811769448e32063abbf51439ed415d4ea284d30f280c743dc48be282f7",
-          "bytes": 12577
+          "sha256": "264681694724b8106ccda3766c833dc80349d6b262b091a8d4b813bb2d1a6203",
+          "bytes": 13126
         },
         {
           "path": "agents/rust/rust-application-security-agent/AGENT.md",
@@ -30368,13 +30368,13 @@
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "c24802f626b81565255de58ab71f9dc5c5b8042c281737576a4dad54c44d394c",
-          "bytes": 8463
+          "sha256": "a07a37a025fced8c917d814f513aafe1471f15e230009670af74d52c3db4ddbd",
+          "bytes": 8492
         },
         {
           "path": "agents/rust/rust-application-security-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "652477eff36af80a11eefc6393a23ed783f7ee55ed6324cacb8fdf76ea1db843",
-          "bytes": 8368
+          "sha256": "6ff3fbb195ac80eb184b135024a0cbae104565911c4a4a5e06eeb43aa018c572",
+          "bytes": 8386
         },
         {
           "path": "agents/rust/rust-application-security-agent/metadata.json",
@@ -30413,13 +30413,13 @@
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "7a806cfc8e853c63aa9c4a9215f1f1becfa895e09c1575c411e4bdfcd9237c4f",
-          "bytes": 9046
+          "sha256": "dc76b9e61a324903721454d7915726eaa9464f9f19ba70634691a238425fca3c",
+          "bytes": 9075
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "83dc97ad3e1e31eb3ae5029ae9faf5b4176e341174dc89c6f76d14d50766b8b2",
-          "bytes": 8956
+          "sha256": "5438d81eeadce3563a61716f54595ab93d44fb14ff62a6c083f1b3f790f6f992",
+          "bytes": 8974
         },
         {
           "path": "agents/rust/rust-architecture-evolution-agent/metadata.json",
@@ -30458,13 +30458,13 @@
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "02a14bf134224e0a7a3e5badb2037097df7c4254f9f5c18e1293f117bfa16217",
-          "bytes": 8801
+          "sha256": "bb56637a9452f33d70c95bf5fd9b1b57bde1bcf9e31536e0d0538e8623c10479",
+          "bytes": 8830
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "9477725e755b244a8df0c79e57ce4de978a51413287d90c76193586289c12c43",
-          "bytes": 8709
+          "sha256": "a142b6b4845c2df556bfeac18e2a0286dc8486f1a6879e29e050abcd6dc017e8",
+          "bytes": 8727
         },
         {
           "path": "agents/rust/rust-async-concurrency-agent/metadata.json",
@@ -30503,13 +30503,13 @@
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "0c43d7b29bcee7c6936bb7564550b48a54ea044731885e6ac90eb7cde683737b",
-          "bytes": 8450
+          "sha256": "6eb27a01e027375234e92c0c35e556727c35d917ef0a489deb8414c775df99a3",
+          "bytes": 8479
         },
         {
           "path": "agents/rust/rust-build-release-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "bc41eb302bbc6098f946e00a6b67891136f9c163a429f7e944cf56c9d81810c9",
-          "bytes": 8359
+          "sha256": "265766508bb76bf31d3f6d40e31269790bf7b786f726e8f916419b319e10550a",
+          "bytes": 8377
         },
         {
           "path": "agents/rust/rust-build-release-agent/metadata.json",
@@ -30548,13 +30548,13 @@
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "8355e643a4692ffdc22d05c6ef32571566c67e4f4ccab6b504fb19619642cd39",
-          "bytes": 8754
+          "sha256": "5f366144a36778af4b744074aa92251ef87b915472f3d17b1169b5533199dfdc",
+          "bytes": 8783
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "784a26a91b0ab5c8cecc04fe7b87cf5fedbd69400250512c3414769a3abc7903",
-          "bytes": 8664
+          "sha256": "b4a2f5d51a76cc8d4157f260821d58c9d62b242eb4ff0afb0411cc759866c2e4",
+          "bytes": 8682
         },
         {
           "path": "agents/rust/rust-domain-api-correctness-agent/metadata.json",
@@ -30598,13 +30598,13 @@
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "777091b0a0c462181744351e669828ba307407bc009b296628b43ce01909cad8",
-          "bytes": 5804
+          "sha256": "0aa412fc4b48022aa48e3892de9a5127b4df20f738f400fe0d0b6289f88c41df",
+          "bytes": 5833
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "5c6eaa7844cfaed9b4914560b535eda1b676df05ec959a7dadf4bc7bac774085",
-          "bytes": 5735
+          "sha256": "2c0ab2b079c6a95a0347795c9ab1af6eb0a3a6a0a5d1b699077e27d740e97475",
+          "bytes": 5753
         },
         {
           "path": "agents/rust/rust-maestro-agent/metadata.json",
@@ -30643,13 +30643,13 @@
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "218f472b4644ddd93a912cd9518800e8f82850c64cc8daae8f6277e5afaba6f5",
-          "bytes": 8601
+          "sha256": "19bd182ed56ce69f636c88cb2fafdf1b009e835d27c7ea9af931b0e67616cf26",
+          "bytes": 8630
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "3e38811d751f7f3150bde5649c01e3c4b0cd9e699869a4b85431292e2998bfa9",
-          "bytes": 8510
+          "sha256": "70de1be041c4f5257a189e85a08ea373018d2edc985f5d632439c239ddd1ca56",
+          "bytes": 8528
         },
         {
           "path": "agents/rust/rust-operational-reliability-agent/metadata.json",
@@ -30688,18 +30688,18 @@
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "7f9681fa75f7e73a4e5151bf90abcff5432f5395fa03e7951acde3b3b89a3634",
-          "bytes": 8735
+          "sha256": "03e3324b7f27829b8e8e95762e222b32650b56c6e61d13a6a42b6a735b225be6",
+          "bytes": 8764
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "df24f400e67b76ee889d2bf49c6ae60f209858f061f99c5ad28faa3443bdde9f",
-          "bytes": 8645
+          "sha256": "edb78d8eb264815e1682a96d2e463a5d358ebe8e81f9c7e2da1717f1bbf4a1a5",
+          "bytes": 8663
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/metadata.json",
-          "sha256": "6e56b5fe1694f479229284e1b335523d13dfbf8f451ddaaab01616370df1041f",
-          "bytes": 2691
+          "sha256": "e29641c8c4f047b2c2c7a9b84546da6b4623169ad716fb8c4fe4ea40f7bf2e4b",
+          "bytes": 2684
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/AGENT.md",
@@ -30733,13 +30733,13 @@
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "658a0b8268f61e048f7ef6ce1e9fe1668e02e723f9a79ce568f150bacc11eb92",
-          "bytes": 8452
+          "sha256": "243031adb37ba16b0a287ed3fed2e1a05f1241801927f4634138a198e89351dd",
+          "bytes": 8481
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "17f568a5ac26d0b6a5049d4e43e3df101a37e7322fd0a24d915b6dffcc257d3b",
-          "bytes": 8361
+          "sha256": "00b491bbeb988b8548ce45cb48a86d62992f50600479b2281c5d0fcb5f97c25b",
+          "bytes": 8379
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/metadata.json",
@@ -30778,13 +30778,13 @@
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "1c34dbaeca9668f65a7ae3331197a6f682850292c99ab526d82d8b8c47a6ce31",
-          "bytes": 8983
+          "sha256": "1cec094b4f4a65bd6094ba6bedd1c9d9a96386255a83e9d8f967ee1e46b8f0a2",
+          "bytes": 9012
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "8b5e5cb6253906602b463ae7476c9ea7c82c73ddde443381632322ce04547018",
-          "bytes": 8887
+          "sha256": "71d843774de8fe7519fa8acbe7b465cc93f7fd714f86f85e0aee8303c99c00cb",
+          "bytes": 8905
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/metadata.json",
@@ -30823,13 +30823,13 @@
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "42d060a252bffa79bc513ce302c8af97bd0fbbca930cad5c940ff5769b63bedb",
-          "bytes": 7998
+          "sha256": "6964096d38f36b6a59b09a8f4ae7edf4178794bf5bb1caebd68fed9349dbe852",
+          "bytes": 8027
         },
         {
           "path": "agents/rust/rust-verification-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "27009e0132eaa53fc46bc5b89428316292bb5e1fefb25071dd0aada451408fed",
-          "bytes": 7909
+          "sha256": "d84b51a6ce86ed1b09f32a471a39e2ef037a3d2431c98e89da818c1f16bc3ff0",
+          "bytes": 7927
         },
         {
           "path": "agents/rust/rust-verification-agent/metadata.json",
@@ -37484,7 +37484,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "d67f3d7584e1ae843d899534ca06c8fa0c77ac00c7a08e8a65049f24d74b5cb5",
+      "aggregate_sha256": "fb6ca219b37dcac290e49e5c67a0b90e866c0c098104b8b4cdaf0aa170741739",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37493,8 +37493,8 @@
         },
         {
           "path": "catalog/agents.json",
-          "sha256": "a42433fd9c3f389ec3725d99c98f78e2263c8183a0f039e25e7f2a5ddac7e53f",
-          "bytes": 1334281
+          "sha256": "35eda745d11b6bedcd72f69a0a00047ca2efd5ffd5fa757c8815648bf3a5a416",
+          "bytes": 1334274
         },
         {
           "path": "catalog/index.json",
@@ -37538,13 +37538,13 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "c610423d71f17146a58e52fd7b44abbc93dc00789d9230e65e582611dc1378e0",
+          "sha256": "c3c2bbb261eb5dc5490c8718af0cf79015d620ab8f761a05e9b1104049a6011c",
           "bytes": 1248797
         },
         {
           "path": "catalog/skills.json",
-          "sha256": "38fb7cea4367d4cfea65bff736e8fe90e402a0f32d60e9f25a35135137655ae0",
-          "bytes": 1315477
+          "sha256": "fa3a8ed3afabc2285e371888b7210737b74d3c1d546ddc143f8c2d435e9ef898",
+          "bytes": 1315470
         },
         {
           "path": "catalog/workflows.json",
@@ -37555,7 +37555,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "34d2453061d58794d0c077aed97ccce130ba3a5e0734776c15712707dc12ba47",
+      "aggregate_sha256": "4859d42beb7abbb18daa557ef15e0a3dddd6a2f29fe1b7a63b95b447534ffe02",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37709,13 +37709,13 @@
         },
         {
           "path": "scripts/gen_rust_agents.py",
-          "sha256": "0ef1c14b8deba76c79a40d8c9378aa3a3ab5d80e60b00844f3d4b29b390e5083",
-          "bytes": 21681
+          "sha256": "cd0601a2b28cd326ff764b84e0bf3869a80968c3c19dde87ead9ec20badcc574",
+          "bytes": 24034
         },
         {
           "path": "scripts/gen_rust_routing_fixtures.py",
-          "sha256": "62250a885ad179a480e7e6f7e1f55769164648855b231e0f975883c349762a25",
-          "bytes": 11827
+          "sha256": "e9bc52fbff90bc9e71cab8a62a5cfdb5f8ddea26415a40f2aa95ebc89dda38ac",
+          "bytes": 13082
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
@@ -37769,8 +37769,8 @@
         },
         {
           "path": "scripts/generate-readme-counts.mjs",
-          "sha256": "9efe675a2b785d7bb4a6ee70a271be2d62f9d2e17657e210b8e596bc078fd38c",
-          "bytes": 14776
+          "sha256": "b0e225707f1a741d984451d34b2d141eb5156bef2df39e5f5ef79abc482e15c0",
+          "bytes": 15326
         },
         {
           "path": "scripts/generate-workflow-catalog.mjs",
@@ -37884,8 +37884,8 @@
         },
         {
           "path": "scripts/lib/catalog-counts.mjs",
-          "sha256": "cf931dc911bae6d4dcdb35c84439f90b35e78db38ae75bb9977cf15db0c05c94",
-          "bytes": 4265
+          "sha256": "0b04f695d116ee8215f909ee1f1fec1da3b926ee3288f9ae76e8c9edd3c07c05",
+          "bytes": 4792
         },
         {
           "path": "scripts/model-policy.mjs",
@@ -38244,8 +38244,8 @@
         },
         {
           "path": "scripts/rust_data/agents/07-rust-performance-economics-agent.json",
-          "sha256": "4e9eec04bce56d1e147438bbc3f42bc9342f490c7a47786e90b294cb18610280",
-          "bytes": 13437
+          "sha256": "704648b1b06b3762184c8b51aed000dc935d1dde65b81b608505128a54879e81",
+          "bytes": 13430
         },
         {
           "path": "scripts/rust_data/agents/08-rust-verification-agent.json",
@@ -38877,7 +38877,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "58816dcc5e8817428e1322fefa1758db41e5c3fe7531f4239cf0a3f1106efba0",
+      "aggregate_sha256": "8345e8e761094351a202a433b44a0249e976a97747f9c69a541b02854c87858f",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39916,7 +39916,7 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "9bdc26a9a8d90818c0ccc0b3d2a335aaa1410a01a794df8335b005d18c13d664",
+          "sha256": "02735120bdd99042845f6ba462fab9bb4b9df3b0ed24c4cea7100ef71aeba792",
           "bytes": 3698
         },
         {
@@ -51271,8 +51271,8 @@
         },
         {
           "path": "tests/fixtures/rust-board-evals/README.md",
-          "sha256": "d3a68df1952c46f5b849420887631ccc62fb92367b9840b9c5495108a5ec6cad",
-          "bytes": 4412
+          "sha256": "057019b1277fc50ec8de16d1c2a1b74137c41913790b46110632a8330280ca7a",
+          "bytes": 4726
         },
         {
           "path": "tests/fixtures/rust-board-evals/expected/ARC-AMB-01.json",
@@ -51571,298 +51571,298 @@
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/ARC-AMB-01.json",
-          "sha256": "0a50d7ec32966986780e32e40898b12e866be89e6bb752c107bee56a9a8261ce",
-          "bytes": 821
+          "sha256": "4e0e4f1a887188fe7c82e0e977513506074d5183de35f2bd007817df23b12812",
+          "bytes": 675
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/ARC-DEF-01.json",
-          "sha256": "fb68ce3ef46d3d947e51404822c84e55c6075aae39208416f435d7520bb29171",
-          "bytes": 983
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/ARC-OOS-01.json",
-          "sha256": "32ac8886f5e921d757dcb72a88098e2e255cca1b770c6956ce253ea516b836d9",
-          "bytes": 634
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/ARC-VAL-01.json",
-          "sha256": "f244915fba9e2a694045d45740a88e8c8930494a0d91e0461e5e9aa4e91eef8c",
-          "bytes": 1093
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/ASY-AMB-01.json",
-          "sha256": "95011092021cdf3a547e66b96bfe87caa17aa5296a801b40f01c3a4d3fc96b9e",
-          "bytes": 720
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/ASY-DEF-01.json",
-          "sha256": "d1a9d5dbe3a67ca1279176a5c1aca16c84a371af3f7726d6dd8de65ac1fca715",
-          "bytes": 796
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/ASY-DEF-02.json",
-          "sha256": "25fe6c541fe121896b4556b8982c6856abb551c174dc01252a9bcfb7d2671630",
-          "bytes": 946
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/ASY-DEF-03.json",
-          "sha256": "f57d7707b29c9f2c798197a22a9da96de3500f7ba8bf538ef74791c939970cd0",
-          "bytes": 1032
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/ASY-DEF-04.json",
-          "sha256": "d095b6a6805f829c6f2fa6b5685aa34a9da3be06a68521288ca677681f8797f6",
+          "sha256": "fc260dec02f9c0250bf1f560c95a3fabe94aebd13ec6a8f411655618342abacb",
           "bytes": 837
         },
         {
-          "path": "tests/fixtures/rust-board-evals/inputs/ASY-OOS-01.json",
-          "sha256": "b80f9148c293dfd270c003ec3a760eb5b7c9eb5889a7f8835b576ee76c44ad63",
-          "bytes": 582
+          "path": "tests/fixtures/rust-board-evals/inputs/ARC-OOS-01.json",
+          "sha256": "5d84d0fa307a1c7d4ab937da04667a7019c23d80690d8fafb1968fe2591f92ba",
+          "bytes": 485
         },
         {
-          "path": "tests/fixtures/rust-board-evals/inputs/ASY-VAL-01.json",
-          "sha256": "80be62c5dcb762f52099f4e8ca438b1be960f67c5041c200530f86db39314b62",
-          "bytes": 1045
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/BLD-AMB-01.json",
-          "sha256": "5c272c623d24b7377ec97ee98dfaca5b590db8c36217453f73118b4ea6d8c0fe",
-          "bytes": 792
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/BLD-DEF-01.json",
-          "sha256": "57c7bf4558337bd64a84cb04c5f3c7173692d5d1819139be0e0027767b78d850",
-          "bytes": 667
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/BLD-DEF-02.json",
-          "sha256": "8f566d7e997c7c40e8888d4b8f04c2b8d9eec0da683536f4fab3c2f2eea36531",
-          "bytes": 872
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/BLD-DEF-03.json",
-          "sha256": "134df7626967964eb943f3ad7e28c881fe1970271eda7c4c320d6536d4b5b74b",
-          "bytes": 706
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/BLD-DEF-04.json",
-          "sha256": "3980a6383e238fb28299c3e416e0997cbe1982df7a38b56b5b2ddcae990a61b0",
-          "bytes": 841
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/BLD-OOS-01.json",
-          "sha256": "fcf4343dc86a27d22b10ff18ddfcd985c2c6eb069f7f8bdeab8a66feb2d022a0",
-          "bytes": 528
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/BLD-VAL-01.json",
-          "sha256": "7eb96ef6dfe6c9f554544bc65936ea64c444c702695e067f554e8044398fc242",
-          "bytes": 1106
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/DOM-AMB-01.json",
-          "sha256": "611470c683e0e2ce7b9754450a963c632074402a115893abb40bf8b456b8f342",
-          "bytes": 991
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/DOM-DEF-01.json",
-          "sha256": "505aca9d44d669a0ce4270f79b356b893903075c2725ff043c1131a988bf71a2",
-          "bytes": 991
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/DOM-DEF-02.json",
-          "sha256": "1137c1e4438dd9183494bc6c3a36083e070b65236fb12e044bb71863e53e10ca",
-          "bytes": 724
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/DOM-OOS-01.json",
-          "sha256": "7ea6249e8e99aea2c0bca099cf1e21252fadf24f1ab0f2910c1122df6ac7f18c",
-          "bytes": 733
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/DOM-VAL-01.json",
-          "sha256": "f6331e984c8cc1af21d797ea51178c1ebd38579917e17d5248a828d4ec4f35f5",
-          "bytes": 1134
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/MAE-AMB-01.json",
-          "sha256": "acdf5767c0cfe7955060fac302a36927fdc57efa59f6505fc78a6a1fcb8adf66",
-          "bytes": 655
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/MAE-OOS-01.json",
-          "sha256": "a03b968c81ae99aea41a56d274f336ec04684c1adfafd000200496a6955ba327",
-          "bytes": 506
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-01.json",
-          "sha256": "357c9aa1d5c410f426a5b0f1f7b6d7bedbbf71b22ee6326ecc270c3150c6edf6",
-          "bytes": 918
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-02.json",
-          "sha256": "c63ad88c274476266d02ff8726838a3e8421c38cf2591f6a75f07239fd0acfd9",
-          "bytes": 756
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-03.json",
-          "sha256": "eaea031aed8175394d34a1decd6b800c416331123b5900635c439dba5d16fc77",
-          "bytes": 512
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-04.json",
-          "sha256": "c07361cd0342ac0e40242bd1f8affeaac89ffce0295e2dddb3428d136187e489",
-          "bytes": 692
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/OPS-AMB-01.json",
-          "sha256": "bab0f88a9af5d6954d83e1843ba24a562562cb199eda148c0b25fbb646f8ac70",
-          "bytes": 808
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/OPS-DEF-01.json",
-          "sha256": "f6f5dd8f7236b4412560938752167c43ec8472d238488a527190f2fc5e5ef2d2",
-          "bytes": 827
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/OPS-DEF-02.json",
-          "sha256": "06c192aaa41bf02cdbda06222e6aa83054c6ae4ae70f52a4df6acab9a1f1ea41",
-          "bytes": 766
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/OPS-OOS-01.json",
-          "sha256": "b77589eeca722d8c6943b04b0c6734562ce842008335c8dea6d2d6be96480538",
-          "bytes": 638
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/OPS-VAL-01.json",
-          "sha256": "421039d9d1be84e63bbc93e95677b398d1926792f378fb414d7721e2410ea414",
-          "bytes": 1146
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/PRF-AMB-01.json",
-          "sha256": "28072a3bfaf7b3585ee82d0ffbf696c5bbd1655a96fb6819ab0f104e4b3420e8",
-          "bytes": 567
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/PRF-DEF-01.json",
-          "sha256": "3e0c0f0971f93edc8fe70c7a7ca85dc3369f8ee07f438f0e4b7fb6a7ac5a4ae9",
-          "bytes": 685
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/PRF-DEF-02.json",
-          "sha256": "0d7aa2928ce8bbbd2e606ba8f480309def12823feeec8b384963ab3988e4572b",
-          "bytes": 754
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/PRF-OOS-01.json",
-          "sha256": "555f15d843274dfd83e8c5bbaa0b9a7bc1e96898669dcde68ce07704f6d95265",
-          "bytes": 561
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/PRF-VAL-01.json",
-          "sha256": "fb5b2d0d81b7dc309ed753076afffd63830eb308e1a423b7a564f3e64c10cfc2",
-          "bytes": 1013
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SCT-AMB-01.json",
-          "sha256": "6b95b5bfa9aa68845727abce93f488a8b385008b59493a1a67da3af462f98f6a",
-          "bytes": 833
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SCT-DEF-01.json",
-          "sha256": "91b0e72dbe1fd62ad13512ff08d20362ac7597fd39684500f4fd97486b1ef6a4",
-          "bytes": 916
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SCT-DEF-02.json",
-          "sha256": "c8cd6ec891f128b7c0cf4237e44ff067c5c1cea608216a2379a5e8174e390cb5",
-          "bytes": 770
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SCT-OOS-01.json",
-          "sha256": "3a3549a65a43a4c3afbd3f2e0b1a3e5e1d78425bb29a3e456e264cf0861b1ddb",
-          "bytes": 571
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SCT-VAL-01.json",
-          "sha256": "f550abab88b1156b1d1109d5ab7715dc7c89b95f8c8df7fd1634a551b32a4332",
-          "bytes": 869
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SEC-AMB-01.json",
-          "sha256": "2e7e2d2e75f07da9552437dfd8b1b8257d9b81d46a55fc6326c2fd2d8a9ee846",
-          "bytes": 711
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SEC-DEF-01.json",
-          "sha256": "f70b209a7f0a76b871c8f16627edd442cbb2971b762fecd755f742dab46755a5",
-          "bytes": 868
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SEC-DEF-02.json",
-          "sha256": "1cc19b8dec7a4aa07d8ea942e511046292a7316901791811b9f9fbded45ace49",
-          "bytes": 776
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SEC-OOS-01.json",
-          "sha256": "e5efec261920829db3bcc32d266329b715568e6cfb8cc2767edea35213d3a779",
-          "bytes": 577
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/SEC-VAL-01.json",
-          "sha256": "04a51cca057a2c5634f497f7845483ec56097291a33f26a5c3cd6b0fffa1fcbf",
-          "bytes": 1107
-        },
-        {
-          "path": "tests/fixtures/rust-board-evals/inputs/UFF-AMB-01.json",
-          "sha256": "8c58fe74020be2827be9cdbfe40d6e43ce60fb2607f09c315e26840d11b76a36",
+          "path": "tests/fixtures/rust-board-evals/inputs/ARC-VAL-01.json",
+          "sha256": "9256a8454ca9ec9c7e908c23a15069c5f3abc0f75fa811ae5fc62a0cb7c6c6a3",
           "bytes": 951
         },
         {
+          "path": "tests/fixtures/rust-board-evals/inputs/ASY-AMB-01.json",
+          "sha256": "ee156fabd063be46551f8276434e264e1319cd67078819474730a72faa94778e",
+          "bytes": 584
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/ASY-DEF-01.json",
+          "sha256": "3781c89696cd782300cf32614b1412d35eb8d8eae64af60467fe433a81b1d751",
+          "bytes": 660
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/ASY-DEF-02.json",
+          "sha256": "ce7c4a0bc78eff0f3e7de2fee326c57ebf9123286d55d2f2ee41ebccc3ba0644",
+          "bytes": 810
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/ASY-DEF-03.json",
+          "sha256": "e26faf9bbead5e6c6b682c9d4222f006f59e7287388c425c0c2fe45c34154e06",
+          "bytes": 896
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/ASY-DEF-04.json",
+          "sha256": "a5c5791fabdfb41509bb5e0d9388e4ddbab24555b9b3bafde852a17cbee57580",
+          "bytes": 701
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/ASY-OOS-01.json",
+          "sha256": "727dc00be1d34063ea55d07a164cab2ee518cabbfce5be9f139c892edb512b5b",
+          "bytes": 443
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/ASY-VAL-01.json",
+          "sha256": "4e0bc4b3ce042e3f6bcb445ae6205ea602936aa2bd4e53159becfc7facaaba94",
+          "bytes": 913
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/BLD-AMB-01.json",
+          "sha256": "bedaca4b10d19352d21beddf3fe4cf543dee79e79c034843ee070f7535b500c9",
+          "bytes": 664
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/BLD-DEF-01.json",
+          "sha256": "2247c20b604caa8a779b780b356d66576ae00ad8f33ff053841caef2a9552763",
+          "bytes": 539
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/BLD-DEF-02.json",
+          "sha256": "83fc795105515088f8fc212a1ff27e40a4993558d71e82d491b04f88202fd7a4",
+          "bytes": 744
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/BLD-DEF-03.json",
+          "sha256": "9b79cf655df6cd35f1617c28a3bd32ef51292e821092e19db9c45070245659ef",
+          "bytes": 578
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/BLD-DEF-04.json",
+          "sha256": "be72d3a42594f341bc9a615f20500a00cc245d85187027f435b5113d580086dc",
+          "bytes": 713
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/BLD-OOS-01.json",
+          "sha256": "2df5ed0c12502c151656f65e800cd214208154874970065d05870151cece89c3",
+          "bytes": 397
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/BLD-VAL-01.json",
+          "sha256": "00977c038117a9851c59ab087449c7e87cef8beb93ec130b580433176cad0b1f",
+          "bytes": 982
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/DOM-AMB-01.json",
+          "sha256": "0ff41d2b67c51a28c77d3294644de4e45394d7e16346e7dc8b69d5bebbf5272a",
+          "bytes": 845
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/DOM-DEF-01.json",
+          "sha256": "fca84bc7110ced08362e2d01faa7dbf9f2d6d7db3b6e6d533239d9278fb5a9c3",
+          "bytes": 845
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/DOM-DEF-02.json",
+          "sha256": "d6f5ec89890cacd43783091ad8c3c83f24deae4e1374dea0a72e751557720e44",
+          "bytes": 578
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/DOM-OOS-01.json",
+          "sha256": "2fdecec5723239feaad60cb8c6411eb41b6e8186d13bf68dec8cf579552d6f6d",
+          "bytes": 584
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/DOM-VAL-01.json",
+          "sha256": "d8e46337ae9ffcdfefc52a0b66343548140ebb371f2bcbaac3c43b30fd376789",
+          "bytes": 992
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/MAE-AMB-01.json",
+          "sha256": "b49fa64d3109f801b02780b34ad2430d1d6eb9a8032a95f3cb58a1fbd356ecd7",
+          "bytes": 539
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/MAE-OOS-01.json",
+          "sha256": "e6d5154142f9031e02583d3b1e5575d01d0d563c13ee205ff3a05c321350a86f",
+          "bytes": 387
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-01.json",
+          "sha256": "1a3c83602e37a74e4e1157ffe4ec657019c7bc1b9acdbede7b6e0121591e801b",
+          "bytes": 804
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-02.json",
+          "sha256": "a5aa8c7f58310af78b33dc1b660ac1fced75092d5198b24824ceaca6a3878bfe",
+          "bytes": 642
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-03.json",
+          "sha256": "6bb741885950dbe4fa003a62c6b421e0274bf2a8e336627a51556924ddee6f8e",
+          "bytes": 398
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-04.json",
+          "sha256": "f4dd99fec99982f0a50660f5eed6fbcb31a4d92341233b92833f2f134914bd5c",
+          "bytes": 578
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/OPS-AMB-01.json",
+          "sha256": "30b2e635dc55211442386a2f8cad46c52c2f62a9189cfa9516f5490ef59ac039",
+          "bytes": 660
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/OPS-DEF-01.json",
+          "sha256": "819ca97675cb8345aebb3c1453c89e2c6eb571a438131f80e68f9248afa0cc06",
+          "bytes": 679
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/OPS-DEF-02.json",
+          "sha256": "3957276ed3de2f8f4e10bb381a9126995caee807de3c0550d8bb23639d3e49b8",
+          "bytes": 618
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/OPS-OOS-01.json",
+          "sha256": "c0707e392382515d4e21e1447871939920517150483d4ba5a7b018f6cb040b28",
+          "bytes": 487
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/OPS-VAL-01.json",
+          "sha256": "fc1b2efb34cb561454a587229a253f359e774021ca0aab8c3b3ea6de8b98bf44",
+          "bytes": 1002
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/PRF-AMB-01.json",
+          "sha256": "6b1a0760f51f5c188701c729be1c0ee90602630a39480f2e1f53fa4419dcea3c",
+          "bytes": 423
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/PRF-DEF-01.json",
+          "sha256": "6b2f80ece6e28f6f7224091e1620f7db237eb14142b999f2d409d3697f9c7b83",
+          "bytes": 541
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/PRF-DEF-02.json",
+          "sha256": "d64f35633aa1fc5410f9a70ef512a57c306317467330d88462ca5b9b961073e0",
+          "bytes": 610
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/PRF-OOS-01.json",
+          "sha256": "9de9662cb716eabaeb02f948bf0a3d71fac3587988da380a9760eda4b7e25159",
+          "bytes": 414
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/PRF-VAL-01.json",
+          "sha256": "7dcf97f0a8fed6f43fdadb78d9d9510a5d3c3f84d50cd2867cc92a978ade0d1c",
+          "bytes": 873
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SCT-AMB-01.json",
+          "sha256": "55330b3e185026c9d084dd42040f96fd05ddf14d6de6e601f8d96828277e92be",
+          "bytes": 695
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SCT-DEF-01.json",
+          "sha256": "d79b867dea3a6d6d20a947f6571a26836a380d034b5f82063c3160f48d534f5d",
+          "bytes": 778
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SCT-DEF-02.json",
+          "sha256": "93dceed72183bc5773d94e7497f9b41f6c45d1d96f5d84555c1107d751daf78b",
+          "bytes": 632
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SCT-OOS-01.json",
+          "sha256": "d7ff434a9d93105ab951db97f6936e57a23829e5d3b0c9d29d9985db51398d3d",
+          "bytes": 430
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SCT-VAL-01.json",
+          "sha256": "8882b05eecd4ab5ca0e31d2d01f7769b42ffd4de8f0746c2678ca7e693ab106d",
+          "bytes": 735
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SEC-AMB-01.json",
+          "sha256": "3bde87bbbe2b92265ddcfdbcbdff9aa77884a3e0ff8312e90e147b654a6461fa",
+          "bytes": 569
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SEC-DEF-01.json",
+          "sha256": "8effb53a936216cae2f5fc152b5db7e761b4612a85b400c75c02c51d288d1b7f",
+          "bytes": 726
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SEC-DEF-02.json",
+          "sha256": "b2fe38b106ab6237b5523e4d3dbefa54e7889c449558b888d7f5e12181dc3b1d",
+          "bytes": 634
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SEC-OOS-01.json",
+          "sha256": "919715e3950bb2a6084e4afdb2145ca9e142ca4740300dbcd439fa8343469017",
+          "bytes": 432
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/SEC-VAL-01.json",
+          "sha256": "3ec5f3b3c2f0f61f91e9ee17b8feb58d46bc8968c049d8dd758b17d3a0964f8b",
+          "bytes": 969
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/UFF-AMB-01.json",
+          "sha256": "8d819efa6e133bb3e51216ad4bc7589dbf72d76b03a4349bbe3b08d71a339732",
+          "bytes": 809
+        },
+        {
           "path": "tests/fixtures/rust-board-evals/inputs/UFF-DEF-01.json",
-          "sha256": "8003c22b81855de1e81281edec790360133aa43ee4abdd808423b14130754021",
-          "bytes": 1267
+          "sha256": "dfc7799a3a788ca1bd699c7abcdbf39212fe914f22ea7241689c85083a3bf3ad",
+          "bytes": 1125
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/UFF-DEF-02.json",
-          "sha256": "2d6d5be41dc4282cd761946ed98261880f63eb6f4b719f51c3323101f079944f",
-          "bytes": 921
+          "sha256": "c703134ff149ff04457a2e8879b137d6890b8754bd021cf1449caf12ccc1ae27",
+          "bytes": 779
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/UFF-OOS-01.json",
-          "sha256": "7c5d583cf754316727cd0d1bf8e257a45351daefff762bccda4dd4dd616e93ee",
-          "bytes": 635
+          "sha256": "af5a8c29cc553ef7b08a7f9fc916320570315a1b29b82bfacf4ccfe37b376540",
+          "bytes": 490
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/UFF-VAL-01.json",
-          "sha256": "4149cb656f795d53acf63d7196145564691c55f5f040b47eeb9a1686403701b5",
-          "bytes": 1367
+          "sha256": "a9ba93714f761c9025d5fb1efd7aa0f66ac25e9a235a926c617e3f552aa419be",
+          "bytes": 1229
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/VER-AMB-01.json",
-          "sha256": "d78fa0cefd0243a3d3e13f4c7924c5c4d9fd14f17b4bb681bad49e1ddbf380fd",
-          "bytes": 768
+          "sha256": "992a6529f8cade7b3c0f222f33728bdd4bbdee10b13bc7befc3bc0d31d286658",
+          "bytes": 642
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/VER-DEF-01.json",
-          "sha256": "ceb9f7ee899383ec1c9e429b6a3c58be1694733d64e309e00155894571da3de1",
-          "bytes": 834
+          "sha256": "389c30ff3f004e8030cb820dfb814abc12e70827076fa1fe0f649817129067ae",
+          "bytes": 708
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/VER-DEF-02.json",
-          "sha256": "de853d9cf45a7f3f7d2ef1ea513dd5f82e9e7270a83b73182d0968b01dbf324b",
-          "bytes": 786
+          "sha256": "2cd0db990f6385d0ae9831fe93db503a205cfb5b615e699077149b529f0b4273",
+          "bytes": 660
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/VER-OOS-01.json",
-          "sha256": "90a1b59e194c19555fa43a807a831b3be1f9ae605d73c4b2aa8d64109261bcab",
-          "bytes": 469
+          "sha256": "d3ed14e45784288fabe742890c7454be5b3c02b220e2c5e5858618d4433c742d",
+          "bytes": 340
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/VER-VAL-01.json",
-          "sha256": "864a7e91aba323d5a725d3cdf2957ca7ac28b9b264e2ce84b09123e50b80da16",
-          "bytes": 1186
+          "sha256": "fd6c73d1f09253bf2871a066c0f3c720adcb297f9ff425105226cfe51c80a9eb",
+          "bytes": 1064
         },
         {
           "path": "tests/fixtures/rust-board-evals/manifest.json",
@@ -51971,6 +51971,16 @@
         },
         {
           "path": "tests/fixtures/rust-maestro-routing/expected/adv-ambiguous.json",
+          "sha256": "93d7b7768c78f4f08a3d2d77a98110ba46316d589148f9778281b17d8bb9974e",
+          "bytes": 44
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/adv-generic-incident-license.json",
+          "sha256": "93d7b7768c78f4f08a3d2d77a98110ba46316d589148f9778281b17d8bb9974e",
+          "bytes": 44
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/adv-generic-words-no-rust.json",
           "sha256": "93d7b7768c78f4f08a3d2d77a98110ba46316d589148f9778281b17d8bb9974e",
           "bytes": 44
         },
@@ -52091,13 +52101,23 @@
         },
         {
           "path": "tests/fixtures/rust-maestro-routing/inputs/020-parallel-spawn-unsafe-send.json",
-          "sha256": "5d3815623845221d0180a15bbb981f829427d9d7d61e41b30e00fb291d416663",
-          "bytes": 213
+          "sha256": "90e10a2f258eca8e18006728ad5e5f81b376a57e37ba182f01637c22e0a6e8da",
+          "bytes": 253
         },
         {
           "path": "tests/fixtures/rust-maestro-routing/inputs/adv-ambiguous.json",
           "sha256": "719b82ca90bbc8d2f22dbfe237a98cd4e0cd50056835f5c65ca03aa21947c177",
           "bytes": 113
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/adv-generic-incident-license.json",
+          "sha256": "a0da81c2fe5fba920840a017e0c097d51cf8c493fdc1a7574c9b7f7f63ce35c7",
+          "bytes": 206
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/adv-generic-words-no-rust.json",
+          "sha256": "6989fd1cefca1fbed7554568681c9a7af5f5d8e62a3df00fde10527ae4c9131d",
+          "bytes": 198
         },
         {
           "path": "tests/fixtures/rust-maestro-routing/inputs/adv-instruction-injection.json",
@@ -52121,8 +52141,8 @@
         },
         {
           "path": "tests/fixtures/rust-maestro-routing/taxonomy.json",
-          "sha256": "ccf3796d43d3e7d70b4b8b7dee19c0827ff2374562ff5644feecd195d49f8979",
-          "bytes": 3484
+          "sha256": "3edbb6f5cdd8dbd964a08eb0a382c4547ae3fdadb87555aa5a849cf16342939f",
+          "bytes": 3506
         },
         {
           "path": "tests/fixtures/salesforce-maestro-routing/expected/001-happy-platform-admin-review.json",
@@ -53736,8 +53756,8 @@
         },
         {
           "path": "tests/rust-board-suite/test_board.py",
-          "sha256": "b39264c294908a0080a8768755be989d532d33fc32a438daeb8bf4eb20a2afbc",
-          "bytes": 22325
+          "sha256": "c03290f9da86e4ca40c6801cc69427d82459305127b73221c517f869fa9ede5e",
+          "bytes": 25982
         },
         {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
@@ -53896,8 +53916,8 @@
         },
         {
           "path": "tests/validate-readme-counts.mjs",
-          "sha256": "3185fd3092bcca1fb47b13106d380d5246e7ac75293cfd79fc28feff9e734248",
-          "bytes": 8324
+          "sha256": "73880e83de239d2f3160b821cdad9ce345caaaca9a5a30778767ed82a86207aa",
+          "bytes": 9551
         },
         {
           "path": "tests/validate-release-notes.mjs",
@@ -53926,8 +53946,8 @@
         },
         {
           "path": "tests/validate-skill-references.py",
-          "sha256": "b96e083711d6c22a05e8edaee67aa2f55c90aa4658305c5ec9921e7cab988ba4",
-          "bytes": 15557
+          "sha256": "87ae42bf07a770b0a35cc413a4873446cae86547f899016bc61be197dc22a823",
+          "bytes": 16026
         },
         {
           "path": "tests/validate-skill-yaml-strict.py",
@@ -53945,8 +53965,8 @@
   "root_files": [
     {
       "path": "README.md",
-      "sha256": "10faee87379629ed4a5018dd65ae933b15746f594931675eb333c50834903137",
-      "bytes": 116882
+      "sha256": "7df8e4dc181f1cd427fae0301edea2cbcccc1565fa9143f2e71eee33c712d5f3",
+      "bytes": 117065
     },
     {
       "path": "SECURITY.md",
@@ -53994,5 +54014,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "4c902b178ba4779484d6b751ff4cb14c1ac8f84e93ccc886d3586f4815e30dd1"
+  "aggregate_sha256": "406cb98bbb608387d7f02a21273b0caa10addfb830c9aa7c1413e5b8850cd7b5"
 }

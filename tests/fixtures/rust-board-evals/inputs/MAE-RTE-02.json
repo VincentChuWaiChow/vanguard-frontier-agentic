@@ -1,8 +1,4 @@
 {
-  "case_id": "MAE-RTE-02",
-  "skill_id": "rust-maestro",
-  "agent_id": "rust-maestro-agent",
-  "kind": "routing",
   "prompt": "Write the release-readiness summary for leadership. Is everything green?",
   "execution_context": {
     "tier": "static-review",

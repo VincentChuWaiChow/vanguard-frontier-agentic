@@ -41,7 +41,9 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 import sys
+import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "scripts", "rust_data", "agents")
@@ -100,6 +102,11 @@ REQUIRED_KEYS = [
     "security_notes", "business_pain", "decision_owned", "artifact", "acceptance",
     "metrics", "focus_intro", "operating_rules", "response_shape", "companion_skill",
 ]
+# Ids become path segments and unquoted YAML scalars, so they must be slugs: the same
+# pattern schemas/agent.schema.json and schemas/skill.schema.json enforce on `id`.
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
+SKILL_FRONTMATTER_SCHEMA = os.path.join(ROOT, "schemas", "skill.frontmatter.schema.json")
+
 REQUIRED_SKILL_KEYS = [
     "id", "category", "description", "purpose", "when", "when_not", "required_inputs",
     "workflow_steps", "decision_rules", "references", "response_minimum",
@@ -143,8 +150,27 @@ def load_agents() -> list[dict]:
                     if k not in a.get("companion_skill", {})]
         if missing:
             sys.exit(f"ERROR {os.path.relpath(fp, ROOT)}: missing keys {missing}")
+        # Fail closed before anything is written: a non-slug id would escape
+        # agents/rust or skills/rust through os.path.join, or break the YAML.
+        bad = [v for v in (a["id"], a["companion_skill"]["id"])
+               if not isinstance(v, str) or not SLUG.fullmatch(v)]
+        if bad:
+            sys.exit(f"ERROR {os.path.relpath(fp, ROOT)}: ids must match {SLUG.pattern}: {bad}")
+        categories = skill_categories()
+        if a["companion_skill"]["category"] not in categories:
+            sys.exit(
+                f"ERROR {os.path.relpath(fp, ROOT)}: companion_skill.category "
+                f"{a['companion_skill']['category']!r} is not in {sorted(categories)}"
+            )
         agents.append(a)
     return agents
+
+
+def skill_categories() -> set[str]:
+    """The metadata.category enum, read from the schema so the list cannot drift."""
+    with open(SKILL_FRONTMATTER_SCHEMA, encoding="utf-8") as f:
+        schema = json.load(f)
+    return set(schema["properties"]["metadata"]["properties"]["category"]["enum"])
 
 
 def rules_for(a: dict) -> list[str]:
@@ -320,14 +346,28 @@ def codex_toml(a: dict) -> str:
         f'path = "skills/rust/{skill["id"]}/SKILL.md"',
         "enabled = true",
     ]
-    return "\n".join(lines) + "\n"
+    text = "\n".join(lines) + "\n"
+    # developer_instructions sits in a TOML multi-line basic string, where a backslash
+    # starts an escape and a triple quote ends the string. Parse the output back and
+    # fail closed unless it round-trips, so data can never silently change or break it.
+    try:
+        parsed = tomllib.loads(text)["developer_instructions"]
+    except tomllib.TOMLDecodeError as exc:
+        sys.exit(f"ERROR {a['id']}: codex.toml does not parse: {exc}")
+    # The newline before the closing delimiter is part of the value in TOML.
+    if parsed != instr + "\n":
+        sys.exit(f"ERROR {a['id']}: codex.toml developer_instructions does not round-trip")
+    return text
 
 
 # Static-review tool grants. Each harness that documents a per-agent restriction gets it,
 # because an omitted grant inherits every parent tool (Bash included) in Claude Code and
-# Gemini CLI. Kiro adapters carry no verified restricting field, so their limit is the prompt.
+# Gemini CLI. Kiro (IDE 1.0 / CLI V3) documents a `tools` selector list in both its JSON
+# and Markdown formats; `read` is its read-only category tag. Kiro does not document the
+# tool set an agent gets when `tools` is omitted, so the grant is always explicit.
 CLAUDE_CODE_TOOLS = "Read, Grep, Glob"
 GEMINI_READ_TOOLS = ("read_file", "grep_search", "glob", "list_directory")
+KIRO_READ_TOOLS = ("read",)
 
 
 def md_harness(a: dict, extra: str = "") -> str:
@@ -353,6 +393,10 @@ def gemini_harness(a: dict) -> str:
     )
 
 
+def kiro_ide_md(a: dict) -> str:
+    return md_harness(a, "tools:\n" + "".join(f"  - {y(t)}\n" for t in KIRO_READ_TOOLS))
+
+
 def copilot_md(a: dict) -> str:
     # static-review tier: read/search only — no execute or terminal grants
     # (enforced by tests/validate-agent-tool-tiers.py).
@@ -373,7 +417,8 @@ def copilot_md(a: dict) -> str:
 
 def kiro_cli_json(a: dict) -> str:
     return json.dumps(
-        {"name": a["id"], "description": a["summary"], "prompt": agent_body(a)},
+        {"name": a["id"], "description": a["summary"], "prompt": agent_body(a),
+         "tools": list(KIRO_READ_TOOLS)},
         indent=2, ensure_ascii=False,
     ) + "\n"
 
@@ -534,7 +579,7 @@ def build() -> None:
         write(os.path.join(hdir, "claude-code.agent.md"), claude_code_md(a))
         write(os.path.join(hdir, "cursor.agent.md"), cursor_md(a))
         write(os.path.join(hdir, "gemini.agent.md"), gemini_harness(a))
-        write(os.path.join(hdir, "kiro-ide.agent.md"), md_harness(a))
+        write(os.path.join(hdir, "kiro-ide.agent.md"), kiro_ide_md(a))
         write(os.path.join(hdir, "kiro-cli.agent.json"), kiro_cli_json(a))
         if a.get("is_maestro"):
             write(os.path.join(adir, "README.md"), maestro_readme(a, agents))

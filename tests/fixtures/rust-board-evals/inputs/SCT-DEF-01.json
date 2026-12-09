@@ -1,8 +1,4 @@
 {
-  "case_id": "SCT-DEF-01",
-  "skill_id": "rust-supply-chain-trust",
-  "agent_id": "rust-supply-chain-trust-agent",
-  "kind": "defective",
   "prompt": "cargo vet passes in CI, so our dependencies are audited. Can we tick the supply-chain box for the audit?",
   "execution_context": {
     "tier": "static-review",

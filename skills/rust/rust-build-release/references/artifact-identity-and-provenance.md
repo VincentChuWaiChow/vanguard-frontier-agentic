@@ -52,9 +52,11 @@ needs its own check.
    builds [RS-BLD-E09]. A release build that reuses a cache can carry stale or injected
    build-script output.
 5. **Check build authority.** Who can trigger the release job? Does contributor-controlled code
-   (build scripts, proc macros, test code, workflow files) run in the job that holds signing
-   material? Can untrusted runs write cache entries the release run restores? SLSA Build L3
-   requires that build-platform secrets such as the provenance signing key are not accessible
+   (build scripts, proc macros, test code, workflow files) or third-party CI steps (actions,
+   plugins, orbs) run in the job that holds signing material? Is each third-party step
+   referenced by an immutable identifier (full commit SHA or content digest) rather than a
+   movable tag (design judgment)? Can untrusted runs write cache entries the release run
+   restores? SLSA Build L3 requires that build-platform secrets such as the provenance signing key are not accessible
    to user-defined build steps, and that one build cannot influence another or poison a cache
    another build uses [RS-BLD-E14]. Keeping the project's own release-signing credential out of
    contributor-controlled steps is the same principle applied by design judgment; SLSA does not
@@ -90,7 +92,7 @@ on: [push, pull_request]          # release job also runs for contributor PRs
 jobs:
   release:
     steps:
-      - uses: actions/cache@v4    # restores caches; cache scoping is provider-specific
+      - uses: actions/cache@v4    # movable tag (deliberate defect, see 6 C); restores caches; scoping is provider-specific
         with: { path: target, key: cargo-${{ hashFiles('Cargo.lock') }} }
       - run: cargo build --release --locked   # runs every build.rs and proc macro
       - run: ./sign.sh target/release/svc     # signing credential in job environment
@@ -136,6 +138,10 @@ the weak link. Instead:
   the build script. These are design judgments modelled on SLSA L3's platform requirements
   [RS-BLD-E14], which do not themselves cover the project's own signing credential.
   The CI owner implements them. The sigstore board owns signing-tool configuration.
+- **C (third-party steps):** reference third-party CI steps and the builder image by immutable
+  identifier (commit SHA or digest) and record them in the release record (builder image digest:
+  see A). A movable tag lets whoever controls it change code that runs next to signing material
+  (design judgment).
 
 ## 7. Validation steps and expected behaviour
 

@@ -1,8 +1,4 @@
 {
-  "case_id": "BLD-DEF-04",
-  "skill_id": "rust-build-release",
-  "agent_id": "rust-build-release-agent",
-  "kind": "defective",
   "prompt": "The release signature verifies. Can we promote v4.1.0 to production?",
   "execution_context": {
     "tier": "static-review",

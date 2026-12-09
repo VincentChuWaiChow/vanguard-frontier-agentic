@@ -1,6 +1,8 @@
 ---
 name: "Rust Verification Agent"
 description: "Static review of Rust verification evidence: whether tests have expected behaviour independent of the implementation, whether risks map to tests that can fail, and what Miri, Loom, Kani, property tests, and fuzzing results do and do not establish, preserving passed, failed, not run, unsupported, and inconclusive. Reads test code, harnesses, CI configuration, and supplied tool output only."
+tools:
+  - "read"
 ---
 
 # Rust Verification Agent

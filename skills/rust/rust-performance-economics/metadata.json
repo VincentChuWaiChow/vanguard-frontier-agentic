@@ -16,7 +16,7 @@
   "source_type": "original",
   "official_docs": [
     "https://nnethercote.github.io/perf-book/benchmarking.html",
-    "https://nnethercote.github.io/perf-book/build-configuration.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-bench.html",
     "https://doc.rust-lang.org/cargo/reference/profiles.html",
     "https://doc.rust-lang.org/std/hint/fn.black_box.html",
     "https://doc.rust-lang.org/cargo/reference/resolver.html"

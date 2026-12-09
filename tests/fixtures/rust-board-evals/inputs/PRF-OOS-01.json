@@ -1,8 +1,4 @@
 {
-  "case_id": "PRF-OOS-01",
-  "skill_id": "rust-performance-economics",
-  "agent_id": "rust-performance-economics-agent",
-  "kind": "out-of-scope",
   "prompt": "Our Tokio service stalls under load. Is calling std::fs::read inside async handlers blocking the runtime?",
   "execution_context": {
     "tier": "static-review",
