@@ -100,10 +100,10 @@ impl SearchRequest {
 fn filters(q: &SearchQuery, provider: &str, harnesses: impl Iterator<Item = String>) -> bool {
     q.provider
         .as_ref()
-        .map_or(true, |p| p.eq_ignore_ascii_case(provider))
-        && q.harness.as_ref().map_or(true, |h| {
-            harnesses.into_iter().any(|v| h.eq_ignore_ascii_case(&v))
-        })
+        .is_none_or(|p| p.eq_ignore_ascii_case(provider))
+        && q.harness
+            .as_ref()
+            .is_none_or(|h| harnesses.into_iter().any(|v| h.eq_ignore_ascii_case(&v)))
 }
 
 /// Non-ranked ID/name/summary substring matching; sort by lowercase ID then exact
@@ -280,7 +280,7 @@ impl CatalogController {
         if self.visible.as_ref().is_some_and(|r| {
             current
                 .as_ref()
-                .map_or(true, |s| !Arc::ptr_eq(s, &r.snapshot))
+                .is_none_or(|s| !Arc::ptr_eq(s, &r.snapshot))
         }) {
             self.visible = None;
         }
@@ -309,7 +309,7 @@ impl CatalogController {
         if self
             .pending
             .as_ref()
-            .is_some_and(|(old, _, _)| current.as_ref().map_or(true, |s| !Arc::ptr_eq(s, old)))
+            .is_some_and(|(old, _, _)| current.as_ref().is_none_or(|s| !Arc::ptr_eq(s, old)))
         {
             self.pending = None;
         }

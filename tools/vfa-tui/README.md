@@ -13,7 +13,7 @@ Enterprise-grade terminal UI for the **Vanguard Frontier Agentic** marketplace c
 cargo install vfa-tui
 ```
 
-Requires Rust 1.75 or later.
+Requires Rust 1.89 or later.
 
 ## Important Limitations
 
@@ -184,7 +184,7 @@ Build with `--target x86_64-unknown-linux-musl` for a fully static binary. Windo
 
 ### Prerequisites
 
-- Rust 1.75+
+- Rust 1.89+
 - A checkout of the `vanguard-frontier-agentic` repository
 - Node.js 18+ (for validation gate and export command execution)
 
