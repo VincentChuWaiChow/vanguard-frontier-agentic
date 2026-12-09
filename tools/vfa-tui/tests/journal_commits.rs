@@ -905,3 +905,117 @@ fn identity_is_rechecked_after_playback_not_trusted_from_the_torn_header() {
         .unwrap();
     assert_eq!(kept, "keep");
 }
+
+#[test]
+fn first_commit_torn_before_page_one_is_rolled_back_not_bricked() {
+    // The btree pins page 1 until commit, so a first transaction that spills
+    // leaves later pages on disk and a zero header: no identity to inspect.
+    let scratch = tempfile::tempdir().unwrap();
+    let empty = scratch.path().join("reserved.sqlite");
+    fs::write(&empty, b"").unwrap();
+    let (_fixture, paths, owner) = fixture();
+    crash_copy_with_hot_journal(&empty, paths.journal(), "SELECT 1;");
+    let torn = fs::read(paths.journal()).unwrap();
+    assert!(torn.len() > 100 && torn[..16].iter().all(|byte| *byte == 0));
+    let journal = OperationJournal::open(owner).unwrap();
+    journal.append(event(1, OperationStatus::Running)).unwrap();
+    journal.close().unwrap();
+    assert!(!rollback_journal(paths.journal()).exists());
+    assert_eq!(header_application_id(paths.journal()), APPLICATION_ID);
+
+    // Without a rollback journal the same bytes are no store to recover.
+    let (_fixture, paths, owner) = fixture();
+    fs::write(paths.journal(), &torn).unwrap();
+    private_file(paths.journal());
+    let before = hashes(&paths);
+    assert!(matches!(
+        OperationJournal::open(owner),
+        Err(JournalError::InvalidStore(reason)) if reason == "invalid SQLite header"
+    ));
+    assert_eq!(hashes(&paths), before);
+}
+
+#[test]
+fn stray_wal_and_shm_sidecars_are_refused_before_sqlite_can_adopt_them() {
+    let (_source_fixture, source, source_owner) = fixture();
+    OperationJournal::open(source_owner)
+        .unwrap()
+        .close()
+        .unwrap();
+    for (name, empty_store) in [
+        ("operations.sqlite-wal", false),
+        ("operations.sqlite-shm", false),
+        ("operations.sqlite-wal", true),
+    ] {
+        let (_fixture, paths, owner) = fixture();
+        if empty_store {
+            fs::write(paths.journal(), b"").unwrap();
+        } else {
+            fs::copy(source.journal(), paths.journal()).unwrap();
+        }
+        private_file(paths.journal());
+        let stray = paths.root().join(name);
+        fs::write(&stray, b"left beside a restored copy").unwrap();
+        private_file(&stray);
+        let before = hashes(&paths);
+        let refused = OperationJournal::open(owner);
+        assert!(
+            matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("WAL stores are not admitted")),
+            "{name}: {:?}",
+            refused.err()
+        );
+        assert_eq!(hashes(&paths), before, "{name}: nothing merged or deleted");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn unvetted_journal_sidecars_cannot_be_played_back_dropped_or_block() {
+    // An empty store's sidecars are discarded by SQLite, so they are vetted first.
+    let (_fixture, paths, owner) = fixture();
+    fs::write(paths.journal(), b"").unwrap();
+    private_file(paths.journal());
+    let sidecar = rollback_journal(paths.journal());
+    fs::write(&sidecar, b"\xd9\xd5\x05\xf9\x20\xa1\x63\xd7").unwrap();
+    fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o644)).unwrap();
+    let before = hashes(&paths);
+    let refused = OperationJournal::open(owner);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("rollback journal")),
+        "{:?}",
+        refused.err()
+    );
+    assert_eq!(hashes(&paths), before, "the sidecar is not deleted");
+
+    // A FIFO at the journal name is refused, not opened by SQLite's hot-journal probe.
+    let (_source_fixture, source, source_owner) = fixture();
+    OperationJournal::open(source_owner)
+        .unwrap()
+        .close()
+        .unwrap();
+    let (fixture_dir, paths, owner) = fixture();
+    fs::copy(source.journal(), paths.journal()).unwrap();
+    private_file(paths.journal());
+    let fifo = std::ffi::CString::new(
+        rollback_journal(paths.journal())
+            .as_os_str()
+            .as_encoded_bytes(),
+    )
+    .unwrap();
+    // SAFETY: a valid NUL-terminated path and a plain mode; no other state.
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let _ = sender.send(OperationJournal::open(owner).map(|journal| journal.close()));
+    });
+    let opened = receiver
+        .recv_timeout(Duration::from_secs(10))
+        .expect("a FIFO at operations.sqlite-journal blocked OperationJournal::open");
+    worker.join().unwrap();
+    assert!(
+        matches!(&opened, Err(JournalError::InvalidStore(reason)) if reason.contains("rollback journal")),
+        "{:?}",
+        opened.as_ref().err()
+    );
+    drop(fixture_dir);
+}

@@ -63,6 +63,9 @@ pub(crate) fn open(path: &Path) -> Result<Connection, JournalError> {
         Err(error) => return Err(JournalError::Io(error)),
     };
     if existing.is_none() {
+        // SQLite discards the sidecars of a zero-page database, so they are
+        // vetted before a new file is reserved beside them.
+        drop(vet_sidecars(path)?);
         // Reserve a new private regular file. Never truncate an existing path.
         let mut options = OpenOptions::new();
         options.read(true).write(true).create_new(true);
@@ -115,19 +118,54 @@ fn private_regular_file(path: &Path, what: &str) -> Result<File, JournalError> {
     }
     let mut options = OpenOptions::new();
     options.read(true);
+    // O_NONBLOCK keeps a FIFO swapped in after the lstat from blocking the
+    // open; the identity check below then refuses it.
     #[cfg(unix)]
-    options.custom_flags(libc::O_NOFOLLOW);
+    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     let file = options.open(path)?;
     #[cfg(unix)]
     {
         let opened = file.metadata()?;
-        if named.dev() != opened.dev() || named.ino() != opened.ino() {
+        if !opened.is_file() || named.dev() != opened.dev() || named.ino() != opened.ino() {
             return Err(JournalError::InvalidStore(format!(
                 "{what} identity changed"
             )));
         }
     }
     Ok(file)
+}
+
+fn sidecar(path: &Path, suffix: &str) -> std::path::PathBuf {
+    let mut sidecar = path.as_os_str().to_owned();
+    sidecar.push(suffix);
+    sidecar.into()
+}
+
+/// Vets the sidecars SQLite would act on before SQLite opens the store.
+///
+/// This journal never uses WAL, so a `-wal` or `-shm` beside it came from
+/// another copy or another program; SQLite would merge (or, beside an empty
+/// file, delete) it, so its presence refuses the store. A `-journal` is held
+/// to the database's own private-file rules, because SQLite plays it back into
+/// the store (or deletes it) on the first read. Returns the vetted journal.
+fn vet_sidecars(path: &Path) -> Result<Option<File>, JournalError> {
+    for suffix in ["-wal", "-shm"] {
+        match fs::symlink_metadata(sidecar(path, suffix)) {
+            Ok(_) => {
+                return Err(JournalError::InvalidStore(format!(
+                    "{suffix} sidecar present; WAL stores are not admitted"
+                )))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(JournalError::Io(error)),
+        }
+    }
+    let journal = sidecar(path, "-journal");
+    match fs::symlink_metadata(&journal) {
+        Ok(_) => private_regular_file(&journal, "rollback journal").map(Some),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(JournalError::Io(error)),
+    }
 }
 
 /// Outcome of one read-only inspection of an existing journal file.
@@ -160,16 +198,38 @@ fn inspect(path: &Path) -> Result<Inspection, JournalError> {
     // Header inspection cannot create/recover/modify database sidecars. Reject
     // foreign/newer/WAL stores before SQLite is allowed to open them at all.
     let mut file = private_regular_file(path, "journal")?;
-    if file.metadata()?.len() == 0 {
+    let length = file.metadata()?.len();
+    if length == 0 {
         // `open` reserves the file before SQLite's first commit writes page 1,
         // so a crash in between leaves it empty. An empty file holds no data,
         // foreign or ours; SQLite treats it as an empty database and discards
-        // any rollback journal beside it, so it is initialized like a new store.
+        // any rollback journal beside it, so it is initialized like a new store
+        // once those sidecars pass the same vetting as any other.
+        drop(vet_sidecars(path)?);
         return Ok(Inspection::Verified(0));
     }
     let mut header = [0u8; 100];
-    file.read_exact(&mut header)
-        .map_err(|_| JournalError::InvalidStore("missing SQLite header".into()))?;
+    let torn = if length < header.len() as u64 {
+        Some("missing SQLite header")
+    } else {
+        file.read_exact(&mut header)
+            .map_err(|_| JournalError::InvalidStore("missing SQLite header".into()))?;
+        header[..16]
+            .iter()
+            .all(|byte| *byte == 0)
+            .then_some("invalid SQLite header")
+    };
+    if let Some(reason) = torn {
+        // A crash during the first commit can leave later pages on disk before
+        // page 1 (the btree pins page 1 until commit), so the header is short
+        // or zero. With a vetted rollback journal beside it, SQLite's playback
+        // restores the committed state (an empty file); without one it is not
+        // a store this journal can recover.
+        if vet_sidecars(path)?.is_some() {
+            return Ok(Inspection::HotJournal);
+        }
+        return Err(JournalError::InvalidStore(reason.into()));
+    }
     if &header[..16] != b"SQLite format 3\0" {
         return Err(JournalError::InvalidStore("invalid SQLite header".into()));
     }
@@ -191,6 +251,7 @@ fn inspect(path: &Path) -> Result<Inspection, JournalError> {
             "journal requires DELETE format; WAL stores are not admitted".into(),
         ));
     }
+    drop(vet_sidecars(path)?);
     let connection = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -225,23 +286,25 @@ fn needs_rollback(error: &rusqlite::Error) -> bool {
 
 /// Lets SQLite replay a hot rollback journal left by a crash mid-commit.
 ///
-/// Only reached after the on-disk header identified this store as ours, so a
-/// store whose on-disk header is foreign, newer or WAL is refused byte-for-byte.
+/// Reached after the on-disk header identified this store as ours, or showed a
+/// first commit torn before page 1 reached the file (no header to identify), so
+/// a store whose on-disk header is foreign, newer or WAL is refused byte-for-byte.
 /// That header may be torn: playback restores the committed page 1, which can
 /// itself be foreign, newer or WAL. The caller re-inspects after playback and
 /// refuses such a store then, but only after SQLite's standard crash recovery
 /// has rewritten it to its committed state and deleted the journal, as any
 /// SQLite writer opening it would. Playback copies the journal's pages into the
 /// database, so the sidecar is held to the same private-file rules as the
-/// database itself: a journal planted by anyone else must not be able to
-/// rewrite the store.
+/// database itself, and checked again by name with the connection open, just
+/// before the read that plays it back. SQLite then opens it by name itself, so
+/// that last open is not bound to the vetted descriptor: a process that can
+/// already write the private (0700) profile directory could still swap it in
+/// that window. The check keeps out sidecars that are not private to this user,
+/// not a same-user process racing SQLite.
 fn recover_hot_journal(path: &Path) -> Result<(), JournalError> {
-    let mut sidecar = path.as_os_str().to_owned();
-    sidecar.push("-journal");
-    drop(private_regular_file(
-        Path::new(&sidecar),
-        "rollback journal",
-    )?);
+    let vetted = vet_sidecars(path)?.ok_or_else(|| {
+        JournalError::InvalidStore("hot rollback journal disappeared before recovery".into())
+    })?;
     let connection = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -250,16 +313,39 @@ fn recover_hot_journal(path: &Path) -> Result<(), JournalError> {
     connection
         .busy_timeout(BUSY_TIMEOUT)
         .map_err(|error| JournalError::sqlite("crash recovery busy timeout", error))?;
-    connection
-        .pragma_update(None, "synchronous", "FULL")
-        .map_err(|error| JournalError::sqlite("set crash recovery sync", error))?;
-    // The first read takes a shared lock, which is when SQLite plays back a
-    // hot journal and deletes it. No statement here writes anything else.
+    // Revalidate at the action boundary: the held descriptor pins the vetted
+    // inode, so a sidecar renamed in since then has a different identity.
+    let current = vet_sidecars(path)?;
+    #[cfg(unix)]
+    {
+        let (vetted, current) = (
+            vetted.metadata()?,
+            current.as_ref().map(File::metadata).transpose()?,
+        );
+        if current
+            .is_none_or(|current| current.dev() != vetted.dev() || current.ino() != vetted.ino())
+        {
+            return Err(JournalError::InvalidStore(
+                "rollback journal identity changed".into(),
+            ));
+        }
+    }
+    #[cfg(not(unix))]
+    if current.is_none() {
+        return Err(JournalError::InvalidStore(
+            "rollback journal identity changed".into(),
+        ));
+    }
+    // Every statement that reads the schema takes the shared lock that plays a
+    // hot journal back (PRAGMA synchronous too), so this read is the playback.
+    // It runs at the compiled-in default synchronous=FULL, which no pragma can
+    // set first; `default_synchronous_is_full` pins that default.
     connection
         .query_row("SELECT COUNT(*) FROM sqlite_schema", [], |row| {
             row.get::<_, i64>(0)
         })
         .map_err(|error| JournalError::sqlite("replay hot rollback journal", error))?;
+    drop(vetted);
     connection
         .close()
         .map_err(|(_, error)| JournalError::sqlite("close crash recovery", error))
@@ -366,4 +452,18 @@ fn migrate(connection: &mut Connection, from: i32) -> Result<(), JournalError> {
     transaction
         .commit()
         .map_err(|error| JournalError::sqlite("commit schema migration", error))
+}
+
+#[cfg(test)]
+mod tests {
+    /// Hot-journal playback happens on the first schema read, before any
+    /// pragma could raise `synchronous`, so it relies on the build's default.
+    #[test]
+    fn default_synchronous_is_full() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        let level: i64 = connection
+            .pragma_query_value(None, "synchronous", |row| row.get(0))
+            .unwrap();
+        assert_eq!(level, 2, "SQLITE_DEFAULT_SYNCHRONOUS must stay FULL");
+    }
 }
