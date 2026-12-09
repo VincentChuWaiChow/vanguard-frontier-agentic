@@ -37065,7 +37065,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "6d82743cb3d7f74b45b56c0a4c928fe12619b1be4e1c62497fed91225c808a71",
+      "aggregate_sha256": "fb0295ad4a3307da48ad6b0ae6eb06936aa5a39005de4982219f4e8780936c67",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37164,8 +37164,8 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "7b301990efa7913ffad53741142f4ba8a9f3ad2f618d6bd96afef244a4073b0e",
-          "bytes": 62918
+          "sha256": "29bc25b6468ac605276d37e53466065329ad31a8c66f4cac8ee248a6a758778a",
+          "bytes": 64443
         },
         {
           "path": "scripts/gen_azure_live_guards.py",
@@ -38317,7 +38317,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "8f462655f9c2a2cc0d581ab82eac6ea3357b28a40dd8ff22adc97b103636b8e3",
+      "aggregate_sha256": "7080575e62dad8cc01a1683ff2948122f32591658526b1f7debe83357cf022cc",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39361,8 +39361,8 @@
         },
         {
           "path": "tests/export-plan.test.mjs",
-          "sha256": "9532e14fc6f28235b36bb7141f98d508869601753a845c1d341d7b939b76aab3",
-          "bytes": 25856
+          "sha256": "5eafa9bdc6256510e58f25fd2917bacb1fda43b60630fbfd16110b390c06b0c7",
+          "bytes": 28582
         },
         {
           "path": "tests/fixtures/README.md",
@@ -52789,5 +52789,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "3e9a0d9b9afa0925fcc284396275feab8327a5d5dda868645b2ef927bed7b4a1"
+  "aggregate_sha256": "1c9a028ee0345738e1bb9e9e40ec337104b58cf80a30b9a8e29c8fe0ab563d2c"
 }
