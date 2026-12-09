@@ -1278,6 +1278,11 @@ async function main() {
     }
     return;
   }
+  // Refuse before previewing: --dry-run runs the same collision check as a
+  // real run, so a preview never reports success for an install that would be
+  // refused. scripts/install-codex-home.mjs uses --dry-run as its preflight
+  // and depends on this to leave marketplace state untouched on a collision.
+  if (!result.plan.confirmable) throw new Error(result.plan.conflicts[0].message);
   if (args.dryRun) {
     for (const agent of result.selectedAgents) console.log(`export agent: ${agent.id} [provider=${agent.provider}]`);
     for (const skillName of result.skillNames) console.log(`export skill: ${skillName}`);
@@ -1288,7 +1293,6 @@ async function main() {
     );
     return;
   }
-  if (!result.plan.confirmable) throw new Error(result.plan.conflicts[0].message);
   const lastAgentGroup = result.groups.findLast((group) => group.kind === "agent");
   for (const group of result.groups) {
     for (const artifact of group.artifacts) writeArtifact(artifact);

@@ -181,7 +181,7 @@ test("real CLI previews all legacy selections with fixed artifact oracles and no
   }
 });
 
-test("existing trees have explicit no-force conflicts; human dry-run remains compatible; force matches final bytes", (t) => {
+test("existing trees have explicit no-force conflicts; dry-run refuses them too; force matches final bytes", (t) => {
   const env = setup(t);
   const contract = contracts.find((item) => item.name === "claude");
   assert.equal(env.run(contract.args).status, 0);
@@ -194,7 +194,12 @@ test("existing trees have explicit no-force conflicts; human dry-run remains com
   assert.equal(blocked.conflicts.length, 10);
   assert.ok(blocked.files.every((file) => file.action === "conflict"));
   assert.equal(blocked.files[0].destination.sha256, hash("existing user bytes\n"));
-  assert.equal(env.run([...contract.args, "--dry-run"]).status, 0, "legacy preview may list would-be exports");
+  // master 9d970af0: --dry-run runs the same collision check as a real run.
+  const preview = env.run([...contract.args, "--dry-run"]);
+  assert.equal(preview.status, 1, "a preview must not report success for a refused install");
+  assert.match(preview.stderr, /Refusing to overwrite existing file without --force/);
+  assert.equal(preview.stdout, "", "a refused preview lists no would-be exports");
+  assert.equal(env.run([...contract.args, "--dry-run", "--force"]).status, 0);
   assert.equal(env.run(contract.args).status, 1);
   assert.deepEqual(snapshot(env.target, true), before);
   const forced = readPlan(env.run([...contract.args, "--plan-json", "--force"]));
@@ -204,6 +209,38 @@ test("existing trees have explicit no-force conflicts; human dry-run remains com
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, expectedStdout(contract.stdout));
   assert.deepEqual(snapshot(env.target), expectedFiles(contract, env.target));
+});
+
+test("Codex installer preflight refuses a colliding export before any marketplace mutation", (t) => {
+  if (process.platform === "win32") return t.skip("the fake codex launcher is a POSIX shell script");
+  const env = setup(t);
+  const installer = path.join(env.source, "scripts/install-codex-home.mjs");
+  fs.copyFileSync(path.join(repository, "scripts/install-codex-home.mjs"), installer);
+  const bin = path.join(env.root, "fake bin");
+  fs.mkdirSync(bin);
+  const log = path.join(env.root, "codex calls.log");
+  fs.writeFileSync(path.join(bin, "codex"), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$VFA_FAKE_CODEX_LOG"\n', { mode: 0o755 });
+  const install = () => spawnSync(process.execPath, [installer, "--repo", env.target, "--marketplace", "example/fixture-market"], {
+    cwd: env.root, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024,
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VFA_FAKE_CODEX_LOG: log },
+  });
+  // Positive: a clean target passes the preflight, updates the marketplace, then exports.
+  const first = install();
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"), [
+    "plugin marketplace add example/fixture-market",
+    "plugin marketplace upgrade fixture-market",
+  ]);
+  assert.ok(fs.existsSync(path.join(env.target, ".codex/agents/alpha-agent.toml")));
+  // Negative: a reinstall collides, so the preflight stops before codex runs and nothing changes.
+  fs.rmSync(log);
+  const before = snapshot(env.target, true);
+  const blocked = install();
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /\[preflight\] exited 1/);
+  assert.match(blocked.stderr, /Refusing to overwrite existing file without --force/);
+  assert.equal(fs.existsSync(log), false, "marketplace must not be touched after a refused preflight");
+  assert.deepEqual(snapshot(env.target, true), before);
 });
 
 test("Codex rendering binds final Unicode destination; binary, CRLF, no-final-newline and executable companions are exact", (t) => {
