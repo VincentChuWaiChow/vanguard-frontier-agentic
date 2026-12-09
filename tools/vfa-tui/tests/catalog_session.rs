@@ -595,3 +595,87 @@ async fn owned_source_switch_drains_old_notifications_and_watches_new_source() {
         .unwrap()
         .unwrap();
 }
+#[test]
+fn optional_catalog_files_go_through_the_checked_reader() {
+    use sha2::{Digest, Sha256};
+    let hex = |bytes: &[u8]| -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    const WORKFLOWS: &[u8] = br#"{"version":"0.1.0","description":"fixture","workflows":[]}"#;
+
+    // Regular optional files load, hashed from the exact bytes that were parsed.
+    let (_t, root) = fixture();
+    std::fs::write(root.join("catalog/workflows.json"), WORKFLOWS).unwrap();
+    std::fs::write(root.join("catalog/mods.json"), b"[]").unwrap();
+    let mut session = SourceSession::new();
+    let snapshot = session.select(&root).unwrap();
+    assert!(snapshot.catalog().workflows.is_some());
+    assert!(snapshot.catalog().load_errors.is_empty());
+    assert_eq!(
+        snapshot
+            .catalog()
+            .content_hash_for(&root.join("catalog/workflows.json")),
+        Some(hex(WORKFLOWS).as_str())
+    );
+    assert_eq!(
+        snapshot
+            .catalog()
+            .content_hash_for(&std::path::absolute(root.join("catalog/mods.json")).unwrap()),
+        Some(hex(b"[]").as_str())
+    );
+
+    // A symlink out of the selected source is refused, not followed and hashed.
+    let (t, root) = fixture();
+    let outside = t.path().join("outside-workflows.json");
+    std::fs::write(&outside, WORKFLOWS).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("catalog/workflows.json")).unwrap();
+    let snapshot = SourceSession::new().select(&root).unwrap();
+    assert!(snapshot.catalog().workflows.is_none());
+    assert!(snapshot
+        .catalog()
+        .content_hash_for(&root.join("catalog/workflows.json"))
+        .is_none());
+    assert!(
+        snapshot
+            .catalog()
+            .load_errors
+            .iter()
+            .any(|error| error.to_string().contains("workflows.json")),
+        "the refusal is visible, not a silent absence"
+    );
+
+    // A FIFO at any optional name must not block the load.
+    for name in [
+        "mods.json",
+        "workflows.json",
+        "model-assignments.json",
+        "model-registry.json",
+    ] {
+        let (t, root) = fixture();
+        let fifo = std::ffi::CString::new(
+            root.join("catalog")
+                .join(name)
+                .as_os_str()
+                .as_encoded_bytes(),
+        )
+        .unwrap();
+        // SAFETY: a valid NUL-terminated path and a plain mode; no other state.
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let loaded = SourceSession::new()
+                .select(&root)
+                .map(|snapshot| snapshot.catalog().load_errors.len());
+            let _ = sender.send(loaded);
+            drop(t);
+        });
+        let errors = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap_or_else(|_| panic!("a FIFO at catalog/{name} blocked the source load"))
+            .unwrap();
+        assert!(errors > 0, "a FIFO at catalog/{name} is reported");
+    }
+}

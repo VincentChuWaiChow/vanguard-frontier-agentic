@@ -37,6 +37,11 @@ pub fn load_mods(workspace_root: &Path) -> (Vec<Mod>, Vec<TuiError>) {
     }
 }
 
+/// Validate and hash bytes already captured by a caller's reader.
+pub(crate) fn parse_mods_snapshot(path: &Path, bytes: &[u8]) -> Result<ModSnapshot, TuiError> {
+    read_mods_from(bytes, path)
+}
+
 /// Validate and hash exactly one bounded read; never cache failed bytes.
 pub(crate) fn read_mods_snapshot(path: &Path) -> Result<Option<ModSnapshot>, TuiError> {
     let file = match std::fs::File::open(path) {
@@ -476,14 +481,20 @@ pub fn load_model_assignments(workspace_root: &Path) -> (Option<ModelAssignments
     let file_path = workspace_root
         .join("catalog")
         .join("model-assignments.json");
+    if !file_path.exists() {
+        return (None, Vec::new());
+    }
+    parse_model_assignments(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_model_assignments(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Option<ModelAssignments>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    if !file_path.exists() {
-        return (None, errors);
-    }
-
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -523,14 +534,20 @@ pub fn load_model_assignments(workspace_root: &Path) -> (Option<ModelAssignments
 /// way, so a bad catalog can never wedge the builder.
 pub fn load_model_registry(workspace_root: &Path) -> (Option<ModelRegistry>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("model-registry.json");
+    if !file_path.exists() {
+        return (None, Vec::new());
+    }
+    parse_model_registry(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_model_registry(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Option<ModelRegistry>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    if !file_path.exists() {
-        return (None, errors);
-    }
-
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -570,14 +587,20 @@ pub fn load_model_registry(workspace_root: &Path) -> (Option<ModelRegistry>, Vec
 /// `scripts/generate-workflow-catalog.mjs`; the TUI never parses the scripts itself.
 pub fn load_workflows(workspace_root: &Path) -> (Option<WorkflowCatalog>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("workflows.json");
+    if !file_path.exists() {
+        return (None, Vec::new());
+    }
+    parse_workflows(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_workflows(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Option<WorkflowCatalog>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    if !file_path.exists() {
-        return (None, errors);
-    }
-
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);

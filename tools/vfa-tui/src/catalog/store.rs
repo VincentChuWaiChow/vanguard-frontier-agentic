@@ -87,12 +87,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
     })
 }
 
-/// Compute SHA-256 hex digest of a file on disk; returns None on I/O error.
-fn hash_file(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
-    Some(sha256_hex(&bytes))
-}
-
 impl CatalogStore {
     /// Load all catalog files from the workspace root.
     /// Sorts agents, skills, mcp_refs, and rules by ID (case-insensitive).
@@ -155,35 +149,74 @@ impl CatalogStore {
         );
         load_errors.extend(errs);
 
-        let (model_assignments, errs) = loader::load_model_assignments(workspace_root);
+        // Optional collections are absent only when nothing exists at the name.
+        // Anything present there, symlinks and FIFOs included, goes through
+        // `reader`, so a caller's checks (Desktop refuses links, non-regular
+        // files and oversize input) cover them, and their hashes are computed
+        // from the bytes that were parsed rather than from a second read.
+        let absent = |name: &str| {
+            matches!(
+                std::fs::symlink_metadata(catalog_dir.join(name)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound
+            )
+        };
+
+        let (model_assignments, errs) = if absent("model-assignments.json") {
+            (None, Vec::new())
+        } else {
+            loader::parse_model_assignments(
+                &catalog_dir.join("model-assignments.json"),
+                capture("model-assignments.json"),
+            )
+        };
         load_errors.extend(errs);
 
-        let (model_registry, errs) = loader::load_model_registry(workspace_root);
+        let (model_registry, errs) = if absent("model-registry.json") {
+            (None, Vec::new())
+        } else {
+            loader::parse_model_registry(
+                &catalog_dir.join("model-registry.json"),
+                capture("model-registry.json"),
+            )
+        };
         load_errors.extend(errs);
 
-        let (workflows, errs) = loader::load_workflows(workspace_root);
+        let (workflows, errs) = if absent("workflows.json") {
+            (None, Vec::new())
+        } else {
+            loader::parse_workflows(
+                &catalog_dir.join("workflows.json"),
+                capture("workflows.json"),
+            )
+        };
         load_errors.extend(errs);
 
+        // Mods keep their own snapshot hash, inserted only when the snapshot
+        // validates ("never cache failed bytes"), keyed by absolute path as
+        // `reload_mods` expects. The bytes still come from `reader`.
         let mut mods = Vec::new();
-        let mods_path = workspace_root.join("catalog/mods.json");
+        let mods_path = catalog_dir.join("mods.json");
         let mut mods_hash = None;
-        match std::path::absolute(&mods_path) {
-            Ok(path) => match loader::read_mods_snapshot(&path) {
-                Ok(Some(mut snapshot)) => {
-                    snapshot
-                        .entries
-                        .sort_by_key(|entry| (entry.id.to_lowercase(), entry.id.clone()));
-                    mods = snapshot.entries;
-                    mods_hash = Some((path, snapshot.content_hash));
-                }
-                Ok(None) => {}
-                Err(error) => load_errors.push(error),
-            },
-            Err(error) => load_errors.push(TuiError::CatalogParse {
-                path: mods_path.display().to_string(),
-                offset: 0,
-                detail: error.to_string(),
-            }),
+        if !absent("mods.json") {
+            match std::path::absolute(&mods_path) {
+                Ok(path) => match reader(&path)
+                    .and_then(|bytes| loader::parse_mods_snapshot(&path, &bytes))
+                {
+                    Ok(mut snapshot) => {
+                        snapshot
+                            .entries
+                            .sort_by_key(|entry| (entry.id.to_lowercase(), entry.id.clone()));
+                        mods = snapshot.entries;
+                        mods_hash = Some((path, snapshot.content_hash));
+                    }
+                    Err(error) => load_errors.push(error),
+                },
+                Err(error) => load_errors.push(TuiError::CatalogParse {
+                    path: mods_path.display().to_string(),
+                    offset: 0,
+                    detail: error.to_string(),
+                }),
+            }
         }
 
         // Sort by ID, case-insensitive
@@ -197,21 +230,9 @@ impl CatalogStore {
             None => (HashMap::new(), String::new(), String::new()),
         };
 
-        // The six core catalog files were hashed by `capture` from the same
-        // bytes that were parsed. Files read by their own loaders, and the
-        // mods snapshot, are hashed separately here.
+        // Every other catalog file was hashed by `capture` from the parsed bytes.
         if let Some((path, hash)) = mods_hash {
             content_hashes.insert(path, hash);
-        }
-        for filename in &[
-            "model-assignments.json",
-            "model-registry.json",
-            "workflows.json",
-        ] {
-            let path = catalog_dir.join(filename);
-            if let Some(hash) = hash_file(&path) {
-                content_hashes.insert(path, hash);
-            }
         }
 
         CatalogStore {
