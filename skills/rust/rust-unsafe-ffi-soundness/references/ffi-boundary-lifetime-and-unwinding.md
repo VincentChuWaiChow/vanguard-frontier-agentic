@@ -137,9 +137,18 @@ extern "C" fn on_event(ud: *mut c_void, data: *const u8, len: usize) {
         } else {
             unsafe { std::slice::from_raw_parts(data, len) }
         };
-        h.handle(bytes)
+        h.handle(bytes).is_ok()                         // the error value drops in here
     }));
-    if !matches!(outcome, Ok(Ok(()))) { record_callback_failure(); }  // never unwind into C
+    match outcome {
+        Ok(true) => {}
+        Ok(false) => record_callback_failure(),         // must not panic: nothing guards it
+        Err(payload) => {
+            record_callback_failure();
+            // Dropping a panic payload can itself panic, and that panic would abort at
+            // this "C" boundary [RS-UFF-E15]. Leak it: a bounded cost per failure.
+            std::mem::forget(payload);
+        }
+    }
 }
 
 fn last_error() -> Option<String> {
@@ -169,6 +178,7 @@ Nothing below was run by this agent; the change owner reports each as passed, fa
 | --- | --- | --- |
 | No callback after free | Stress test: register, fire callbacks from the library thread, drop during the burst, repeat | No crash; a debug canary in `Handler` is never read after drop |
 | Panic contained | Inject a handler that panics | Failure recorded; process continues; no unwind reaches C |
+| Payload disposal contained | Inject a handler that calls `panic_any` with a payload whose `Drop` panics, and one returning an error whose `Drop` panics | Failure recorded; process continues (dropping either outside the guard would abort) |
 | Allocator pairing | Review the allocation table against the code | Every free call matches its allocator |
 | Rust-side logic | `cargo +nightly miri test` on code with FFI mocked out | No UB on tested paths. FFI is mostly unsupported under Miri, and a clean run is not proof [RS-UFF-E07] |
 

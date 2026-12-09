@@ -23758,7 +23758,7 @@
     {
       "id": "rust-unsafe-ffi-soundness",
       "path": "skills/rust/rust-unsafe-ffi-soundness",
-      "aggregate_sha256": "7af16b9b3ec1de8f171383d4c38f3821b576c9abf0f45e5e18d390d21c3ff9a8",
+      "aggregate_sha256": "0dd755f5252b326413e54318d372ab98c11f2cb90de19550e4b4d1bc9f18d4a7",
       "files": [
         {
           "path": "skills/rust/rust-unsafe-ffi-soundness/SKILL.md",
@@ -23777,13 +23777,13 @@
         },
         {
           "path": "skills/rust/rust-unsafe-ffi-soundness/references/evidence-ledger.md",
-          "sha256": "d1ac9b273ef7d3e90bda4b06c72ddfe34b3dbec269803ea01ca8badf9c902639",
-          "bytes": 7586
+          "sha256": "90e58b03f02911bb97d28294c7ded78728698e2f4093ddd7703a26322a2c5ed2",
+          "bytes": 7640
         },
         {
           "path": "skills/rust/rust-unsafe-ffi-soundness/references/ffi-boundary-lifetime-and-unwinding.md",
-          "sha256": "e1aca79076dfb9a220ad0f096520217d3cc84c28caeaf3abd520956701b1f53c",
-          "bytes": 11424
+          "sha256": "ec15147d6682f04c8d37ecdc181fe0b62954c3f0b81350eb3d295b82eebc0d4a",
+          "bytes": 12066
         },
         {
           "path": "skills/rust/rust-unsafe-ffi-soundness/references/review-contract.md",
