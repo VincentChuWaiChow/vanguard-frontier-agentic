@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -298,6 +298,195 @@ fs.lstatSync = function (file, ...rest) {
     assert.equal(result.stdout.includes("OUTSIDE-SECRET"), false);
     assert.equal(result.stdout.includes(hash("OUTSIDE-SECRET\n")), false, "no plan records the outside file");
     assert.equal(fs.existsSync(path.dirname(env.target)), false, "nothing was written");
+  }
+});
+
+test("a source under a file lease is retried until the holder releases it, on a bounded schedule", (t) => {
+  if (process.platform === "win32") return t.skip("O_NONBLOCK lease refusals are a POSIX open(2) behavior");
+  const env = setup(t);
+  const source = path.join(env.source, "agents/aws/alpha-agent/claude.md");
+  const log = path.join(env.root, "lease.log");
+  // Replays a lease deterministically: open() of the leased source fails with
+  // EAGAIN, as Linux reports a conflicting lease to an O_NONBLOCK open
+  // (fcntl(2), "Leases"), until `releaseAfter` attempts. The exporter's sleeps
+  // are recorded instead of slept, so the bound is checked without waiting it out.
+  function hook(releaseAfter) {
+    const file = path.join(env.root, `lease-hook-${releaseAfter}.mjs`);
+    fs.writeFileSync(file, `import fs from "node:fs";
+const target = ${JSON.stringify(source)};
+const log = ${JSON.stringify(log)};
+const open = fs.openSync;
+let refused = 0;
+fs.openSync = function (file, ...rest) {
+  if (file === target && refused < ${releaseAfter}) {
+    refused += 1;
+    fs.appendFileSync(log, "refused\\n");
+    throw Object.assign(new Error("EAGAIN: resource temporarily unavailable, open '" + file + "'"), { code: "EAGAIN", errno: -11, syscall: "open", path: file });
+  }
+  return open.call(this, file, ...rest);
+};
+Atomics.wait = (_array, _index, _value, delay) => { fs.appendFileSync(log, "wait " + delay + "\\n"); return "timed-out"; };
+`);
+    return pathToFileURL(file).href;
+  }
+  function exportWith(releaseAfter, mode) {
+    fs.rmSync(log, { force: true });
+    const result = spawnSync(process.execPath, ["--import", hook(releaseAfter), env.script,
+      "--platform", "claude", "--agents", "alpha-agent", ...mode, "--repo", env.target], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assert.ifError(result.error);
+    const lines = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
+    const waits = lines.filter((line) => line.startsWith("wait ")).map((line) => Number(line.slice(5)));
+    return { result, refused: lines.filter((line) => line === "refused").length, waits };
+  }
+
+  // A holder that releases: the export succeeds with the real source bytes,
+  // after one sleep per refusal, as a blocking open would have after waiting.
+  const released = exportWith(3, ["--plan-json"]);
+  assert.equal(released.result.status, 0, released.result.stderr);
+  assert.equal(released.refused, 3);
+  assert.deepEqual(released.waits, [10, 20, 40]);
+  const plan = JSON.parse(released.result.stdout);
+  const record = plan.files.find((file) => file.source.path === "agents/aws/alpha-agent/claude.md");
+  assert.equal(record.source.sha256, hash(fs.readFileSync(source)));
+  assert.equal(fs.existsSync(path.dirname(env.target)), false, "a preview writes nothing");
+
+  // A real install reads every source again before writing; it retries too.
+  const installed = exportWith(2, []);
+  assert.equal(installed.result.status, 0, installed.result.stderr);
+  assert.equal(fs.readFileSync(path.join(env.target, ".claude/agents/alpha-agent.md"), "utf8").includes("VFA-EXPORT"), true);
+  fs.rmSync(path.dirname(env.target), { recursive: true, force: true });
+
+  // A holder that never releases: the retries stop once the kernel's default
+  // lease-break-time (45 s) has passed, with a message that names the cause.
+  for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+    const held = exportWith(Number.MAX_SAFE_INTEGER, mode);
+    assert.equal(held.result.status, 1, `${mode}: ${held.result.stdout}`);
+    assert.equal(held.result.stdout, "");
+    assert.match(held.result.stderr, /Cannot read source: another process kept a file lease on .*claude\.md for 46 s/);
+    const total = held.waits.reduce((sum, delay) => sum + delay, 0);
+    assert.ok(total >= 46000 && total < 46500, `waited ${total} ms in ${held.waits.length} sleeps`);
+    assert.ok(held.waits.every((delay) => delay <= 500), "no single sleep exceeds the cap");
+    assert.equal(fs.existsSync(path.dirname(env.target)), false, "nothing was written");
+  }
+});
+
+test("a real Linux file lease on a source delays the export instead of failing it", async (t) => {
+  if (process.platform !== "linux") return t.skip("F_SETLEASE is Linux-only");
+  const env = setup(t);
+  const source = path.join(env.source, "agents/aws/alpha-agent/claude.md");
+  // The holder takes a write lease, then releases it 300 ms after the kernel
+  // signals the lease break that the exporter's open starts.
+  const holder = spawn("python3", ["-I", "-c", `
+import fcntl, os, signal, sys, time
+fd = os.open(sys.argv[1], os.O_RDONLY)
+def release(signum, frame):
+    sys.stdout.write("break\\n"); sys.stdout.flush()
+    time.sleep(0.3)
+    fcntl.fcntl(fd, fcntl.F_SETLEASE, fcntl.F_UNLCK)
+signal.signal(signal.SIGIO, release)
+try:
+    fcntl.fcntl(fd, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+except OSError as error:
+    sys.stdout.write("unsupported %s\\n" % error); sys.stdout.flush(); sys.exit(0)
+sys.stdout.write("ready\\n"); sys.stdout.flush()
+time.sleep(20)
+`, source], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill());
+  let output = "";
+  holder.stdout.setEncoding("utf8");
+  const first = await new Promise((resolve, reject) => {
+    holder.once("error", reject);
+    holder.stdout.on("data", (chunk) => {
+      output += chunk;
+      if (output.includes("\n")) resolve(output.split("\n")[0]);
+    });
+  });
+  if (first.startsWith("unsupported")) return t.skip(`this kernel or filesystem refused F_SETLEASE: ${first}`);
+  assert.equal(first, "ready");
+  const result = env.run(["--platform", "claude", "--agents", "alpha-agent", "--plan-json"]);
+  assert.equal(result.status, 0, result.stderr);
+  // spawnSync held the event loop, so the holder's report is read only now.
+  await new Promise((resolve) => {
+    const check = () => (output.includes("break") || holder.exitCode !== null ? resolve() : setTimeout(check, 20));
+    check();
+  });
+  assert.match(output, /break/, "precondition: the export met the lease and started its break");
+  const plan = JSON.parse(result.stdout);
+  const record = plan.files.find((file) => file.source.path === "agents/aws/alpha-agent/claude.md");
+  assert.equal(record.source.sha256, hash(fs.readFileSync(source)));
+});
+
+test("an existing destination swapped for a symlink between its check and its read is refused, not digested", (t) => {
+  if (process.platform === "win32") return t.skip("the swap needs POSIX symlink and rename semantics");
+  const env = setup(t);
+  assert.equal(env.run(["--platform", "claude", "--agents", "alpha-agent"]).status, 0);
+  const destination = path.join(env.target, ".claude/agents/alpha-agent.md");
+  assert.equal(fs.existsSync(destination), true, "precondition: the destination exists");
+  const secret = path.join(env.root, "outside secret.txt");
+  fs.writeFileSync(secret, "OUTSIDE-SECRET\n");
+  // The source race test's replay, aimed at the destination that a forced
+  // re-export digests: swap right after its lstat, restore on the next one.
+  const hook = path.join(env.root, "destination-swap-hook.mjs");
+  const swaps = path.join(env.root, "destination-swaps.log");
+  fs.writeFileSync(hook, `import fs from "node:fs";
+const target = ${JSON.stringify(destination)};
+const log = ${JSON.stringify(swaps)};
+const real = fs.lstatSync;
+let phase = 0;
+fs.lstatSync = function (file, ...rest) {
+  if (file === target && phase === 1) { fs.unlinkSync(target); fs.renameSync(target + ".vetted", target); fs.appendFileSync(log, "restored\\n"); phase = 2; }
+  const stat = real.call(this, file, ...rest);
+  if (file === target && phase === 0) { fs.renameSync(target, target + ".vetted"); fs.symlinkSync(${JSON.stringify(secret)}, target); fs.appendFileSync(log, "swapped\\n"); phase = 1; }
+  return stat;
+};
+`);
+  for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+    if (fs.existsSync(`${destination}.vetted`)) {
+      fs.unlinkSync(destination);
+      fs.renameSync(`${destination}.vetted`, destination);
+    }
+    fs.rmSync(swaps, { force: true });
+    const before = fs.readFileSync(destination);
+    const result = spawnSync(process.execPath, ["--import", pathToFileURL(hook).href, env.script,
+      "--platform", "claude", "--agents", "alpha-agent", "--force", ...mode, "--repo", env.target], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assert.ifError(result.error);
+    assert.match(fs.readFileSync(swaps, "utf8"), /^swapped\n/, "precondition: the swap happened");
+    assert.notEqual(result.status, 0, `${mode}: ${result.stdout}`);
+    assert.match(result.stderr, /Refusing to inspect destination: symbolic link/);
+    assert.equal(result.stdout.includes(hash("OUTSIDE-SECRET\n")), false, "no plan records the outside file");
+    assert.equal(fs.readFileSync(secret, "utf8"), "OUTSIDE-SECRET\n", "the outside file is untouched");
+    const restored = fs.existsSync(`${destination}.vetted`) ? `${destination}.vetted` : destination;
+    assert.deepEqual(fs.readFileSync(restored), before, "the destination is not rewritten");
+  }
+});
+
+test("every platform's O_NOFOLLOW refusal of a symbolic link reads as the symlink refusal", (t) => {
+  if (process.platform === "win32") return t.skip("O_NOFOLLOW is a POSIX open(2) flag");
+  const env = setup(t);
+  const source = path.join(env.source, "agents/aws/alpha-agent/claude.md");
+  // Linux and macOS report ELOOP; FreeBSD reports EMLINK and NetBSD EFTYPE.
+  for (const code of ["ELOOP", "EMLINK", "EFTYPE"]) {
+    const hook = path.join(env.root, `nofollow-${code}.mjs`);
+    fs.writeFileSync(hook, `import fs from "node:fs";
+const target = ${JSON.stringify(source)};
+const open = fs.openSync;
+fs.openSync = function (file, ...rest) {
+  if (file === target) throw Object.assign(new Error("${code}: open '" + file + "'"), { code: "${code}", syscall: "open", path: file });
+  return open.call(this, file, ...rest);
+};
+`);
+    const result = spawnSync(process.execPath, ["--import", pathToFileURL(hook).href, env.script,
+      "--platform", "claude", "--agents", "alpha-agent", "--plan-json", "--repo", env.target], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, `${code}: ${result.stdout}`);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /Refusing to read source: symbolic link .*claude\.md/, code);
   }
 });
 

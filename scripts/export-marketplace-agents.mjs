@@ -75,6 +75,39 @@ function checkPath(file, kind, label) {
   return { exists: true, identity: anchor.identity, anchor, missing: [] };
 }
 
+// O_NOFOLLOW on a symbolic link fails with ELOOP on Linux and macOS, EMLINK on
+// FreeBSD and EFTYPE on NetBSD (open(2) on each); all three are the same refusal.
+const NOFOLLOW_REFUSALS = new Set(["ELOOP", "EMLINK", "EFTYPE"]);
+
+// O_NONBLOCK has a second effect on Linux: while another process holds a
+// conflicting file lease (Samba oplocks, NFS delegations, F_SETLEASE), open()
+// starts the lease break and fails at once with EWOULDBLOCK instead of waiting
+// for it (fcntl(2), "Leases"). A blocking open waited for the holder to release,
+// so retry on a fixed schedule until the kernel's default lease-break-time
+// (45 s) has passed, when the kernel breaks the lease itself. The schedule is a
+// sum of sleeps, not a clock reading, so the bound does not depend on the time
+// of day.
+const LEASE_RETRY_LIMIT_MS = 46_000;
+const LEASE_RETRY_MAX_DELAY_MS = 500;
+const leaseWait = new Int32Array(new SharedArrayBuffer(4));
+function openVetted(file, label) {
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
+  let waited = 0;
+  for (let delay = 10; ; delay = Math.min(delay * 2, LEASE_RETRY_MAX_DELAY_MS)) {
+    try {
+      return fs.openSync(file, flags);
+    } catch (error) {
+      if (NOFOLLOW_REFUSALS.has(error.code)) throw new Error(`Refusing to ${label}: symbolic link ${file}`);
+      if (error.code !== "EAGAIN" && error.code !== "EWOULDBLOCK") throw error;
+      if (waited >= LEASE_RETRY_LIMIT_MS) {
+        throw new Error(`Cannot ${label}: another process kept a file lease on ${file} for ${LEASE_RETRY_LIMIT_MS / 1000} s`);
+      }
+      Atomics.wait(leaseWait, 0, 0, delay);
+      waited += delay;
+    }
+  }
+}
+
 // Read a file that checkPath vetted through ONE descriptor, and prove with fstat
 // that the descriptor is the vetted inode, unchanged before and after the read.
 // A second lookup by path (readFileSync(file)) can be redirected between check
@@ -84,13 +117,7 @@ function checkPath(file, kind, label) {
 // stops a substituted FIFO from blocking it; both are absent on Windows, where
 // the fstat identity proof still binds the bytes to the vetted inode.
 function readVetted(file, vetted, label, changed) {
-  let descriptor;
-  try {
-    descriptor = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
-  } catch (error) {
-    if (error.code === "ELOOP") throw new Error(`Refusing to ${label}: symbolic link ${file}`);
-    throw error;
-  }
+  const descriptor = openVetted(file, label);
   try {
     const opened = fs.fstatSync(descriptor, { bigint: true });
     if (!opened.isFile() || canonicalJson(identity(opened)) !== canonicalJson(vetted)) throw new Error(`${changed}: ${file}`);
