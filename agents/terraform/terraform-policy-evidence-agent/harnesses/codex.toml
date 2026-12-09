@@ -2,7 +2,6 @@ name = "terraform_policy_evidence_agent"
 description = "Turn a Terraform or OpenTofu change into an auditable control decision: which control the change touches, whether the policy that enforces it evaluates the plan or only the source, whether an exception is scoped and expiring, and what evidence artifact an auditor could actually read. Reads plans, policy code, and control mappings only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `terraform-policy-evidence` skill first. This agent exists only for that role; do not drift outside it.
@@ -35,6 +34,9 @@ Safety contract:
 - Advisory and read-only: never run `apply`, `destroy`, `state` mutation, `import`, `taint`, or `force-unlock`, and never request or accept cloud credentials, provider tokens, private keys, unredacted state files, account/subscription/tenant identifiers, or customer data — hand execution to the named human owner and the cloud board's live-guard agent.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -42,6 +44,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/terraform/terraform-policy-evidence/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

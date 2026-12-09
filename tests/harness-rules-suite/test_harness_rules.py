@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -53,7 +54,7 @@ def with_plan(files: dict, plan: str = PLAN) -> dict:
 
 
 EMPTY = {"skill_size": {}, "untiered": [], "static_grants": {}, "maestro_dispatch": {},
-         "missing_skill_fail_closed": {}, "generator_base": {}}
+         "missing_skill_fail_closed": {}}
 PROFILE_FILES = ("catalog/harness-profiles.json", "schemas/harness-profiles.schema.json")
 
 
@@ -392,7 +393,7 @@ class Ratchet(Synthetic):
                 "static_grants": {"b-agent": {"codex.toml": ["shell_tool:not-false"],
                                               "cursor.agent.md": ["readonly:not-true"]}},
                 "maestro_dispatch": {"fixed-maestro-agent": ["tools:omitted"]},
-                "missing_skill_fail_closed": {}, "generator_base": {}}
+                "missing_skill_fail_closed": {}}
         found = VHR.collect(self.repo)
         found["static_grants"]["new-agent"] = {"codex.toml": ["shell_tool:not-false"]}
         found["untiered"].append("new-agent")
@@ -531,29 +532,23 @@ class GeneratorBase(Synthetic):
         self.assertEqual(VHR.collect(self.repo)["generator_base"],
                          {"scripts/gen_x.mjs": ["grant:literal"]})
 
-    def test_debt_is_per_problem_and_only_for_the_seeded_generators(self):
-        seeded = sorted(VHR.HR_BASE_SEED)[0]
-        self.generator(seeded.removeprefix("scripts/"), "import harness_base\n" + HAND_ROLLED)
-        base = {**EMPTY, "generator_base": {seeded: ["base:not-rendering"]}}
-        self.assertEqual(self.base_errors(base),
-                         [f"HR-BASE {seeded}: grant:literal: not in baseline; import "
-                          "harness_base, render through adapter(...) and spell no grant of "
-                          "your own"])
-        self.generator("gen_new_agents.py", HAND_ROLLED)
-        outside = {**EMPTY, "generator_base": {
-            "scripts/gen_new_agents.py": ["base:not-imported", "base:not-rendering",
-                                          "grant:literal"]}}
-        self.assertIn("baseline entry outside the generators seeded with the rule",
-                      " ".join(self.base_errors(outside)))
+    def test_hr_base_is_never_baselined(self):
+        self.generator("gen_kotlin_agents.py", "import harness_base\n" + HAND_ROLLED)
+        want = ["HR-BASE scripts/gen_kotlin_agents.py: base:not-rendering; import harness_base, "
+                "render through adapter(...) and spell no grant of your own",
+                "HR-BASE scripts/gen_kotlin_agents.py: grant:literal; import harness_base, "
+                "render through adapter(...) and spell no grant of your own"]
+        self.assertEqual(self.base_errors(), want)
+        self.assertNotIn("generator_base", VHR.prune(VHR.collect(self.repo), EMPTY))
 
-    def test_prune_retires_only_fixed_problems(self):
-        seeded = sorted(VHR.HR_BASE_SEED)[0]
-        self.generator(seeded.removeprefix("scripts/"), "import harness_base\n" + HAND_ROLLED)
-        base = {**EMPTY, "generator_base": {seeded: ["base:not-imported", "base:not-rendering",
-                                                     "grant:literal"]}}
-        self.assertIn("base:not-imported: stale baseline entry", " ".join(self.errors(base)))
-        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["generator_base"],
-                         {seeded: ["base:not-rendering", "grant:literal"]})
+    def test_a_baseline_key_for_a_retired_rule_is_rejected(self):
+        path = self.repo / "baseline.json"
+        path.write_text(json.dumps({**EMPTY, "generator_base": {
+            "scripts/gen_x_agents.py": ["grant:literal"]}}))
+        base = VHR.load_baseline(path)
+        self.assertEqual(base["unknown"], ["generator_base"])
+        self.assertIn("baseline generator_base: not a baselined rule",
+                      " ".join(self.errors(base)))
 
 
 class ProfileSchema(Synthetic):
@@ -760,6 +755,53 @@ class BaseRender(unittest.TestCase):
                 data, body = VHR.parse_adapter(fname, text)
                 self.assertTrue(VHR.grant_problems(fname, data), text)
                 self.assertIn("x" if fname.endswith(".toml") else "# A", body)
+
+    def test_a_named_capability_extends_the_grant_on_its_harness_only(self):
+        caps = HB.PROFILES["copilot"]["grant"]["capabilities"]
+        read_only = HB.PROFILES["copilot"]["grant"]["read_only_allowlist"]
+        ro = next(c for c, t in caps.items() if set(t) <= set(read_only))
+        spec = HB.AgentSpec(id="a-agent", name="A", summary="s", body="# A",
+                            grants={"copilot": (ro,)})
+        data, _ = VHR.parse_adapter("copilot.agent.md", HB.adapter("copilot").render(spec))
+        self.assertEqual(data["tools"],
+                         HB.PROFILES["copilot"]["grant"]["static_review"] + caps[ro])
+        self.assertEqual(VHR.grant_problems("copilot.agent.md", data), [])
+        claude, _ = VHR.parse_adapter("claude-code.agent.md",
+                                      HB.adapter("claude-code").render(spec))
+        self.assertEqual(claude["tools"], ", ".join(
+            HB.PROFILES["claude-code"]["grant"]["static_review"]))
+
+    def test_a_runtime_agent_keeps_an_explicit_list_where_it_names_one(self):
+        caps = HB.PROFILES["copilot"]["grant"]["capabilities"]
+        spec = HB.AgentSpec(id="a-agent", name="A", summary="s", body="# A",
+                            tier="mutating-runtime", grants={"copilot": tuple(caps)})
+        data, _ = VHR.parse_adapter("copilot.agent.md", HB.adapter("copilot").render(spec))
+        self.assertTrue(data["tools"])
+        for tools in caps.values():
+            self.assertTrue(set(tools) <= set(data["tools"]))
+        gemini, _ = VHR.parse_adapter("gemini.agent.md", HB.adapter("gemini").render(spec))
+        self.assertNotIn("tools", gemini)
+
+    def test_capability_requests_fail_closed(self):
+        caps = HB.PROFILES["copilot"]["grant"]["capabilities"]
+        read_only = HB.PROFILES["copilot"]["grant"]["read_only_allowlist"]
+        writer = next(c for c, t in caps.items() if not set(t) <= set(read_only))
+        cases = {
+            "not read-only": ({"copilot": (writer,)}, "static-review"),
+            "defines no capability": ({"cursor": ("web-fetch",)}, "mutating-runtime"),
+            "defines no capability 'nope'": ({"copilot": ("nope",)}, "mutating-runtime"),
+            "unknown harness": ({"nope": ()}, "mutating-runtime"),
+        }
+        for message, (grants, tier) in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(HB.ProfileError, message):
+                HB.AgentSpec(id="a", name="A", summary="s", body="b", tier=tier, grants=grants)
+
+    def test_codex_instructions_round_trip_backslashes_and_triple_quotes(self):
+        spec = HB.AgentSpec(id="a-agent", name="A", summary="s", body="# A")
+        for text in ('a \\ b', 'say """x"""', '\\"""', 'ends with a quote "'):
+            with self.subTest(text=text):
+                out = HB.adapter("codex").render(spec, instructions=text)
+                self.assertEqual(tomllib.loads(out)["developer_instructions"], text + "\n")
 
 
 class ExporterLoader(unittest.TestCase):

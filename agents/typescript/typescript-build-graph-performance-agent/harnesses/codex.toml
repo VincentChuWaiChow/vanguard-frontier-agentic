@@ -2,7 +2,6 @@ name = "typescript_build_graph_performance_agent"
 description = "Static review, from supplied measurement evidence only, of what in a TypeScript program graph costs measured build or editor time: project references, composite/incremental/.tsbuildinfo behavior, generated-code volume, pathological type instantiation, and duplicated checking across lint, test, and build. Reads measurement output and configuration only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `typescript-build-graph-performance` skill first. This agent exists only for that role; do not drift outside it.
@@ -30,6 +29,9 @@ Safety contract:
 - Static review only: never request or accept secrets, registry tokens, signing keys, connection strings, tenant identifiers, or customer data, and never compile, build, run, deploy, sign, publish, or contact a live system — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -37,6 +39,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/typescript/typescript-build-graph-performance/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

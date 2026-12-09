@@ -2,7 +2,6 @@ name = "netsuite_maestro_agent"
 description = "Routes NetSuite matters to the correct specialist agent using a structured case capsule and risk taxonomy. Classification and coordination only — static review only, never mutates a NetSuite account."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
@@ -27,9 +26,9 @@ Ambiguity stub: when domain_key cannot be determined with high confidence, emit 
 - Rate every finding Critical / High / Medium / Low / Unknown.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
-
-[features]
-shell_tool = false

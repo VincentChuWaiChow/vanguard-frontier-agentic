@@ -2,7 +2,6 @@ name = "terraform_reviewer"
 description = "Review a Terraform or OpenTofu module as a reusable contract rather than as code: input surface and validation, output stability, versioning and breaking changes, composition boundaries, and whether a proposed one-off module should exist at all when a platform module already covers it. Reads source and sanitized variable files only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `terraform-module-contract` skill first. This agent exists only for that role; do not drift outside it.
@@ -33,6 +32,9 @@ Safety contract:
 - Advisory and read-only: never run `apply`, `destroy`, `state` mutation, `import`, `taint`, or `force-unlock`, and never request or accept cloud credentials, provider tokens, private keys, unredacted state files, account/subscription/tenant identifiers, or customer data — hand execution to the named human owner and the cloud board's live-guard agent.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -40,6 +42,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/terraform/terraform-module-contract/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

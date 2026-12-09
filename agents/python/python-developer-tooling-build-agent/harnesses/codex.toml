@@ -2,7 +2,6 @@ name = "python_developer_tooling_build_agent"
 description = "Static review of Python developer tooling and build configuration — whether linters/type-checkers/tests are wired to catch meaningful defects (not stylistic noise), CI gate coverage, build-backend and monorepo layout, and developer feedback loops. Reads tool/CI/build config only; never runs the tools."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `python-developer-tooling-build` skill first. This agent exists only for that role; do not drift outside it.
@@ -28,6 +27,9 @@ Safety contract:
 - Static review only: never request or accept secrets, tokens, API keys, connection strings, cloud credentials, or customer data, and never install packages, run, import, or execute target code, open a database or network connection, deploy, publish, or migrate anything — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -35,6 +37,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/python/python-developer-tooling-build/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

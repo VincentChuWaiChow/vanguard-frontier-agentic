@@ -2,7 +2,6 @@ name = "kotlin_test_architecture_agent"
 description = "Static review of Kotlin coroutine/Flow/Compose/Android/KMP test architecture and determinism: runTest virtual-time usage, test-dispatcher choice and advance discipline, Dispatchers.setMain/resetMain hygiene, Turbine Flow testing, and Compose/Robolectric-vs-instrumented boundary choice. Reads test source and build config only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `kotlin-test-architecture` skill first. This agent exists only for that role; do not drift outside it.
@@ -30,6 +29,9 @@ Safety contract:
 - Static review only: never request or accept secrets, tokens, keystores, signing keys, tenant identifiers, or customer data, and never build, run, deploy, sign, publish, or contact a live system — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -37,6 +39,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/kotlin/kotlin-test-architecture/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

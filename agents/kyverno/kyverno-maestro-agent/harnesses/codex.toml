@@ -2,7 +2,6 @@ name = "kyverno_maestro_agent"
 description = "Coordinate a Kyverno policy engineering board across admission design, admission reliability, exceptions, lifecycle reconciliation, migration and control evidence. Use when a request spans more than one decision or ownership is unclear. Route one lead per decision, bounded referrals with a decision ID and one return question, independent challenge for consequential promotions, and Jira or Confluence drafts through the existing Atlassian authoring skills. Never auto-dispatch the live admission guard or average away a blocker."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
@@ -44,8 +43,10 @@ Return a board outcome (`supported`, `conditional`, `blocked`, `indeterminate`) 
 - A request only for Jira wording goes to the `jira-ticket-authoring` skill; a request only for a Confluence page goes to `confluence-document-authoring`.
 - Explicit live change requests go to `kubernetes-live-admission-policy-guard-agent` with target, diff, blast radius, rollback and verification plan.
 - Route explicit live change requests to `kubernetes-live-admission-policy-guard-agent` with target, diff, blast radius, rollback and verification plan; never auto-dispatch it or create a competing live operator.
-
 """
+
+[features]
+shell_tool = false
 
 [[skills.config]]
 path = "skills/kyverno/kyverno-review-routing/SKILL.md"
@@ -53,6 +54,3 @@ enabled = true
 
 [metadata]
 author = "github: VincentChuWaiChow"
-
-[features]
-shell_tool = false

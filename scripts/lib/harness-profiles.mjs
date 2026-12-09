@@ -43,6 +43,10 @@ export function loadHarnessProfiles(file = PROFILES_PATH) {
 // wrong path or falling back to a generic notice.
 const SKILL_EXPORT_REQUIRES = { shipped: ["dir"], "not-implemented": ["native_dir", "notice"] };
 
+// The exporter builds resource URIs from this scheme, so an unknown one is refused here
+// as well as by the schema.
+const RESOURCE_SCHEMES = new Set(["skill"]);
+
 function requireExportFields(name, profile) {
   const adapter = profile.adapter ?? {};
   for (const key of ["file", "export_dir", "export_ext"]) {
@@ -59,6 +63,9 @@ function requireExportFields(name, profile) {
     if (typeof exp[key] !== "string" || exp[key] === "") {
       throw new Error(`catalog/harness-profiles.json: ${name}: skill_export.${key} is required when status is ${exp.status}`);
     }
+  }
+  if (exp.resource_scheme !== undefined && (exp.status !== "shipped" || !RESOURCE_SCHEMES.has(exp.resource_scheme))) {
+    throw new Error(`catalog/harness-profiles.json: ${name}: skill_export.resource_scheme ${JSON.stringify(exp.resource_scheme)} needs a shipped export and one of ${[...RESOURCE_SCHEMES].join(", ")}`);
   }
 }
 
@@ -98,6 +105,24 @@ export function skillExportDirs(profiles, composites = COMPOSITES) {
   for (const [name, members] of Object.entries(composites)) {
     const exp = compositeSkillExport(profiles, name, members);
     if (exp.status === "shipped") out[name] = exp.dir;
+  }
+  return out;
+}
+
+/**
+ * Resource scheme per platform whose agents must list their skills as resources to load
+ * them (Kiro's skill://), keyed by harness and by composite. A platform absent here loads
+ * skills without a resource list.
+ */
+export function skillResourceSchemes(profiles, composites = COMPOSITES) {
+  const out = Object.fromEntries(
+    Object.entries(profiles)
+      .filter(([, p]) => p.skill_export.status === "shipped" && p.skill_export.resource_scheme)
+      .map(([h, p]) => [h, p.skill_export.resource_scheme]),
+  );
+  for (const [name, members] of Object.entries(composites)) {
+    const exp = compositeSkillExport(profiles, name, members);
+    if (exp.status === "shipped" && exp.resource_scheme) out[name] = exp.resource_scheme;
   }
   return out;
 }

@@ -86,7 +86,8 @@
     },
     "copilot": {
       "adapter": {"file": "copilot.agent.md", "format": "markdown", "variant_keys": ["copilot"], "export_dir": ".github/agents", "export_ext": ".agent.md"},
-      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "read/problems", "read/terminalLastCommand", "read/terminalSelection", "search", "search/codebase", "web/fetch", "web/githubRepo"], "static_review": ["read", "search", "search/codebase"]},
+      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "read/problems", "read/terminalLastCommand", "read/terminalSelection", "search", "search/codebase", "web/fetch", "web/githubRepo"], "static_review": ["read", "search", "search/codebase"],
+        "capabilities": {"web-fetch": ["web/fetch"], "github-repo": ["web/githubRepo"], "terminal": ["read/problems", "execute/runInTerminal", "execute/getTerminalOutput", "read/terminalLastCommand"], "terminal-selection": ["read/terminalSelection"]}},
       "forbidden_keys": ["mcp-servers"],
       "skill_export": {"status": "shipped", "dir": ".github/skills"},
       "facts": [
@@ -94,7 +95,8 @@
         {"id": "tool-aliases", "status": "documented", "claim": "Tool aliases are case insensitive: execute is also shell, Bash and powershell; edit is also Edit, MultiEdit, Write and NotebookEdit; agent is also custom-agent and Task; web is also WebSearch and WebFetch.", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"},
         {"id": "mcp-servers-field", "status": "documented", "claim": "The mcp-servers property configures MCP servers whose tools the custom agent can use.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/create-custom-agents"},
         {"id": "cli-default-tools", "status": "documented", "claim": "In Copilot CLI, strict-tools-list: true limits an agent to the listed tool groups without adding the usual default tools; the page does not list those defaults, so a tools list alone may not be strict in the CLI. Adapters here do not set it yet.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-custom-agents-for-cli"},
-        {"id": "read-only-allowlist", "status": "house-rule", "claim": "The allowlist is the documented read and search aliases plus the VS Code tool names in the read, search and web tool sets that this catalog's static-review agents already use. Each name is matched exactly, so any other alias, any case variant and * fail closed. The web names reach the network, which validate:agent-tool-tiers reports.", "source": "https://github.com/microsoft/vscode-copilot-chat/blob/main/assets/prompts/skills/agent-customization/references/agents.md"}
+        {"id": "read-only-allowlist", "status": "house-rule", "claim": "The allowlist is the documented read and search aliases plus the VS Code tool names in the read, search and web tool sets that this catalog's static-review agents already use. Each name is matched exactly, so any other alias, any case variant and * fail closed. The web names reach the network, which validate:agent-tool-tiers reports.", "source": "https://github.com/microsoft/vscode-copilot-chat/blob/main/assets/prompts/skills/agent-customization/references/agents.md"},
+        {"id": "capabilities", "status": "house-rule", "claim": "Named tool groups a board asks for by name. web-fetch, github-repo and terminal-selection are read-only (inside the allowlist); terminal is not, so only a runtime agent may ask for it. The names are the ones this catalog's generated Copilot adapters already shipped, kept so that moving a generator onto the base keeps each agent's explicit list: an omitted list enables every tool (omitted-grant).", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"}
       ]
     }
   }

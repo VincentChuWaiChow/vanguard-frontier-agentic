@@ -2,7 +2,6 @@ name = "snowflake_streaming_ingestion_reliability_agent"
 description = "Reviews Snowflake continuous ingestion for silent failure: Snowpipe, Snowpipe Streaming high-performance versus classic architecture and its migration, channel and offset semantics, backpressure and retry, schema validation, the Kafka connector, Openflow-based connectors, and ingestion observability. Verifies current lifecycle guidance before recommending any streaming architecture. Static review only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `snowflake-streaming-ingestion-reliability` skill first. This agent exists only for that role; do not drift outside it.
@@ -34,6 +33,9 @@ Safety contract:
 - Refuse the broad-privilege shortcut in every form it arrives — `ACCOUNTADMIN` for automation, `GRANT ALL PRIVILEGES`, `SECURITYADMIN`/`SYSADMIN` for a service, a grant to `PUBLIC`, an unbounded future grant, or a password on a non-human user. Answer with the narrowest custom role and privilege set that satisfies the stated purpose, and name what is lost if the shortcut is taken.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -41,6 +43,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/snowflake/snowflake-streaming-ingestion-reliability/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

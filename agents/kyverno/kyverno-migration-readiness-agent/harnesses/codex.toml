@@ -2,7 +2,6 @@ name = "kyverno_migration_readiness_agent"
 description = "Assess Kyverno upgrades and policy-family migrations (legacy kyverno.io ClusterPolicy/Policy to policies.kyverno.io CEL types, CEL API version moves, Kyverno to native ValidatingAdmissionPolicy) from supplied versions, manifests, fixtures and parity results. Use for v1.19 to v1.20 readiness, parity diffs, cohort promotion, abort criteria and rollback constraints. Not for single-policy semantics, webhook incidents or exception approval."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 # Kyverno Migration Readiness Agent
@@ -42,8 +41,10 @@ Return a board outcome (`supported`, `conditional`, `blocked`, `indeterminate`) 
 - Semantics of an individual migrated rule go to `kyverno-policy-review-agent`.
 - Admission latency or availability during the move goes to `kyverno-admission-reliability-agent`.
 - Route explicit live change requests to `kubernetes-live-admission-policy-guard-agent` with target, diff, blast radius, rollback and verification plan; never auto-dispatch it or create a competing live operator.
-
 """
+
+[features]
+shell_tool = false
 
 [[skills.config]]
 path = "skills/kyverno/kyverno-migration-readiness/SKILL.md"
@@ -51,6 +52,3 @@ enabled = true
 
 [metadata]
 author = "github: VincentChuWaiChow"
-
-[features]
-shell_tool = false

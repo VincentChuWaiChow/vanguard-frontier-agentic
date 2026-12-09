@@ -2,7 +2,6 @@ name = "python_live_governance_maestro_agent"
 description = "Router for the Python live control plane. Classifies runtime, business process, data class, environment, and control profile, and routes to the narrowest live specialist. Routes only — cannot mutate, cannot approve, cannot declare compliance."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
@@ -29,6 +28,9 @@ Safety contract:
 - Fail closed: if audit logging is unavailable for an R3+ action, do not route to execution — gate to the owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -37,6 +39,3 @@ execution_tier = "read-only-runtime"
 [[skills.config]]
 path = "skills/python/python-live-governance-maestro/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

@@ -4,9 +4,9 @@ Last reviewed: 2026-05-05. Cursor and Kiro re-checked 2026-12-09.
 
 > **Correction (2026-12-09).** This design said Cursor and Kiro have no skill primitive.
 > Current official docs, retrieved through Context7, say otherwise: both load `SKILL.md`
-> folders (see their sections below). The exporter still ships no skills to them; that is
-> now a missing export target, not a harness limitation. The rest of this document records
-> the 2026-05-05 assessment as written.
+> folders (see their sections below). Since 2026-12-09 the exporter ships skills to both
+> (`.cursor/skills/` and `.kiro/skills/`) and points every exported agent at the installed
+> skill. The rest of this document records the 2026-05-05 assessment as written.
 
 ## Purpose
 
@@ -128,8 +128,10 @@ The conclusion up front:
   and how Cursor treats frontmatter keys outside its documented set, such as
   our `allowed-tools`. An exported agent should keep an explicit instruction to
   read its skill's path.
-- Export target, if enabled: `.cursor/skills/<skill-id>/`, with the agent's
-  skill path rewritten to match.
+- Export target (shipped 2026-12-09): `.cursor/skills/<skill-id>/`. The
+  exporter rewrites the agent's catalog skill path to that directory, for
+  bundled skills only. Not verified live: that a Cursor subagent follows the
+  rewritten read instruction.
 - Sources: Cursor docs, "Agent Skills" <https://cursor.com/docs/skills>,
   retrieved through Context7. The Rules facts are from the 2026-05-05 review of
   <https://cursor.com/docs/rules> and were not re-checked.
@@ -149,8 +151,13 @@ The conclusion up front:
   loads on demand. Custom agents do not load skills by default; they list them
   in `resources` with `skill://` URIs.
 - Steering (`.kiro/steering/*.md`) and Hooks remain unsuitable export targets.
-- Export target, if enabled: `.kiro/skills/<skill-id>/`, plus a
-  `skill://` resource in each exported agent.
+- Export target (shipped 2026-12-09): `.kiro/skills/<skill-id>/`. The exporter
+  rewrites the agent's catalog skill path to that directory and lists each
+  bundled skill as `skill://.kiro/skills/<skill-id>/SKILL.md` in the agent's
+  `resources` (Markdown frontmatter and JSON alike). Not verified live: how
+  Kiro treats a skill description over 1024 characters or keys such as
+  `allowed-tools`; both stay `unverified` facts in
+  `catalog/harness-profiles.json`.
 - Sources: Kiro docs, "Agent Skills" <https://kiro.dev/docs/skills/>, "Managing
   context" <https://kiro.dev/docs/cli/chat/context.md>, and the
   [Kiro README](https://github.com/kirodotdev/kiro/blob/main/README.md),
@@ -209,9 +216,13 @@ risk:
    - Recommend gating this behind a flag (`--codex-skills-experimental`)
      until verified end-to-end against `codex skills list`.
 
-4. **Cursor / Kiro** — the 2026-05-05 plan was not to enable them. Since
-   both now document native skills, the exporter prints a notice that the
-   target is not implemented yet. Enabling them is an open decision (PR 260).
+4. **Cursor / Kiro** — the 2026-05-05 plan was not to enable them. Both now
+   document native skills, and PR 260 ships them: `.cursor/skills/` and
+   `.kiro/skills/`, Kiro agents with `skill://` resources.
+   `tests/export-skill-references.test.mjs` checks that every skill path an
+   exported agent names exists in the export. Known gap: files inside a skill
+   that name another skill by its catalog path (`skills/<provider>/<name>/`)
+   are copied unchanged, on every platform.
 
 ## What changes in this PR
 
@@ -259,7 +270,7 @@ present in our existing `SKILL.md` files.
 Superseded on 2026-12-09: Cursor and Kiro now document native skills (see the
 correction at the top). Forcing our content into `.cursor/rules/*.mdc` or
 `.kiro/steering/*.md` would still degrade the consumer experience; the native
-skill directories are the target to evaluate instead.
+skill directories are the export target, shipped since 2026-12-09.
 
 ## References
 

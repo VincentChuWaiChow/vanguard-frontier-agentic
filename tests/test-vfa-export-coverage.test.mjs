@@ -33,7 +33,7 @@
  *   E. Dry-run completeness
  *     15. claude-code --dry-run emits both agent and skill lines.
  *     16. --dry-run --no-skills omits skill lines.
- *     17. cursor --dry-run emits agent lines but no skill lines (unsupported platform).
+ *     17. cursor --dry-run emits agent lines and companion skill lines (cursor ships skills).
  *     18. --dry-run stderr summary reports skill count on skill-capable platform.
  *     19. codex --all --dry-run emits both agent and skill lines.
  *     20. codex --dry-run --no-skills omits skill lines.
@@ -643,15 +643,15 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   }
 }
 
-// E17: cursor (skill-unsupported) dry-run shows agent lines but no skill lines.
+// E17: cursor ships skills (.cursor/skills), so a dry-run lists agents and their skills.
 {
   const r = run(["--platform", "cursor", "--role", "cloud-security-engineer", "--provider", "aws", "--dry-run"]);
   const agentCount = (r.stdout.match(/^export agent:/gm) || []).length;
   const skillCount = (r.stdout.match(/^export skill:/gm) || []).length;
-  if (r.exitCode === 0 && agentCount > 0 && skillCount === 0) {
-    ok(`E17 cursor --dry-run: ${agentCount} agent line(s), 0 skill lines (skill-unsupported platform)`);
+  if (r.exitCode === 0 && agentCount > 0 && skillCount > 0 && /\d+ skill\(s\)/.test(r.stderr)) {
+    ok(`E17 cursor --dry-run: ${agentCount} agent line(s), ${skillCount} skill line(s)`);
   } else {
-    fail(`E17 cursor should emit 0 skill lines, got ${skillCount}; agents=${agentCount}`);
+    fail(`E17 cursor should emit agent and skill lines, got agents=${agentCount} skills=${skillCount}; exit=${r.exitCode}`);
   }
 }
 

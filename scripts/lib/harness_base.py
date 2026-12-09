@@ -11,16 +11,21 @@ agent's id, name, summary and body.
 Consumers: tests/validate-harness-rules.py (the gate), scripts/export-marketplace-agents.mjs
 (resolves the same JSON) and every board generator under scripts/ that writes adapters.
 
-Only a ``static-review`` agent gets the profile's read-only grant. Any other tier renders
-without one, which leaves the harness default; that grant is a review item, never a literal
-a generator spells (HR-BASE).
+Only a ``static-review`` agent gets the profile's read-only grant by default. A board may
+ask, per harness, for named capabilities the profile defines (``grant.capabilities``): a
+static-review agent only for read-only ones (tools inside ``read_only_allowlist``), any other
+tier for any of them, which also writes the profile's read-only grant on that harness. That
+keeps an explicit list on a harness where an omitted one grants every tool (Copilot). A
+harness the board names nothing for leaves a runtime agent without a grant; that grant is a
+review item, never a literal a generator spells (HR-BASE).
 """
 from __future__ import annotations
 
 import json
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -68,6 +73,7 @@ REQUIRED_HARNESSES = ("claude-code", "kiro-ide", "kiro-cli")
 # session settings cannot widen the parent may claim it, and the fact must say so.
 EXEMPT_FACT = "parent-settings"
 TOML_FEATURE = re.compile(r"^([a-z_]+)\.([a-z_]+)$")
+CAPABILITY = re.compile(r"^[a-z][a-z0-9-]*$")
 
 
 def toml_feature(field: str) -> tuple[str, str]:
@@ -117,6 +123,16 @@ def _check(name: str, merged: dict) -> None:
     if allow is not None and not set(grant["static_review"]) <= set(allow):
         raise ProfileError(f"{name}: static_review grant {grant['static_review']} is not "
                            f"within {allow}")
+    caps = grant.get("capabilities", {})
+    if caps and grant["check"] != "tool_list":
+        raise ProfileError(f"{name}: only a tool_list grant can name capabilities")
+    for cap, tools in caps.items():
+        if not CAPABILITY.match(cap) or not isinstance(tools, list) or not tools or not all(
+                isinstance(t, str) and t for t in tools):
+            raise ProfileError(f"{name}: capability {cap!r} must be a slug naming a "
+                               f"non-empty list of tools")
+        if set(tools) & set(grant["static_review"]):
+            raise ProfileError(f"{name}: capability {cap!r} repeats the static_review grant")
     if merged.get("forbidden_keys_exempt") and not any(
             isinstance(f, dict) and f.get("id") == EXEMPT_FACT and f.get("status") == "documented"
             for f in merged["facts"]):
@@ -197,12 +213,32 @@ class AgentSpec:
     summary: str
     body: str
     tier: str = STATIC
+    # harness -> capability names from that harness's grant.capabilities, e.g.
+    # {"copilot": ("web-fetch",)}. Never tool names: those live in the profile.
+    grants: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        object.__setattr__(self, "grants", MappingProxyType(
+            {h: tuple(caps) for h, caps in self.grants.items()}))
+        for harness, caps in self.grants.items():
+            if harness not in PROFILES:
+                raise ProfileError(f"{self.id}: grants names unknown harness {harness!r}")
+            grant = PROFILES[harness]["grant"]
+            defined = grant.get("capabilities", {})
+            for cap in caps:
+                if cap not in defined:
+                    raise ProfileError(f"{self.id}: {harness} defines no capability {cap!r}")
+                if self.tier == STATIC and not set(defined[cap]) <= set(
+                        grant["read_only_allowlist"]):
+                    raise ProfileError(f"{self.id}: a static-review agent may not ask for "
+                                       f"{harness} capability {cap!r}, which is not read-only")
 
 
 class HarnessAdapter:
     """Base renderer: one static-review adapter per harness, grant taken from the profile."""
 
     def __init__(self, harness: str):
+        self.harness = harness
         self.profile = PROFILES[harness]
         self.grant = self.profile["grant"]
 
@@ -214,8 +250,15 @@ class HarnessAdapter:
         raise NotImplementedError
 
     def granted(self, spec: AgentSpec) -> bool:
-        """The profile grant is written for a static-review agent only."""
-        return spec.tier == STATIC
+        """The grant is written for a static-review agent, or where the board named one."""
+        return spec.tier == STATIC or self.harness in spec.grants
+
+    def tools(self, spec: AgentSpec) -> list[str]:
+        """The read-only grant plus the capabilities the board asked for, in that order."""
+        out = list(self.grant["static_review"])
+        for cap in spec.grants.get(self.harness, ()):
+            out += [t for t in self.grant["capabilities"][cap] if t not in out]
+        return out
 
 
 class MarkdownAdapter(HarnessAdapter):
@@ -224,11 +267,11 @@ class MarkdownAdapter(HarnessAdapter):
     def head(self, spec: AgentSpec) -> list[str]:
         return [f"name: {y(spec.name)}", f"description: {y(spec.summary)}"]
 
-    def grant_lines(self) -> list[str]:
+    def grant_lines(self, spec: AgentSpec) -> list[str]:
         g = self.grant
         if g["check"] == "bool_true":
             return [f"{g['field']}: true"]
-        tools = g["static_review"]
+        tools = self.tools(spec)
         if g["style"] == "csv":
             return [f"{g['field']}: {y(', '.join(tools))}"]
         return [f"{g['field']}:", *(f"  - {y(t)}" for t in tools)]
@@ -237,7 +280,7 @@ class MarkdownAdapter(HarnessAdapter):
         return []
 
     def render(self, spec: AgentSpec, **board) -> str:
-        grant = self.grant_lines() if self.granted(spec) else []
+        grant = self.grant_lines(spec) if self.granted(spec) else []
         front = "\n".join([*self.head(spec), *grant, *self.tail()])
         return f"---\n{front}\n---\n\n{spec.body}\n"
 
@@ -262,7 +305,7 @@ class JsonAdapter(HarnessAdapter):
     def render(self, spec: AgentSpec, **board) -> str:
         obj = {"name": spec.id, "description": spec.summary, "prompt": spec.body}
         if self.granted(spec):
-            obj[self.grant["field"]] = list(self.grant["static_review"])
+            obj[self.grant["field"]] = self.tools(spec)
         return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -272,20 +315,24 @@ class CodexAdapter(HarnessAdapter):
     def render(self, spec: AgentSpec, *, instructions: str, tables: list[str] = (),
                **board) -> str:
         table, key = toml_feature(self.grant["field"])
+        if spec.grants.get(self.harness):
+            raise ProfileError(f"{spec.id}: {self.harness} names no capabilities")
+        # Escape for a multi-line basic string: a backslash starts an escape and three
+        # quotes end the string, so each is written escaped and parses back to itself.
+        escaped = instructions.replace("\\", "\\\\").replace('"""', '""\\"')
         lines = [
             f"name = {y(spec.id.replace('-', '_'))}",
             f"description = {y(spec.summary)}",
             "",
             'developer_instructions = """',
-            instructions,
+            escaped,
             '"""',
             *(["", f"[{table}]", f"{key} = false"] if self.granted(spec) else []),
             *(line for t in tables for line in ("", *t.split("\n"))),
         ]
         text = "\n".join(lines) + "\n"
-        # A multi-line basic string processes backslash escapes and ends at a triple
-        # quote, and the newline before the closing delimiter is part of the value.
-        # Parse it back and fail closed unless it round-trips (HR-TOML).
+        # The newline before the closing delimiter is part of the value. Parse it back
+        # and fail closed unless it round-trips (HR-TOML).
         try:
             parsed = tomllib.loads(text)["developer_instructions"]
         except tomllib.TOMLDecodeError as exc:
@@ -330,7 +377,12 @@ def _grant_cell(grant: dict) -> str:
         return f"`[{table}] {key} = false`"
     text = f"`{field}`: {_code(grant['static_review'])}"
     extra = [t for t in grant["read_only_allowlist"] if t not in grant["static_review"]]
-    return f"{text}; also allowed: {_code(extra)}" if extra else text
+    text = f"{text}; also allowed: {_code(extra)}" if extra else text
+    caps = grant.get("capabilities", {})
+    if caps:
+        text += "; capabilities a board may name: " + ", ".join(
+            f"`{c}` ({_code(t)})" for c, t in caps.items())
+    return text
 
 
 def _keys_cell(p: dict) -> str:

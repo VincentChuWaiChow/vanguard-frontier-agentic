@@ -10,6 +10,7 @@ import {
   exportPlatforms,
   loadHarnessProfiles,
   skillExportDirs,
+  skillResourceSchemes,
   skillExportNotices,
 } from "./lib/harness-profiles.mjs";
 
@@ -37,14 +38,15 @@ const PLATFORM_ALIASES = {
 const SKILLS_PLATFORM_CONFIG = skillExportDirs(HARNESS_PROFILES);
 
 /**
- * Platforms whose skill export is not implemented yet. The value is an explicit
- * notice that replaces the generic "not yet supported" fallback.
- *
- * Both harnesses document native skills (docs/cross-harness-skills.md, re-checked
- * 2026-12-09): Cursor loads .cursor/skills/ (and .claude/skills/), Kiro loads
- * .kiro/skills/ and custom agents need skill:// resources. Shipping skills there is
- * an open decision, not a harness limitation; until then the adapters fail closed
- * (HR-SKILL in docs/harness-authoring-rules.md).
+ * Platforms whose agents load a skill only when it is listed as a resource (Kiro custom
+ * agents take skill:// URIs; the `skill-resources` fact in catalog/harness-profiles.json).
+ */
+const SKILL_RESOURCE_SCHEMES = skillResourceSchemes(HARNESS_PROFILES);
+
+/**
+ * Platforms whose skill export is not implemented. The value is an explicit notice that
+ * replaces the generic "not yet supported" fallback; every current profile ships skills,
+ * so this is empty until a profile says otherwise.
  */
 const SKIP_SKILLS_PLATFORM_NOTICES = skillExportNotices(HARNESS_PROFILES);
 
@@ -526,7 +528,9 @@ function copyFile(source, destination, force, targetRoot, metadata) {
     metadata && metadata.assetId
       ? Buffer.from(
           injectExportMetadata(
-            sourceBuffer.toString("utf8"),
+            metadata.transform
+              ? metadata.transform(sourceBuffer.toString("utf8"))
+              : sourceBuffer.toString("utf8"),
             destination,
             metadata.assetId,
             metadata.version
@@ -577,18 +581,73 @@ function copyFile(source, destination, force, targetRoot, metadata) {
   }
 }
 
-function rewriteCodexAgentSkillPaths(agentFile, targetRoot) {
-  const text = fs.readFileSync(agentFile, "utf8");
-  const rewritten = text.replace(
+// A catalog skill path as adapters spell it: skills/<provider>/<name>/. The lookbehind
+// keeps a longer path that merely ends in "skills/" (for example .claude/skills/x/y/)
+// from matching.
+const CATALOG_SKILL_PATH = /(?<![\w./-])skills\/([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*)\//g;
+
+/**
+ * Point an exported agent's skill references at where this export installed each skill.
+ *
+ * Catalog adapters name the repository path skills/<provider>/<name>/, which does not
+ * exist in a consumer repository; the export installs the skill at <destRoot>/<name>/.
+ * Only skills this export bundles are rewritten, and only when the provider in the path
+ * is the skill's own, so a reference to a skill that was not bundled stays unresolvable
+ * and the adapter's fail-closed sentence still applies to it.
+ *
+ * @param {string} content adapter text
+ * @param {Map<string,string>} bundled skill name -> catalog path "skills/<provider>/<name>"
+ * @param {string} destRoot platform skill directory relative to the target, POSIX form
+ * @returns {{content: string, skills: string[]}} the rewritten text and the skills it names
+ */
+export function rewriteSkillReferences(content, bundled, destRoot) {
+  const skills = new Set();
+  const rewritten = content.replace(CATALOG_SKILL_PATH, (match, provider, name) => {
+    if (bundled.get(name) !== `skills/${provider}/${name}`) return match;
+    skills.add(name);
+    return `${destRoot}/${name}/`;
+  });
+  return { content: rewritten, skills: [...skills].sort() };
+}
+
+/**
+ * List the skills an exported agent names as resources, for harnesses whose agents load
+ * a skill only that way (Kiro: skill://<path>/SKILL.md). Markdown frontmatter gets a
+ * `resources` list; a JSON agent gets a `resources` array. Existing resources are kept
+ * and a URI already listed is not repeated.
+ */
+export function addSkillResources(content, format, scheme, destRoot, skills) {
+  if (skills.length === 0) return content;
+  const uris = skills.map((name) => `${scheme}://${destRoot}/${name}/SKILL.md`);
+  if (format === "json") {
+    const doc = JSON.parse(content);
+    const existing = Array.isArray(doc.resources) ? doc.resources : [];
+    doc.resources = [...existing, ...uris.filter((u) => !existing.includes(u))];
+    return `${JSON.stringify(doc, null, 2)}\n`;
+  }
+  const match = /^---\n([\s\S]*?\n)---\n/.exec(content);
+  if (!match) {
+    throw new Error("Refusing to add skill resources: the agent has no YAML frontmatter");
+  }
+  if (/^resources:/m.test(match[1])) {
+    throw new Error("Refusing to add skill resources: the agent already declares resources");
+  }
+  const block = `resources:\n${uris.map((u) => `  - ${JSON.stringify(u)}`).join("\n")}\n`;
+  return `---\n${match[1]}${block}---\n${content.slice(match[0].length)}`;
+}
+
+// Codex reads a skill from the [[skills.config]] path, so that line gets the installed
+// skill's absolute directory (the behaviour this exporter has always had; whether a
+// relative path would resolve is the unverified `relative-skill-path` codex fact). It runs
+// before rewriteSkillReferences, which then leaves the absolute path alone.
+function rewriteCodexSkillConfigPaths(text, targetRoot) {
+  return text.replace(
     /^path = "skills\/[^"\n]+\/([^/"\n]+)\/SKILL\.md"$/gm,
     (_match, skillName) => {
       const skillDir = path.join(targetRoot, SKILLS_PLATFORM_CONFIG.codex, skillName);
       return `path = ${JSON.stringify(skillDir)}`;
     }
   );
-  if (rewritten !== text) {
-    fs.writeFileSync(agentFile, rewritten);
-  }
 }
 
 function loadRoles() {
@@ -832,15 +891,32 @@ function main() {
     return;
   }
 
+  // Skills this export bundles, by name, with the catalog path adapters spell. Empty
+  // under --no-skills, so no reference is pointed at a skill that was not installed.
+  const bundledSkills = new Map();
+  for (const skillName of skillPlan ? skillPlan.skillNames : []) {
+    const dir = skillPlan.skillsByName.get(skillName)?.dir;
+    if (dir) bundledSkills.set(skillName, path.relative(repoRoot, dir).split(path.sep).join("/"));
+  }
+  const skillsDestPosix = skillsDestRoot ? skillsDestRoot.split(path.sep).join("/") : null;
+  const resourceScheme = SKILL_RESOURCE_SCHEMES[platform];
+
   for (const operation of operations) {
     assertWithin(args.repo, operation.dest, "write destination");
+    const format = HARNESS_PROFILES[operation.variantKey]?.adapter?.format;
     copyFile(operation.source, operation.dest, args.force, args.repo, {
       assetId: operation.agentId,
       version: operation.version,
+      transform: skillsDestPosix
+        ? (raw) => {
+            const text = platform === "codex" ? rewriteCodexSkillConfigPaths(raw, args.repo) : raw;
+            const { content, skills } = rewriteSkillReferences(text, bundledSkills, skillsDestPosix);
+            return resourceScheme
+              ? addSkillResources(content, format, resourceScheme, skillsDestPosix, skills)
+              : content;
+          }
+        : undefined,
     });
-    if (platform === "codex") {
-      rewriteCodexAgentSkillPaths(operation.dest, args.repo);
-    }
     console.log(
       `installed\t${operation.agentId}\t${operation.variantKey}\t${path.relative(args.repo, operation.dest)}`
     );

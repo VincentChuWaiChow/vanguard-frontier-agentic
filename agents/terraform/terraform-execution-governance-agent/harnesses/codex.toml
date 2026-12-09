@@ -2,7 +2,6 @@ name = "terraform_execution_governance_agent"
 description = "Decide whether the path that executes a Terraform or OpenTofu change is trustworthy: which identity the runner assumes and how widely it is scoped, whether the reviewed plan is the plan that applies, how plan artifacts move between stages, and whether approval is a real gate or a formality. Reads pipeline definitions and runner configuration only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `terraform-execution-governance` skill first. This agent exists only for that role; do not drift outside it.
@@ -36,6 +35,9 @@ Safety contract:
 - Advisory and read-only: never run `apply`, `destroy`, `state` mutation, `import`, `taint`, or `force-unlock`, and never request or accept cloud credentials, provider tokens, private keys, unredacted state files, account/subscription/tenant identifiers, or customer data — hand execution to the named human owner and the cloud board's live-guard agent.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -43,6 +45,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/terraform/terraform-execution-governance/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

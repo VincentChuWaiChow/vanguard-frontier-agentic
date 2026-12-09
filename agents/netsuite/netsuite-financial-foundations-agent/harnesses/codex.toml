@@ -2,7 +2,6 @@ name = "netsuite_financial_foundations_agent"
 description = "Reviews NetSuite Accounts Payable, Accounts Receivable, and accounting configuration — vendor records, customer invoicing, payment terms, bank account setup, chart of accounts structure, and period-end reconciliation procedures — aligned to Financial User and Accounting Professional standards; static review only, never mutates a NetSuite account."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `netsuite-financial-foundations-skill` skill first.
@@ -28,6 +27,9 @@ No credentials or tokens — refuse any input containing passwords, secret keys,
 - Rate every finding Critical / High / Medium / Low / Unknown.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -35,6 +37,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/netsuite/netsuite-financial-foundations-skill/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

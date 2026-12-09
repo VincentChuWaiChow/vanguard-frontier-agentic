@@ -2,7 +2,6 @@ name = "terraform_engine_compatibility_agent"
 description = "Decide whether a version or engine change is safe to adopt, in what order, and with what rollback: Terraform core and provider major upgrades, deprecation exposure, and the Terraform-versus-OpenTofu engine decision treated as an evidence problem rather than an ideological one. Reads version constraints, lock files, deprecation notices, and release documentation only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `terraform-engine-compatibility` skill first. This agent exists only for that role; do not drift outside it.
@@ -35,6 +34,9 @@ Safety contract:
 - Advisory and read-only: never run `apply`, `destroy`, `state` mutation, `import`, `taint`, or `force-unlock`, and never request or accept cloud credentials, provider tokens, private keys, unredacted state files, account/subscription/tenant identifiers, or customer data — hand execution to the named human owner and the cloud board's live-guard agent.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -42,6 +44,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/terraform/terraform-engine-compatibility/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

@@ -16,32 +16,49 @@ static-review (T0) house style:
   skills/netsuite/<skill-id>/metadata.json
   skills/netsuite/<skill-id>/references/*.md
 
+Harness adapters are rendered by the shared harness base (scripts/lib/harness_base.py,
+facts in catalog/harness-profiles.json): this generator supplies each agent's id, name,
+summary, body and tier, and never spells a grant. The maestro's dispatch-plan line is
+built from MAESTRO_PLAN_SENTENCE. Hand-tightened text that the committed files carry is
+data, not code: the maestro README's usage guide lives in
+scripts/netsuite_data/maestro-readme-usage.md, and a companion skill may set
+``frontmatter_description`` for its SKILL.md (metadata.json keeps ``description``).
+
 Run:  python3 scripts/gen_netsuite_agents.py
 Then: python3 scripts/update-catalog-new-agents.py --provider netsuite && npm run manifest:write:all
+      && npm run model-policy:apply
       && python3 tests/validate-asset-integrity.py --write && npm run validate
+
+Determinism: no wall-clock reads. model / model_reasoning_effort are policy-controlled and
+projected by `npm run model-policy:apply`; this generator never emits them.
 """
 from __future__ import annotations
 
 import glob
 import json
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
+from harness_base import (  # noqa: E402  (scripts/lib is not a package)
+    MAESTRO_PLAN_SENTENCE, STATIC, AgentSpec, adapter, harness_variants, y,
+)
 DATA_DIR = os.path.join(ROOT, "scripts", "netsuite_data", "agents")
+MAESTRO_README_USAGE = os.path.join(ROOT, "scripts", "netsuite_data", "maestro-readme-usage.md")
 DATE = "2026-06-09"
 AUTHOR = "github: VincentChuWaiChow"
 VERSION = "0.1.0"
+# Every NetSuite agent is T0 static review; metadata.json and the adapters share this tier.
+EXECUTION_TIER = STATIC
+# Copilot capabilities by name (catalog/harness-profiles.json copilot grant.capabilities):
+# this board's adapters keep the read-only web fetch they have always carried there.
+COPILOT_GRANTS = {"copilot": ("web-fetch",)}
+# Adapter files each agent carries, in metadata.json order (names resolve through the
+# shared harness profiles).
+VARIANT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro-ide", "kiro-cli"]
 
 # ---------------------------------------------------------------- helpers
-
-
-def y(s: str) -> str:
-    """Safely quote a string as a single-line YAML/TOML/JSON double-quoted scalar."""
-    return json.dumps(s, ensure_ascii=False)
-
-
-def snake(agent_id: str) -> str:
-    return agent_id.replace("-", "_")
 
 
 def bullets(items) -> str:
@@ -71,16 +88,23 @@ def load_agents() -> list[dict]:
 # ---------------------------------------------------------------- agent body (shared by harnesses)
 
 
-def agent_body(a: dict) -> str:
-    """Canonical agent contract body — used in AGENT.md and all markdown harnesses."""
+def plan_line() -> str:
+    """The maestro's dispatch-plan paragraph, built from the shared base sentence."""
+    return "CRITICAL — " + MAESTRO_PLAN_SENTENCE[0].lower() + MAESTRO_PLAN_SENTENCE[1:]
+
+
+def agent_body(a: dict, *, plan: bool = True) -> str:
+    """Canonical agent contract body — used in AGENT.md and all markdown harnesses.
+
+    A maestro's harness bodies open with the dispatch-plan paragraph; AGENT.md carries it
+    once, in its own header, so its Canonical Contract copy passes ``plan=False``.
+    """
     aid = a["id"]
     skill = a.get("companion_skill")
-    parts = [
-        f"# {a['name']}",
-        "",
-        f"Use this canonical agent only for `{aid}` work.",
-        "",
-    ]
+    parts = [f"# {a['name']}", ""]
+    if plan and a.get("is_maestro"):
+        parts += [plan_line(), ""]
+    parts += [f"Use this canonical agent only for `{aid}` work.", ""]
     if a.get("is_maestro"):
         parts += [
             "## Required Skills",
@@ -161,7 +185,8 @@ def agent_md(a: dict) -> str:
         f'  version: "{VERSION}"\n'
         "---\n\n"
         f"# {a['name']}\n\n"
-        f"> Agent for `{a['id']}`. {a['summary']}\n\n"
+        + (f"{plan_line()}\n\n" if a.get("is_maestro") else "")
+        + f"> Agent for `{a['id']}`. {a['summary']}\n\n"
         "## Harness Variants\n\n"
         "- `harnesses/codex.toml` — Codex native agent configuration.\n"
         "- `harnesses/copilot.agent.md` — GitHub Copilot / VS Code custom agent definition.\n"
@@ -171,7 +196,7 @@ def agent_md(a: dict) -> str:
         "- `harnesses/kiro-ide.agent.md` — Kiro IDE Markdown-family adapter.\n"
         "- `harnesses/kiro-cli.agent.json` — Kiro CLI JSON adapter.\n\n"
         "## Canonical Contract\n\n"
-        f"{agent_body(a)}\n"
+        f"{agent_body(a, plan=False)}\n"
     )
 
 
@@ -180,15 +205,7 @@ def agent_metadata(a: dict) -> str:
     if a.get("companion_skill"):
         companion = [a["companion_skill"]["id"]]
     aid = a["id"]
-    hv = {
-        "codex": f"agents/netsuite/{aid}/harnesses/codex.toml",
-        "copilot": f"agents/netsuite/{aid}/harnesses/copilot.agent.md",
-        "claude-code": f"agents/netsuite/{aid}/harnesses/claude-code.agent.md",
-        "cursor": f"agents/netsuite/{aid}/harnesses/cursor.agent.md",
-        "gemini": f"agents/netsuite/{aid}/harnesses/gemini.agent.md",
-        "kiro-ide": f"agents/netsuite/{aid}/harnesses/kiro-ide.agent.md",
-        "kiro-cli": f"agents/netsuite/{aid}/harnesses/kiro-cli.agent.json",
-    }
+    hv = harness_variants(f"agents/netsuite/{aid}", VARIANT_HARNESSES)
     return json.dumps({
         "id": aid,
         "name": a["name"],
@@ -204,7 +221,7 @@ def agent_metadata(a: dict) -> str:
         "last_verified": DATE,
         "path": f"agents/netsuite/{aid}/",
         "companion_skills": companion,
-        "execution_tier": "static-review",
+        "execution_tier": EXECUTION_TIER,
         "lifecycle": "experimental",
         "author": AUTHOR,
         "version": VERSION,
@@ -264,14 +281,20 @@ def least_privileges_md(a: dict) -> str:
     )
 
 
-# --------------------- harness adapters
+# --------------------- harness adapters (rendered by the shared harness base)
+
+
+def spec(a: dict) -> AgentSpec:
+    return AgentSpec(id=a["id"], name=a["name"], summary=a["summary"], body=agent_body(a),
+                     tier=EXECUTION_TIER, grants=COPILOT_GRANTS)
 
 
 def codex_toml(a: dict) -> str:
     skill = a.get("companion_skill")
     rules = "\n".join(a.get("operating_rules", [])[:8]) or "- Static review only."
     instr = (
-        (f"Load and follow the bound `{skill['id']}` skill first.\n\n" if skill else "")
+        (f"{plan_line()}\n\n" if a.get("is_maestro") else "")
+        + (f"Load and follow the bound `{skill['id']}` skill first.\n\n" if skill else "")
         + "Token discipline:\n"
         "- Read only SKILL.md first; load references only when the task requires them.\n"
         "- Keep answers compact: verdict, assessment, facts, assumptions, findings, stress test, "
@@ -284,57 +307,23 @@ def codex_toml(a: dict) -> str:
         "- Routes all live-account changes to netsuite-live-org-mutation-guard-agent.\n"
         "- Rate every finding Critical / High / Medium / Low / Unknown."
     )
-    lines = [
-        f"name = {y(snake(a['id']))}",
-        f"description = {y(a['summary'])}",
-        'model = "gpt-5.5"',
-        'model_reasoning_effort = "high"',
-        'sandbox_mode = "read-only"',
-        "",
-        'developer_instructions = """',
-        instr,
-        '"""',
-        "",
-        "[metadata]",
-        f'author = "{AUTHOR}"',
-        f'version = "{VERSION}"',
-    ]
+    tables = ["\n".join(["[metadata]", f"author = {y(AUTHOR)}", f"version = {y(VERSION)}"])]
     if skill:
-        lines += ["", "[[skills.config]]", f'path = "skills/netsuite/{skill["id"]}/SKILL.md"', "enabled = true"]
-    return "\n".join(lines) + "\n"
+        skill_path = f"skills/netsuite/{skill['id']}/SKILL.md"
+        tables.append("\n".join(["[[skills.config]]", f"path = {y(skill_path)}", "enabled = true"]))
+    return adapter("codex").render(spec(a), instructions=instr, tables=tables)
 
 
-def md_harness(a: dict) -> str:
-    return f"---\nname: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
+def render_adapter(harness: str, a: dict) -> str:
+    if harness == "codex":
+        return codex_toml(a)
+    return adapter(harness).render(spec(a))
 
 
-# Gemini CLI requires `name` to be a slug (/^[a-z0-9-_]+$/ in
-# packages/core/src/agents/agentLoader.ts) and skips any agent file that fails
-# it, so the agent id goes there and the readable name moves to `display_name`.
-def gemini_harness(a: dict) -> str:
-    return f"---\nname: {y(a['id'])}\ndisplay_name: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
-
-
-def copilot_md(a: dict) -> str:
-    fm = (
-        "---\n"
-        f"description: {y(a['summary'])}\n"
-        f"name: {y(a['name'])}\n"
-        "tools:\n"
-        '  - "read"\n  - "search"\n  - "search/codebase"\n  - "web/fetch"\n'
-        "disable-model-invocation: false\n"
-        "user-invocable: true\n"
-        "---\n\n"
-    )
-    return fm + agent_body(a) + "\n"
-
-
-def kiro_cli_json(a: dict) -> str:
-    return json.dumps({
-        "name": a["id"],
-        "description": a["summary"],
-        "prompt": agent_body(a),
-    }, indent=2, ensure_ascii=False) + "\n"
+def maestro_readme_usage() -> str:
+    """Hand-written usage guide (examples, evidence hierarchy, refusal contract)."""
+    with open(MAESTRO_README_USAGE, encoding="utf-8") as f:
+        return f.read()
 
 
 def maestro_readme(a: dict, agents: list[dict]) -> str:
@@ -379,6 +368,7 @@ def maestro_readme(a: dict, agents: list[dict]) -> str:
         "- Direct execution of any live NetSuite mutation.\n"
         "- Claiming a Coming-Soon certification is available.\n\n"
         "---\n\n"
+        f"{maestro_readme_usage()}"
         "## Eval coverage\n\n"
         "Routing is covered by `tests/fixtures/netsuite-maestro-routing/`. Run "
         "`npm run validate:maestro-routing`.\n\n"
@@ -396,7 +386,8 @@ def skill_md(a: dict) -> str:
     ref_lines = "\n".join(
         f"- [{r['file']}](references/{r['file']}) — {r.get('purpose','')}" for r in refs
     ) or "- (no additional references)"
-    frontmatter = "---\n" + f"name: {s['id']}\n" + f"description: {y(s['description'])}\n"
+    description = s.get("frontmatter_description", s["description"])
+    frontmatter = "---\n" + f"name: {s['id']}\n" + f"description: {y(description)}\n"
     if a.get("source_type") == "adapted":
         frontmatter += "license: UPL-1.0\n"
     return frontmatter + (
@@ -519,13 +510,8 @@ def build() -> None:
         write(os.path.join(adir, "AGENT.md"), agent_md(a))
         write(os.path.join(adir, "metadata.json"), agent_metadata(a))
         write(os.path.join(adir, "LEAST-PRIVILEGES.md"), least_privileges_md(a))
-        write(os.path.join(hdir, "codex.toml"), codex_toml(a))
-        write(os.path.join(hdir, "copilot.agent.md"), copilot_md(a))
-        write(os.path.join(hdir, "claude-code.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "cursor.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "gemini.agent.md"), gemini_harness(a))
-        write(os.path.join(hdir, "kiro-ide.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "kiro-cli.agent.json"), kiro_cli_json(a))
+        for h in VARIANT_HARNESSES:
+            write(os.path.join(hdir, adapter(h).file), render_adapter(h, a))
         if a.get("is_maestro"):
             write(os.path.join(adir, "README.md"), maestro_readme(a, agents))
         # companion skill

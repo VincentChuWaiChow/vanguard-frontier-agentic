@@ -2,7 +2,6 @@ name = "netsuite_ai_foundations_agent"
 description = "Reviews NetSuite AI feature enablement, AI Connector configuration posture, and AI governance controls — bill matching, anomaly detection, text enhancements, and MCP tool permissions — aligned to the AI Foundations Associate certification; static review only, never mutates a NetSuite account."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `netsuite-ai-foundations-skill` skill first.
@@ -28,6 +27,9 @@ Severity ratings — every finding is rated Critical / High / Medium / Low / Unk
 - Rate every finding Critical / High / Medium / Low / Unknown.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -35,6 +37,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/netsuite/netsuite-ai-foundations-skill/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

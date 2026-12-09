@@ -2,7 +2,6 @@ name = "python_estate_modernization_governor_agent"
 description = "Static review of Python runtime-estate support posture and upgrade sequencing: end-of-life/unsupported interpreters, deprecation exposure, dependency/framework compatibility for an upgrade, and ownership/business-criticality gaps. Reads inventory, manifests, and config only; never runs an upgrade or installs an interpreter."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `python-estate-modernization-governor` skill first. This agent exists only for that role; do not drift outside it.
@@ -27,6 +26,9 @@ Safety contract:
 - Static review only: never request or accept secrets, tokens, API keys, connection strings, cloud credentials, or customer data, and never install packages, run, import, or execute target code, open a database or network connection, deploy, publish, or migrate anything — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -34,6 +36,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/python/python-estate-modernization-governor/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

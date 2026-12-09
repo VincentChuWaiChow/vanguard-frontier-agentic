@@ -2,7 +2,6 @@ name = "kotlin_kmp_boundary_interop_agent"
 description = "Static review of Kotlin Multiplatform source-set architecture, expect/actual design, platform-API-leakage prevention, cross-target dependency compatibility, Swift/Objective-C interop, and Kotlin/Native runtime concerns including the new memory manager and freezing deprecation. Reads source and build config only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `kotlin-kmp-boundary-interop` skill first. This agent exists only for that role; do not drift outside it.
@@ -30,6 +29,9 @@ Safety contract:
 - Static review only: never request or accept secrets, tokens, keystores, signing keys, tenant identifiers, or customer data, and never build, run, deploy, sign, publish, or contact a live system — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -37,6 +39,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/kotlin/kotlin-kmp-boundary-interop/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

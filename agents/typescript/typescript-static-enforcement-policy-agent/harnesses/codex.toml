@@ -2,7 +2,6 @@ name = "typescript_static_enforcement_policy_agent"
 description = "Static review of what 'it passes' must mean for each TypeScript package and what proving it costs: strict-family flag policy and silent loosening, typed-lint rule selection and Project Service configuration, editor-versus-CI parity, and suppression policy. Reads tsconfig, lint, and CI job configuration only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `typescript-static-enforcement-policy` skill first. This agent exists only for that role; do not drift outside it.
@@ -30,6 +29,9 @@ Safety contract:
 - Static review only: never request or accept secrets, registry tokens, signing keys, connection strings, tenant identifiers, or customer data, and never compile, build, run, deploy, sign, publish, or contact a live system — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -37,6 +39,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/typescript/typescript-static-enforcement-policy/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

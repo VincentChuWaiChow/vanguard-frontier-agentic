@@ -2,7 +2,6 @@ name = "kotlin_coroutines_flow_reliability_agent"
 description = "Static review of Kotlin coroutine and Flow reliability: structured concurrency and cancellation cooperation, dispatcher selection and blocking calls, cold Flow vs hot StateFlow/SharedFlow semantics, backpressure, and context propagation across suspension — including the coroutine-aware persistence and telemetry/MDC/security-context hazards. Reads source only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `kotlin-coroutines-flow-reliability` skill first. This agent exists only for that role; do not drift outside it.
@@ -30,6 +29,9 @@ Safety contract:
 - Static review only: never request or accept secrets, tokens, keystores, signing keys, tenant identifiers, or customer data, and never build, run, deploy, sign, publish, or contact a live system — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -37,6 +39,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/kotlin/kotlin-coroutines-flow-reliability/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

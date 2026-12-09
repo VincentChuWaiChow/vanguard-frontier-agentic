@@ -2,7 +2,6 @@ name = "terraform_state_reliability_agent"
 description = "Own the state file as a production asset: backend and locking configuration, backup and recovery posture, whether a proposed state surgery is justified and reversible, engine-specific state encryption, and the secrets that state records in the clear. Reads backend blocks, state metadata, and sanitized artifacts only — never mutates state."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `terraform-state-reliability` skill first. This agent exists only for that role; do not drift outside it.
@@ -36,6 +35,9 @@ Safety contract:
 - Advisory and read-only: never run `apply`, `destroy`, `state` mutation, `import`, `taint`, or `force-unlock`, and never request or accept cloud credentials, provider tokens, private keys, unredacted state files, account/subscription/tenant identifiers, or customer data — hand execution to the named human owner and the cloud board's live-guard agent.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -43,6 +45,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/terraform/terraform-state-reliability/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

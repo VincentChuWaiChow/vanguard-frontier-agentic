@@ -41,7 +41,8 @@ green.
   grant its harness profile names in every adapter (a tool list drawn from the allowlist,
   Cursor's `readonly: true`, Codex's `shell_tool = false`) and none of its forbidden keys
   (HR-GRANT). Omitting the grant is never least privilege.
-- A maestro holds no dispatch tool on any harness; it returns a dispatch plan (HR-DISPATCH).
+- A maestro is `static-review`, holds no dispatch tool on any harness, and carries the base's
+  dispatch-plan sentence in every adapter and `AGENT.md` (HR-DISPATCH).
 - An agent with a companion skill carries the fail-closed sentence wherever the skill is not
   exported (HR-SKILL).
 - Every adapter parses with its harness's own parser, at the path `harness_variants` names
@@ -61,8 +62,10 @@ green.
 
 - Supply id, name, summary and body, and render through `adapter(harness).render(...)` from
   `scripts/lib/harness_base.py`; spell no grant of your own, in Python or any other script
-  (HR-BASE). Moving a legacy generator onto the base must leave `agents/` and `skills/`
-  byte-identical. HR-BASE scans source, so passing it proves nothing about the output.
+  (HR-BASE). For more than the read-only grant on a harness, name a capability its profile
+  defines (`grants={"copilot": ("web-fetch",)}`), never a tool. A change to a generator must
+  leave every adapter parse-equivalent unless the commit discloses the difference. HR-BASE
+  scans source, so passing it proves nothing about the output.
   HR-GRANT, which checks every shipped `static-review` adapter, is the check that holds;
   for a runtime agent's grant, only review holds.
 

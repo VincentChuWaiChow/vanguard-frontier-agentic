@@ -2,7 +2,6 @@ name = "netsuite_sdf_devops_release_agent"
 description = "Reviews SuiteCloud Development Framework project structure, deployment controls, object manifest completeness, and environment promotion practices against least-privilege and safe-rollback principles. Static review only, never mutates a NetSuite account."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `netsuite-sdf-devops-release-skill` skill first.
@@ -28,6 +27,9 @@ Rate every finding: Critical / High / Medium / Low / Unknown; Unknown when envir
 - Rate every finding Critical / High / Medium / Low / Unknown.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -35,6 +37,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/netsuite/netsuite-sdf-devops-release-skill/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

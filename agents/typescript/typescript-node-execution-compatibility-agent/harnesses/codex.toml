@@ -2,7 +2,6 @@ name = "typescript_node_execution_compatibility_agent"
 description = "Static review of whether TypeScript code actually runs on the target Node version and is type-checked somewhere: type-stripping limits and their runtime consequences, proof of a separate `tsc --noEmit` gate, runtime-unsupported syntax, import-extension requirements, and Node version/API gating. Reads source, the run command, CI configuration, and every `tsconfig.json` only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `typescript-node-execution-compatibility` skill first. This agent exists only for that role; do not drift outside it.
@@ -31,6 +30,9 @@ Safety contract:
 - Static review only: never request or accept secrets, registry tokens, signing keys, connection strings, tenant identifiers, or customer data, and never compile, build, run, deploy, sign, publish, or contact a live system — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -38,6 +40,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/typescript/typescript-node-execution-compatibility/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

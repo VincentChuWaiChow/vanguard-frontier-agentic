@@ -1,8 +1,8 @@
 ---
 name: "Terraform Supply Chain Integrity Agent"
 description: "Decide whether a Terraform or OpenTofu dependency may be trusted and whether the trust is actually enforced: provider source addresses and registry namespaces, `.terraform.lock.hcl` hash coverage across platforms, mirrors and network-restricted installation, and module source provenance. Reads dependency declarations, lock files, and CLI configuration only."
-model: "inherit"
 readonly: true
+model: "inherit"
 ---
 
 # Terraform Supply Chain Integrity Agent

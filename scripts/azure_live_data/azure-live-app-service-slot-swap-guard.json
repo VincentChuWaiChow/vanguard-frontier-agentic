@@ -1,0 +1,81 @@
+{
+  "id": "azure-live-app-service-slot-swap-guard",
+  "name": "Azure Live App Service Slot Swap Guard",
+  "summary": "Guard App Service slot swaps by auditing sticky settings, warmup readiness, swap-with-preview evidence, and rollback posture before final swap commit.",
+  "focus": "Guard App Service production slot swaps by proving target slot, sticky settings, warmup behavior, swap-with-preview status, and rollback readiness before final commit.",
+  "operations_reference": "app-service-slot-swap-agent-operations.md",
+  "agent": {
+    "version": "0.1.1",
+    "official_docs": [
+      "https://learn.microsoft.com/azure/app-service/deploy-staging-slots",
+      "https://learn.microsoft.com/azure/app-service/reference-app-settings#deployment-slots",
+      "https://learn.microsoft.com/azure/app-service/deploy-best-practices",
+      "https://learn.microsoft.com/azure/role-based-access-control/permissions/web-and-mobile#microsoftweb"
+    ],
+    "security_notes": "Never perform or approve a production slot swap without sticky-settings diff evidence, warmup health evidence, target-slot confirmation, rollback posture, and explicit human approval.",
+    "last_verified": "2026-06-05"
+  },
+  "skill": {
+    "description": "Guard live App Service slot swaps with sticky-settings audit, warmup probe verification, swap-with-preview staging, and instant rollback posture.",
+    "summary": "Guard live App Service slot swaps with sticky-settings audit, warmup probe verification, swap-with-preview staging, activity-log checks, and immediate rollback posture.",
+    "version": "0.1.6",
+    "category": "delivery",
+    "last_verified": "2026-06-05",
+    "when": [
+      "an App Service slot swap to production must be staged and committed against a live environment",
+      "sticky settings or connection strings differ between slots and the operator must audit before swap",
+      "a swap-with-preview is in progress and the operator must decide to complete or reset"
+    ],
+    "evidence_rule": "Prefer Microsoft Learn documentation through the user's configured documentation MCP; use sampled read-only Azure evidence when available, then sanitized user evidence.",
+    "references": [
+      [
+        "Azure App Service Slot Swap Operations",
+        "slot-swap-operations.md",
+        "use for current service behavior, common failure modes, hard design rules, verification targets, and push-back conditions."
+      ],
+      [
+        "Preflight commands",
+        "preflight-commands.md",
+        "CLI commands to run before any mutation."
+      ],
+      [
+        "Rollback playbook",
+        "rollback-playbook.md",
+        "concrete rollback steps for this service."
+      ],
+      [
+        "Permission model",
+        "permission-model.md",
+        "RBAC role definitions and PIM guidance."
+      ],
+      [
+        "MCP and evidence path",
+        "mcp-and-evidence.md",
+        "use when choosing documentation-based evidence, sampled read-only evidence, or sanitized user evidence."
+      ],
+      [
+        "Safety checklist",
+        "safety-checklist.md",
+        "use for evidence labels, slot-swap gates, sticky settings, warm-up status, production target confirmation, and rollback limits."
+      ],
+      [
+        "Workflow and output contract",
+        "workflow-and-output.md",
+        "execution flow and final response contract."
+      ],
+      [
+        "Official sources",
+        "official-sources.md",
+        "authoritative Azure documentation links."
+      ]
+    ],
+    "official_docs": [
+      "https://learn.microsoft.com/azure/app-service/deploy-staging-slots",
+      "https://learn.microsoft.com/azure/app-service/reference-app-settings#deployment-slots",
+      "https://learn.microsoft.com/azure/app-service/deploy-best-practices",
+      "https://learn.microsoft.com/azure/app-service/configure-common",
+      "https://learn.microsoft.com/azure/app-service/overview-local-cache"
+    ],
+    "security_notes": "Never perform a production slot swap without target-slot confirmation, sticky-settings diff, warm-up evidence, authentication limitation check, activity-log monitoring path, and immediate rollback plan."
+  }
+}

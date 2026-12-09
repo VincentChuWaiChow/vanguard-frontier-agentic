@@ -1,0 +1,75 @@
+{
+  "id": "azure-live-pim-jit-activation-guard",
+  "name": "Azure Live PIM JIT Activation Guard",
+  "summary": "Gate PIM eligible role activations with justification, ticket binding, MFA verification, approval evidence, and time-bound scope before activation.",
+  "focus": "Gate Microsoft Entra PIM eligible role activations by proving eligible assignment, role scope, activation settings, MFA or Conditional Access requirements, justification, approval path, and expiry window before activation.",
+  "operations_reference": "pim-jit-activation-agent-operations.md",
+  "codex_description": "Gate PIM eligible role activations with justification, ticket binding, MFA verification, approval evidence, and time-bound scope before activation.",
+  "kiro_cli_prompt_includes_frontmatter": true,
+  "agent": {
+    "version": "0.1.1",
+    "updated": "2026-06-05",
+    "official_docs": [
+      "https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-configure",
+      "https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-how-to-activate-role",
+      "https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-resource-roles-configure-role-settings",
+      "https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-deployment-plan"
+    ],
+    "security_notes": "Never activate or approve privileged access on weak evidence. PIM is just-in-time access control, not proof that the requester, device, ticket, or production change is safe.",
+    "last_verified": "2026-06-05"
+  },
+  "skill": {
+    "description": "Gate Entra ID PIM eligible role activations with justification, MFA, ticket binding, time-bound scope, and approval workflow gates before any privileged Azure role becomes active.",
+    "summary": "Gate Microsoft Entra PIM eligible role activations with justification, MFA, reduced scope, ticket binding, time-bound duration, approval workflow checks, and cache/propagation caveats.",
+    "version": "0.1.6",
+    "category": "security",
+    "last_verified": "2026-06-05",
+    "when": [
+      "a user or service principal must activate a PIM-eligible Azure or Entra ID role",
+      "an approver must review and accept or reject a pending PIM activation request",
+      "standing privileged access is being audited and time-bound JIT activation must be enforced"
+    ],
+    "evidence_rule": "Prefer Microsoft Learn documentation through the user's configured documentation MCP, then sampled read-only Azure evidence when available, then sanitized user evidence.",
+    "references": [
+      [
+        "Azure PIM JIT Activation Operations",
+        "pim-jit-activation-operations.md",
+        "use for current service behavior, common failure modes, hard design rules, verification targets, and push-back conditions."
+      ],
+      [
+        "Safety checklist",
+        "safety-checklist.md",
+        "use for evidence labels, risk gates, mutation boundaries, approval rules, credential boundaries, and current-state caveats."
+      ],
+      [
+        "Preflight commands",
+        "preflight-commands.md",
+        "CLI commands to run before any mutation."
+      ],
+      [
+        "Rollback playbook",
+        "rollback-playbook.md",
+        "concrete rollback steps for this service."
+      ],
+      [
+        "Permission model",
+        "permission-model.md",
+        "RBAC role definitions and PIM guidance."
+      ],
+      [
+        "Official sources",
+        "official-sources.md",
+        "authoritative Azure documentation links."
+      ]
+    ],
+    "official_docs": [
+      "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-configure",
+      "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-resource-roles-activate-your-roles",
+      "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-resource-roles-configure-role-settings",
+      "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-resource-roles-approval-workflow",
+      "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-deployment-plan",
+      "https://learn.microsoft.com/entra/identity/role-based-access-control/best-practices"
+    ],
+    "security_notes": "Never activate or approve PIM privileged access without confirming eligible principal, scope, role, activation duration, MFA/Conditional Access requirement, justification or ticket, approval status, and deactivation/expiry behavior."
+  }
+}

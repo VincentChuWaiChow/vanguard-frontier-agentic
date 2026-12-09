@@ -18,6 +18,11 @@ installed alone (scripts/export-marketplace-agents.mjs copies one skill folder v
 link to a sibling folder would dangle in a consumer repository. One authored source, generated
 copies, and a --check mode keep them from drifting.
 
+Adapters render through the shared harness base (scripts/lib/harness_base.py, which reads
+catalog/harness-profiles.json): this board supplies id, name, summary, body and tier, and the
+base writes each harness's read-only grant for a static-review agent. A maestro's bodies carry
+the base's dispatch-plan sentence, never a retyped copy.
+
 Model fields (`model`, `model_reasoning_effort`, `model_provider`, `effort`) belong to
 `npm run model-policy:apply`; the generator preserves whatever is on disk and --check ignores them.
 
@@ -27,25 +32,30 @@ Deterministic: no wall clock, no network. Usage:
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+from harness_base import (  # noqa: E402  (scripts/lib is not a package)
+    MAESTRO_PLAN_SENTENCE, STATIC, AgentSpec, adapter, harness_variants,
+)
+
 DATA = ROOT / "scripts" / "kyverno_data"
 AGENTS_DIR = ROOT / "agents" / "kyverno"
 SKILLS_DIR = ROOT / "skills" / "kyverno"
 HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro"]
-VARIANTS = {
-    "codex": "codex.toml",
-    "copilot": "copilot.agent.md",
-    "claude-code": "claude-code.agent.md",
-    "cursor": "cursor.agent.md",
-    "gemini": "gemini.agent.md",
-    "kiro-ide": "kiro-ide.agent.md",
-    "kiro-cli": "kiro-cli.agent.json",
-}
+# Adapter files this board writes, in metadata.json order; file names resolve through the
+# shared harness profiles.
+VARIANT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro-ide", "kiro-cli"]
+# Every seat of this board is static review; the base grants read-only tools for this tier.
+TIER = STATIC
+# A maestro returns a plan for the caller to dispatch (HR-DISPATCH). The base owns the
+# sentence; it follows a dash here, so its first letter is lower-cased.
+PLAN_PARAGRAPH = "CRITICAL — " + MAESTRO_PLAN_SENTENCE[0].lower() + MAESTRO_PLAN_SENTENCE[1:]
 MODEL_LINE = re.compile(r"^(model|model_reasoning_effort|model_provider|effort)\s*[=:].*$", re.MULTILINE)
 # Markdown adapters whose frontmatter scripts/model-policy.mjs manages (HARNESS_CAPABILITIES):
 # claude-code carries `model:` and `effort:`, cursor carries `model:`. Keep in sync with that table.
@@ -60,6 +70,16 @@ def load() -> tuple[dict, dict[str, dict], str]:
     sources = {s["id"]: s for s in json.loads((DATA / "sources.json").read_text(encoding="utf-8"))["sources"]}
     vocab = (DATA / "evidence-vocabulary.md").read_text(encoding="utf-8")
     return board, sources, vocab
+
+
+def is_maestro(agent: dict) -> bool:
+    return agent["id"].endswith("-maestro-agent")
+
+
+def with_plan(text: str) -> str:
+    """Put the dispatch-plan paragraph right after the body's H1 (maestro only)."""
+    head, rest = text.split("\n\n", 1)
+    return f"{head}\n\n{PLAN_PARAGRAPH}\n\n{rest}"
 
 
 def body(agent: dict, live_guard: str) -> str:
@@ -127,13 +147,21 @@ def q(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def toml_multiline(text: str) -> str:
-    """Body for a TOML multi-line basic string: escape backslashes and any triple quote."""
-    return text.replace("\\", "\\\\").replace('"""', '""\\"')
+def with_frontmatter_lines(rendered: str, lines: str) -> str:
+    """Insert preserved policy lines just before the frontmatter's closing `---`, where
+    model-policy:apply puts them."""
+    if not lines:
+        return rendered
+    close = rendered.index("\n---\n", 4)
+    return rendered[:close + 1] + lines + rendered[close + 1:]
 
 
-def md_adapter(agent: dict, text: str, extra: str = "") -> str:
-    return f'---\nname: {q(agent["name"])}\ndescription: {q(agent["description"])}\n{extra}---\n\n{text}'
+def with_codex_lines(rendered: str, lines: list[str]) -> str:
+    """Insert preserved policy lines after the top-level `description` key, where
+    model-policy:apply puts them."""
+    out = rendered.split("\n")
+    at = next(i for i, line in enumerate(out) if line.startswith("description = ")) + 1
+    return "\n".join(out[:at] + lines + out[at:])
 
 
 def codex_model_lines(prior: str) -> list[str]:
@@ -176,7 +204,9 @@ def cited_urls(rows) -> list[str]:
 
 def render_agent(agent: dict, board: dict, sources: dict[str, dict], existing: dict[str, str]) -> dict[str, str]:
     aid, skill = agent["id"], agent["skill"]
-    text = body(agent, board["live_guard"])
+    plain = body(agent, board["live_guard"])
+    maestro = is_maestro(agent)
+    text = with_plan(plain) if maestro else plain
     files: dict[str, str] = {}
     files["AGENT.md"] = (
         f'---\nmetadata:\n  author: "{board["author"]}"\n  version: "{agent["version"]}"\n---\n\n'
@@ -197,36 +227,30 @@ def render_agent(agent: dict, board: dict, sources: dict[str, dict], existing: d
             1,
         )
     )
-    for name in ("claude-code.agent.md", "cursor.agent.md", "kiro-ide.agent.md"):
-        rel = f"harnesses/{name}"
+    # Every adapter renders through the shared base, which writes the grant for the tier.
+    spec = AgentSpec(id=aid, name=agent["name"], summary=agent["description"],
+                     body=text.rstrip("\n"), tier=TIER)
+    for h in ("claude-code", "cursor", "kiro-ide", "copilot", "gemini"):
+        rel = f"harnesses/{adapter(h).file}"
         kept_fm = frontmatter_model_lines(existing.get(rel, "")) if rel in POLICY_MD_ADAPTERS else ""
-        files[rel] = md_adapter(agent, text, kept_fm)
-    files["harnesses/copilot.agent.md"] = md_adapter(
-        agent, text,
-        'tools:\n  - "read"\n  - "search"\n  - "search/codebase"\ndisable-model-invocation: false\nuser-invocable: true\n',
-    )
-    files["harnesses/gemini.agent.md"] = (
-        f'---\nname: {q(aid)}\ndisplay_name: {q(agent["name"])}\ndescription: {q(agent["description"])}\n---\n\n{text}'
-    )
+        files[rel] = with_frontmatter_lines(adapter(h).render(spec), kept_fm)
     if "harnesses/codex.toml" in existing:
         # An existing adapter keeps exactly its policy-managed lines, including none at all:
         # model-policy:apply removes them for `auto`, and that choice must survive regeneration.
         kept = codex_model_lines(existing["harnesses/codex.toml"])
     else:
         kept = codex_policy_default_lines(ROOT / "catalog" / "model-policy.json")  # first generation only
-    files["harnesses/codex.toml"] = (
-        f'name = "{aid.replace("-", "_")}"\n'
-        f'description = {q(agent["description"])}\n'
-        + "".join(f"{line}\n" for line in kept)
-        + 'sandbox_mode = "read-only"\n\n'
-        + f'developer_instructions = """\n{toml_multiline(text)}\n"""\n\n'
-        + f'[[skills.config]]\npath = "skills/kyverno/{skill}/SKILL.md"\nenabled = true\n\n'
-        + f'[metadata]\nauthor = "{board["author"]}"\n'
-    )
-    files["harnesses/kiro-cli.agent.json"] = json.dumps(
-        {"name": agent["name"], "description": agent["description"], "prompt": text.rstrip("\n")},
-        indent=2, ensure_ascii=False,
-    ) + "\n"
+    # A maestro's plan paragraph opens its Codex developer_instructions, ahead of the H1.
+    instructions = (f"{PLAN_PARAGRAPH}\n\n{plain}" if maestro else plain).rstrip("\n")
+    tables = [
+        f'[[skills.config]]\npath = {q(f"skills/kyverno/{skill}/SKILL.md")}\nenabled = true',
+        f'[metadata]\nauthor = {q(board["author"])}',
+    ]
+    files["harnesses/codex.toml"] = with_codex_lines(
+        adapter("codex").render(spec, instructions=instructions, tables=tables), kept)
+    # This board's Kiro CLI adapter names the agent by its display name, not its id.
+    files["harnesses/kiro-cli.agent.json"] = adapter("kiro-cli").render(
+        dataclasses.replace(spec, id=agent["name"]))
     meta = {
         "id": aid,
         "name": agent["name"],
@@ -239,11 +263,11 @@ def render_agent(agent: dict, board: dict, sources: dict[str, dict], existing: d
         "security_notes": agent["security_notes"],
         "last_verified": board["last_verified"],
         "path": f"agents/kyverno/{aid}",
-        "harness_variants": {k: f"agents/kyverno/{aid}/harnesses/{v}" for k, v in VARIANTS.items()},
+        "harness_variants": harness_variants(f"agents/kyverno/{aid}", VARIANT_HARNESSES),
         "author": board["author"],
         "version": agent["version"],
         "companion_skills": [skill] + agent.get("extra_companions", []),
-        "execution_tier": "static-review",
+        "execution_tier": TIER,
         "lifecycle": "beta",
         "routing_keywords": agent["routing_keywords"],
     }

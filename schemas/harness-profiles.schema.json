@@ -136,6 +136,17 @@
             "static_review": {
               "$ref": "#/$defs/names",
               "minItems": 1
+            },
+            "capabilities": {
+              "type": "object",
+              "description": "Named tool groups a board asks for by name (AgentSpec.grants); a static-review agent only for groups inside read_only_allowlist.",
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/names",
+                "minItems": 1
+              }
             }
           },
           "allOf": [

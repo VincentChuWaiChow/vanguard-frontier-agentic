@@ -2,6 +2,7 @@
 name: "kyverno-exception-governance-agent"
 display_name: "Kyverno Exception Governance"
 description: "Review Kyverno PolicyExceptions as a governed portfolio from supplied exception manifests, approval records, controller flags and evidence of removal. Use for exception requests, renewals, scope against the approval, compensating controls, expiresAt versus a date written in an annotation, authorized creators, exception namespaces and adjacent workloads that must stay covered. Not for designing the underlying policy, webhook reliability or estate coverage percentages."
+kind: "local"
 tools:
   - "read_file"
   - "grep_search"

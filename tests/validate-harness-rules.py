@@ -36,7 +36,8 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                never baselined: a broken adapter fails until it is fixed.
   HR-BASE      A board generator renders through scripts/lib/harness_base.py and spells
                no grant of its own. A source scan, so a drift check, not a boundary: the
-               grant a shipped adapter carries is what HR-GRANT parses and checks.
+               grant a shipped adapter carries is what HR-GRANT parses and checks. Never
+               baselined: every legacy generator has moved onto the base.
   HR-PROFILE   catalog/harness-profiles.json matches its schema and the base's checks,
                and the generated block in the rules page is current. Never baselined.
   HR-RULE      .agents/rules/harness-authoring.md cites exactly the rule ids the rules
@@ -330,7 +331,7 @@ def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC,
 
 
 RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
-         "missing_skill_fail_closed", "generator_base")
+         "missing_skill_fail_closed")
 
 # HR-BASE. A board generator is any script under scripts/ (outside scripts/lib/) that
 # spells an adapter file name from the profiles. It must import harness_base, render
@@ -363,16 +364,6 @@ def _grant_spelling() -> tuple[frozenset, re.Pattern]:
 
 
 GRANT_KEYS, GRANT_LITERAL = _grant_spelling()
-# The generators that predated HR-BASE, seeded with the rule. The baseline may only hold a
-# subset: a new generator starts on the base, so its debt can never be baselined.
-HR_BASE_SEED = frozenset({
-    "scripts/gen_azure_live_guards.py", "scripts/gen_databricks_agents.py",
-    "scripts/gen_kotlin_agents.py", "scripts/gen_kyverno_board.py",
-    "scripts/gen_netsuite_agents.py", "scripts/gen_oci_live_guards.py",
-    "scripts/gen_python_agents.py", "scripts/gen_python_live_agents.py",
-    "scripts/gen_snowflake_agents.py", "scripts/gen_terraform_agents.py",
-    "scripts/gen_typescript_agents.py",
-})
 
 
 class ParseError(ValueError):
@@ -809,8 +800,12 @@ def collect(repo: Path = REPO) -> dict:
 
 
 def load_baseline(path: Path = BASELINE) -> dict:
+    """The baselined rules, plus ``unknown``: any other key, which compare() rejects so a
+    retired or never-baselined rule (HR-BASE, HR-PARSE) cannot be given debt again."""
     data = json.loads(path.read_text(encoding="utf-8"))
-    return {k: data.get(k, [] if k == "untiered" else {}) for k in RULES}
+    out = {k: data.get(k, [] if k == "untiered" else {}) for k in RULES}
+    out["unknown"] = sorted(set(data) - set(RULES) - {"_comment"})
+    return out
 
 
 def _applies(rule: str, info: dict | None) -> bool:
@@ -851,18 +846,15 @@ def compare(found: dict, base: dict) -> list[str]:
         errors.append(f"HR-TIER {agent_id}: metadata.json declares no execution_tier")
     for agent_id in sorted(set(base["untiered"]) - set(found["untiered"])):
         errors.append(f"HR-TIER {agent_id}: stale baseline entry; run --prune")
-    for rel in sorted(set(base["generator_base"]) - HR_BASE_SEED):
-        errors.append(f"HR-BASE {rel}: baseline entry outside the generators seeded with "
-                      "the rule; a new generator starts on scripts/lib/harness_base.py")
-    now = {(f, p) for f, probs in found["generator_base"].items() for p in probs}
-    then = {(f, p) for f, probs in base["generator_base"].items() for p in probs}
-    for rel, problem in sorted(now - then):
+    for key in base.get("unknown", []):
+        errors.append(f"baseline {key}: not a baselined rule; HR-BASE, HR-PARSE and "
+                      "HR-PROFILE are never baselined. Remove the key.")
+    for rel, probs in sorted(found["generator_base"].items()):
         fix = ("import harness_base, render through adapter(...) and spell no grant of your "
                "own" if rel.endswith(".py") else "a non-Python script cannot render through "
                "the base: move adapter writing into a Python generator")
-        errors.append(f"HR-BASE {rel}: {problem}: not in baseline; {fix}")
-    for rel, problem in sorted(then - now):
-        errors.append(f"HR-BASE {rel}: {problem}: stale baseline entry; run --prune")
+        for problem in probs:
+            errors.append(f"HR-BASE {rel}: {problem}; {fix}")
 
     labels = {"static_grants": "HR-GRANT", "maestro_dispatch": "HR-DISPATCH",
               "missing_skill_fail_closed": "HR-SKILL"}
@@ -891,16 +883,11 @@ def prune(found: dict, base: dict) -> dict:
     stopped applying to a live agent is kept, so relabelling cannot launder debt.
     """
     out: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
-                 "maestro_dispatch": {}, "missing_skill_fail_closed": {},
-                 "generator_base": {}}
+                 "maestro_dispatch": {}, "missing_skill_fail_closed": {}}
     for path, lines in base["skill_size"].items():
         if path in found["skill_size"]:
             out["skill_size"][path] = min(lines, found["skill_size"][path])
     out["untiered"] = sorted(set(base["untiered"]) & set(found["untiered"]))
-    for rel, probs in sorted(base["generator_base"].items()):
-        kept = sorted(set(probs) & set(found["generator_base"].get(rel, [])))
-        if kept:
-            out["generator_base"][rel] = kept
     for rule in ("static_grants", "maestro_dispatch", "missing_skill_fail_closed"):
         for agent_id, value in sorted(base[rule].items()):
             info = found["agents"].get(agent_id)
@@ -937,8 +924,6 @@ def dump(data: dict) -> str:
                                    sorted(data["maestro_dispatch"].items())}
     ordered["missing_skill_fail_closed"] = {
         a: sorted(f) for a, f in sorted(data["missing_skill_fail_closed"].items())}
-    ordered["generator_base"] = {f: sorted(p) for f, p in
-                                 sorted(data["generator_base"].items())}
     return json.dumps(ordered, indent=2) + "\n"
 
 
@@ -952,6 +937,7 @@ def main() -> int:
     if args.report:
         for rule in RULES:
             print(f"{rule}: {len(found[rule])} current, {len(base[rule])} baselined")
+        print(f"generator_base (never baselined): {len(found['generator_base'])} current")
         print(f"parse errors (never baselined): {len(found['errors'])}")
         return 0
     if args.prune:

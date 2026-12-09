@@ -28,11 +28,11 @@ Then: python3 scripts/update-catalog-new-agents.py --provider snowflake
 Notes:
 - model + model_reasoning_effort are policy-controlled and are projected into codex.toml
   by `npm run model-policy:apply`; this generator never emits them.
-- Live guards are `mutating-runtime` by DECLARATION, but — exactly as the pre-existing
-  snowflake/azure/oci live guards do — they are granted NO execution tool in any harness
-  adapter (`sandbox_mode = "read-only"`, copilot tools read/search only). The guard's job
-  is to produce the approval-gated, preflighted, rollback-backed statement; a human runs
-  it. Widening that grant is a deliberate, reviewable change, never a side effect here.
+- Adapters are rendered by the shared harness base (scripts/lib/harness_base.py, facts in
+  catalog/harness-profiles.json); this board supplies only id, name, summary, body and
+  tier. A static-review agent gets the profile's read-only grant; a live guard is
+  `mutating-runtime` and gets none from the base. The guard's job is to produce the
+  approval-gated, preflighted, rollback-backed statement; a human runs it.
 - asset-integrity:write must run LAST, on its own, after model-policy:apply.
 """
 from __future__ import annotations
@@ -40,8 +40,13 @@ from __future__ import annotations
 import glob
 import json
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
+from harness_base import (  # noqa: E402  (scripts/lib is not a package)
+    MAESTRO_PLAN_SENTENCE, AgentSpec, ProfileError, adapter, harness_variants, y,
+)
 DATA_DIR = os.path.join(ROOT, "scripts", "snowflake_data", "agents")
 DATE = "2026-08-17"
 AUTHOR = "github: VincentChuWaiChow"
@@ -50,6 +55,9 @@ PROVIDER = "snowflake"
 
 AGENT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro"]
 SKILL_HARNESSES = ["codex", "claude-code", "cursor", "gemini", "kiro", "other"]
+# Adapter files this board writes, in metadata.json order; names resolve through the
+# shared harness profiles.
+VARIANT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro-ide", "kiro-cli"]
 
 # ---------------------------------------------------------------------------
 # Board-wide contracts. These are appended to every agent of the matching kind
@@ -210,15 +218,6 @@ FIXED_MAESTRO_RULES = [
 # ---------------------------------------------------------------- helpers
 
 
-def y(s: str) -> str:
-    """Quote a string as a single-line double-quoted scalar (YAML/TOML/JSON safe)."""
-    return json.dumps(s, ensure_ascii=False)
-
-
-def snake(agent_id: str) -> str:
-    return agent_id.replace("-", "_")
-
-
 def role_slug(a: dict) -> str:
     """Role slug used in prose — the companion skill id (agent id minus -agent)."""
     s = a.get("companion_skill")
@@ -253,6 +252,13 @@ def rules_for(a: dict) -> list[str]:
     if is_guard(a):
         return list(a["operating_rules"]) + FIXED_GUARD_RULES
     return list(a["operating_rules"]) + FIXED_SPECIALIST_RULES
+
+
+def copilot_grants(a: dict) -> dict:
+    """A live guard keeps the read-only list on Copilot, which enables every tool when
+    `tools` is omitted: it emits an approved statement for a human to run, so it names no
+    capability beyond the read-only grant."""
+    return {"copilot": ()} if is_guard(a) else {}
 
 
 def exec_tier(a: dict) -> str:
@@ -381,11 +387,17 @@ def specialist_body(a: dict) -> str:
     return "\n".join(parts)
 
 
-def maestro_body(a: dict) -> str:
+# The base's dispatch-plan sentence, never retyped (HR-DISPATCH checks every maestro body
+# for it). Lower-cased first letter: it follows a severity label.
+MAESTRO_PLAN = "CRITICAL — " + MAESTRO_PLAN_SENTENCE[0].lower() + MAESTRO_PLAN_SENTENCE[1:]
+
+
+def maestro_body(a: dict, plan: bool = True) -> str:
     skill = a["companion_skill"]
     parts = [
         f"# {a['name']}",
         "",
+        *([MAESTRO_PLAN, ""] if plan else []),
         f"Use this canonical agent only for `{role_slug(a)}` work.",
         "",
         "## Required Skill",
@@ -483,9 +495,11 @@ def guard_body(a: dict) -> str:
     return "\n".join(parts)
 
 
-def agent_body(a: dict) -> str:
+def agent_body(a: dict, plan: bool = True) -> str:
+    """The agent body. ``plan=False`` omits a maestro's dispatch-plan paragraph, which
+    AGENT.md states once under its own heading rather than again in the contract."""
     if is_maestro(a):
-        return maestro_body(a)
+        return maestro_body(a, plan)
     if is_guard(a):
         return guard_body(a)
     return specialist_body(a)
@@ -527,6 +541,7 @@ attestation and rollback, which a named human operator runs.
 
 def agent_md(a: dict) -> str:
     gate = f"{GUARD_GATE_BLOCK}\n" if is_guard(a) else ""
+    plan = f"{MAESTRO_PLAN}\n\n" if is_maestro(a) else ""
     return (
         "---\n"
         "metadata:\n"
@@ -534,26 +549,18 @@ def agent_md(a: dict) -> str:
         f'  version: "{VERSION}"\n'
         "---\n\n"
         f"# {a['name']}\n\n"
+        f"{plan}"
         f"> Agent for `{role_slug(a)}`. {a['summary']}\n\n"
         f"{gate}"
         "## Harness Variants\n\n"
         f"{VARIANT_LINES}\n\n"
         "## Canonical Contract\n\n"
-        f"{agent_body(a)}\n"
+        f"{agent_body(a, plan=False)}\n"
     )
 
 
 def agent_metadata(a: dict) -> str:
     aid = a["id"]
-    hv = {
-        "codex": f"agents/snowflake/{aid}/harnesses/codex.toml",
-        "copilot": f"agents/snowflake/{aid}/harnesses/copilot.agent.md",
-        "claude-code": f"agents/snowflake/{aid}/harnesses/claude-code.agent.md",
-        "cursor": f"agents/snowflake/{aid}/harnesses/cursor.agent.md",
-        "gemini": f"agents/snowflake/{aid}/harnesses/gemini.agent.md",
-        "kiro-ide": f"agents/snowflake/{aid}/harnesses/kiro-ide.agent.md",
-        "kiro-cli": f"agents/snowflake/{aid}/harnesses/kiro-cli.agent.json",
-    }
     obj = {
         "id": aid,
         "name": a["name"],
@@ -567,7 +574,7 @@ def agent_metadata(a: dict) -> str:
         "security_notes": a["security_notes"],
         "last_verified": DATE,
         "path": f"agents/snowflake/{aid}/",
-        "harness_variants": hv,
+        "harness_variants": harness_variants(f"agents/snowflake/{aid}", VARIANT_HARNESSES),
         "companion_skills": [a["companion_skill"]["id"]],
         "execution_tier": exec_tier(a),
         "lifecycle": "experimental",
@@ -823,7 +830,9 @@ def codex_toml(a: dict) -> str:
             "- Preflight fully, capture prior state, bound to one mutation, verify rollback "
             "before approval is requested, and run a negative check after execution."
         )
+    plan = f"{MAESTRO_PLAN}\n\n" if is_maestro(a) else ""
     instr = (
+        f"{plan}"
         f"Load and follow the bound `{skill['id']}` skill first. This agent exists only for "
         "that role; do not drift outside it.\n\n"
         "Token discipline:\n"
@@ -833,62 +842,33 @@ def codex_toml(a: dict) -> str:
         "Safety contract:\n"
         f"{_safety_contract(a)}"
     )
-    lines = [
-        f"name = {y(snake(a['id']))}",
-        f"description = {y(a['summary'])}",
-        # model + model_reasoning_effort are policy-controlled — never hand-set here.
-        # `npm run model-policy:apply` projects them from catalog/model-policy.json.
-        'sandbox_mode = "read-only"',
-        "",
-        'developer_instructions = """',
-        instr,
-        '"""',
-        "",
-        "[metadata]",
-        f'author = "{AUTHOR}"',
-        f'version = "{VERSION}"',
-        "",
-        "[[skills.config]]",
-        f'path = "skills/snowflake/{skill["id"]}/SKILL.md"',
-        "enabled = true",
+    # Grant, its absence for a non-static-review tier, and the TOML round-trip check come
+    # from the shared base. No sandbox_mode: a Codex custom agent file cannot override the
+    # parent's sandbox (catalog/harness-profiles.json). model + model_reasoning_effort are
+    # policy-controlled and projected by `npm run model-policy:apply`.
+    tables = [
+        f'[metadata]\nauthor = "{AUTHOR}"\nversion = "{VERSION}"',
+        f'[[skills.config]]\npath = "skills/snowflake/{skill["id"]}/SKILL.md"\nenabled = true',
     ]
-    return "\n".join(lines) + "\n"
+    try:
+        return adapter("codex").render(spec(a), instructions=instr, tables=tables)
+    except ProfileError as exc:
+        sys.exit(f"ERROR {exc}")
 
 
-def md_harness(a: dict) -> str:
-    return f"---\nname: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
+# Every other adapter. The grant for each harness (and why it is needed) lives once in
+# catalog/harness-profiles.json; scripts/lib/harness_base.py renders it for a
+# static-review agent only. This board supplies the agent's id, name, summary, body and
+# its declared execution tier.
+def spec(a: dict) -> AgentSpec:
+    return AgentSpec(id=a["id"], name=a["name"], summary=a["summary"], body=agent_body(a),
+                     tier=exec_tier(a), grants=copilot_grants(a))
 
 
-# Gemini CLI requires `name` to be a slug (/^[a-z0-9-_]+$/ in
-# packages/core/src/agents/agentLoader.ts) and skips any agent file that fails
-# it, so the agent id goes there and the readable name moves to `display_name`.
-def gemini_harness(a: dict) -> str:
-    return f"---\nname: {y(a['id'])}\ndisplay_name: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
-
-
-def copilot_md(a: dict) -> str:
-    # No execution tool for any tier on this board — including the live guards, which
-    # emit an approved statement for a human to run rather than running it themselves.
-    tools = ['  - "read"', '  - "search"', '  - "search/codebase"']
-    fm = (
-        "---\n"
-        f"description: {y(a['summary'])}\n"
-        f"name: {y(a['name'])}\n"
-        "tools:\n"
-        + "\n".join(tools) + "\n"
-        "disable-model-invocation: false\n"
-        "user-invocable: true\n"
-        "---\n\n"
-    )
-    return fm + agent_body(a) + "\n"
-
-
-def kiro_cli_json(a: dict) -> str:
-    return json.dumps({
-        "name": a["id"],
-        "description": a["summary"],
-        "prompt": agent_body(a),
-    }, indent=2, ensure_ascii=False) + "\n"
+def render_adapter(harness: str, a: dict) -> str:
+    if harness == "codex":
+        return codex_toml(a)
+    return adapter(harness).render(spec(a))
 
 
 # ---------------------------------------------------------------- skill files
@@ -1139,13 +1119,8 @@ def build() -> None:
         print(f"[{aid}]")
         write(os.path.join(adir, "AGENT.md"), agent_md(a))
         write(os.path.join(adir, "metadata.json"), agent_metadata(a))
-        write(os.path.join(hdir, "codex.toml"), codex_toml(a))
-        write(os.path.join(hdir, "copilot.agent.md"), copilot_md(a))
-        write(os.path.join(hdir, "claude-code.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "cursor.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "gemini.agent.md"), gemini_harness(a))
-        write(os.path.join(hdir, "kiro-ide.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "kiro-cli.agent.json"), kiro_cli_json(a))
+        for h in VARIANT_HARNESSES:
+            write(os.path.join(hdir, adapter(h).file), render_adapter(h, a))
         if is_guard(a):
             write(os.path.join(adir, "PERMISSIONS.md"), permissions_md(a))
             write(os.path.join(adir, "PREFLIGHT.md"), preflight_md(a))

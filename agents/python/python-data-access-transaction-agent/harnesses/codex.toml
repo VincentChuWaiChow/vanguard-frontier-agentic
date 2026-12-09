@@ -2,7 +2,6 @@ name = "python_data_access_transaction_agent"
 description = "Static review of Python database access and transactions (SQLAlchemy, Django ORM, DB-API): session and transaction scope, commit/rollback boundaries, N+1 and lazy-loading, connection-pool sizing, migration safety, and multi-tenancy scoping. Reads source, models, and migrations only; never connects to a database or runs a migration."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `python-data-access-transaction` skill first. This agent exists only for that role; do not drift outside it.
@@ -29,6 +28,9 @@ Safety contract:
 - Static review only: never request or accept secrets, tokens, API keys, connection strings, cloud credentials, or customer data, and never install packages, run, import, or execute target code, open a database or network connection, deploy, publish, or migrate anything — route any such request to the named human owner.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -36,6 +38,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/python/python-data-access-transaction/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

@@ -2,7 +2,6 @@ name = "netsuite_suitecloud_developer_agent"
 description = "Reviews SuiteCloud Development Framework projects, SuiteScript 2.x code patterns, SDF object configuration, and SuiteApp packaging against security and least-privilege principles; static review only, never mutates a NetSuite account."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `netsuite-suitecloud-developer-skill` skill first.
@@ -28,6 +27,9 @@ Cross-escalate SDF DevOps release pipeline questions to netsuite-sdf-devops-rele
 - Rate every finding Critical / High / Medium / Low / Unknown.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -35,6 +37,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/netsuite/netsuite-suitecloud-developer-skill/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

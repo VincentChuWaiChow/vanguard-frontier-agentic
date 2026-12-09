@@ -2,7 +2,6 @@ name = "terraform_supply_chain_integrity_agent"
 description = "Decide whether a Terraform or OpenTofu dependency may be trusted and whether the trust is actually enforced: provider source addresses and registry namespaces, `.terraform.lock.hcl` hash coverage across platforms, mirrors and network-restricted installation, and module source provenance. Reads dependency declarations, lock files, and CLI configuration only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `terraform-supply-chain-integrity` skill first. This agent exists only for that role; do not drift outside it.
@@ -36,6 +35,9 @@ Safety contract:
 - Advisory and read-only: never run `apply`, `destroy`, `state` mutation, `import`, `taint`, or `force-unlock`, and never request or accept cloud credentials, provider tokens, private keys, unredacted state files, account/subscription/tenant identifiers, or customer data — hand execution to the named human owner and the cloud board's live-guard agent.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -43,6 +45,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/terraform/terraform-supply-chain-integrity/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

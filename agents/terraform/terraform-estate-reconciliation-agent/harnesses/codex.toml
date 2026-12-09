@@ -2,7 +2,6 @@ name = "terraform_estate_reconciliation_agent"
 description = "Make the record match reality without destroying anything: classify drift and decide whether to adopt, revert, or accept it; bring unmanaged brownfield infrastructure under management via import blocks; and carry resource address changes with `moved` and `removed` blocks so a refactor is not read as a destroy. Reads plans, source, and sanitized inventories only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `terraform-estate-reconciliation` skill first. This agent exists only for that role; do not drift outside it.
@@ -35,6 +34,9 @@ Safety contract:
 - Advisory and read-only: never run `apply`, `destroy`, `state` mutation, `import`, `taint`, or `force-unlock`, and never request or accept cloud credentials, provider tokens, private keys, unredacted state files, account/subscription/tenant identifiers, or customer data — hand execution to the named human owner and the cloud board's live-guard agent.
 """
 
+[features]
+shell_tool = false
+
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
@@ -42,6 +44,3 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/terraform/terraform-estate-reconciliation/SKILL.md"
 enabled = true
-
-[features]
-shell_tool = false

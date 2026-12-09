@@ -2,7 +2,6 @@ name = "kyverno_policy_lifecycle_agent"
 description = "Review Kyverno MutatingPolicy, GeneratingPolicy and DeletingPolicy behavior against Argo CD or Flux desired state from supplied manifests, rendered output and object state. Use for mutate-existing, generateExisting, synchronization, orphaned or deleted downstream resources, scheduled deletion, controller RBAC, reconciler conflicts and rollback claims. Not for whether a validation rule expresses the control or for exception approval."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 # Kyverno Policy Lifecycle Agent
@@ -42,8 +41,10 @@ Return a board outcome (`supported`, `conditional`, `blocked`, `indeterminate`) 
 - Argo CD application, AppProject or sync configuration goes to `argocd-gitops-review-agent`; Flux Kustomization or HelmRelease goes to `fluxcd-kustomization-helmrelease-review-agent`.
 - Live policy changes go to `kubernetes-live-admission-policy-guard-agent`.
 - Route explicit live change requests to `kubernetes-live-admission-policy-guard-agent` with target, diff, blast radius, rollback and verification plan; never auto-dispatch it or create a competing live operator.
-
 """
+
+[features]
+shell_tool = false
 
 [[skills.config]]
 path = "skills/kyverno/kyverno-policy-lifecycle/SKILL.md"
@@ -51,6 +52,3 @@ enabled = true
 
 [metadata]
 author = "github: VincentChuWaiChow"
-
-[features]
-shell_tool = false

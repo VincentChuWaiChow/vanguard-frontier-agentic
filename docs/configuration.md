@@ -81,7 +81,7 @@ These <!-- count:global:gates -->42<!-- /count --> `validate:*` gates run sequen
 | `test:marketplace-validators` | Marketplace validator unit tests |
 | `test:copilot-bundling` | Copilot skill bundling tests |
 | `test:gemini-bundling` | Gemini skill bundling tests |
-| `test:cursor-kiro-notices` | Cursor/Kiro notice export tests |
+| `test:skill-references` | Exported agents name the skills the export installed (Kiro also as `skill://` resources) |
 | `test:codex-plugin-marketplace-install` | Codex install path tests |
 
 ### Lint Scripts
