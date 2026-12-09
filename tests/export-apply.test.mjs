@@ -53,6 +53,14 @@ function setup(t) {
   }
   return { root, source, script, consumer, target, planFile, run, preview };
 }
+function readOpenedFile(file) {
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  try {
+    return { stat: fs.fstatSync(fd, { bigint: true }), bytes: fs.readFileSync(fd) };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 function snapshot(root) {
   if (!fs.existsSync(root)) return null;
   const entries = {};
@@ -60,12 +68,16 @@ function snapshot(root) {
     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, item.name);
       const relative = path.relative(root, file).split(path.sep).join("/");
-      const stat = fs.lstatSync(file, { bigint: true });
-      if (stat.isSymbolicLink()) entries[relative] = { link: fs.readlinkSync(file) };
-      else if (stat.isDirectory()) {
+      if (item.isSymbolicLink()) entries[relative] = { link: fs.readlinkSync(file) };
+      else if (item.isDirectory()) {
+        const stat = fs.lstatSync(file, { bigint: true });
         entries[relative] = { directory: true, mode: Number(stat.mode & 0o7777n), mtime: String(stat.mtimeNs) };
         visit(file);
-      } else entries[relative] = { base64: fs.readFileSync(file).toString("base64"), mode: Number(stat.mode & 0o7777n), mtime: String(stat.mtimeNs) };
+      } else {
+        // Read metadata and bytes from one descriptor so they describe the same file.
+        const { bytes, stat } = readOpenedFile(file);
+        entries[relative] = { base64: bytes.toString("base64"), mode: Number(stat.mode & 0o7777n), mtime: String(stat.mtimeNs) };
+      }
     }
   }
   visit(root);

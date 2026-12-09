@@ -27920,7 +27920,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "c255f1fb8bae40b0b51659dec0067916b690b1902f1203265acf52151fc7d055",
+      "aggregate_sha256": "070923374f52576649f9ac55564316d4ce27fc4e100fc02ec62d8a7b89fb6631",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -27939,8 +27939,8 @@
         },
         {
           "path": "tests/export-apply.test.mjs",
-          "sha256": "0c438482dd5dd7ec7585a967edd1259c423e15421c2e580464f2f0cee984f320",
-          "bytes": 24126
+          "sha256": "e696ece95d7972ddc0edd6bb984131d11747fa1a23f6510a92e0649156bcb6ef",
+          "bytes": 24526
         },
         {
           "path": "tests/export-cursor-kiro-skill-notice.test.mjs",
@@ -27949,8 +27949,8 @@
         },
         {
           "path": "tests/export-plan.test.mjs",
-          "sha256": "0e2db67a62fd085b01169072d95bb63890df355f3de51dfbed24d46431e96dbe",
-          "bytes": 22782
+          "sha256": "fb0e9a79e63a8da14fe171eff764ca195f495a20763a63f40d77c816bee1c808",
+          "bytes": 23208
         },
         {
           "path": "tests/fixtures/README.md",
@@ -34652,5 +34652,5 @@
       "bytes": 4578
     }
   ],
-  "aggregate_sha256": "85159077d651193876d6a2778b2d2320820f127bf74b33a79bb640d970ef8b77"
+  "aggregate_sha256": "7f7b1ae59da4a23236d9b7c30dcddad2117fea684f65dfe27c59097836062bf2"
 }
