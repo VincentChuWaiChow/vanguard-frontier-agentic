@@ -476,3 +476,277 @@ fn legacy_layout_warning_is_preserved_without_a_second_directory_scan() {
     assert!(text.contains("absent"));
     assert!(text.contains(".claude"));
 }
+
+/// Request over the healthy fixture. The empty-policy waiver keeps the exit
+/// code attributable to the requested sections alone.
+fn gates_request(f: &Fixture, report_types: Vec<ReportType>) -> ReportRequest {
+    let mut request = f.request();
+    request.report_types = report_types;
+    request.allow_empty_policy = true;
+    request
+}
+
+/// Generates on a worker so a gate configuration that blocks the read fails
+/// this test instead of hanging the suite.
+fn generate_or_fail_on_block(
+    request: ReportRequest,
+    previous: vfa_tui::engine::governance::GovernanceSnapshot,
+    case: &str,
+) -> vfa_tui::engine::governance::GovernanceSnapshot {
+    use vfa_tui::engine::governance::GovernanceSnapshot;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let _ = sender.send(GovernanceSnapshot::generate(
+            &request,
+            1,
+            1,
+            Some(&previous),
+        ));
+    });
+    let snapshot = receiver
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap_or_else(|_| panic!("{case}: reading the gate configuration blocked generation"));
+    worker.join().unwrap();
+    snapshot
+}
+
+/// Replaces a gate source with a present but unusable one.
+type BreakConfig = fn(&Path);
+
+#[cfg(unix)]
+fn make_fifo(path: &Path) {
+    let fifo = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: CString is NUL terminated and valid through this call; mode has no memory effects.
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+}
+
+#[test]
+fn review_regression_failed_gates_toml_read_keeps_last_good_gates_as_stale() {
+    use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
+    let cases: Vec<(&str, BreakConfig)> = vec![
+        ("malformed", |path| {
+            std::fs::write(path, "[[gate]\nname = \"oops\"").unwrap()
+        }),
+        ("directory", |path| std::fs::create_dir(path).unwrap()),
+        #[cfg(unix)]
+        ("fifo", make_fifo),
+        // Present (lstat succeeds) but unresolvable for a reason other than
+        // absence: ELOOP. Only NotFound means absent.
+        #[cfg(unix)]
+        ("symlink loop", |path| {
+            std::os::unix::fs::symlink(path.file_name().unwrap(), path).unwrap()
+        }),
+    ];
+    for (case, break_config) in cases {
+        let f = Fixture::new();
+        let request = gates_request(&f, vec![ReportType::Gates]);
+        // A different fallback gate set: a present gates.toml must never be
+        // silently replaced by package.json inference.
+        std::fs::write(
+            f.root.join("package.json"),
+            r#"{"scripts": {"validate:fallback": "true"}}"#,
+        )
+        .unwrap();
+        let gates = f.root.join("gates.toml");
+        std::fs::write(&gates, "[[gate]]\nname = \"lint\"\ncommand = \"npm\"\n").unwrap();
+        let good = GovernanceSnapshot::generate(&request, 1, 1, None);
+        assert_eq!(good.status(), GovernanceStatus::Current, "{case}");
+        assert_eq!(good.sections()["gates"], ReportInputStatus::Current);
+        assert_eq!(good.report().payload["data"]["total_gates"], 1, "{case}");
+        assert_eq!(good.report().exit_code, 0, "{case}");
+
+        std::fs::remove_file(&gates).unwrap();
+        break_config(&gates);
+        let failed = generate_or_fail_on_block(request, good, case);
+        // The failed read is the attempt's evidence, with its legacy error
+        // payload and operational exit code unchanged...
+        assert!(
+            failed.attempt().payload["data"]["error"].is_string(),
+            "{case}: {}",
+            failed.attempt().payload
+        );
+        assert_eq!(failed.attempt().exit_code, 2, "{case}");
+        assert!(!failed.attempt().quality.legacy_scores_complete, "{case}");
+        // ...but it is not current, so it cannot replace the last-good report.
+        assert_eq!(
+            failed.sections()["gates"],
+            ReportInputStatus::Unavailable,
+            "{case}"
+        );
+        assert_eq!(failed.status(), GovernanceStatus::Stale, "{case}");
+        let retained = &failed.report().payload["data"];
+        assert_eq!(retained["total_gates"], 1, "{case}");
+        assert_eq!(retained["gates"][0]["name"], "lint", "{case}");
+        assert!(retained.get("error").is_none(), "{case}: {retained}");
+        assert_eq!(failed.report().exit_code, 0, "{case}");
+    }
+}
+
+/// A gates.toml link whose target sits in an unsearchable directory is present
+/// but cannot be stat'ed (EACCES), so it is unavailable, not absent.
+#[cfg(unix)]
+#[test]
+fn review_regression_unlistable_gates_toml_target_keeps_last_good_gates_as_stale() {
+    use std::os::unix::fs::PermissionsExt;
+    use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
+
+    struct RestorePermissions(PathBuf);
+    impl Drop for RestorePermissions {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+
+    let f = Fixture::new();
+    let request = gates_request(&f, vec![ReportType::Gates]);
+    std::fs::write(
+        f.root.join("package.json"),
+        r#"{"scripts": {"validate:fallback": "true"}}"#,
+    )
+    .unwrap();
+    let private = f.root.join("private");
+    std::fs::create_dir(&private).unwrap();
+    std::fs::write(
+        private.join("gates.toml"),
+        "[[gate]]\nname = \"lint\"\ncommand = \"npm\"\n",
+    )
+    .unwrap();
+    let gates = f.root.join("gates.toml");
+    std::os::unix::fs::symlink("private/gates.toml", &gates).unwrap();
+    let good = GovernanceSnapshot::generate(&request, 1, 1, None);
+    assert_eq!(good.status(), GovernanceStatus::Current);
+    assert_eq!(good.report().payload["data"]["gates"][0]["name"], "lint");
+
+    let _restore = RestorePermissions(private.clone());
+    std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(
+        std::fs::metadata(&gates).is_err(),
+        "this permission contract requires an unprivileged test process"
+    );
+    let failed = generate_or_fail_on_block(request, good, "unsearchable target");
+    assert!(
+        failed.attempt().payload["data"]["error"].is_string(),
+        "{}",
+        failed.attempt().payload
+    );
+    assert_eq!(failed.sections()["gates"], ReportInputStatus::Unavailable);
+    assert_eq!(failed.status(), GovernanceStatus::Stale);
+    assert_eq!(failed.report().payload["data"]["gates"][0]["name"], "lint");
+}
+
+#[test]
+fn review_regression_failed_package_json_gate_inference_keeps_last_good_gates_as_stale() {
+    use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
+    let cases: Vec<(&str, BreakConfig)> = vec![
+        ("malformed", |path| {
+            std::fs::write(path, "{\"scripts\": ").unwrap()
+        }),
+        ("directory", |path| std::fs::create_dir(path).unwrap()),
+        #[cfg(unix)]
+        ("fifo", make_fifo),
+    ];
+    for (case, break_config) in cases {
+        let f = Fixture::new();
+        let request = gates_request(&f, vec![ReportType::Gates]);
+        // No gates.toml: gates are inferred from package.json validate:* scripts.
+        let package = f.root.join("package.json");
+        std::fs::write(&package, r#"{"scripts": {"validate:lint": "eslint ."}}"#).unwrap();
+        let good = GovernanceSnapshot::generate(&request, 1, 1, None);
+        assert_eq!(good.status(), GovernanceStatus::Current, "{case}");
+        assert_eq!(good.report().payload["data"]["total_gates"], 1, "{case}");
+        assert!(
+            !good
+                .attempt()
+                .diagnostics
+                .iter()
+                .any(|line| line.contains("gate inference")),
+            "{case}"
+        );
+
+        std::fs::remove_file(&package).unwrap();
+        break_config(&package);
+        let failed = generate_or_fail_on_block(request, good, case);
+        // The legacy payload and exit code keep their historical empty result...
+        assert_eq!(failed.attempt().payload["data"]["total_gates"], 0, "{case}");
+        assert_eq!(failed.attempt().exit_code, 0, "{case}");
+        // ...but an unreadable gate source is not a current zero-gate report,
+        // and the run names why.
+        assert_eq!(
+            failed.sections()["gates"],
+            ReportInputStatus::Unavailable,
+            "{case}"
+        );
+        assert!(
+            failed
+                .attempt()
+                .diagnostics
+                .iter()
+                .any(|line| line.starts_with("[vfa-tui] gate inference error: ")
+                    && line.contains("package.json")),
+            "{case}: {:?}",
+            failed.attempt().diagnostics
+        );
+        assert_eq!(failed.status(), GovernanceStatus::Stale, "{case}");
+        assert_eq!(failed.report().payload["data"]["total_gates"], 1, "{case}");
+        assert_eq!(
+            failed.report().payload["data"]["gates"][0]["name"],
+            "validate:lint",
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn absent_gate_configuration_keeps_its_current_inferred_or_empty_result() {
+    use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
+    let f = Fixture::new();
+    let request = gates_request(&f, vec![ReportType::Gates]);
+    // Neither gates.toml nor package.json: the historical empty gate set.
+    let empty = GovernanceSnapshot::generate(&request, 1, 1, None);
+    assert_eq!(empty.status(), GovernanceStatus::Current);
+    assert_eq!(empty.report().payload["data"]["total_gates"], 0);
+    assert_eq!(empty.report().exit_code, 0);
+    // No gates.toml with a readable package.json: documented inference.
+    std::fs::write(
+        f.root.join("package.json"),
+        r#"{"scripts": {"validate:lint": "eslint .", "build": "tsc"}}"#,
+    )
+    .unwrap();
+    let inferred = GovernanceSnapshot::generate(&request, 1, 1, None);
+    assert_eq!(inferred.status(), GovernanceStatus::Current);
+    assert_eq!(inferred.report().payload["data"]["total_gates"], 1);
+    assert!(inferred.report().quality.legacy_scores_complete);
+    // A dangling gates.toml link resolves to nothing: absent, as before.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("missing.toml", f.root.join("gates.toml")).unwrap();
+        let dangling = GovernanceSnapshot::generate(&request, 1, 1, None);
+        assert_eq!(dangling.status(), GovernanceStatus::Current);
+        assert_eq!(
+            dangling.report().payload["data"]["gates"][0]["name"],
+            "validate:lint"
+        );
+    }
+}
+
+#[test]
+fn gate_configuration_quality_is_report_specific_and_reaches_all() {
+    use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
+    let f = Fixture::new();
+    std::fs::write(f.root.join("gates.toml"), "[[gate]\nname = \"oops\"").unwrap();
+    // A broken gate configuration does not degrade reports that never read it.
+    let other = GovernanceSnapshot::generate(
+        &gates_request(&f, vec![ReportType::Coverage, ReportType::Integrity]),
+        1,
+        1,
+        None,
+    );
+    assert_eq!(other.status(), GovernanceStatus::Current);
+    assert!(other.report().quality.legacy_scores_complete);
+    // `All` includes the gates section, so it carries the failed observation.
+    let all = GovernanceSnapshot::generate(&gates_request(&f, vec![ReportType::All]), 1, 1, None);
+    assert_eq!(all.sections()["gates"], ReportInputStatus::Unavailable);
+    assert_eq!(all.sections()["coverage"], ReportInputStatus::Current);
+    assert_eq!(all.status(), GovernanceStatus::Partial);
+    assert!(!all.report().quality.legacy_scores_complete);
+}

@@ -62,6 +62,6 @@ No CLI or Desktop code calls `OperationJournal::open` yet. Drive it from a scrat
 
 ## Gotchas
 
-- This container runs as root. `governance_contracts::review_regression_unlistable_root_*` fails as root.
+- This container runs as root. `governance_contracts::review_regression_unlistable_*` (root and gates.toml) fail as root.
   Run that binary with `setpriv --bounding-set -dac_override,-dac_read_search --inh-caps
   -dac_override,-dac_read_search`. `nobody` cannot traverse the 0700 scratchpad.

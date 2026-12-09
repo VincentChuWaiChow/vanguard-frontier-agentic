@@ -269,6 +269,19 @@ impl ReportService {
             }
         }
 
+        // ── 4b. Load gate configuration ─────────────────────────────────────
+        // Observed once: the gates section and its quality share this read.
+        let gate_observation = crate::gates::dag::observe_gates(
+            Some(&request.catalog_root.join("gates.toml")),
+            &request.catalog_root,
+        );
+        let gates_status =
+            if gate_observation.definitions.is_ok() && gate_observation.inference_error.is_none() {
+                ReportInputStatus::Current
+            } else {
+                ReportInputStatus::Unavailable
+            };
+
         // ── 5. Collect installed assets using the existing synchronous scanner ─
         use crate::federation::scanner::{CatalogIndex, WorkspaceScanner};
         let catalog_index = CatalogIndex::new(
@@ -509,6 +522,14 @@ impl ReportService {
             })
             .collect();
 
+        // The gates payload reads "loaded" with zero gates when inference fails,
+        // so name the cause wherever that payload is produced.
+        if expanded.contains(&ReportType::Gates) {
+            if let Some(error) = &gate_observation.inference_error {
+                diagnostics.push(format!("[vfa-tui] gate inference error: {error}"));
+            }
+        }
+
         let is_all = expanded.len() > 1 || expanded.contains(&ReportType::All);
         let _ = is_all; // may use for combined-object logic
 
@@ -526,6 +547,7 @@ impl ReportService {
                 &per_workspace_evals,
                 &all_violations,
                 &violations_dashboard,
+                &gate_observation.definitions,
                 &request.catalog_root,
                 &today,
             );
@@ -582,6 +604,7 @@ impl ReportService {
             catalog: catalog_status,
             registry: registry_status,
             policy: policy_status,
+            gates: gates_status,
             workspaces: workspace_status,
             expected_workspaces: workspaces.len(),
             available_workspaces,
@@ -627,6 +650,7 @@ impl ReportService {
         per_workspace_evals: &[crate::models::policy::PolicyEvaluation],
         all_violations: &[crate::models::policy::PolicyViolation],
         violations_dashboard: &crate::policy::violations::ViolationsDashboard,
+        gate_definitions: &Result<Vec<crate::models::gate::GateDefinition>, crate::error::TuiError>,
         workspace_root: &Path,
         today: &str,
     ) -> (Value, Vec<FindingSeverity>) {
@@ -648,7 +672,7 @@ impl ReportService {
             ),
             ReportType::Drift => report_drift(all_installed, canonical_hashes, canonical_versions),
             ReportType::Stale => report_stale(all_installed, canonical_versions),
-            ReportType::Gates => report_gates(workspace_root),
+            ReportType::Gates => report_gates(gate_definitions),
             ReportType::Integrity => report_integrity(catalog, workspace_root),
             ReportType::Versions => report_versions(all_installed, canonical_versions),
             ReportType::Dependencies => report_dependencies(catalog),
@@ -1205,19 +1229,11 @@ fn report_stale(
 
 // ── Gates ─────────────────────────────────────────────────────────────────────
 
-fn report_gates(workspace_root: &Path) -> (Value, Vec<FindingSeverity>) {
-    // Load the gate DAG definition (not executing gates — only reporting structure).
-    // Running real gates is optional and heavy (Req 2.7 note in tasks).
-    let gates_toml = workspace_root.join("gates.toml");
-
-    let gates_toml_opt = if gates_toml.exists() {
-        Some(gates_toml.as_path())
-    } else {
-        None
-    };
-
-    let gate_dag = crate::gates::dag::parse_gates(gates_toml_opt, workspace_root);
-
+fn report_gates(
+    gate_dag: &Result<Vec<crate::models::gate::GateDefinition>, crate::error::TuiError>,
+) -> (Value, Vec<FindingSeverity>) {
+    // Report the loaded gate DAG definition (not executing gates — only reporting
+    // structure). Running real gates is optional and heavy (Req 2.7 note in tasks).
     match gate_dag {
         Ok(definitions) => {
             let gate_rows: Vec<Value> = definitions
@@ -1707,6 +1723,10 @@ mod tests {
             }
             m
         };
+        let gate_definitions = crate::gates::dag::parse_gates(
+            Some(&workspace_root.join("gates.toml")),
+            workspace_root,
+        );
 
         for rt in all_report_types() {
             let installed_per_workspace: Vec<(
@@ -1729,6 +1749,7 @@ mod tests {
                 &evals,
                 &violations,
                 &dashboard,
+                &gate_definitions,
                 workspace_root,
                 "2026-01-01",
             );

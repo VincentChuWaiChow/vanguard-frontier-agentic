@@ -42,6 +42,9 @@ pub struct ReportQuality {
     pub catalog: ReportInputStatus,
     pub registry: ReportInputStatus,
     pub policy: ReportInputStatus,
+    /// Gate configuration read: `gates.toml`, else inferred `package.json`
+    /// scripts. A present source that cannot be read or parsed is unavailable.
+    pub gates: ReportInputStatus,
     /// Combined registry resolution and actual scan completeness.
     pub workspaces: ReportInputStatus,
     pub expected_workspaces: usize,
@@ -55,7 +58,8 @@ pub struct ReportQuality {
 
 impl ReportQuality {
     /// Dependency quality of a requested report, independently of its findings.
-    /// Policy configuration affects policy/summary reports only.
+    /// Policy configuration affects policy/summary reports only; gate
+    /// configuration affects the gates report only (both are part of `All`).
     pub fn for_report(&self, report: &ReportType) -> ReportInputStatus {
         let mut inputs = vec![self.catalog];
         if matches!(
@@ -75,6 +79,9 @@ impl ReportQuality {
             ReportType::Violations | ReportType::Summary | ReportType::All
         ) {
             inputs.push(self.policy);
+        }
+        if matches!(report, ReportType::Gates | ReportType::All) {
+            inputs.push(self.gates);
         }
         if inputs.contains(&ReportInputStatus::Unavailable) {
             ReportInputStatus::Unavailable
