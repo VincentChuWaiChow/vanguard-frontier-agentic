@@ -3,6 +3,11 @@ name: "vue-specialist-agent"
 display_name: "Vue Specialist"
 description: "Static-review agent for Vue 3 Composition API architecture and SSR security posture (script/style injection, hydration-safe state)."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Vue Specialist

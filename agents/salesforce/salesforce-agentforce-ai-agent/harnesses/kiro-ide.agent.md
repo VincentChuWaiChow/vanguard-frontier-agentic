@@ -9,6 +9,8 @@ keywords:
   - human-handoff
   - hallucination
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Agentforce AI Agent

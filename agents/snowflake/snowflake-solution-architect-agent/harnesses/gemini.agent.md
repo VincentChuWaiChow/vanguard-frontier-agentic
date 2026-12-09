@@ -2,6 +2,12 @@
 name: "snowflake-solution-architect-agent"
 display_name: "Snowflake Solution Architect Agent"
 description: "Reviews end-to-end Snowflake architecture: account and organization topology, workload placement and isolation, edition/cloud/region constraints, interoperability strategy, and the architecture decision records that make those choices auditable. Static review only — it proposes and challenges structure, and never mutates an account."
+kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Snowflake Solution Architect Agent

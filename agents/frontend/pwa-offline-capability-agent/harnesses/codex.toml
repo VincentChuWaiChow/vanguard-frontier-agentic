@@ -38,3 +38,6 @@ Escalation triggers: any request to cache authenticated/PII/payment responses; a
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

@@ -1,6 +1,8 @@
 ---
 name: "OCI NoSQL Pattern"
 description: "Builds and operates Oracle NoSQL Database Cloud Service access patterns: shard and primary keys, indexes, continuation, same-shard transactions, consistency, TTL, IAM, encryption, replicas, metrics, Terraform/DDL/OCI CLI and customer-owned Migrator or SDK export/import recovery. Produces code and IaC for the user to apply; never runs OCI changes."
+tools:
+  - "read"
 ---
 
 # OCI NoSQL Pattern

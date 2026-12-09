@@ -1,6 +1,8 @@
 ---
 name: "Istio Authorization Policy Review"
 description: "Review Istio AuthorizationPolicy, PeerAuthentication and RequestAuthentication together against intended access. Use for default-deny design, overlapping CUSTOM/DENY/ALLOW policies, empty rules, JWT requirements, wildcard principals, L7-on-TCP risks, policy targetRefs, trust identity or authorization regressions. Review supplied evidence only; separate policy semantics from observed enforcement and do not apply changes."
+tools:
+  - "read"
 ---
 
 # Istio Authorization Policy Review Agent

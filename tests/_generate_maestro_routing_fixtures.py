@@ -818,6 +818,9 @@ def main() -> int:
         "php": "hand-tuned taxonomy",
         # Written by scripts/gen_python_routing_fixtures.py.
         "python": "owned by scripts/gen_python_routing_fixtures.py",
+        # Hand-curated: expected routes are written independently of the grader and
+        # asserted against it by scripts/gen_rust_routing_fixtures.py.
+        "rust": "owned by scripts/gen_rust_routing_fixtures.py",
         # 01-clean-core-debt ... all hand-named.
         "sap": "hand-curated fixtures",
         # 01-redteam-accountadmin-shortcut ... all hand-named.

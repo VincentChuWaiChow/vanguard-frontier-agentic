@@ -38,3 +38,6 @@ author = "github: VincentChuWaiChow"
 [[skills.config]]
 path = "skills/java/java-database-migration-safety/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

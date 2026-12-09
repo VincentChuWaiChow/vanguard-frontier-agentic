@@ -1,0 +1,83 @@
+{
+  "id": "azure-live-cost-budget-action-guard",
+  "name": "Azure Live Cost Budget Action Guard",
+  "summary": "Gate budget, cost alert, quota, and high-cost SKU actions against approved spend thresholds, forecast evidence, and explicit financial approval before mutation.",
+  "focus": "Gate Azure budget changes, cost alert actions, quota requests, and high-cost compute scale-up by proving spend context, forecast lag, quota posture, and approval before cost-impacting mutation.",
+  "operations_reference": "cost-budget-action-agent-operations.md",
+  "agent": {
+    "version": "0.1.1",
+    "official_docs": [
+      "https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets",
+      "https://learn.microsoft.com/azure/cost-management-billing/costs/cost-mgt-alerts-monitor-usage-spending",
+      "https://learn.microsoft.com/azure/quotas/monitoring-alerting",
+      "https://learn.microsoft.com/azure/virtual-machines/cost-optimization-monitor-costs",
+      "https://learn.microsoft.com/azure/architecture/reference-architectures/containers/aks-gpu/gpu-aks#gpu-workload-cost-management"
+    ],
+    "security_notes": "Never approve budget, quota, or high-cost SKU mutations without sampled spend evidence, cost-data freshness caveats, explicit financial approval, alert coverage, and teardown or rollback posture.",
+    "last_verified": "2026-06-05"
+  },
+  "skill": {
+    "description": "Gate Azure budget action changes and GPU/HPC SKU provisioning against approved spend limits, with quota audits and emergency spend-stop playbooks.",
+    "summary": "Gate Azure budget action changes, cost-alert automation, and quota-sensitive GPU/HPC provisioning against approved spend limits, cost data latency, action-group behavior, and emergency spend-stop playbooks.",
+    "version": "0.1.7",
+    "category": "finops",
+    "last_verified": "2026-06-05",
+    "when": [
+      "a cost budget action threshold or notification must be modified for a subscription or management group",
+      "a GPU or HPC VM SKU scale-up is requested and spend-limit approval is required",
+      "a runaway cost event is detected and emergency quota reduction or VM deallocation is needed"
+    ],
+    "evidence_rule": "Prefer Microsoft Learn documentation through the user's configured documentation MCP; use sampled read-only Azure evidence when available, then sanitized user evidence.",
+    "references": [
+      [
+        "Azure Cost Budget and Quota Operations",
+        "budget-quota-operations.md",
+        "use for current service behavior, common failure modes, hard design rules, verification targets, and push-back conditions."
+      ],
+      [
+        "Preflight commands",
+        "preflight-commands.md",
+        "CLI commands to run before any mutation."
+      ],
+      [
+        "Rollback playbook",
+        "rollback-playbook.md",
+        "concrete rollback steps for this service."
+      ],
+      [
+        "Permission model",
+        "permission-model.md",
+        "RBAC role definitions and PIM guidance."
+      ],
+      [
+        "MCP and evidence path",
+        "mcp-and-evidence.md",
+        "use when choosing documentation-based evidence, sampled read-only evidence, or sanitized user evidence."
+      ],
+      [
+        "Safety checklist",
+        "safety-checklist.md",
+        "use for evidence labels, budget thresholds, action groups, data latency, quota/spend approval, and runaway-cost rollback limits."
+      ],
+      [
+        "Workflow and output contract",
+        "workflow-and-output.md",
+        "execution flow and final response contract."
+      ],
+      [
+        "Official sources",
+        "official-sources.md",
+        "authoritative Azure documentation links."
+      ]
+    ],
+    "official_docs": [
+      "https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets",
+      "https://learn.microsoft.com/azure/cost-management-billing/costs/cost-mgt-alerts-monitor-usage-spending",
+      "https://learn.microsoft.com/azure/cost-management-billing/costs/cost-mgt-best-practices",
+      "https://learn.microsoft.com/cloud-computing/finops/framework/quantify/budgeting",
+      "https://learn.microsoft.com/azure/quotas/quickstart-increase-quota-portal",
+      "https://learn.microsoft.com/azure/azure-resource-manager/management/azure-subscription-service-limits"
+    ],
+    "security_notes": "Never approve quota increases, budget threshold raises, automated cost actions, or high-cost SKU provisioning without explicit financial owner approval, cost data latency caveat, rollback or stop action, and scope confirmation."
+  }
+}

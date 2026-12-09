@@ -1,0 +1,28 @@
+{
+  "id": "rust-build-release",
+  "name": "rust-build-release",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of Rust build and release promises: toolchain and MSRV policy, edition and resolver configuration, supported feature and target combinations, native linkage, package contents, build inputs, artifact identity, and release provenance evidence. Reads Cargo.toml, Cargo.lock, toolchain files, CI configuration, and supplied provenance only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/reference/rust-version.html",
+    "https://doc.rust-lang.org/cargo/reference/resolver.html",
+    "https://doc.rust-lang.org/cargo/reference/features.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-package.html",
+    "https://slsa.dev/spec/v1.2/verifying-artifacts"
+  ],
+  "security_notes": "Static review only: reads Cargo.toml, Cargo.lock, rust-toolchain files, build scripts, CI workflow files, and user-supplied provenance; never builds, packages, signs, publishes, or deploys (compilation executes build scripts and proc macros) and never contacts a registry or CI system. CI-provider behaviour is labelled design judgment. Never requests signing keys, registry tokens, or credentials.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-build-release",
+  "author": "github: VincentChuWaiChow"
+}

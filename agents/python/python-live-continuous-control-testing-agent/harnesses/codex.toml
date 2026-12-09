@@ -2,7 +2,6 @@ name = "python_live_continuous_control_testing_agent"
 description = "Periodically checks whether controls continue operating. Read-only by default. Opens findings with owners and due dates rather than silently remediating high-risk failures."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `python-live-continuous-control-testing` skill first. This agent exists only for that role; do not drift outside it.

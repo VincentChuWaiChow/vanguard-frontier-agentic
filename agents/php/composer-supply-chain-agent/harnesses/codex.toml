@@ -117,3 +117,6 @@ Read-only inspection of `composer.json`, `composer.lock`, CI pipeline definition
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

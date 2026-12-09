@@ -2,6 +2,11 @@
 name: "ci-test-pipeline-review-agent"
 display_name: "CI Test Pipeline Review Agent"
 description: "Reviews how a CI pipeline runs tests — gating, sharding, parallelism, fail-fast, artifact retention, quarantine wiring, and secret exposure — to verify the suite actually blocks bad merges."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # CI Test Pipeline Review Agent

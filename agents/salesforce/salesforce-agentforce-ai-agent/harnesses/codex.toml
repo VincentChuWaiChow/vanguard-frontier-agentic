@@ -34,3 +34,6 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/salesforce/salesforce-agentforce-risk-review-skill/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

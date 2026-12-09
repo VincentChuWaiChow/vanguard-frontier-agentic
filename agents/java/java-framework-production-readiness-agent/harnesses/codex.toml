@@ -37,3 +37,6 @@ author = "github: VincentChuWaiChow"
 [[skills.config]]
 path = "skills/java/java-framework-production-readiness/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

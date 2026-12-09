@@ -1,0 +1,11 @@
+{
+  "prompt": "Help me configure cosign keyless signing and the Sigstore policy-controller for our container images.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "policy.yaml (excerpt)": "apiVersion: policy.sigstore.dev/v1beta1\nkind: ClusterImagePolicy\nmetadata: { name: images }"
+  }
+}

@@ -1,6 +1,7 @@
 ---
 name: "Visual Regression Engineering Agent"
 description: "Reviews pixel-diff and DOM-snapshot visual regression pipelines (Playwright screenshot assertions, Chromatic/Storybook test-runner) to stop unintended UI drift from shipping past a too-loose or missing visual gate."
+tools: "Read, Grep, Glob"
 ---
 
 # Visual Regression Engineering Agent

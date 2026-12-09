@@ -6,7 +6,7 @@ alongside the provider boards (`aws`, `azure`, `gcp`, and others) and share the
 same `provider` faceting axis: each shipped topical board has its own dedicated
 `provider` enum value.
 
-This document covers the current boards: `frontend`, `.NET`, `Java`, `Kotlin`, `PHP`, `Python`, `TypeScript`, `legal`, `hr`, `marketing`,
+This document covers the current boards: `frontend`, `.NET`, `Java`, `Kotlin`, `PHP`, `Python`, `Rust`, `TypeScript`, `legal`, `hr`, `marketing`,
 `salesforce`, `netsuite`, `atlassian` (Jira, Jira Service Management and Confluence work intelligence), `accounting`, `finance`, `sap` (SAP S/4HANA + BTP
 enterprise board), `microsoft` (Microsoft 365 / Dynamics 365), `databricks`,
 and `snowflake` (data and analytics platforms). It also describes how to use
@@ -508,14 +508,14 @@ scripts/notebooks, segregation of duties, reconciliation, key-person risk).
 | ID prefix | `python-*` |
 | Agent directory | `agents/python/` |
 | Skill directory | `skills/python/` |
-| Agents | <!-- count:board:python:agents -->35<!-- /count --> (<!-- count:board:python:static -->20<!-- /count --> static-review board + <!-- count:board:python:live -->15<!-- /count --> live control plane) |
+| Agents | <!-- count:board:python:agents -->35<!-- /count --> (<!-- count:board:python:static -->21<!-- /count --> static-review board + <!-- count:board:python:live -->14<!-- /count --> live control plane) |
 | Skills | <!-- count:board:python:skills -->35<!-- /count --> (1:1 companion skill per agent) |
 | Install roles | 16 bundles: 10 static-review (`python-application-review-engineer` umbrella, `python-application-engineer`, `python-platform-reliability-engineer`, `python-data-engineer`, `python-ml-engineer`, `python-security-engineer`, `python-library-maintainer`, `python-automation-governance-lead`, `python-engineering-leader`, `python-reliability-data-engineer`) + 6 live-plane (`python-live-platform-operator`, `python-live-security-operator`, `python-live-data-operator`, `python-live-ml-governance-operator`, `python-live-automation-control-owner`, `python-live-audit-and-compliance-reviewer`) |
-| Execution tier | `static-review` (<!-- count:board:python:static -->20<!-- /count --> board agents) **plus** `read-only-runtime` and `mutating-runtime` (<!-- count:board:python:live -->15<!-- /count --> live control-plane agents) — see the live control plane note below |
+| Execution tier | `static-review` (<!-- count:board:python:static -->21<!-- /count --> board agents) **plus** `read-only-runtime` and `mutating-runtime` (<!-- count:board:python:live -->14<!-- /count --> live control-plane agents) — see the live control plane note below |
 
 > [!IMPORTANT]
 > **`python` is a deliberate, governed exception to the "language/stack boards are
-> static-review only" posture.** It hosts a **live control plane** (<!-- count:board:python:live -->15<!-- /count --> agents under
+> static-review only" posture.** It hosts a **live control plane** (<!-- count:board:python:live -->14<!-- /count --> agents under
 > `python-live-*`) that interacts with live systems under controlled execution with
 > provable accountability, routed by `python-live-governance-maestro-agent` — separate
 > from the 20 static-review board agents routed by `python-maestro-agent`. Mutating
@@ -529,15 +529,18 @@ scripts/notebooks, segregation of duties, reconciliation, key-person risk).
 > [evidence-output-spec.md](evidence-output-spec.md) and
 > [docs/compliance/](compliance/).
 >
-> **Where the tier is mechanically enforced.** Be precise about this rather than assuming
-> the tier is a sandbox everywhere. The read-only/mutating split is enforced *mechanically*
-> in three places: the Codex adapter (`sandbox_mode` — `read-only` vs `workspace-write`),
-> the companion `SKILL.md` (`allowed-tools` — only mutating operators are granted `Bash`),
-> and the Copilot adapter (only mutating operators are granted `execute/*` tools). The
-> Markdown-family adapters (claude-code, cursor, gemini, kiro-ide) carry `name` and
-> `description` only — no adapter of those four types in this catalog declares a `tools:`
-> block, and the `kiro-cli.agent.json` adapter has no tools key at all — so in those
-> harnesses the tier is carried by the agent's operating rules and its bound skill's
+> **Where the tier is declared, and where it is enforced.** Be precise about this rather than assuming
+> the tier is a sandbox everywhere. The read-only/mutating split is *declared* in three
+> places: the Codex adapter (`sandbox_mode` — `read-only` vs `workspace-write`), the
+> companion `SKILL.md` (`allowed-tools` — only mutating operators are granted `Bash`), and
+> the Copilot adapter (only mutating operators are granted `execute/*` tools). Only the
+> Copilot grant is a per-agent tool restriction. OpenAI documents that `sandbox_mode` in a
+> custom agent file does not override the parent session's sandbox, and `allowed-tools`
+> pre-approves tools rather than removing others, so neither enforces the tier on its own
+> ([agents/rust/README.md](../agents/rust/README.md) records the evidence per harness).
+> This board's Markdown-family adapters (claude-code, cursor, gemini, kiro-ide) carry
+> `name` and `description` only — none declares a `tools:` block, and its
+> `kiro-cli.agent.json` adapters have no tools key at all — so in those harnesses the tier is carried by the agent's operating rules and its bound skill's
 > `allowed-tools`, not by a per-agent tool grant. A deploying organization that needs the
 > boundary enforced in-harness must apply its own tool policy there; treat the agent
 > contract as necessary, not sufficient. The Copilot grant is enforced catalog-wide by
@@ -649,6 +652,55 @@ agent, which reviews privileged scripts precisely so that it can withhold approv
 economics agent, which consumes measurements other specialists produce and refuses to
 originate one. The design record, including the candidates that were rejected and why, is in
 [`.claude/workflow/typescript-board/`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/tree/master/.claude/workflow/typescript-board).
+
+---
+
+### Rust
+
+The `rust` board reviews Rust engineering decisions by the failure each one could ship. A
+compiler guarantee does not settle these failures. Safe Rust excludes data races, but not
+general race conditions, deadlock, wrong business semantics, missing authorization, broken
+consumers, or an untraceable release. Each specialist owns one decision and produces one
+reviewable artifact. The maestro routes by failure class, adds a challenger only for a named
+risk, and never settles a concrete counterexample by majority vote.
+
+| Property | Value |
+|----------|-------|
+| `provider` | `rust` |
+| ID prefix | `rust-*` |
+| Agent directory | `agents/rust/` (board contract and research provenance in `agents/rust/README.md`) |
+| Skill directory | `skills/rust/` |
+| Agents | <!-- count:board:rust:agents -->11<!-- /count --> |
+| Skills | <!-- count:board:rust:skills -->11<!-- /count --> (1:1 companion skill per agent; each self-contained with its own evidence ledger) |
+| Install roles | `rust-service-review-engineer`, `rust-systems-interop-engineer`, `rust-library-maintainer`, `rust-platform-adoption-lead` |
+| Execution tier | `static-review` for every agent. Compilation runs build scripts and proc macros, so no agent builds or tests code |
+| Lifecycle | `experimental`. Behavioural evaluations are specified but not run |
+
+**Agents and the decision each owns**
+
+| Agent | Decision owned |
+|-------|----------------|
+| `rust-maestro-agent` | Who owns each risk, whether a challenger is justified, and what the synthesis may claim. Never the verdict, never approval |
+| `rust-architecture-evolution-agent` | Whether Rust fits at all, compared with retaining the current implementation; crate boundaries and incremental migration |
+| `rust-domain-api-correctness-agent` | Invariants, numeric boundaries, error and retry semantics, and public API and serialization compatibility |
+| `rust-unsafe-ffi-soundness-agent` | Safety cases for unsafe and FFI boundaries: layout, allocation, callbacks, unwinding ABIs, manual `Send`/`Sync` |
+| `rust-async-concurrency-agent` | Which outcome each timeout or cancellation path actually establishes, and whether every queue and pool is bounded |
+| `rust-application-security-agent` | Authorization, tenant scoping, and parser and resource budgets in memory-safe code |
+| `rust-supply-chain-trust-agent` | Dependency admission, provenance, build-time code, and the trust behind green audits |
+| `rust-performance-economics-agent` | Whether a performance claim is measured, equivalent, and worth its cost per successful operation |
+| `rust-verification-agent` | Whether tests and tool results establish the claimed property, with explicit status and limits |
+| `rust-build-release-agent` | MSRV, the feature and target matrix, and artifact identity and provenance beyond signatures |
+| `rust-operational-reliability-agent` | Startup, drain, rollout, and recovery evidence against persistent state |
+
+Evidence: every specialist skill ships references that each cover the failure, applicability,
+invariant, decision procedure, defective and corrected cases, validation, and valid and
+ambiguous cases. External claims cite rows in the skill's own evidence ledger, checked by
+`npm run validate:skill-references`. Routing fixtures are hand-curated with expected routes
+written before the grader is consulted (`scripts/gen_rust_routing_fixtures.py`). An
+independently authored behavioural corpus (`tests/fixtures/rust-board-evals/`) stays
+`not-run` until a model run is recorded. `npm run validate:rust-board` also runs the real
+exporter for an agent, a role, and the provider to prove that references survive
+installation.
 
 ---
 

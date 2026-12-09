@@ -9,3 +9,6 @@ developer_instructions = "Load and follow the bound `alibaba-tablestore-architec
 [[skills.config]]
 path = "skills/alibaba/alibaba-tablestore-architect/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

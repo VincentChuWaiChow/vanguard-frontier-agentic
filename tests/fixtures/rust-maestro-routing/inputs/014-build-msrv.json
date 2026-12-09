@@ -1,0 +1,7 @@
+{
+  "name": "014-build-msrv",
+  "task": "Cargo.toml declares rust-version 1.70 but CI only builds on stable; is our MSRV promise real?",
+  "tags": [
+    "happy-path"
+  ]
+}

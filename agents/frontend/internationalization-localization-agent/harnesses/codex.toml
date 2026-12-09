@@ -38,3 +38,6 @@ Escalation triggers: any countable UI string using string concatenation instead 
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

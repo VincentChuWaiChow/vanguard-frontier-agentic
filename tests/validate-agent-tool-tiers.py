@@ -65,8 +65,12 @@ REPO = Path(__file__).resolve().parent.parent
 AGENTS = REPO / "agents"
 
 # Tools that let an agent run a command. Anything matching these is an execution grant.
+# Copilot tool aliases are case insensitive, and `execute` is also `shell`, `Bash` and
+# `powershell`; `*` enables every tool
+# (https://docs.github.com/en/copilot/reference/custom-agents-configuration#tool-aliases).
 EXEC_PREFIXES = ("execute/",)
-EXEC_EXACT = {"run_terminal_command", "runCommands", "terminal"}
+EXEC_EXACT = {"run_terminal_command", "runcommands", "terminal",
+              "execute", "shell", "bash", "powershell", "*"}
 
 # read-only-runtime agents whose documented purpose is to RUN a read-only command.
 # Each entry needs a one-line justification tied to the agent's own contract.
@@ -78,7 +82,8 @@ EXEC_ALLOWLIST = {
 
 # Tools that reach the network. T0 (static review) is defined as "No network egress"
 # in docs/execution-tiers.md, so a synthesized default must not include these.
-NETWORK_TOOLS = {"web/fetch", "web/githubRepo", "fetch"}
+# Matched case-insensitively, with Copilot's documented `web` alias and its members.
+NETWORK_TOOLS = {"web/fetch", "web/githubrepo", "fetch", "web", "websearch", "webfetch"}
 
 # The default grant SYNTHESIZED when an adapter has no block at all. It is deliberately
 # the narrowest useful set and contains no network and no execution tool, for either
@@ -97,7 +102,8 @@ _ENTRY_RE = re.compile(r'^[ \t]+- "([^"]*)"[ \t]*$')
 
 
 def is_exec_tool(tool: str) -> bool:
-    return tool.startswith(EXEC_PREFIXES) or tool in EXEC_EXACT
+    folded = tool.lower()
+    return folded.startswith(EXEC_PREFIXES) or folded in EXEC_EXACT
 
 
 def default_tools(tier: str, agent_id: str) -> list[str]:
@@ -237,7 +243,7 @@ def main() -> int:
         # "No network egress"). Reported, not failed: ~260 static-review agents across
         # the catalog already declare web/fetch deliberately, and revoking that is a
         # contract decision for those boards, not a side effect of this gate.
-        if tier == "static-review" and tools and any(t in NETWORK_TOOLS for t in tools):
+        if tier == "static-review" and tools and any(t.lower() in NETWORK_TOOLS for t in tools):
             network_grants += 1
 
         # Rule 1 — a declared tier requires an explicit grant.

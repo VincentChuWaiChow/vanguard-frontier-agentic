@@ -25,18 +25,21 @@ CB05  Every companion skill a Cilium agent declares exists under skills/cilium/.
 CB06  Every Cilium agent declares execution_tier `static-review`: its rendered adapters grant only
       read tools, so any other tier would claim an ability the agent does not have.
 CB07  Every Cilium AGENT.md carries the canonical contract headings in REQUIRED_HEADINGS.
-CB08  Harness adapters equal what tests/agentic-board-suite/_build_harnesses.py renders from
-      AGENT.md (same renderer as the agentic board, so tool grants stay vendor-verified).
+CB08  Harness adapters equal what scripts/gen_cilium_board.py renders from AGENT.md through the
+      shared harness base (scripts/lib/harness_base.py), so every grant comes from
+      catalog/harness-profiles.json and none is spelled by this board.
 CB09  The Kubernetes maestro's routing fixture tests/fixtures/kubernetes-maestro-routing/taxonomy.json
       routes to every Cilium agent, and its live_guards include LIVE_GUARDS. (There is no Cilium
       maestro: the Kubernetes maestro routes Cilium work and loads the cilium-review-routing skill.)
-CB10  Least privilege on every harness that enforces a grant, for each Cilium agent and for
-      kubernetes-maestro-agent, which routes them: Claude Code `tools: "Read, Grep, Glob"`;
-      Copilot and Gemini CLI `tools` lists of read and search tools only; Cursor
-      `readonly: true`; Codex `[features] shell_tool = false`. No adapter may hold a dispatch
-      tool: Claude Code ignores an `Agent(type)` list in a subagent, and Copilot's `agent`
-      alias names no target, so a dispatch grant would reach the live guards. Kiro has no
-      grant and is documented as offline-only. Built-in negative cases run on every check.
+CB10  Least privilege on every harness adapter, for each Cilium agent and for
+      kubernetes-maestro-agent, which routes them, against the static-review grant in
+      catalog/harness-profiles.json (read through scripts/lib/harness_base.py, never retyped
+      here): a `tools` list (Claude Code, Copilot, Gemini CLI, Kiro IDE and CLI) must be present
+      and hold only the profile's static_review tools; Cursor must set `readonly: true`; Codex
+      must set `[features] shell_tool = false`. No adapter may hold a dispatch tool: Claude Code
+      ignores an `Agent(type)` list in a subagent, and Copilot's `agent` alias names no target,
+      so a dispatch grant would reach the live guards. Built-in negative cases run on every
+      check.
 CB11  Any agent anywhere in agents/ whose companion_skills name a Cilium skill, and any role in
       catalog/install-roles.json whose skills name a Cilium skill other than the shared one,
       also declares cilium-evidence-boundary, so the rules that skill depends on are bundled
@@ -96,14 +99,15 @@ import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+from harness_base import PROFILES, toml_feature  # noqa: E402  (scripts/lib is not a package)
+
 AGENTS = ROOT / "agents" / "cilium"
 SKILLS = ROOT / "skills" / "cilium"
 INSTALL_ROLES = ROOT / "catalog" / "install-roles.json"
 SHARED_SKILL = "cilium-evidence-boundary"
 TAXONOMY = ROOT / "tests" / "fixtures" / "kubernetes-maestro-routing" / "taxonomy.json"
 ROUTING_CONSUMER = ROOT / "agents" / "kubernetes" / "kubernetes-maestro-agent"
-COPILOT_READ_TOOLS = frozenset({"read", "search", "search/codebase"})
-GEMINI_READ_TOOLS = frozenset({"read_file", "grep_search", "glob", "list_directory"})
 
 
 def _frontmatter(text: str) -> str:
@@ -111,9 +115,9 @@ def _frontmatter(text: str) -> str:
     return parts[1] if text.startswith("---") and len(parts) == 3 else ""
 
 
-def _tool_list(frontmatter: str) -> list[str] | None:
-    """The `tools:` entries of a YAML frontmatter, or None when there is no `tools:` key."""
-    m = re.search(r"^tools:[ \t]*(.*)$", frontmatter, re.MULTILINE)
+def _tool_list(frontmatter: str, field: str) -> list[str] | None:
+    """The ``field`` entries of a YAML frontmatter, or None when there is no such key."""
+    m = re.search(rf"^{re.escape(field)}:[ \t]*(.*)$", frontmatter, re.MULTILINE)
     if not m:
         return None
     inline = m.group(1).strip()
@@ -128,27 +132,41 @@ def _tool_list(frontmatter: str) -> list[str] | None:
     return items
 
 
+GRANT_BY_FILE = {p["adapter"]["file"]: p["grant"] for p in PROFILES.values()}
+
+
 def adapter_grant_problems(fname: str, text: str) -> list[str]:
-    """CB10: why an adapter's tool grant is wider than read and search, if it is."""
-    fm = _frontmatter(text)
-    if fname == "claude-code.agent.md":
-        return [] if re.search(r'^tools: "Read, Grep, Glob"$', fm, re.MULTILINE) else ['must grant exactly tools: "Read, Grep, Glob"']
-    if fname in ("copilot.agent.md", "gemini.agent.md"):
-        allowed = COPILOT_READ_TOOLS if fname == "copilot.agent.md" else GEMINI_READ_TOOLS
-        tools = _tool_list(fm)
-        if not tools:
-            return ["has no tools list, so it inherits every tool"]
-        extra = sorted(set(tools) - allowed)
-        return [f"grants {extra}; only {sorted(allowed)} are allowed"] if extra else []
-    if fname == "cursor.agent.md":
-        return [] if re.search(r"^readonly: true$", fm, re.MULTILINE) else ["must set readonly: true"]
-    if fname == "codex.toml":
+    """CB10: why an adapter's grant is wider than its profile's static-review grant, if it is."""
+    grant = GRANT_BY_FILE.get(fname)
+    if grant is None:
+        return []
+    check, field = grant["check"], grant["field"]
+    if check == "toml_feature_false":
+        table, key = toml_feature(field)
         try:
-            features = tomllib.loads(text).get("features", {})
+            features = tomllib.loads(text).get(table, {})
         except tomllib.TOMLDecodeError as exc:
             return [f"does not parse as TOML ({exc})"]
-        return [] if features.get("shell_tool") is False else ["must set [features] shell_tool = false"]
-    return []
+        return [] if features.get(key) is False else [f"must set [{table}] {key} = false"]
+    if fname.endswith(".json"):
+        try:
+            value = json.loads(text).get(field)
+        except (json.JSONDecodeError, AttributeError) as exc:
+            return [f"does not parse as a JSON object ({exc})"]
+        if check == "bool_true":
+            return [] if value is True else [f"must set {field}: true"]
+        tools = [t for t in value if isinstance(t, str)] if isinstance(value, list) else None
+    else:
+        fm = _frontmatter(text)
+        if check == "bool_true":
+            ok = re.search(rf"^{re.escape(field)}: true$", fm, re.MULTILINE)
+            return [] if ok else [f"must set {field}: true"]
+        tools = _tool_list(fm, field)
+    if not tools:
+        return [f"has no {field} list, so it inherits every tool"]
+    allowed = grant["static_review"]
+    extra = sorted(set(tools) - set(allowed))
+    return [f"grants {extra}; only {sorted(allowed)} are allowed"] if extra else []
 
 
 _FM = '---\nname: "x"\n{}\n---\nbody\n'
@@ -169,6 +187,10 @@ CB10_NEGATIVE = [
     ("cursor.agent.md", _FM.format('description: "no readonly"')),
     ("codex.toml", 'name = "x"\n'),
     ("codex.toml", 'name = "x"\n[features]\nshell_tool = true\n'),
+    ("kiro-ide.agent.md", _FM.format('tools:\n  - "read"\n  - "shell"')),
+    ("kiro-ide.agent.md", _FM.format('description: "no tools key"')),
+    ("kiro-cli.agent.json", '{"name": "x",\n "prompt": "body",\n "tools": ["*"]}'),
+    ("kiro-cli.agent.json", '{"name": "x",\n "description": "y",\n "prompt": "no tools key"}'),
 ]
 CB10_POSITIVE = [
     ("claude-code.agent.md", _FM.format('tools: "Read, Grep, Glob"')),
@@ -176,6 +198,8 @@ CB10_POSITIVE = [
     ("gemini.agent.md", _FM.format('kind: "local"\ntools:\n  - "read_file"\n  - "grep_search"\n  - "glob"\n  - "list_directory"')),
     ("cursor.agent.md", _FM.format('readonly: true')),
     ("codex.toml", 'name = "x"\n[features]\nshell_tool = false\n'),
+    ("kiro-ide.agent.md", _FM.format('tools:\n  - "read"')),
+    ("kiro-cli.agent.json", '{"name": "x",\n "prompt": "body",\n "tools": ["read"]}'),
 ]
 
 
@@ -392,8 +416,9 @@ FORBIDDEN_FENCES = {"bash", "sh", "shell", "console"}
 
 
 def load_renderer():
-    path = ROOT / "tests" / "agentic-board-suite" / "_build_harnesses.py"
-    spec = importlib.util.spec_from_file_location("_build_harnesses", path)
+    """scripts/gen_cilium_board.py, which renders this board's adapters through the base."""
+    path = ROOT / "scripts" / "gen_cilium_board.py"
+    spec = importlib.util.spec_from_file_location("gen_cilium_board", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
@@ -602,10 +627,7 @@ def main(argv: list[str]) -> int:
 
     if "--write" in argv:
         for agent_dir in agent_dirs:
-            for fname, text in renderer.render(agent_dir).items():
-                out = agent_dir / "harnesses" / fname
-                out.parent.mkdir(exist_ok=True)
-                out.write_text(text, encoding="utf-8")
+            renderer.write(agent_dir)
 
     for md in markdown_files():
         check_commands(md, errors)
@@ -636,14 +658,12 @@ def main(argv: list[str]) -> int:
             if not re.search(rf"^{re.escape(heading)}\s*$", body, re.MULTILINE):
                 errors.append(f"CB07 {rel}/AGENT.md: missing heading '{heading}'")
         try:
-            rendered = renderer.render(agent_dir)
+            stale = renderer.stale(agent_dir)
         except SystemExit as exc:
             errors.append(f"CB08 {rel}: {exc}")
             continue
-        for fname, text in rendered.items():
-            path = agent_dir / "harnesses" / fname
-            if not path.is_file() or path.read_text(encoding="utf-8") != text:
-                errors.append(f"CB08 {path.relative_to(ROOT)}: stale or missing; run python3 tests/validate-cilium-board.py --write")
+        for path in stale:
+            errors.append(f"CB08 {path.relative_to(ROOT)}: stale or missing; run python3 tests/validate-cilium-board.py --write")
 
     errors.extend(cb10_self_test())
     for agent_dir in [*agent_dirs, ROUTING_CONSUMER]:

@@ -2,9 +2,16 @@
 name: "contabo-maestro-agent"
 display_name: "Contabo Maestro"
 description: "Router agent that classifies Contabo tasks and delegates to the narrowest specialist for cost analysis, capacity planning, security hardening, or live-guard operations."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Contabo Maestro
+
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
 
 Use this agent only for `contabo-maestro` work.
 

@@ -1,6 +1,7 @@
 ---
 name: "Angular Specialist"
 description: "Static-review agent for Angular Signals-based architecture, change-detection strategy, and SSR/hydration correctness."
+tools: "Read, Grep, Glob"
 ---
 
 # Angular Specialist

@@ -38,3 +38,6 @@ Escalation triggers: initial-load JS bundle size has no CI-enforced budget at al
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

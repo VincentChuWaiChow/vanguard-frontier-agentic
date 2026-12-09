@@ -1,6 +1,6 @@
 # `powers/` — Kiro Powers
 
-This directory holds **46 Kiro Powers** for `vanguard-frontier-agentic`, one
+This directory holds **47 Kiro Powers** for `vanguard-frontier-agentic`, one
 per cloud/platform/IaC provider. Each Power is a directory containing a
 `POWER.md` file with strict-5 frontmatter and steering content.
 
@@ -47,6 +47,7 @@ powers/
 ├── vanguard-php/POWER.md
 ├── vanguard-prometheus/POWER.md
 ├── vanguard-python/POWER.md
+├── vanguard-rust/POWER.md
 ├── vanguard-salesforce/POWER.md
 ├── vanguard-sap/POWER.md
 ├── vanguard-scaleway/POWER.md
@@ -90,7 +91,7 @@ cd vanguard-frontier-agentic
 ## How to update
 
 ```bash
-# Regenerate the 46 Powers from catalog/agents.json + per-provider config:
+# Regenerate the 47 Powers from catalog/agents.json + per-provider config:
 npm run kiro-powers:write
 
 # Then verify everything is in sync:

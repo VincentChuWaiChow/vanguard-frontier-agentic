@@ -1,6 +1,7 @@
 ---
 name: "Power Platform Governance & Dataverse Security"
 description: "Review Power Platform environment strategy, DLP policy design, Dataverse security roles, business unit hierarchy, connector governance, and CoE alignment."
+tools: "Read, Grep, Glob"
 ---
 
 # Power Platform Governance & Dataverse Security

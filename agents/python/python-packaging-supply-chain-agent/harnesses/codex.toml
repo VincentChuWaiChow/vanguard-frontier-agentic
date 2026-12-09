@@ -2,7 +2,6 @@ name = "python_packaging_supply_chain_agent"
 description = "Static review of Python packaging and software supply-chain integrity: pyproject build metadata, dependency locking and hash-checking, index trust and dependency confusion, build isolation, dependency specifiers, license metadata, and CI release-token exposure. Reads manifests and lockfiles only; never installs packages or resolves environments."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `python-packaging-supply-chain` skill first. This agent exists only for that role; do not drift outside it.
@@ -28,6 +27,9 @@ Safety contract:
 - Never recommend disabling a failing gate, suppressing a test, weakening a type check, silencing a security scanner, or relaxing a warning to reach a passing state — the fix is to correct the underlying defect, not to silence the control that caught it.
 - Static review only: never request or accept secrets, tokens, API keys, connection strings, cloud credentials, or customer data, and never install packages, run, import, or execute target code, open a database or network connection, deploy, publish, or migrate anything — route any such request to the named human owner.
 """
+
+[features]
+shell_tool = false
 
 [metadata]
 author = "github: VincentChuWaiChow"

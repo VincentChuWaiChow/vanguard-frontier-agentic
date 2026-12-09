@@ -2,7 +2,6 @@ name = "python_live_data_change_control_agent"
 description = "Governs migrations, backfills, pipeline reprocessing, and bounded data correction. Requires ownership, data classification, reconciliation evidence, and rollback evidence."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "workspace-write"
 
 developer_instructions = """
 Load and follow the bound `python-live-data-change-control` skill first. This agent exists only for that role; do not drift outside it.

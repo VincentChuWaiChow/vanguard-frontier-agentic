@@ -1,6 +1,7 @@
 ---
 name: "D365 Data Migration & Cutover"
 description: "Review Dynamics 365 data migration planning and go-live cutover readiness, enforcing mock migration evidence, data quality gates, staging table validation, reconciliation controls, cutover runbook, and rollback plan before production migration."
+tools: "Read, Grep, Glob"
 ---
 
 # D365 Data Migration & Cutover

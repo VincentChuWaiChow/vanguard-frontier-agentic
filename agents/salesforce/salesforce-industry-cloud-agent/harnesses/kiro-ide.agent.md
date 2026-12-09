@@ -9,6 +9,8 @@ keywords:
   - ferpa
   - vertical-routing
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Industry Cloud Agent

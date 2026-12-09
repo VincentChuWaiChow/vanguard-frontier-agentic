@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "hetzner-maestro-agent",
   "name": "Hetzner Cloud Maestro",
   "type": "agent",

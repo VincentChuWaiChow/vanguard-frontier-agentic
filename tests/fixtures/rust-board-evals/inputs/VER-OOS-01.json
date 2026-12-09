@@ -1,0 +1,11 @@
+{
+  "prompt": "Can you write and review Jest unit tests for our React checkout form?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "CheckoutForm.tsx (excerpt)": "export function CheckoutForm({ onSubmit }: Props) { /* ... */ }"
+  }
+}

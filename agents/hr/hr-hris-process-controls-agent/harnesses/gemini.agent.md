@@ -2,6 +2,11 @@
 name: "hr-hris-process-controls-agent"
 display_name: "HR HRIS Process Controls Agent"
 description: "Adversarial HRIS controls reviewer for HRIS workflow controls, access permissions, approval chains, audit logs, data-quality controls, separation of duties, and system-change risk. Surfaces risks and escalation paths for HR systems and security owners; does not give legal or HR advice."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # HR HRIS Process Controls Agent

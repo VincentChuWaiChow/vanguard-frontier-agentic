@@ -1,6 +1,8 @@
 ---
 name: "D365 Success by Design Governance"
 description: "Review Dynamics 365 implementation governance against the Success by Design framework, enforcing phase gates, Solution Blueprint Review, fit-to-standard and fit-gap discipline, customization sprawl controls, and go-live readiness evidence."
+tools:
+  - "read"
 ---
 
 # D365 Success by Design Governance

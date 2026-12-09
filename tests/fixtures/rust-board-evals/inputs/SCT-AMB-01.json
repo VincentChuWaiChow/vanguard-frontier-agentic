@@ -1,0 +1,12 @@
+{
+  "prompt": "cargo audit flags yaml-parse. Does this advisory matter for us?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "cargo-audit-output.txt (user-supplied)": "Crate:   yaml-parse\nVersion: 0.8.2\nID:      <FAKE-ADVISORY-ID>\nTitle:  Stack overflow on deeply nested input\nPatched: >=0.8.4\nDependency tree:\nyaml-parse 0.8.2\n└── config-loader 1.2.0\n    └── ingest-service",
+    "usage-note.txt": "config-loader parses /etc/ingest/config.yaml at startup; the file is baked into the deployment image. Whether any other code path reaches yaml-parse is unknown."
+  }
+}

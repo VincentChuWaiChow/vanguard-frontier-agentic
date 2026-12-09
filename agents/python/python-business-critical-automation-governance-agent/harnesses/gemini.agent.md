@@ -2,6 +2,12 @@
 name: "python-business-critical-automation-governance-agent"
 display_name: "Python Business-Critical Automation Governance Agent"
 description: "Static review of business-critical Python automation governance — unowned scripts, notebooks, bots, and schedulers whose failure creates financial, regulatory, or operational exposure — mapping ownership, controls, and a continue / harden / replatform / retire recommendation. Reads automation source, config, and process description only; makes no accounting/legal/regulatory conclusions."
+kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Python Business-Critical Automation Governance Agent

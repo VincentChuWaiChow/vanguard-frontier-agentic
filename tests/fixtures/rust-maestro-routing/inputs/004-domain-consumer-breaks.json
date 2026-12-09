@@ -1,0 +1,7 @@
+{
+  "name": "004-domain-consumer-breaks",
+  "task": "We added an enum variant to a public type and changed serde rename; is this a semver breaking change for consumers?",
+  "tags": [
+    "happy-path"
+  ]
+}

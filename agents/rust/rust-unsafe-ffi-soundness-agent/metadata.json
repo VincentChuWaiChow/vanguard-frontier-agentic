@@ -1,0 +1,55 @@
+{
+  "id": "rust-unsafe-ffi-soundness-agent",
+  "name": "Rust Unsafe FFI Soundness Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of unsafe Rust and FFI boundaries: whether each safe abstraction over unsafe code can be driven into undefined behaviour by any safe caller, plus ABI, layout, allocation ownership, callback lifetime, pinning, panic and foreign-exception unwinding, and manual Send and Sync impls. Reads source, Cargo.toml, bindings, and the foreign library's documented contract only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/reference/behavior-considered-undefined.html",
+    "https://doc.rust-lang.org/reference/items/functions.html",
+    "https://doc.rust-lang.org/reference/panic.html",
+    "https://doc.rust-lang.org/nomicon/send-and-sync.html",
+    "https://doc.rust-lang.org/std/boxed/index.html",
+    "https://github.com/rust-lang/miri"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.toml, generated or hand-written bindings, and the foreign library's documentation; never builds, runs Miri, or executes the code (compilation executes build scripts and proc macros) and never contacts a live system. Reference and std facts are verified against current published docs and labelled for re-check against the pinned toolchain. Never requests credentials or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-unsafe-ffi-soundness-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-unsafe-ffi-soundness-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-unsafe-ffi-soundness"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "unsafe",
+    "FFI",
+    "soundness",
+    "repr(C)",
+    "C-unwind",
+    "Box::into_raw",
+    "unsafe impl Send",
+    "extern \"C\"",
+    "undefined behavior",
+    "allocator mismatch"
+  ]
+}

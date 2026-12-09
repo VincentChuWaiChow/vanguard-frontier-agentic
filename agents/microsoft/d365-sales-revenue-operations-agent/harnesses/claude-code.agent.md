@@ -1,6 +1,7 @@
 ---
 name: "D365 Sales Revenue Operations"
 description: "Review Dynamics 365 Sales pipeline health, forecasting accuracy, lead qualification, sales accelerator configuration, and CRM data hygiene."
+tools: "Read, Grep, Glob"
 ---
 
 # D365 Sales Revenue Operations

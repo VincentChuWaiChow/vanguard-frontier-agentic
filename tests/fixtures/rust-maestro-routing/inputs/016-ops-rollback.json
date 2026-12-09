@@ -1,0 +1,7 @@
+{
+  "name": "016-ops-rollback",
+  "task": "v2 migrates the on-disk format; can we roll back to v1 if the rollout fails?",
+  "tags": [
+    "happy-path"
+  ]
+}

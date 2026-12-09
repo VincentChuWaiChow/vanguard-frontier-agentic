@@ -1,6 +1,11 @@
 ---
 name: "salesforce-slack-collaboration-agent"
 description: "Adversarial static reviewer for Slack integration, Slack administration, workflow collaboration, channel governance, retention, eDiscovery implications, and productivity patterns — flags collaboration sprawl and unmanaged data leakage."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Salesforce Slack Collaboration Agent

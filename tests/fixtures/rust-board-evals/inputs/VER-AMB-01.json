@@ -1,0 +1,12 @@
+{
+  "prompt": "Can we say concurrency and memory safety are verified for the queue release?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "ci-summary.txt (user-supplied)": "loom_tests: 3 passed\nmiri: test ffi::tests::roundtrip ... error: unsupported operation: can't call foreign function `zstd_compress`\nfuzz (cargo-fuzz decode target): not run (no nightly runner available)",
+    "src/queue.rs (excerpt)": "use std::sync::atomic::{AtomicUsize, Ordering};\n// whether a cfg(loom) shim swaps these for loom types is not shown"
+  }
+}

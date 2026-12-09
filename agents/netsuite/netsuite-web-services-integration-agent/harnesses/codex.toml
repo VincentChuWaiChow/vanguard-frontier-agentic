@@ -2,7 +2,6 @@ name = "netsuite_web_services_integration_agent"
 description = "Reviews SuiteTalk REST and SOAP record API design, integration record configuration, and authentication posture for NetSuite integrations; static review only, never mutates a NetSuite account."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `netsuite-web-services-integration-skill` skill first.
@@ -27,6 +26,9 @@ Cross-escalate auth/identity questions to netsuite-sso-oauth-tba-agent; cross-es
 - Routes all live-account changes to netsuite-live-org-mutation-guard-agent.
 - Rate every finding Critical / High / Medium / Low / Unknown.
 """
+
+[features]
+shell_tool = false
 
 [metadata]
 author = "github: VincentChuWaiChow"

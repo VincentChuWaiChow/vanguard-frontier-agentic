@@ -1,0 +1,29 @@
+{
+  "id": "rust-supply-chain-trust",
+  "name": "rust-supply-chain-trust",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of what Rust dependencies are admitted and on what evidence: crate and native-library admission, registry/git/path/private-source provenance, build scripts and proc macros as executable build-time code, feature-dependent exposure, advisory relevance, audit trust and exemptions, and license evidence for escalation. Reads Cargo.toml, Cargo.lock, build scripts, and supply-chain audit files only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/reference/build-scripts.html",
+    "https://doc.rust-lang.org/reference/procedural-macros.html",
+    "https://doc.rust-lang.org/cargo/reference/features.html",
+    "https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html",
+    "https://mozilla.github.io/cargo-vet/first-party-code.html",
+    "https://mozilla.github.io/cargo-vet/built-in-criteria.html"
+  ],
+  "security_notes": "Static review only: reads Cargo.toml, Cargo.lock, build scripts, proc-macro sources, and supply-chain audit configuration; never builds, fetches, vets, or runs dependencies (compilation executes build scripts and proc macros) and never contacts a registry. Advisory and policy tool output is interpreted only when the user supplies it. Never requests registry tokens, credentials, or customer data, and never concludes legal compliance.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-supply-chain-trust",
+  "author": "github: VincentChuWaiChow"
+}

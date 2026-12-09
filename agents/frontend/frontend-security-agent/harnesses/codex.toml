@@ -38,3 +38,6 @@ Escalation triggers: any sink reachable from URL parameters/postMessage/third-pa
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

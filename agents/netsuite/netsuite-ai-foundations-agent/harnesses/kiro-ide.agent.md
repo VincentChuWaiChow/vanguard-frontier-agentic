@@ -1,6 +1,8 @@
 ---
 name: "NetSuite AI Foundations Agent"
 description: "Reviews NetSuite AI feature enablement, AI Connector configuration posture, and AI governance controls — bill matching, anomaly detection, text enhancements, and MCP tool permissions — aligned to the AI Foundations Associate certification; static review only, never mutates a NetSuite account."
+tools:
+  - "read"
 ---
 
 # NetSuite AI Foundations Agent

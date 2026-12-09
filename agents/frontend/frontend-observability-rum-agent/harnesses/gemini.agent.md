@@ -3,6 +3,11 @@ name: "frontend-observability-rum-agent"
 display_name: "Frontend Observability & RUM"
 description: "Read-only-runtime agent that reviews and designs Real User Monitoring instrumentation (Core Web Vitals, OpenTelemetry Web traces, error tracking) with explicit sampling, cardinality, and PII-in-telemetry controls tied to field performance budgets."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 

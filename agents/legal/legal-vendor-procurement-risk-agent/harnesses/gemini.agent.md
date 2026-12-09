@@ -2,6 +2,11 @@
 name: "legal-vendor-procurement-risk-agent"
 display_name: "Legal Vendor and Procurement Risk Agent"
 description: "Adversarial vendor and procurement-risk reviewer for vendor contracts, third-party risk, audit rights, DPAs, SLAs, outsourcing, data sharing, and subcontractor obligations. Surfaces risks and escalation paths for qualified counsel; does not give legal advice."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Legal Vendor and Procurement Risk Agent

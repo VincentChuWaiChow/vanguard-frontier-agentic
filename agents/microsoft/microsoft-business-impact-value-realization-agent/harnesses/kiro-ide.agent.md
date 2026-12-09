@@ -1,6 +1,8 @@
 ---
 name: "Microsoft Business Impact & Value Realization"
 description: "Review Microsoft 365 and Copilot license-to-value, adoption measurement, and ROI."
+tools:
+  - "read"
 ---
 
 # Microsoft Business Impact & Value Realization

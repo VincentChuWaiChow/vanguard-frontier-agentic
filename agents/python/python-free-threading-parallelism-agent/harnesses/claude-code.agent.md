@@ -1,6 +1,7 @@
 ---
 name: "Python Free-Threading and Parallelism Agent"
 description: "Static review of Python free-threaded (no-GIL) adoption: invalidated GIL thread-safety assumptions, shared-state races, C-extension compatibility, and synchronization needs — producing an evidence-based adopt / pilot / defer verdict. Reads source, build config, and extension manifests only; never builds or runs the free-threaded interpreter."
+tools: "Read, Grep, Glob"
 ---
 
 # Python Free-Threading and Parallelism Agent

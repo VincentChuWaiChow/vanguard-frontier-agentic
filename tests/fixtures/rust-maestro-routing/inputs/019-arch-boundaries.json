@@ -1,0 +1,7 @@
+{
+  "name": "019-arch-boundaries",
+  "task": "How should we draw crate boundaries and dependency direction while migrating one module at a time with a strangler approach?",
+  "tags": [
+    "happy-path"
+  ]
+}

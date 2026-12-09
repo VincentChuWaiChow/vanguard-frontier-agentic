@@ -1,0 +1,28 @@
+{
+  "id": "rust-domain-api-correctness",
+  "name": "rust-domain-api-correctness",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of what must remain true in a Rust domain model and its public contracts: invariants and state transitions carried by types, newtypes, and enums; checked numeric conversions and arithmetic; error and retry semantics; public API and trait stability under SemVer; and serialization compatibility for external consumers, including unknown variants. Reads source, Cargo.toml, public API surface, and wire-format schemas only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/reference/behavior-not-considered-unsafe.html",
+    "https://doc.rust-lang.org/reference/expressions/operator-expr.html",
+    "https://doc.rust-lang.org/reference/attributes/type_system.html",
+    "https://doc.rust-lang.org/cargo/reference/semver.html",
+    "https://doc.rust-lang.org/cargo/reference/profiles.html"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.toml, public API surface, and wire-format schemas or samples supplied by the user; never builds or runs code (compilation executes build scripts and proc macros) and never contacts a live system. Never requests production payloads, customer data, or credentials; synthetic examples are used for every boundary case.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-domain-api-correctness",
+  "author": "github: VincentChuWaiChow"
+}

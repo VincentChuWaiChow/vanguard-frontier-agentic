@@ -1,6 +1,14 @@
 # Cross-Harness Skill Adapter Design
 
-Last reviewed: 2026-05-05
+Last reviewed: 2026-05-05. Cursor and Kiro re-checked 2026-12-09.
+
+> **Correction (2026-12-09).** This design said Cursor and Kiro have no skill primitive.
+> Current official docs, retrieved through Context7, say otherwise: both load `SKILL.md`
+> folders (see their sections below). Since 2026-12-09 the exporter ships skills to both
+> (`.cursor/skills/` and `.kiro/skills/`) and points every exported agent at the installed
+> skill. A `--provider` export also bundles another provider's skill when a selected agent
+> declares or names it, and lists it on stderr. The rest of this document records the
+> 2026-05-05 assessment as written.
 
 ## Purpose
 
@@ -21,10 +29,10 @@ The conclusion up front:
   (`name`, `description` frontmatter, Markdown body, optional
   `scripts/`/`references/`/`assets/` siblings): **Claude Code (current),
   Gemini CLI, GitHub Copilot, OpenAI Codex CLI**.
-- Two harnesses do **not** have a `SKILL.md` primitive but do have a
-  closely related instruction primitive: **Cursor** (`.cursor/rules/*.mdc`)
-  and **Kiro** (`.kiro/steering/*.md`). For these, an export adapter is
-  feasible but lossy.
+- Two harnesses were assessed on 2026-05-05 as having no `SKILL.md` primitive,
+  only a related instruction primitive: **Cursor** (`.cursor/rules/*.mdc`)
+  and **Kiro** (`.kiro/steering/*.md`). That is out of date: both now
+  document native Agent Skills (see the correction above).
 - The recommended next harness to ship is **Gemini CLI**, because the file
   contract is byte-for-byte compatible with the existing Claude Code path —
   the diff is one entry in `SKILLS_PLATFORM_CONFIG`. Copilot is an equally
@@ -109,63 +117,61 @@ The conclusion up front:
   (top-level reference) and the in-repo
   `codex-rs/skills/src/assets/samples/skill-creator/SKILL.md` template.
 
-### Cursor — design only, not viable as a 1:1 skill export
+### Cursor — native Agent Skills (re-checked 2026-12-09)
 
-- Skill primitive: **no**. Cursor has **Project Rules**, not skills.
-- File: `.cursor/rules/<name>.mdc`. Frontmatter fields: `description`,
-  `globs`, `alwaysApply`. No `name` field. Rule types are derived from
-  the combination of those fields:
-  - `Always` (`alwaysApply: true`) — always loaded
-  - `Auto Attached` (`globs: <pattern>`) — loaded when matching files
-    are in context
-  - `Agent Requested` (`description` set, `alwaysApply: false`) —
-    Agent picks based on description
-  - `Manual` — user invokes via `@rule`
-- Mismatch with our `SKILL.md`:
-  - Our skills are large, multi-section operating playbooks. Cursor rules
-    are intended to be small, focused style/architecture guides.
-  - We rely on `scripts/`, `references/`, and `assets/` siblings. Cursor
-    rules support an `@file` reference syntax in the body but do not bundle
-    sibling resource directories the way SKILL packages do.
-  - Our content is platform-aware (cloud, security, compliance). Cursor
-    rules tend to be language- and codebase-aware. The "when to use"
-    semantics overlap but do not match.
-- Recommendation: **do not export skills to Cursor**. Print an explicit
-  notice (not a silent skip) so consumers know the content was intentionally
-  withheld. If Cursor users want our content they should rely on agents
-  (already exported via `harnesses/cursor.agent.md`) and on the project's
-  `AGENTS.md` which Cursor honors.
-- Source: Cursor docs, "Rules" page <https://cursor.com/docs/rules>.
+- Skill primitive: **yes**. "Skills are automatically loaded from these
+  locations": `.agents/skills/` and `.cursor/skills/` (project), and
+  `~/.agents/skills/` and `~/.cursor/skills/` (user). "For compatibility,
+  Cursor also loads skills from Claude and Codex directories: `.claude/skills/`,
+  `.codex/skills/`, `~/.claude/skills/`, and `~/.codex/skills/`."
+- Project Rules (`.cursor/rules/*.mdc`, with `description`, `globs` and
+  `alwaysApply`) are a separate instruction feature, not a substitute for skills.
+- Not verified: whether a Cursor custom subagent discovers skills on its own,
+  and how Cursor treats frontmatter keys outside its documented set, such as
+  our `allowed-tools`. An exported agent should keep an explicit instruction to
+  read its skill's path.
+- Export target (shipped 2026-12-09): `.cursor/skills/<skill-id>/`. The
+  exporter rewrites the agent's catalog skill path to that directory, for
+  bundled skills only. Not verified live: that a Cursor subagent follows the
+  rewritten read instruction.
+- Sources: Cursor docs, "Agent Skills" <https://cursor.com/docs/skills>,
+  retrieved through Context7. The Rules facts are from the 2026-05-05 review of
+  <https://cursor.com/docs/rules> and were not re-checked.
 
-### Kiro — design only, not viable as a 1:1 skill export
+### Kiro — native Agent Skills (re-checked 2026-12-09)
 
-- Skill primitive: **no, not under that name**. Kiro has **Steering files**
-  and **Hooks**. Steering is the closest analog to skills.
-- File: `.kiro/steering/<name>.md`. Frontmatter declares an inclusion mode
-  via YAML — modes are `always` (default), `fileMatch` (with a pattern,
-  conditional on edited file), `manual` (registered as a slash command),
-  and an auto-mode driven by `description`.
-- Mismatch with `SKILL.md`:
-  - No bundled-resources convention (no first-class `scripts/` or
-    `references/` siblings; steering is single-file guidance).
-  - Inclusion semantics differ from our description-as-trigger contract.
-  - Steering is plural-by-default ("loaded into every interaction" or by
-    file pattern), not one-skill-per-task.
-- Hooks are not a skill substitute — hooks are deterministic event
-  handlers, not model-invoked workflows.
-- Recommendation: **do not export skills to Kiro as steering**. The
-  semantic mismatch is large enough that doing so would lower Kiro UX,
-  not raise it. Continue exporting Kiro IDE / Kiro CLI agents only.
-  Print a notice when `--platform kiro` is used with skills enabled.
-- Source: Kiro docs, "Steering" <https://kiro.dev/docs/steering> and
-  `multi-root-workspaces` page.
+- Skill primitive: **yes**. The Kiro README separates the primitives: custom
+  agents, project conventions in Steering, and "reusable expertise as Agent
+  Skills".
+- Location: `.kiro/skills/<name>/SKILL.md` (workspace) and
+  `~/.kiro/skills/<name>/SKILL.md` (global). Kiro CLI 3.7.1 and later also
+  loads `.agents/skills/`.
+- Frontmatter: `name` (must match the folder) and `description` (at most 1024
+  characters, which some of our skills exceed) are required. Optional
+  `scripts/`, `references/` and `assets/` folders are supported.
+- Loading: only name and description load at startup, and the full content
+  loads on demand. Custom agents do not load skills by default; they list them
+  in `resources` with `skill://` URIs.
+- Steering (`.kiro/steering/*.md`) and Hooks remain unsuitable export targets.
+- Export target (shipped 2026-12-09): `.kiro/skills/<skill-id>/`. The exporter
+  rewrites the agent's catalog skill path to that directory and lists each
+  bundled skill as `skill://.kiro/skills/<skill-id>/SKILL.md` in the agent's
+  `resources` (Markdown frontmatter and JSON alike). Not verified live: how
+  Kiro treats a skill description over 1024 characters or keys such as
+  `allowed-tools`; both stay `unverified` facts in
+  `catalog/harness-profiles.json`.
+- Sources: Kiro docs, "Agent Skills" <https://kiro.dev/docs/skills/>, "Managing
+  context" <https://kiro.dev/docs/cli/chat/context.md>, and the
+  [Kiro README](https://github.com/kirodotdev/kiro/blob/main/README.md),
+  retrieved through Context7 except the skills page details, which come from
+  the live page.
 
 ## Normalization table
 
 This is the canonical mapping from our `SKILL.md` frontmatter to each
 harness's expected file shape.
 
-| Our field                       | Claude Code         | Gemini CLI        | Copilot (VS Code)   | Codex CLI                 | Cursor (rules)         | Kiro (steering)         |
+| Our field                       | Claude Code         | Gemini CLI        | Copilot (VS Code)   | Codex CLI                 | Cursor (rules, 2026-05) | Kiro (steering, 2026-05) |
 | ------------------------------- | ------------------- | ----------------- | ------------------- | ------------------------- | ---------------------- | ----------------------- |
 | `name`                          | `name`              | `name`            | `name` (must match dir) | `name`                | (drop; filename used)  | (drop; filename used)   |
 | `description`                   | `description`       | `description`     | `description`       | `description`             | `description`          | `description` (auto)    |
@@ -212,9 +218,13 @@ risk:
    - Recommend gating this behind a flag (`--codex-skills-experimental`)
      until verified end-to-end against `codex skills list`.
 
-4. **Cursor / Kiro** — do not enable. Document the decision and make the
-   exporter print an explicit notice when a user requests skills for
-   those targets. This is more useful than a silent skip.
+4. **Cursor / Kiro** — the 2026-05-05 plan was not to enable them. Both now
+   document native skills, and PR 260 ships them: `.cursor/skills/` and
+   `.kiro/skills/`, Kiro agents with `skill://` resources.
+   `tests/export-skill-references.test.mjs` checks that every skill path an
+   exported agent names exists in the export. Known gap: files inside a skill
+   that name another skill by its catalog path (`skills/<provider>/<name>/`)
+   are copied unchanged, on every platform.
 
 ## What changes in this PR
 
@@ -259,11 +269,10 @@ confirms (a) the project-level path Codex uses for workspace skills, and
 (b) whether Codex's YAML loader rejects or silently ignores unknown keys
 present in our existing `SKILL.md` files.
 
-We should **not pretend Cursor and Kiro have a skill primitive**. They do
-not. Forcing our content into `.cursor/rules/*.mdc` or `.kiro/steering/*.md`
-would degrade the consumer experience on those harnesses and create the
-appearance of feature parity that does not exist. Honest opt-out, with an
-explicit notice, is the right behavior.
+Superseded on 2026-12-09: Cursor and Kiro now document native skills (see the
+correction at the top). Forcing our content into `.cursor/rules/*.mdc` or
+`.kiro/steering/*.md` would still degrade the consumer experience; the native
+skill directories are the export target, shipped since 2026-12-09.
 
 ## References
 
@@ -284,6 +293,10 @@ explicit notice, is the right behavior.
   <https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/skill-creator/SKILL.md>
 - Cursor Rules:
   <https://cursor.com/docs/rules>
+- Cursor Agent Skills:
+  <https://cursor.com/docs/skills>
+- Kiro Agent Skills:
+  <https://kiro.dev/docs/skills/>
 - Kiro Steering:
   <https://kiro.dev/docs/steering>
 - Kiro multi-root workspaces (steering scope):

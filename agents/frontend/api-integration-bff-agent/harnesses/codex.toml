@@ -38,3 +38,6 @@ Escalation triggers: any finding of authorization enforced only via a client-sup
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

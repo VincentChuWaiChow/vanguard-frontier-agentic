@@ -3,6 +3,11 @@ name: "power-automate-automation-risk-review-agent"
 display_name: "Power Automate Automation Risk Review"
 description: "Review Power Automate cloud flow ownership, sharing, connector/DLP exposure, error handling, and monitoring risk."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Power Automate Automation Risk Review

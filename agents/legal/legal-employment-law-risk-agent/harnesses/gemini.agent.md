@@ -2,6 +2,11 @@
 name: "legal-employment-law-risk-agent"
 display_name: "Legal Employment Law Risk Agent"
 description: "Adversarial employment-law risk reviewer for HR matters — flags employment-law exposure, escalation needs, documentation gaps, and counsel-review requirements. Does not make HR decisions and does not give legal advice."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Legal Employment Law Risk Agent

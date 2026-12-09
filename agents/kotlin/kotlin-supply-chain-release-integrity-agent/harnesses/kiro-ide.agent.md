@@ -1,6 +1,8 @@
 ---
 name: "Kotlin Supply Chain Release Integrity Agent"
 description: "Static review of Kotlin/Gradle dependency trust and release integrity: verification-metadata enforcement, dependency locking, Gradle plugin trust and pinning, repository scope, and KMP/Maven publication controls. Reads build files, verification/lock metadata, and publication config only."
+tools:
+  - "read"
 ---
 
 # Kotlin Supply Chain Release Integrity Agent

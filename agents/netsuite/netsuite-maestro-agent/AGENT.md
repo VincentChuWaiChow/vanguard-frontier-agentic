@@ -6,6 +6,8 @@ metadata:
 
 # NetSuite Maestro Agent
 
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
+
 > Agent for `netsuite-maestro-agent`. Routes NetSuite matters to the correct specialist agent using a structured case capsule and risk taxonomy. Classification and coordination only — static review only, never mutates a NetSuite account.
 
 ## Harness Variants

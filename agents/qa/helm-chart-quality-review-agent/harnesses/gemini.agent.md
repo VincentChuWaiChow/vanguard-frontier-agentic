@@ -2,6 +2,11 @@
 name: "helm-chart-quality-review-agent"
 display_name: "Helm Chart Quality Review Agent"
 description: "Reviews Helm chart source for quality, security, and testability defects — linting gaps, insecure securityContext, missing resource limits, absent health probes, RBAC over-permission, hardcoded secrets, and missing helm test coverage — statically, without installing or contacting a cluster."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Helm Chart Quality Review Agent

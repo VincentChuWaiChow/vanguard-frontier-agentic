@@ -3,9 +3,16 @@ name: "m365-maestro-agent"
 display_name: "M365 Maestro"
 description: "Classify the user's Microsoft 365 task, select the narrowest M365 specialist or the right team of specialists from the catalog, and dispatch in parallel when the task spans multiple domains. Never auto-dispatch live-guard agents."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # M365 Maestro
+
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
 
 Use this agent only for `m365-maestro` work.
 

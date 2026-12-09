@@ -39,3 +39,6 @@ Escalation triggers: a request to add !important to fix a production visual bug 
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

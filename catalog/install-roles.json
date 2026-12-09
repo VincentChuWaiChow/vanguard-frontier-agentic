@@ -2442,6 +2442,82 @@
         "agentic-board-protocol"
       ]
     },
+    "rust-service-review-engineer": {
+      "label": "Rust Service Review Engineer",
+      "description": "Specialist review for Rust services: domain invariants and wire contracts, async task ownership and cancellation versus durable effects, authorization and parser budgets, startup/drain/rollback evidence, and whether the tests actually establish the invariants claimed. Static review only — never builds, runs, publishes, or contacts a live system; compilation executes build scripts and proc macros, so execution evidence comes from the change owner's trusted environment.",
+      "agents": [
+        "rust-maestro-agent",
+        "rust-domain-api-correctness-agent",
+        "rust-async-concurrency-agent",
+        "rust-application-security-agent",
+        "rust-operational-reliability-agent",
+        "rust-verification-agent"
+      ],
+      "skills": [
+        "rust-maestro",
+        "rust-domain-api-correctness",
+        "rust-async-concurrency",
+        "rust-application-security",
+        "rust-operational-reliability",
+        "rust-verification"
+      ]
+    },
+    "rust-systems-interop-engineer": {
+      "label": "Rust Systems and Interop Engineer",
+      "description": "Specialist review for unsafe Rust and FFI: safety cases for every unsafe boundary, callback lifetimes and unwinding ABIs, Miri/Loom/Kani evidence and its limits, native linkage and target matrices, and measured performance claims behind low-level optimisations. Static review only — never builds, runs, publishes, or contacts a live system; compilation executes build scripts and proc macros, so execution evidence comes from the change owner's trusted environment.",
+      "agents": [
+        "rust-maestro-agent",
+        "rust-unsafe-ffi-soundness-agent",
+        "rust-verification-agent",
+        "rust-build-release-agent",
+        "rust-performance-economics-agent"
+      ],
+      "skills": [
+        "rust-maestro",
+        "rust-unsafe-ffi-soundness",
+        "rust-verification",
+        "rust-build-release",
+        "rust-performance-economics"
+      ]
+    },
+    "rust-library-maintainer": {
+      "label": "Rust Library Maintainer",
+      "description": "Specialist review for published Rust crates: public API and semver compatibility for external consumers, MSRV and feature/target matrices, package contents and release provenance, dependency admission and audit trust, and test oracle independence. Static review only — never builds, runs, publishes, or contacts a live system; compilation executes build scripts and proc macros, so execution evidence comes from the change owner's trusted environment.",
+      "agents": [
+        "rust-maestro-agent",
+        "rust-domain-api-correctness-agent",
+        "rust-build-release-agent",
+        "rust-supply-chain-trust-agent",
+        "rust-verification-agent"
+      ],
+      "skills": [
+        "rust-maestro",
+        "rust-domain-api-correctness",
+        "rust-build-release",
+        "rust-supply-chain-trust",
+        "rust-verification"
+      ]
+    },
+    "rust-platform-adoption-lead": {
+      "label": "Rust Platform Adoption Lead",
+      "description": "Decision support for adopting or extending Rust: whether Rust fits the constraint versus retaining the current implementation, crate boundaries and incremental migration, measured economics, dependency trust, build and release readiness, and operational recovery. Static review only — never builds, runs, publishes, or contacts a live system; compilation executes build scripts and proc macros, so execution evidence comes from the change owner's trusted environment.",
+      "agents": [
+        "rust-maestro-agent",
+        "rust-architecture-evolution-agent",
+        "rust-performance-economics-agent",
+        "rust-supply-chain-trust-agent",
+        "rust-build-release-agent",
+        "rust-operational-reliability-agent"
+      ],
+      "skills": [
+        "rust-maestro",
+        "rust-architecture-evolution",
+        "rust-performance-economics",
+        "rust-supply-chain-trust",
+        "rust-build-release",
+        "rust-operational-reliability"
+      ]
+    },
     "snowflake-platform-architect": {
       "label": "Snowflake Platform Architect",
       "description": "End-to-end Snowflake architecture and operability: account and organization topology, workload placement and isolation, edition/cloud/region constraints, interoperability and catalog choice, the running estate's parameters, ownership and drift, and migration or coexistence with an existing data platform. Static review only — proposes structure and operating procedure, never applies a change to an account.",

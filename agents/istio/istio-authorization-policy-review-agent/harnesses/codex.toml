@@ -47,3 +47,6 @@ enabled = true
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

@@ -2,6 +2,11 @@
 name: "hr-workplace-investigations-agent"
 display_name: "HR Workplace Investigations Agent"
 description: "Adversarial investigation-readiness reviewer for investigation planning, evidence mapping, witness sequencing, neutrality checks, confidentiality controls, and closeout documentation. Surfaces risks and escalation paths for employment counsel; does not give legal or HR advice."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # HR Workplace Investigations Agent

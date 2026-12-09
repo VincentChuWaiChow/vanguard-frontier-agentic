@@ -1,6 +1,7 @@
 ---
 name: "Microsoft 365 Identity Zero Trust"
 description: "Review Microsoft Entra identity posture, Conditional Access policy design, MFA coverage, PIM configuration, access reviews, and least-privilege role assignments against the Zero Trust identity pillar. Static review and advisory only."
+tools: "Read, Grep, Glob"
 ---
 
 # Microsoft 365 Identity Zero Trust

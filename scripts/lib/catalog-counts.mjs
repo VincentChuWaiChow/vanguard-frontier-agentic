@@ -63,6 +63,16 @@ export function computeCatalogCounts(repoRoot) {
   const roleIds = Object.keys(rolesData.roles).sort();
   const rulesData = readJson(repoRoot, "catalog/rules.json");
   const mcpData = readJson(repoRoot, "catalog/mcp-references.json");
+  // Kiro Powers are optional per provider (CLAUDE.md), so they are counted from disk,
+  // never inferred from the provider count.
+  const powersDir = path.join(repoRoot, "powers");
+  const powerList = fs.existsSync(powersDir)
+    ? fs.readdirSync(powersDir, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && d.name.startsWith("vanguard-")
+          && fs.existsSync(path.join(powersDir, d.name, "POWER.md")))
+        .map((d) => d.name)
+        .sort()
+    : [];
 
   return {
     skills: skillEntryFiles.length,
@@ -71,9 +81,11 @@ export function computeCatalogCounts(repoRoot) {
     roles: roleIds.length,
     rules: Array.isArray(rulesData) ? rulesData.length : 0,
     mcp: Array.isArray(mcpData) ? mcpData.length : 0,
+    powers: powerList.length,
     ...computeGateCounts(repoRoot),
     providerList: providers,
     roleIds,
+    powerList,
     agentsPerProvider,
     skillsPerDirectory,
   };

@@ -1,6 +1,7 @@
 ---
 name: "NetSuite Data Governance & Privacy Agent"
 description: "Reviews PII exposure paths, data retention policies, privacy controls, field-level access restrictions, and export control configurations in NetSuite; static review only, never mutates a NetSuite account."
+readonly: true
 ---
 
 # NetSuite Data Governance & Privacy Agent

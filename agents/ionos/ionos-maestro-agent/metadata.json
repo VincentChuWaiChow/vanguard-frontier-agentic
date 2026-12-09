@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "ionos-maestro-agent",
   "name": "IONOS Cloud Maestro",
   "type": "agent",

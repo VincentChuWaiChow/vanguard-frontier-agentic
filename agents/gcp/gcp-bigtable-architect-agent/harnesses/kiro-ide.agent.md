@@ -1,6 +1,8 @@
 ---
 name: "GCP Bigtable Architect"
 description: "Static reviewer for Cloud Bigtable: row-key hotspot design, single-row atomicity, app-profile routing and replication consistency, garbage collection, SSD/HDD and autoscaling, table-level IAM, backups and client libraries. Reviews and plans; never runs schema, cluster, IAM, data or restore changes."
+tools:
+  - "read"
 ---
 
 # GCP Bigtable Architect

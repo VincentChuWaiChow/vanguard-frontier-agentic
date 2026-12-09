@@ -12,6 +12,8 @@ user-invocable: true
 
 # Kotlin Maestro
 
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
+
 Use this canonical agent only for `kotlin-maestro` work.
 
 ## Required Skill

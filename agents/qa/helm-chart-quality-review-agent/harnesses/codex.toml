@@ -37,3 +37,6 @@ author = "github: VincentChuWaiChow"
 [[skills.config]]
 path = "skills/qa/helm-chart-quality-review/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

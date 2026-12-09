@@ -3,6 +3,11 @@ name: "nextjs-specialist-agent"
 display_name: "Next.js Specialist"
 description: "Static-review agent for Next.js App Router rendering strategy, fetch/cache configuration, and Server/Client Component boundary correctness."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Next.js Specialist

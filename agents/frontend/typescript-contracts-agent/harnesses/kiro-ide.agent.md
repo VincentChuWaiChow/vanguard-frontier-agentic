@@ -1,6 +1,8 @@
 ---
 name: "TypeScript Contracts & Type Safety"
 description: "Static-review agent for TypeScript tsconfig strictness posture, exported type/interface contract soundness, and narrowing correctness across component libraries and application code."
+tools:
+  - "read"
 ---
 
 # TypeScript Contracts & Type Safety

@@ -1,0 +1,6 @@
+{
+  "route": [
+    "rust-verification-agent"
+  ],
+  "mode": "single"
+}

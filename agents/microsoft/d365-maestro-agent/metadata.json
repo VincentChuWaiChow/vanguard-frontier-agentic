@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "d365-maestro-agent",
   "name": "D365 Maestro",
   "type": "agent",

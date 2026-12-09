@@ -1,6 +1,8 @@
 ---
 name: "Databricks Lakehouse Engineering at Azure"
 description: "Review and guide medallion architecture design, Delta Lake pipelines, ADLS Gen2 access via Access Connector managed identity, cluster access mode enforcement, AKV-backed secret scopes, and VNet isolation patterns."
+tools:
+  - "read"
 ---
 
 # Databricks Lakehouse Engineering at Azure

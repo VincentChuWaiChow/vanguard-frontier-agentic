@@ -1,0 +1,7 @@
+{
+  "name": "015-build-provenance",
+  "task": "The release artifact has a valid signature; how do we check provenance and SLSA builder identity?",
+  "tags": [
+    "happy-path"
+  ]
+}

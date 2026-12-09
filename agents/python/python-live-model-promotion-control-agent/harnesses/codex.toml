@@ -2,7 +2,6 @@ name = "python_live_model_promotion_control_agent"
 description = "Promotes exactly one immutable model artifact. Requires risk classification, evaluation evidence, monitoring, and rollback."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "workspace-write"
 
 developer_instructions = """
 Load and follow the bound `python-live-model-promotion-control` skill first. This agent exists only for that role; do not drift outside it.

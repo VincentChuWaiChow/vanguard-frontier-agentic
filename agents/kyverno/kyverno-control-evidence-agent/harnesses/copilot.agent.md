@@ -1,6 +1,6 @@
 ---
-name: "Kyverno Control Evidence"
 description: "Quantify Kyverno control coverage from supplied inventories, PolicyReports, exception lists, admission metrics and event streams. Use for coverage percentages, compliance assertions, empty or stale reports, excluded workloads, blocked-request counts, evidence packs and pilot business measures. Not for designing the policy, diagnosing a webhook incident or approving exceptions."
+name: "Kyverno Control Evidence"
 tools:
   - "read"
   - "search"

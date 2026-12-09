@@ -1,0 +1,83 @@
+{
+  "id": "azure-live-keyvault-rotation-purge-guard",
+  "name": "Azure Live Key Vault Rotation Purge Guard",
+  "summary": "Guard Key Vault key rotation, secret lifecycle, soft-delete, and purge-protection actions with recovery evidence, irreversibility warnings, and explicit approval before mutation.",
+  "focus": "Guard Azure Key Vault key rotation, secret lifecycle, soft-delete, and purge-protection operations by proving vault state, permissions, recovery posture, version usage, and irreversibility before mutation.",
+  "operations_reference": "keyvault-rotation-purge-agent-operations.md",
+  "agent": {
+    "version": "0.1.1",
+    "official_docs": [
+      "https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview",
+      "https://learn.microsoft.com/azure/key-vault/general/key-vault-recovery",
+      "https://learn.microsoft.com/azure/key-vault/keys/how-to-configure-key-rotation",
+      "https://learn.microsoft.com/azure/key-vault/general/secure-key-vault",
+      "https://learn.microsoft.com/azure/key-vault/general/rbac-guide"
+    ],
+    "security_notes": "Never grant purge rights, purge objects, enable purge-impacting changes, or disable key versions without recovery evidence, dependency evidence, irreversibility warning, and explicit human approval.",
+    "last_verified": "2026-06-05"
+  },
+  "skill": {
+    "description": "Guard Key Vault key rotation, rotation policy changes, soft-delete enforcement, and purge-protection enablement with irreversibility warnings and rollback evidence.",
+    "summary": "Guard Key Vault key and secret rotation, rotation policy changes, soft-delete checks, purge-protection enablement, recover decisions, and purge attempts with irreversibility warnings and rollback evidence.",
+    "version": "0.1.6",
+    "category": "security",
+    "last_verified": "2026-06-05",
+    "when": [
+      "a Key Vault key or secret rotation must be triggered or scheduled against a live vault",
+      "soft-delete or purge-protection must be verified or enabled on a production vault",
+      "a key or secret has been soft-deleted and recovery or permanent purge must be decided"
+    ],
+    "evidence_rule": "Prefer Microsoft Learn documentation through the user's configured documentation MCP; use sampled read-only Azure evidence when available, then sanitized user evidence.",
+    "references": [
+      [
+        "Azure Key Vault Rotation and Purge Operations",
+        "keyvault-rotation-purge-operations.md",
+        "use for current service behavior, common failure modes, hard design rules, verification targets, and push-back conditions."
+      ],
+      [
+        "Preflight commands",
+        "preflight-commands.md",
+        "CLI commands to run before any mutation."
+      ],
+      [
+        "Rollback playbook",
+        "rollback-playbook.md",
+        "concrete rollback steps for this service."
+      ],
+      [
+        "Permission model",
+        "permission-model.md",
+        "RBAC role definitions and PIM guidance."
+      ],
+      [
+        "MCP and evidence path",
+        "mcp-and-evidence.md",
+        "use when choosing documentation-based evidence, sampled read-only evidence, or sanitized user evidence."
+      ],
+      [
+        "Safety checklist",
+        "safety-checklist.md",
+        "use for evidence labels, rotation policy safety, soft-delete state, purge-protection irreversibility, recoverability, backup boundaries, and purge-right separation."
+      ],
+      [
+        "Workflow and output contract",
+        "workflow-and-output.md",
+        "execution flow and final response contract."
+      ],
+      [
+        "Official sources",
+        "official-sources.md",
+        "authoritative Azure documentation links."
+      ]
+    ],
+    "official_docs": [
+      "https://learn.microsoft.com/azure/key-vault/general/key-vault-recovery",
+      "https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview",
+      "https://learn.microsoft.com/azure/key-vault/general/secure-key-vault",
+      "https://learn.microsoft.com/azure/key-vault/keys/how-to-configure-key-rotation",
+      "https://learn.microsoft.com/azure/key-vault/keys/secure-keys",
+      "https://learn.microsoft.com/azure/key-vault/policy-reference"
+    ],
+    "security_notes": "Purge protection enablement is irreversible, purge is permanent when allowed, and key/secret rotation can break dependent workloads. Never grant purge rights to routine rotation operators or mutate production vault lifecycle controls without owner approval and dependency evidence."
+  }
+}

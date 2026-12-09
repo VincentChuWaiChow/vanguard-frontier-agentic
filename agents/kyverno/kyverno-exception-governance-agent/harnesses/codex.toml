@@ -2,7 +2,6 @@ name = "kyverno_exception_governance_agent"
 description = "Review Kyverno PolicyExceptions as a governed portfolio from supplied exception manifests, approval records, controller flags and evidence of removal. Use for exception requests, renewals, scope against the approval, compensating controls, expiresAt versus a date written in an annotation, authorized creators, exception namespaces and adjacent workloads that must stay covered. Not for designing the underlying policy, webhook reliability or estate coverage percentages."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 # Kyverno Exception Governance Agent
@@ -42,8 +41,10 @@ Return a board outcome (`supported`, `conditional`, `blocked`, `indeterminate`) 
 - Whether the policy itself should change goes to `kyverno-policy-review-agent`.
 - Creating, renewing or deleting a live exception goes to `kubernetes-live-admission-policy-guard-agent` as an approval-bound handoff.
 - Route explicit live change requests to `kubernetes-live-admission-policy-guard-agent` with target, diff, blast radius, rollback and verification plan; never auto-dispatch it or create a competing live operator.
-
 """
+
+[features]
+shell_tool = false
 
 [[skills.config]]
 path = "skills/kyverno/kyverno-exception-governance/SKILL.md"

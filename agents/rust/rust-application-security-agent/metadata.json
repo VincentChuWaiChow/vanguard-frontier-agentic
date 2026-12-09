@@ -1,0 +1,54 @@
+{
+  "id": "rust-application-security-agent",
+  "name": "Rust Application Security Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "copilot",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro"
+  ],
+  "summary": "Static review of application-level security in memory-safe Rust services: request and tenant authorization, input canonicalization, parser and payload budgets, path, subprocess, and SSRF boundaries, secret handling and redaction, transport usage, middleware ordering, and abuse resistance. Reads source, Cargo.toml, and supplied service configuration only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/std/path/struct.Path.html",
+    "https://doc.rust-lang.org/std/process/struct.Command.html",
+    "https://doc.rust-lang.org/std/fmt/trait.Debug.html",
+    "https://doc.rust-lang.org/std/io/trait.Read.html",
+    "https://doc.rust-lang.org/nomicon/races.html"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.toml, and service configuration the user supplies; never builds, runs, fuzzes, or probes the service (compilation executes build scripts and proc macros) and never contacts a live system. Configuration that was not supplied (gateways, ingress, IAM) stays unknown. std facts are verified against current docs; framework, serde, and regex behaviour is labelled design judgment until checked against the locked crate docs. Never requests credentials, secrets, or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-application-security-agent/",
+  "harness_variants": {
+    "codex": "agents/rust/rust-application-security-agent/harnesses/codex.toml",
+    "copilot": "agents/rust/rust-application-security-agent/harnesses/copilot.agent.md",
+    "claude-code": "agents/rust/rust-application-security-agent/harnesses/claude-code.agent.md",
+    "cursor": "agents/rust/rust-application-security-agent/harnesses/cursor.agent.md",
+    "gemini": "agents/rust/rust-application-security-agent/harnesses/gemini.agent.md",
+    "kiro-ide": "agents/rust/rust-application-security-agent/harnesses/kiro-ide.agent.md",
+    "kiro-cli": "agents/rust/rust-application-security-agent/harnesses/kiro-cli.agent.json"
+  },
+  "companion_skills": [
+    "rust-application-security"
+  ],
+  "execution_tier": "static-review",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "authorization",
+    "tenant_id",
+    "IDOR",
+    "SSRF",
+    "Path::join",
+    "path traversal",
+    "std::process::Command",
+    "ReDoS",
+    "Debug redaction",
+    "body limit"
+  ]
+}

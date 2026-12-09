@@ -2,7 +2,6 @@ name = "kyverno_policy_review_agent"
 description = "Review Kyverno CEL policies (policies.kyverno.io ValidatingPolicy, ImageValidatingPolicy and their namespaced forms), legacy ClusterPolicy/Policy on releases before v1.20, and native ValidatingAdmissionPolicy against an intended control. Use for request matching, operations, old versus new object, subresources, identities, admission versus background evaluation, Audit/Warn/Deny intent, engine selection, and image signer or attestation requirements. Not for webhook outages, exception portfolios, generate/mutate/delete reconciliation, fleet migration or coverage reporting."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 # Kyverno Policy Review Agent
@@ -42,8 +41,10 @@ Return a board outcome (`supported`, `conditional`, `blocked`, `indeterminate`) 
 - Signer, trust-root and attestation design questions go to `sigstore-cosign-supply-chain-review-agent`; keep only whether the policy enforces the stated requirement.
 - Effective mesh traffic authorization goes to `istio-maestro-agent`; keep only the manifest-level Kyverno decision.
 - Route explicit live change requests to `kubernetes-live-admission-policy-guard-agent` with target, diff, blast radius, rollback and verification plan; never auto-dispatch it or create a competing live operator.
-
 """
+
+[features]
+shell_tool = false
 
 [[skills.config]]
 path = "skills/kyverno/kyverno-policy-review/SKILL.md"

@@ -1,6 +1,7 @@
 ---
 name: "Kyverno Migration Readiness"
 description: "Assess Kyverno upgrades and policy-family migrations (legacy kyverno.io ClusterPolicy/Policy to policies.kyverno.io CEL types, CEL API version moves, Kyverno to native ValidatingAdmissionPolicy) from supplied versions, manifests, fixtures and parity results. Use for v1.19 to v1.20 readiness, parity diffs, cohort promotion, abort criteria and rollback constraints. Not for single-policy semantics, webhook incidents or exception approval."
+tools: "Read, Grep, Glob"
 ---
 
 # Kyverno Migration Readiness Agent

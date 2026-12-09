@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Maestro"
+  short_description: "Which specialist owns each risk in a Rust task, whether a challenger is justified, what each handoff carries, and what the synthesis may claim — never the technical verdict and never approval."
+  default_prompt: "Use $rust-maestro to classify this Rust task, name the implementation owner and acceptance authority, route it to the narrowest specialist(s), and list the evidence each needs."
+policy:
+  allow_implicit_invocation: true

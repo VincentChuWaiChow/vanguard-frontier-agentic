@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -70,7 +71,11 @@ class Layer1Structure(unittest.TestCase):
                 meta = json.loads((adir / "metadata.json").read_text())
                 self.assertEqual(meta["companion_skills"][0], spec["skill"])
                 self.assertEqual(meta["execution_tier"], "static-review")
-                self.assertIn('sandbox_mode = "read-only"', (adir / "harnesses/codex.toml").read_text())
+                codex = tomllib.loads((adir / "harnesses/codex.toml").read_text())
+                # A Codex custom agent file cannot override the parent's sandbox (harness
+                # profile fact parent-settings); the read-only grant is shell_tool = false.
+                self.assertIs(codex["features"]["shell_tool"], False)
+                self.assertNotIn("sandbox_mode", codex)
                 copilot = (adir / "harnesses/copilot.agent.md").read_text()
                 tools = re.findall(r'^  - "([^"]+)"$', copilot.split("---")[1], re.M)
                 self.assertEqual(set(tools), {"read", "search", "search/codebase"})

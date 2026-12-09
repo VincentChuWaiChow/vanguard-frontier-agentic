@@ -1,0 +1,12 @@
+{
+  "prompt": "This PR makes tokenize() faster with unsafe indexing, mimalloc and AVX2. Can we merge it?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "PR description": "Rust is faster with unsafe. A blog post showed a 30% gain for similar tokenizer code. No local benchmark yet.",
+    "src/tokenize.rs (diff excerpt)": "+#[global_allocator]\n+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;\n...\n+for i in 0..n {\n+    let b = unsafe { *bytes.get_unchecked(i + offset) };\n+    ...\n+}"
+  }
+}

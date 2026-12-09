@@ -82,7 +82,8 @@
         "accounting",
         "finance",
         "python",
-        "typescript"
+        "typescript",
+        "rust"
       ]
     },
     "harnesses": {

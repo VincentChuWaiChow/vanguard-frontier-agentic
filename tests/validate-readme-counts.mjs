@@ -87,6 +87,16 @@ const mcpArr = JSON.parse(
 );
 const computedMcp = Array.isArray(mcpArr) ? mcpArr.length : 0;
 
+// Kiro Powers: directories under powers/ named vanguard-* that ship a POWER.md.
+const powersRoot = path.join(repoRoot, "powers");
+const computedPowerList = fs.existsSync(powersRoot)
+  ? fs.readdirSync(powersRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name.startsWith("vanguard-")
+        && fs.existsSync(path.join(powersRoot, d.name, "POWER.md")))
+      .map((d) => d.name)
+      .sort()
+  : [];
+
 /** Map from canonical KEY (as used in inline spans) → computed value. */
 const computed = {
   skills: computedSkills,
@@ -95,6 +105,7 @@ const computed = {
   roles: computedRoles,
   rules: computedRules,
   mcp: computedMcp,
+  powers: computedPowerList.length,
 };
 
 // ---------------------------------------------------------------------------
@@ -174,7 +185,7 @@ while ((rowMatch = tableRowRe.exec(blockContent)) !== null) {
 // ---------------------------------------------------------------------------
 
 // <!-- count:KEY -->NUMBER<!-- /count -->
-const spanRe = /<!--\s*count:(skills|agents|providers|roles|rules|mcp)\s*-->(\d+)<!--\s*\/count\s*-->/g;
+const spanRe = /<!--\s*count:(skills|agents|providers|roles|rules|mcp|powers)\s*-->(\d+)<!--\s*\/count\s*-->/g;
 let spanMatch;
 while ((spanMatch = spanRe.exec(readme)) !== null) {
   const key = spanMatch[1];
@@ -183,6 +194,21 @@ while ((spanMatch = spanRe.exec(readme)) !== null) {
   if (shownValue !== computedValue) {
     failures.push(
       `FAIL [readme-counts] ${key} (inline span): README shows ${shownValue}, computed ${computedValue}`
+    );
+  }
+}
+
+// The Kiro Powers list must be generated and must name every shipped Power.
+const powersListMatch = readme.match(/<!-- powers-list:start -->([\s\S]*?)<!-- powers-list:end -->/);
+if (!powersListMatch) {
+  failures.push("FAIL [readme-counts] README must contain a <!-- powers-list:start --> block");
+} else {
+  const listed = [...powersListMatch[1].matchAll(/`(vanguard-[a-z0-9-]+)`/g)].map((m) => m[1]).sort();
+  if (listed.join(",") !== computedPowerList.join(",")) {
+    const missing = computedPowerList.filter((p) => !listed.includes(p));
+    const extra = listed.filter((p) => !computedPowerList.includes(p));
+    failures.push(
+      `FAIL [readme-counts] Kiro Powers list: missing [${missing.join(", ")}], extra [${extra.join(", ")}]`
     );
   }
 }

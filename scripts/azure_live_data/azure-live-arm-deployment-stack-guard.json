@@ -1,0 +1,81 @@
+{
+  "id": "azure-live-arm-deployment-stack-guard",
+  "name": "Azure Live ARM Deployment Stack Guard",
+  "summary": "Guard ARM, Bicep, and Deployment Stack changes with what-if evidence, deny settings review, unmanaged-resource impact, and explicit approval before execute.",
+  "focus": "Guard ARM/Bicep and Deployment Stack changes by proving target scope, preview evidence, deny settings, action-on-unmanage behavior, and rollback or detach posture before live execution.",
+  "operations_reference": "arm-deployment-stack-agent-operations.md",
+  "agent": {
+    "version": "0.1.1",
+    "official_docs": [
+      "https://learn.microsoft.com/azure/azure-resource-manager/templates/deploy-what-if",
+      "https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-stacks",
+      "https://learn.microsoft.com/azure/role-based-access-control/deny-assignments",
+      "https://learn.microsoft.com/azure/azure-resource-manager/templates/best-practices"
+    ],
+    "security_notes": "Never execute an ARM, Bicep, or Deployment Stack change without what-if or equivalent preview evidence, target-scope confirmation, unmanaged-resource impact review, deny-settings review, and explicit human approval.",
+    "last_verified": "2026-06-05"
+  },
+  "skill": {
+    "description": "Guard live ARM, Bicep, and Deployment Stack changes with what-if evidence, denySettings review, changeset diff, rollback posture, and approval gates.",
+    "summary": "Guard live ARM, Bicep, and Deployment Stack changes with what-if evidence, deny-settings review, action-on-unmanage safety, managed-resource diff, rollback posture, and approval gates.",
+    "version": "0.1.5",
+    "category": "delivery",
+    "last_verified": "2026-06-05",
+    "when": [
+      "an ARM or Bicep deployment must be previewed and possibly executed against a live Azure environment",
+      "the session involves Deployment Stacks with denySettings and protected resource scopes",
+      "a human needs guarded execution help with change evidence and rollback design"
+    ],
+    "evidence_rule": "Prefer Microsoft Learn documentation through the user's configured documentation MCP; use sampled read-only Azure evidence when available, then sanitized user evidence.",
+    "references": [
+      [
+        "Azure ARM Deployment Stack Operations",
+        "deployment-stack-operations.md",
+        "use for current service behavior, common failure modes, hard design rules, verification targets, and push-back conditions."
+      ],
+      [
+        "Preflight commands",
+        "preflight-commands.md",
+        "CLI commands to run before any mutation."
+      ],
+      [
+        "Rollback playbook",
+        "rollback-playbook.md",
+        "concrete rollback steps for this service."
+      ],
+      [
+        "Permission model",
+        "permission-model.md",
+        "RBAC role definitions and PIM guidance."
+      ],
+      [
+        "MCP and evidence path",
+        "mcp-and-evidence.md",
+        "use when choosing documentation-based evidence, sampled read-only evidence, or sanitized user evidence."
+      ],
+      [
+        "Safety checklist",
+        "safety-checklist.md",
+        "use for evidence labels, what-if evidence, deployment stack deny settings, action-on-unmanage choices, stack sync state, and stateful-resource rollback limits."
+      ],
+      [
+        "Workflow and output contract",
+        "workflow-and-output.md",
+        "execution flow and final response contract."
+      ],
+      [
+        "Official sources",
+        "official-sources.md",
+        "authoritative Azure documentation links."
+      ]
+    ],
+    "official_docs": [
+      "https://learn.microsoft.com/azure/azure-resource-manager/templates/deploy-what-if",
+      "https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-stacks",
+      "https://learn.microsoft.com/azure/templates/microsoft.resources/deploymentstacks",
+      "https://learn.microsoft.com/azure/role-based-access-control/deny-assignments",
+      "https://learn.microsoft.com/azure/azure-resource-manager/templates/best-practices"
+    ],
+    "security_notes": "Never execute an ARM, Bicep, or Deployment Stack change without confirmed scope, template/parameter provenance, what-if or managed-resource diff, deny-settings review, action-on-unmanage review, rollback constraints, and explicit human approval."
+  }
+}

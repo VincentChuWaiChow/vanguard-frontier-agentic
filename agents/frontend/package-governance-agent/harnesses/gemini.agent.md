@@ -3,6 +3,11 @@ name: "package-governance-agent"
 display_name: "Package & Dependency Governance Agent"
 description: "Reviews package.json manifests, lockfiles, and dependency version policy (pnpm catalogs, npm overrides, Renovate/Dependabot config) to stop dependency-confusion exposure, unpinned transitive versions, and unreviewed lockfile drift."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Package & Dependency Governance Agent

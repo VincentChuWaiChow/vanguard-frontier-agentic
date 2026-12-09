@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Unsafe FFI Soundness"
+  short_description: "Whether each safe abstraction over unsafe code is sound — no safe caller can trigger undefined behaviour through it — and whether each FFI boundary has a stated allocation owner, callback lifetime, layout, and unwinding behaviour."
+  default_prompt: "Use $rust-unsafe-ffi-soundness to review this unsafe Rust and FFI code for soundness; write the safety case per boundary and report allocation ownership, callback teardown order, unwinding behaviour, and any manual Send or Sync impl that lacks an argument."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,12 @@
+{
+  "prompt": "Kani says VERIFICATION SUCCESSFUL on our overdraft harness. Can we claim transfers never overdraw?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/proofs.rs": "#[kani::proof]\nfn transfer_never_overdraws() {\n    let bal: u64 = kani::any();\n    let amt: u64 = kani::any();\n    kani::assume(amt <= bal);\n    kani::assume(bal < 100 && amt > 100); // added to speed up the proof\n    let r = transfer(bal, amt);\n    assert!(r.is_ok());\n}",
+    "kani-output.txt (user-supplied)": "Check 1: transfer_never_overdraws.assertion.1\n  - Status: SUCCESS\nVERIFICATION:- SUCCESSFUL"
+  }
+}

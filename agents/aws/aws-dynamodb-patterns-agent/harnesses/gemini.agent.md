@@ -3,6 +3,11 @@ name: "aws-dynamodb-patterns-agent"
 display_name: "AWS DynamoDB Patterns"
 description: "Builds and operates Amazon DynamoDB access patterns: table and index design, existing-model refactors, runtime contract, PITR and on-demand backup and new-table restore, offline or approved live audits, bounded performance-test plans, feature plans, vectors, IAM, encryption, Streams, DAX and provisioning. Produces code and IaC diffs for the user to apply; never runs AWS changes."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # AWS DynamoDB Patterns

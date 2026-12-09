@@ -1,0 +1,7 @@
+{
+  "name": "020-parallel-spawn-unsafe-send",
+  "task": "To make tokio::spawn compile we added unsafe impl Send for the raw pointer in our FFI connection handle, wrapped the call in a timeout and await its JoinHandle.",
+  "tags": [
+    "parallel"
+  ]
+}

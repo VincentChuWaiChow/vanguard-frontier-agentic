@@ -1,0 +1,28 @@
+{
+  "id": "rust-async-concurrency",
+  "name": "rust-async-concurrency",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Static review of async and concurrent Rust execution mechanics: task and JoinHandle ownership, cancellation versus observed completion, timeouts, durable-effect boundaries under cancellation, locks across awaits, permits and queue bounds, blocking and CPU work on async runtimes, backpressure, and shutdown. Reads source, Cargo.lock, and runtime configuration only.",
+  "source_type": "original",
+  "official_docs": [
+    "https://docs.rs/tokio/latest/tokio/task/struct.JoinHandle.html",
+    "https://docs.rs/tokio/latest/tokio/time/fn.timeout.html",
+    "https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html",
+    "https://docs.rs/tokio/latest/tokio/sync/struct.Semaphore.html",
+    "https://doc.rust-lang.org/nomicon/races.html"
+  ],
+  "security_notes": "Static review only: reads Rust source, Cargo.lock and runtime configuration; never builds, runs, or load-tests the code (compilation executes build scripts and proc macros) and never contacts a live system. Tokio facts are verified against docs.rs latest and are labelled for re-check against the locked Tokio version. Never requests credentials or customer data.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-async-concurrency",
+  "author": "github: VincentChuWaiChow"
+}

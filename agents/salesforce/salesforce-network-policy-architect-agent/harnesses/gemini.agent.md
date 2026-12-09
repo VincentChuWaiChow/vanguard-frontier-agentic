@@ -1,6 +1,11 @@
 ---
 name: "salesforce-network-policy-architect-agent"
 description: "Reviews Salesforce org-level network security policies, IP allowlisting controls, session settings, and CSP Trusted Sites configuration for security gaps."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Salesforce Network Policy Architect Agent

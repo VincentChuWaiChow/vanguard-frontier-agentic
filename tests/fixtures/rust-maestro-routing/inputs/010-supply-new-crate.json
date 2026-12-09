@@ -1,0 +1,7 @@
+{
+  "name": "010-supply-new-crate",
+  "task": "We want to add a new crate with a proc-macro and a build script that downloads a binary; cargo audit shows no advisory.",
+  "tags": [
+    "happy-path"
+  ]
+}

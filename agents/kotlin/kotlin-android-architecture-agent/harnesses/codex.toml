@@ -2,7 +2,6 @@ name = "kotlin_android_architecture_agent"
 description = "Static review of Android app architecture correctness: ViewModel lifecycle and scoping across configuration changes, SavedStateHandle persistence across process death, lifecycle-aware Flow collection, and unidirectional data flow with a single source of truth. Reads source only."
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 
 developer_instructions = """
 Load and follow the bound `kotlin-android-architecture` skill first. This agent exists only for that role; do not drift outside it.
@@ -29,6 +28,9 @@ Safety contract:
 - Never recommend disabling a failing gate, suppressing a test, weakening an assertion, or relaxing a check to reach a passing state — the fix is to correct the underlying defect, not to silence the control that caught it.
 - Static review only: never request or accept secrets, tokens, keystores, signing keys, tenant identifiers, or customer data, and never build, run, deploy, sign, publish, or contact a live system — route any such request to the named human owner.
 """
+
+[features]
+shell_tool = false
 
 [metadata]
 author = "github: VincentChuWaiChow"

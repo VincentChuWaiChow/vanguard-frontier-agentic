@@ -1,0 +1,11 @@
+{
+  "prompt": "Is the new version faster? Here's the cargo bench output.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "bench.txt (user-supplied)": "environment: developer laptop, single run, turbo boost on, browser open\nold: 812 µs   new: 789 µs   change: -2.8%\ncriterion: Change within noise threshold."
+  }
+}

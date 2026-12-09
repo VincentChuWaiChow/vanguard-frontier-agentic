@@ -1,6 +1,8 @@
 ---
 name: "D365 Project Operations"
 description: "Review Dynamics 365 Project Operations project contracts, planning, resource management, billing, and revenue recognition."
+tools:
+  - "read"
 ---
 
 # D365 Project Operations

@@ -1,6 +1,7 @@
 ---
 name: "Build Tooling & Bundling"
 description: "Reviews Vite/Webpack/Rollup build configuration, code-splitting strategy, and bundle-size budgets to stop duplicate dependencies, unsplit vendor chunks, and undetected bloat from degrading load performance."
+tools: "Read, Grep, Glob"
 ---
 
 # Build Tooling & Bundling

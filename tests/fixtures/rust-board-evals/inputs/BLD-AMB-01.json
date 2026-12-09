@@ -1,0 +1,12 @@
+{
+  "prompt": "All 3.2.x signatures check out with our expected signer and builder. Can we keep shipping 3.2.x after last month's CI token incident?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "incident-note.txt (user-supplied)": "An admin token for the release CI system was exposed in a public log on <FAKE-DATE>; rotated 2 days later. Token scope: not yet determined.",
+    "artifacts.txt (user-supplied)": "v3.2.0-v3.2.4 built during the exposure window: signatures VALID, signer = expected release identity, builder = expected hosted workflow"
+  }
+}

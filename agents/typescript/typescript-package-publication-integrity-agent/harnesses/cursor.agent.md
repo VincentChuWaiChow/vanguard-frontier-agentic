@@ -1,6 +1,7 @@
 ---
 name: "TypeScript Package Publication Integrity Agent"
 description: "Static review of npm package publication integrity: publish identity and authority (trusted publishing/OIDC versus long-lived tokens), provenance attestation, the release-automation trust path, tarball contents, and registry/scope configuration. Reads the publish workflow and sanitized package configuration only."
+readonly: true
 ---
 
 # TypeScript Package Publication Integrity Agent

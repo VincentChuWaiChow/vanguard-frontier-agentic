@@ -38,3 +38,6 @@ Escalation triggers: no traffic or billing data is available at all; a proposed 
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

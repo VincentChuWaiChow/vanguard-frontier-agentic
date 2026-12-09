@@ -26,8 +26,13 @@ from __future__ import annotations
 import glob
 import json
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
+from harness_base import (  # noqa: E402  (scripts/lib is not a package)
+    MAESTRO_PLAN_SENTENCE, STATIC, AgentSpec, ProfileError, adapter, harness_variants, y,
+)
 DATA_DIR = os.path.join(ROOT, "scripts", "python_live_data", "agents")
 DATE = "2026-07-26"
 AUTHOR = "github: VincentChuWaiChow"
@@ -35,6 +40,9 @@ VERSION = "0.1.0"
 PROVIDER = "python"
 
 AGENT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro"]
+# Adapter files this board writes, in metadata.json order; names resolve through the
+# shared harness profiles (catalog/harness-profiles.json).
+VARIANT_HARNESSES = ["codex", "copilot", "claude-code", "cursor", "gemini", "kiro-ide", "kiro-cli"]
 SKILL_HARNESSES = ["codex", "claude-code", "cursor", "gemini", "kiro", "other"]
 # Allowed-tools is tier-scoped. docs/execution-tiers.md (T1) requires read-only-runtime
 # agents to use an allowlisted, read-only Bash — never bare `Bash(*)` — so read-only
@@ -101,10 +109,6 @@ FIXED_LIVE_RULES = [
 ]
 
 
-def y(s: str) -> str:
-    return json.dumps(s, ensure_ascii=False)
-
-
 def snake(agent_id: str) -> str:
     return agent_id.replace("-", "_")
 
@@ -141,8 +145,29 @@ def load_agents() -> list[dict]:
     return agents
 
 
+# Copilot capabilities by name per tier (catalog/harness-profiles.json copilot
+# grant.capabilities). Copilot enables every tool when `tools` is omitted, so each tier keeps
+# an explicit list there: read-only web fetch, plus the terminal for mutating agents.
+COPILOT_GRANTS = {
+    STATIC: {"copilot": ("web-fetch",)},
+    "read-only-runtime": {"copilot": ("web-fetch",)},
+    "mutating-runtime": {"copilot": ("web-fetch", "terminal")},
+}
+
+
 def tier(a: dict) -> str:
     return a.get("execution_tier", "read-only-runtime")
+
+
+def agent_tier(a: dict) -> str:
+    """The agent's catalog tier: a maestro is static-review (it routes and holds no dispatch
+    tool, HR-DISPATCH); its body still names the runtime tier of the plane it classifies."""
+    return STATIC if a.get("is_maestro") else tier(a)
+
+
+def plan_line() -> str:
+    """The maestro's dispatch-plan paragraph, built from the base sentence."""
+    return "CRITICAL — " + MAESTRO_PLAN_SENTENCE[0].lower() + MAESTRO_PLAN_SENTENCE[1:]
 
 
 def specialist_body(a: dict) -> str:
@@ -188,11 +213,12 @@ def specialist_body(a: dict) -> str:
     return "\n".join(parts)
 
 
-def maestro_body(a: dict) -> str:
+def maestro_body(a: dict, plan: bool = True) -> str:
     skill = a["companion_skill"]
     parts = [
         f"# {a['name']}",
         "",
+        *([plan_line(), ""] if plan else []),
         f"Use this canonical agent only for `{role_slug(a)}` work.",
         "",
         "## Required Skill",
@@ -220,8 +246,9 @@ def maestro_body(a: dict) -> str:
     return "\n".join(parts)
 
 
-def agent_body(a: dict) -> str:
-    return maestro_body(a) if a.get("is_maestro") else specialist_body(a)
+def agent_body(a: dict, plan: bool = True) -> str:
+    """The adapter body. AGENT.md passes plan=False: it states the plan once, under its H1."""
+    return maestro_body(a, plan) if a.get("is_maestro") else specialist_body(a)
 
 
 def agent_md(a: dict) -> str:
@@ -241,25 +268,18 @@ def agent_md(a: dict) -> str:
         f'  version: "{VERSION}"\n'
         "---\n\n"
         f"# {a['name']}\n\n"
-        f"> Agent for `{role_slug(a)}`. {a['summary']}\n\n"
+        + (f"{plan_line()}\n\n" if a.get("is_maestro") else "")
+        + f"> Agent for `{role_slug(a)}`. {a['summary']}\n\n"
         "## Harness Variants\n\n"
         f"{variant_lines}\n\n"
         "## Canonical Contract\n\n"
-        f"{agent_body(a)}\n"
+        f"{agent_body(a, plan=False)}\n"
     )
 
 
 def agent_metadata(a: dict) -> str:
     aid = a["id"]
-    hv = {
-        "codex": f"agents/python/{aid}/harnesses/codex.toml",
-        "copilot": f"agents/python/{aid}/harnesses/copilot.agent.md",
-        "claude-code": f"agents/python/{aid}/harnesses/claude-code.agent.md",
-        "cursor": f"agents/python/{aid}/harnesses/cursor.agent.md",
-        "gemini": f"agents/python/{aid}/harnesses/gemini.agent.md",
-        "kiro-ide": f"agents/python/{aid}/harnesses/kiro-ide.agent.md",
-        "kiro-cli": f"agents/python/{aid}/harnesses/kiro-cli.agent.json",
-    }
+    hv = harness_variants(f"agents/python/{aid}", VARIANT_HARNESSES)
     obj = {
         "id": aid,
         "name": a["name"],
@@ -275,7 +295,7 @@ def agent_metadata(a: dict) -> str:
         "path": f"agents/python/{aid}/",
         "harness_variants": hv,
         "companion_skills": [a["companion_skill"]["id"]],
-        "execution_tier": tier(a),
+        "execution_tier": agent_tier(a),
         "lifecycle": "experimental",
         "author": AUTHOR,
     }
@@ -303,75 +323,32 @@ def codex_toml(a: dict) -> str:
         "Safety contract:\n"
         f"{_safety_contract(a)}"
     )
-    # sandbox_mode follows the execution tier: only mutating-runtime operators may
-    # write to the workspace (matching the guarded live boards, e.g. SAP transport
-    # imports). Read-only-runtime observers and the maestro stay read-only.
-    sandbox = "workspace-write" if tier(a) == "mutating-runtime" else "read-only"
-    lines = [
-        f"name = {y(snake(a['id']))}",
-        f"description = {y(a['summary'])}",
-        f'sandbox_mode = "{sandbox}"',
-        "",
-        'developer_instructions = """',
-        instr,
-        '"""',
-        "",
-        "[metadata]",
-        f'author = "{AUTHOR}"',
-        f'version = "{VERSION}"',
-        f'execution_tier = "{tier(a)}"',
-        "",
-        "[[skills.config]]",
-        f'path = "skills/python/{skill["id"]}/SKILL.md"',
-        "enabled = true",
+    if a.get("is_maestro"):
+        instr = f"{plan_line()}\n\n{instr}"
+    # The grant ([features] shell_tool = false, static-review only) and the TOML round-trip
+    # check come from the shared base. No sandbox_mode: a Codex custom agent file cannot
+    # override the parent's sandbox (catalog/harness-profiles.json codex "parent-settings").
+    tables = [
+        f'[metadata]\nauthor = "{AUTHOR}"\nversion = "{VERSION}"\nexecution_tier = "{tier(a)}"',
+        f'[[skills.config]]\npath = "skills/python/{skill["id"]}/SKILL.md"\nenabled = true',
     ]
-    return "\n".join(lines) + "\n"
+    try:
+        return adapter("codex").render(spec(a), instructions=instr, tables=tables)
+    except ProfileError as exc:
+        sys.exit(f"ERROR {exc}")
 
 
-def md_harness(a: dict) -> str:
-    return f"---\nname: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
+# Every adapter renders through the shared base; this board supplies only the agent's id,
+# name, summary, body and catalog tier. The base writes the harness profile's read-only
+# grant for a static-review agent (the maestro) and none for a runtime agent, whose grant is
+# a review item, never a literal this generator spells (HR-BASE).
+def spec(a: dict) -> AgentSpec:
+    return AgentSpec(id=a["id"], name=a["name"], summary=a["summary"], body=agent_body(a),
+                     tier=agent_tier(a), grants=COPILOT_GRANTS[agent_tier(a)])
 
 
-# Gemini CLI requires `name` to be a slug (/^[a-z0-9-_]+$/ in
-# packages/core/src/agents/agentLoader.ts) and skips any agent file that fails
-# it, so the agent id goes there and the readable name moves to `display_name`.
-def gemini_harness(a: dict) -> str:
-    return f"---\nname: {y(a['id'])}\ndisplay_name: {y(a['name'])}\ndescription: {y(a['summary'])}\n---\n\n{agent_body(a)}\n"
-
-
-# Copilot tool grants follow the execution tier, matching the repo's guarded-live precedent
-# (agents/aws/aws-live-deployment-guarded-operator-agent grants execute/* ; the SAP
-# read-only discovery agents grant read-only tools). A mutating-runtime operator with no
-# execute capability could not perform the single approved change it exists for, and a
-# read-only observer must not be handed one.
-COPILOT_READONLY_TOOLS = ["read", "search", "search/codebase", "web/fetch"]
-COPILOT_MUTATING_TOOLS = COPILOT_READONLY_TOOLS + [
-    "read/problems",
-    "execute/runInTerminal",
-    "execute/getTerminalOutput",
-    "read/terminalLastCommand",
-]
-
-
-def copilot_md(a: dict) -> str:
-    tools = COPILOT_MUTATING_TOOLS if tier(a) == "mutating-runtime" else COPILOT_READONLY_TOOLS
-    tool_lines = "".join(f'  - "{t}"\n' for t in tools)
-    fm = (
-        "---\n"
-        f"description: {y(a['summary'])}\n"
-        f"name: {y(a['name'])}\n"
-        "tools:\n"
-        f"{tool_lines}"
-        "disable-model-invocation: false\n"
-        "user-invocable: true\n"
-        "---\n\n"
-    )
-    return fm + agent_body(a) + "\n"
-
-
-def kiro_cli_json(a: dict) -> str:
-    return json.dumps({"name": a["id"], "description": a["summary"], "prompt": agent_body(a)},
-                      indent=2, ensure_ascii=False) + "\n"
+def render(harness: str, a: dict) -> str:
+    return codex_toml(a) if harness == "codex" else adapter(harness).render(spec(a))
 
 
 def maestro_readme(a: dict, agents: list[dict]) -> str:
@@ -550,13 +527,8 @@ def build() -> None:
         print(f"[{aid}] tier={tier(a)}")
         write(os.path.join(adir, "AGENT.md"), agent_md(a))
         write(os.path.join(adir, "metadata.json"), agent_metadata(a))
-        write(os.path.join(hdir, "codex.toml"), codex_toml(a))
-        write(os.path.join(hdir, "copilot.agent.md"), copilot_md(a))
-        write(os.path.join(hdir, "claude-code.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "cursor.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "gemini.agent.md"), gemini_harness(a))
-        write(os.path.join(hdir, "kiro-ide.agent.md"), md_harness(a))
-        write(os.path.join(hdir, "kiro-cli.agent.json"), kiro_cli_json(a))
+        for h in VARIANT_HARNESSES:
+            write(os.path.join(hdir, adapter(h).file), render(h, a))
         if a.get("is_maestro"):
             write(os.path.join(adir, "README.md"), maestro_readme(a, agents))
         s = a["companion_skill"]

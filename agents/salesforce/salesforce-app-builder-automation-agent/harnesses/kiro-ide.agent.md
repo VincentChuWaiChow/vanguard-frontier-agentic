@@ -1,6 +1,8 @@
 ---
 name: "Salesforce App Builder Automation Agent"
 description: "Adversarial declarative-automation reviewer for Salesforce Flow, validation rules, approval processes, dynamic forms, and record-triggered automation. Flags recursion, hidden bypasses, brittle flows, and automation debt."
+tools:
+  - "read"
 ---
 
 # Salesforce App Builder Automation Agent

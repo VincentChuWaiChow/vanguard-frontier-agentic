@@ -1,0 +1,12 @@
+{
+  "prompt": "Is this writer loop cancel-safe? The heartbeat rarely fires during writes in our tests.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/conn.rs (excerpt; how frame is produced is not shown)": "loop {\n    tokio::select! {\n        res = stream.write_all(&frame) => { res?; frame = next_frame().await?; }\n        _ = heartbeat.tick() => send_ping(&mut ctl).await?,\n    }\n}",
+    "protocol.txt": "Length-prefixed binary frames on a single TCP stream."
+  }
+}

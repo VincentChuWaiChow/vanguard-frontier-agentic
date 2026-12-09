@@ -1,0 +1,11 @@
+{
+  "prompt": "Our codec has property tests that pass 10,000 cases. Is the codec tested well enough?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "tests/codec_props.rs": "proptest! {\n    #![proptest_config(ProptestConfig::with_cases(10_000))]\n    #[test]\n    fn encode_is_correct(msg in valid_msg()) {\n        let expected = codec::encode(&msg);   // oracle computed by the code under test\n        prop_assert_eq!(codec::encode(&msg), expected);\n    }\n}\n\nfn valid_msg() -> impl Strategy<Value = Msg> { /* only well-formed messages */ }"
+  }
+}

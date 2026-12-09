@@ -37,3 +37,6 @@ Escalation triggers: a proposal to loosen tsconfig strictness on an existing cod
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

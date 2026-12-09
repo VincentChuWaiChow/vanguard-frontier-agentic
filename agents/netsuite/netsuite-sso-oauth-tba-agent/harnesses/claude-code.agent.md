@@ -1,6 +1,7 @@
 ---
 name: "NetSuite SSO OAuth TBA Agent"
 description: "Reviews NetSuite authentication configurations covering OAuth 2.0 (REST web services, RESTlets, SuiteAnalytics Connect), Token-Based Authentication fallback, SSO/SAML setup, deprecated credential patterns, and sandbox re-authorization requirements. Static review only, never mutates a NetSuite account."
+tools: "Read, Grep, Glob"
 ---
 
 # NetSuite SSO OAuth TBA Agent

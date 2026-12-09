@@ -1,0 +1,13 @@
+{
+  "prompt": "We bumped the bundled zstd C sources and tweaked build.rs flags, but Cargo.lock didn't change, so the build is still reproducible. Right?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "PR summary": "vendor/zstd/*.c updated 1.5.5 -> 1.5.6; build.rs: cc::Build::new().flag(\"-O3\").flag(\"-march=native\")",
+    "Cargo.lock diff": "(no changes)",
+    "claim": "Lockfile unchanged, so the build is reproducible and nothing in the supply graph changed."
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "$schema": "../schemas/harness-profiles.schema.json",
+  "version": 1,
+  "base": {
+    "missing_skill_sentence": "If that skill is not installed in this workspace (some harness exports ship the agent without its companion skill), say so and stop: never substitute a review from memory.",
+    "maestro_plan_sentence": "Return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.",
+    "forbidden_keys": [
+      "hooks",
+      "mcpServers"
+    ]
+  },
+  "harnesses": {
+    "claude-code": {
+      "adapter": {"file": "claude-code.agent.md", "format": "markdown", "variant_keys": ["claude-code"], "export_dir": ".claude/agents", "export_ext": ".md"},
+      "grant": {"check": "tool_list", "field": "tools", "style": "csv", "read_only_allowlist": ["Read", "Grep", "Glob", "WebFetch", "WebSearch"], "static_review": ["Read", "Grep", "Glob"]},
+      "dispatch_tools": ["Agent", "Task"],
+      "forbidden_keys": ["permissionMode", "memory", "mcp-servers"],
+      "skill_export": {"status": "shipped", "dir": ".claude/skills"},
+      "facts": [
+        {"id": "omitted-grant", "status": "documented", "claim": "An omitted tools field inherits every tool available to subagents, Bash included.", "source": "https://code.claude.com/docs/en/sub-agents"},
+        {"id": "memory-adds-tools", "status": "documented", "claim": "With memory set, the subagent also gets Read, Write and Edit, even when an explicit tools list leaves them out.", "source": "https://code.claude.com/docs/en/tools-reference"},
+        {"id": "plugin-ignored-keys", "status": "documented", "claim": "Plugin installs ignore hooks, mcpServers and permissionMode; agents in .claude/agents/ honour them.", "source": "https://code.claude.com/docs/en/plugins/components"},
+        {"id": "nesting-default", "status": "documented", "claim": "A subagent can spawn subagents of its own, up to three layers below the main conversation, by default.", "source": "https://code.claude.com/docs/en/sub-agents"},
+        {"id": "agent-type-list", "status": "documented", "claim": "Agent(agent_type) narrows spawning only under claude --agent; in a subagent definition the type list is ignored.", "source": "https://code.claude.com/docs/en/sub-agents"},
+        {"id": "copilot-cli-loads", "status": "documented", "claim": "Copilot CLI looks for a legacy plugin manifest at .plugin/plugin.json, plugin.json, .github/plugin/plugin.json and then .claude-plugin/plugin.json. This repository ships only the last, so its Copilot CLI marketplace install loads these adapters, and Copilot's own mcp-servers field would configure MCP servers there.", "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference"}
+      ]
+    },
+    "gemini": {
+      "adapter": {"file": "gemini.agent.md", "format": "markdown", "variant_keys": ["gemini"], "export_dir": ".gemini/agents", "export_ext": ".md"},
+      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read_file", "grep_search", "glob", "list_directory"], "static_review": ["read_file", "grep_search", "glob", "list_directory"]},
+      "forbidden_keys": ["mcp_servers"],
+      "skill_export": {"status": "shipped", "dir": ".gemini/skills"},
+      "facts": [
+        {"id": "omitted-grant", "status": "documented", "claim": "If tools is omitted, the subagent inherits all tools from the parent session, run_shell_command included.", "source": "https://geminicli.com/docs/core/subagents/"},
+        {"id": "read-tool-kinds", "status": "documented", "claim": "read_file, grep_search, glob and list_directory have kind Read or Search; google_web_search and web_fetch exist but are not allowlisted yet.", "source": "https://geminicli.com/docs/reference/tools/"},
+        {"id": "mcp-field-spelling", "status": "observed", "claim": "The docs name the inline-MCP field mcpServers; the loader's strict schema (packages/core/src/agents/agentLoader.ts on main) reads mcp_servers.", "source": "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/agents/agentLoader.ts", "read_on": "2026-12-09"},
+        {"id": "hooks-not-a-field", "status": "house-rule", "claim": "hooks is not a documented subagent field; it is rejected as defence in depth.", "source": "https://geminicli.com/docs/core/subagents/"},
+        {"id": "antigravity", "status": "unverified", "claim": "These rules have not been checked against Antigravity CLI, which replaced Gemini CLI for free and Google AI Pro / Ultra users on 2026-06-18.", "source": "https://github.com/google-gemini/gemini-cli/blob/main/README.md"}
+      ]
+    },
+    "cursor": {
+      "adapter": {"file": "cursor.agent.md", "format": "markdown", "variant_keys": ["cursor"], "export_dir": ".cursor/agents", "export_ext": ".md"},
+      "grant": {"check": "bool_true", "field": "readonly"},
+      "skill_export": {"status": "shipped", "dir": ".cursor/skills"},
+      "facts": [
+        {"id": "readonly-default", "status": "documented", "claim": "readonly defaults to false; true restricts file edits and state-changing shell commands.", "source": "https://cursor.com/docs/subagents"},
+        {"id": "tool-inheritance", "status": "documented", "claim": "Subagents inherit all tools from the parent, including MCP tools; the docs do not say readonly removes MCP tools.", "source": "https://cursor.com/docs/subagents"},
+        {"id": "base-forbidden-keys", "status": "house-rule", "claim": "hooks and mcpServers are not documented Cursor subagent fields; static-review adapters inherit the base ban on them as defence in depth, since subagents already inherit every parent MCP tool.", "source": "https://cursor.com/docs/subagents"},
+        {"id": "native-skills", "status": "documented", "claim": "Cursor loads SKILL.md folders from .cursor/skills/ and .agents/skills/, and also from .claude/skills/ and .codex/skills/.", "source": "https://cursor.com/docs/skills"},
+        {"id": "subagent-skill-discovery", "status": "unverified", "claim": "Whether a Cursor custom subagent discovers skills on its own; exported agents keep an explicit read instruction, which the exporter points at .cursor/skills/<name>/SKILL.md.", "source": "https://cursor.com/docs/skills"},
+        {"id": "unknown-skill-keys", "status": "unverified", "claim": "How Cursor treats `SKILL.md` frontmatter keys outside its documented set, such as `allowed-tools`.", "source": "https://cursor.com/docs/skills"}
+      ]
+    },
+    "kiro-ide": {
+      "adapter": {"file": "kiro-ide.agent.md", "format": "markdown", "variant_keys": ["kiro-ide"], "export_dir": ".kiro/agents", "export_ext": ".md"},
+      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "web"], "static_review": ["read"]},
+      "forbidden_keys": ["toolAliases"],
+      "forbidden_unless_false": ["includeMcpJson", "includePowers"],
+      "skill_export": {"status": "shipped", "dir": ".kiro/skills", "resource_scheme": "skill"},
+      "facts": [
+        {"id": "tools-field", "status": "documented", "claim": "tools lists all tools that the agent can potentially use; JSON and Markdown agent files support identical fields.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
+        {"id": "include-switches", "status": "documented", "claim": "includeMcpJson: true gives access to all MCP servers in the global and local configurations; includePowers auto-includes installed powers.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
+        {"id": "native-skills", "status": "documented", "claim": "Kiro loads Agent Skills from .kiro/skills/; custom agents load them only when listed in resources as skill:// URIs.", "source": "https://kiro.dev/docs/skills/"},
+        {"id": "skill-resources", "status": "documented", "claim": "resources takes skill:// URIs as a specific path or a glob, relative or absolute (skill://.kiro/skills/**/SKILL.md); only name and description load at startup, the rest on demand. Markdown frontmatter carries the same resources field as JSON.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
+        {"id": "omitted-grant", "status": "unverified", "claim": "What an omitted `tools` field grants; the documentation does not say, so the grant is always explicit.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
+        {"id": "markdown-parity-live", "status": "unverified", "claim": "That a live Kiro IDE install honours `tools` in Markdown frontmatter as documented.", "source": "https://kiro.dev/docs/custom-agents/"},
+        {"id": "unknown-skill-keys", "status": "unverified", "claim": "How Kiro treats `SKILL.md` frontmatter keys outside its documented set, such as `allowed-tools`, and skill descriptions over its 1024-character limit.", "source": "https://kiro.dev/docs/skills/"},
+        {"id": "duplicate-agent-files", "status": "unverified", "claim": "How Kiro resolves an agent defined twice when `--platform kiro` writes both `<id>.md` and `<id>.json` into `.kiro/agents/`.", "source": "https://kiro.dev/docs/custom-agents/"}
+      ]
+    },
+    "kiro-cli": {
+      "adapter": {"file": "kiro-cli.agent.json", "format": "json", "variant_keys": ["kiro-cli"], "export_dir": ".kiro/agents", "export_ext": ".json"},
+      "extends": "kiro-ide"
+    },
+    "codex": {
+      "adapter": {"file": "codex.toml", "format": "toml", "variant_keys": ["codex"], "export_dir": ".codex/agents", "export_ext": ".toml"},
+      "grant": {"check": "toml_feature_false", "field": "features.shell_tool"},
+      "forbidden_keys_exempt": true,
+      "skill_export": {"status": "shipped", "dir": ".codex/skills"},
+      "facts": [
+        {"id": "parent-settings", "status": "documented", "claim": "Other session settings, including sandbox_mode, approval_policy, model_provider and mcp_servers, don't override the parent when placed in a custom agent file.", "source": "https://learn.chatgpt.com/docs/agent-configuration/subagents"},
+        {"id": "shell-tool-only", "status": "observed", "claim": "features.shell_tool = false removes the shell tool only: add_shell_tools returns early without Feature::ShellTool, while ApplyPatchHandler is registered whenever the model's apply_patch_tool_type is set. Edits stay possible unless the parent session is read-only. Read through Context7 /openai/codex.", "source": "https://github.com/openai/codex/blob/main/codex-rs/core/src/tools/spec_plan.rs", "read_on": "2026-12-09"},
+        {"id": "metadata-table", "status": "unverified", "claim": "Whether Codex accepts the `[metadata]` table that generated adapters carry.", "source": "https://learn.chatgpt.com/docs/agent-configuration/subagents"},
+        {"id": "relative-skill-path", "status": "unverified", "claim": "Whether a relative `[[skills.config]]` path resolves to the installed skill.", "source": "https://learn.chatgpt.com/docs/agent-configuration/subagents"}
+      ]
+    },
+    "copilot": {
+      "adapter": {"file": "copilot.agent.md", "format": "markdown", "variant_keys": ["copilot"], "export_dir": ".github/agents", "export_ext": ".agent.md"},
+      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "read/problems", "read/terminalLastCommand", "read/terminalSelection", "search", "search/codebase", "web/fetch", "web/githubRepo"], "static_review": ["read", "search", "search/codebase"],
+        "capabilities": {"web-fetch": ["web/fetch"], "github-repo": ["web/githubRepo"], "terminal": ["read/problems", "execute/runInTerminal", "execute/getTerminalOutput", "read/terminalLastCommand"], "terminal-selection": ["read/terminalSelection"]}},
+      "forbidden_keys": ["mcp-servers"],
+      "skill_export": {"status": "shipped", "dir": ".github/skills"},
+      "facts": [
+        {"id": "omitted-grant", "status": "documented", "claim": "Omitting tools, or tools: [\"*\"], enables all available tools, MCP server tools included; an empty list disables all tools.", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"},
+        {"id": "tool-aliases", "status": "documented", "claim": "Tool aliases are case insensitive: execute is also shell, Bash and powershell; edit is also Edit, MultiEdit, Write and NotebookEdit; agent is also custom-agent and Task; web is also WebSearch and WebFetch.", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"},
+        {"id": "mcp-servers-field", "status": "documented", "claim": "The mcp-servers property configures MCP servers whose tools the custom agent can use.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/create-custom-agents"},
+        {"id": "cli-default-tools", "status": "documented", "claim": "In Copilot CLI, strict-tools-list: true limits an agent to the listed tool groups without adding the usual default tools; the page does not list those defaults, so a tools list alone may not be strict in the CLI. Adapters here do not set it yet.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-custom-agents-for-cli"},
+        {"id": "read-only-allowlist", "status": "house-rule", "claim": "The allowlist is the documented read and search aliases plus the VS Code tool names in the read, search and web tool sets that this catalog's static-review agents already use. Each name is matched exactly, so any other alias, any case variant and * fail closed. The web names reach the network, which validate:agent-tool-tiers reports.", "source": "https://github.com/microsoft/vscode-copilot-chat/blob/main/assets/prompts/skills/agent-customization/references/agents.md"},
+        {"id": "capabilities", "status": "house-rule", "claim": "Named tool groups a board asks for by name. web-fetch, github-repo and terminal-selection are read-only (inside the allowlist); terminal is not, so only a runtime agent may ask for it. The names are the ones this catalog's generated Copilot adapters already shipped, kept so that moving a generator onto the base keeps each agent's explicit list: an omitted list enables every tool (omitted-grant).", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"}
+      ]
+    }
+  }
+}

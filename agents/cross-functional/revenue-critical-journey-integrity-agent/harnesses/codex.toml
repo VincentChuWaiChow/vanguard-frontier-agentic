@@ -35,3 +35,6 @@ Escalation triggers: any money-moving request with no idempotency where client/g
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

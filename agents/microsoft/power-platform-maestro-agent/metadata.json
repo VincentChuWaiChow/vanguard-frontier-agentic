@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "power-platform-maestro-agent",
   "name": "Power Platform Maestro",
   "type": "agent",
