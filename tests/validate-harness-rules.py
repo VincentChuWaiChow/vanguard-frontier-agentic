@@ -21,9 +21,15 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
   HR-DISPATCH  A maestro (``*-maestro-agent``) holds no dispatch tool, whatever its tier:
                it returns a dispatch plan and the caller dispatches (ADR 0006, D-2). On
                Claude Code that means an explicit ``tools`` without ``Agent``/``Task``.
+               A maestro is ``static-review``: it classifies from the task and the artifacts
+               it is given, so HR-GRANT holds it to the read-only grant everywhere. Its
+               AGENT.md and every adapter body also carry the base's dispatch-plan
+               sentence, so no maestro reads as if it dispatched itself. Neither part is
+               ever baselined.
   HR-SKILL     An agent with a companion skill carries the full fail-closed sentence in the
-               body of every shipped adapter whose export ships no skills (Cursor, Kiro IDE,
-               Kiro CLI): scripts/export-marketplace-agents.mjs skips skills there.
+               body of every shipped adapter whose harness profile does not ship skills
+               (none today: scripts/export-marketplace-agents.mjs bundles them for every
+               platform unless --no-skills).
   HR-PARSE     Every shipped adapter parses with the parser its harness uses (YAML with
                1.2 core booleans and no duplicate keys, TOML, JSON), is UTF-8 without a
                BOM, and is the file metadata.json ``harness_variants`` names. These are
@@ -119,6 +125,9 @@ except ValueError as exc:  # ProfileError, raised while the profiles load at imp
 # skill is not exported (Cursor, Kiro), matched whole (whitespace-normalised) in the
 # adapter body, never in frontmatter or an HTML comment.
 MISSING_SKILL_SENTENCE = BASE["missing_skill_sentence"]
+# The sentence every maestro's AGENT.md and adapter bodies carry (HR-DISPATCH), matched
+# whitespace-normalised and case-insensitively, so it may open a list item mid-sentence.
+MAESTRO_PLAN_SENTENCE = BASE["maestro_plan_sentence"]
 PROFILE_BY_FILE = by_file()
 NO_SKILL_EXPORT = tuple(f for f, p in PROFILE_BY_FILE.items()
                         if p["skill_export"]["status"] == "not-implemented")
@@ -659,6 +668,12 @@ def dispatch_problems(data: dict) -> list[str]:
                    if t.split("(")[0].strip() in CLAUDE_DISPATCH})
 
 
+def carries_plan_sentence(fname: str, body: str) -> bool:
+    if fname.endswith(".md"):
+        body = re.sub(r"<!--.*?-->", " ", body, flags=re.S)
+    return " ".join(MAESTRO_PLAN_SENTENCE.split()).casefold() in " ".join(body.split()).casefold()
+
+
 def carries_missing_skill_sentence(fname: str, body: str) -> bool:
     if fname.endswith(".md"):
         body = re.sub(r"<!--.*?-->", " ", body, flags=re.S)
@@ -770,6 +785,21 @@ def collect(repo: Path = REPO) -> dict:
             probs = dispatch_problems(adapters["claude-code.agent.md"][0])
             if probs:
                 found["maestro_dispatch"][agent_id] = probs
+        if maestro and tier != STATIC:
+            errors.append(f"HR-DISPATCH {rel_dir}/metadata.json: execution_tier is "
+                          f"{tier!r}; a maestro is {STATIC!r}")
+        if maestro:
+            bodies = {f: body for f, (_data, body) in adapters.items()}
+            if (adir / "AGENT.md").is_file():
+                try:
+                    bodies["AGENT.md"] = read_text(adir / "AGENT.md")
+                except ParseError as exc:
+                    errors.append(f"HR-PARSE {rel_dir}/AGENT.md: {exc}")
+            for f, body in sorted(bodies.items()):
+                if not carries_plan_sentence(f, body):
+                    errors.append(f"HR-DISPATCH {rel_dir}/{f}: carries no dispatch-plan "
+                                  "sentence (base maestro_plan_sentence); a maestro returns "
+                                  "a plan, the caller dispatches")
         if paired:
             bad_files = [f for f in NO_SKILL_EXPORT if f in adapters
                          and not carries_missing_skill_sentence(f, adapters[f][1])]

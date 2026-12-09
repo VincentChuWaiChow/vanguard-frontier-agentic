@@ -1,6 +1,8 @@
 ---
 name: "D365 Security & SoD Governance"
 description: "Review Dynamics 365 Finance & Operations security role design, duty assignments, SoD conflict rules, user-role assignment compliance, and privileged access audit evidence."
+tools:
+  - "read"
 ---
 
 # D365 Security & SoD Governance

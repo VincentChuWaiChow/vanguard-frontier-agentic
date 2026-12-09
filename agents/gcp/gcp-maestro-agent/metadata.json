@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "gcp-maestro-agent",
   "name": "GCP Maestro",
   "version": "0.1.0",

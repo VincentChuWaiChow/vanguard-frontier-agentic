@@ -38,3 +38,6 @@ Escalation triggers: a route-guard review finds authorization enforced client-si
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

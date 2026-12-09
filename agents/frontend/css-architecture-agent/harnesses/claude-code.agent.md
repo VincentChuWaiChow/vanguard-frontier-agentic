@@ -1,6 +1,7 @@
 ---
 name: "CSS Architecture & Design Systems"
 description: "Reviews CSS specificity, cascade-layer strategy, custom-property/design-token architecture, and responsive/container-query patterns for maintainability and design-system consistency, preventing specificity wars and token drift across large component libraries."
+tools: "Read, Grep, Glob"
 ---
 
 # CSS Architecture & Design Systems

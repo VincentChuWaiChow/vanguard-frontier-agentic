@@ -39,3 +39,6 @@ Escalation triggers: a critical path (payment, auth, data deletion) has zero E2E
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

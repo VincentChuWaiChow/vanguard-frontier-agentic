@@ -2,6 +2,11 @@
 name: "kyverno-policy-lifecycle-agent"
 display_name: "Kyverno Policy Lifecycle"
 description: "Review Kyverno MutatingPolicy, GeneratingPolicy and DeletingPolicy behavior against Argo CD or Flux desired state from supplied manifests, rendered output and object state. Use for mutate-existing, generateExisting, synchronization, orphaned or deleted downstream resources, scheduled deletion, controller RBAC, reconciler conflicts and rollback claims. Not for whether a validation rule expresses the control or for exception approval."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Kyverno Policy Lifecycle Agent

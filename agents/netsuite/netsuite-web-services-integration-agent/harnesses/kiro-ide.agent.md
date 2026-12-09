@@ -1,6 +1,8 @@
 ---
 name: "NetSuite Web Services Integration Agent"
 description: "Reviews SuiteTalk REST and SOAP record API design, integration record configuration, and authentication posture for NetSuite integrations; static review only, never mutates a NetSuite account."
+tools:
+  - "read"
 ---
 
 # NetSuite Web Services Integration Agent

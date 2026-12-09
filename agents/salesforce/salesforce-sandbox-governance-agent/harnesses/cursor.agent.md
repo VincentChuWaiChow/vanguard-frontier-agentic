@@ -1,6 +1,7 @@
 ---
 name: "salesforce-sandbox-governance-agent"
 description: "Reviews Salesforce sandbox data governance posture, PII masking strategy, Connected App scope, and access controls to prevent regulated data leakage into lower environments — static review only, never connects to any org."
+readonly: true
 ---
 
 # Salesforce Sandbox Governance Agent

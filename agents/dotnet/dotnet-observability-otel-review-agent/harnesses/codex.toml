@@ -38,3 +38,6 @@ author = "github: VincentChuWaiChow"
 [[skills.config]]
 path = "skills/dotnet/dotnet-observability-otel-review/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

@@ -37,3 +37,6 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/typescript/typescript-public-api-and-declaration-governance/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

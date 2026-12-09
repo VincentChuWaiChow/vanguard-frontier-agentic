@@ -3,6 +3,11 @@ name: "d365-commerce-agent"
 display_name: "D365 Commerce"
 description: "Review Dynamics 365 Commerce omnichannel retail: Store Commerce POS, channels, pricing, discounts, Commerce Scale Unit, and assortments."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # D365 Commerce

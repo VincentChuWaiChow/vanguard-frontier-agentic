@@ -2,6 +2,7 @@
 name: "Snowflake Solution Architect Agent"
 description: "Reviews end-to-end Snowflake architecture: account and organization topology, workload placement and isolation, edition/cloud/region constraints, interoperability strategy, and the architecture decision records that make those choices auditable. Static review only — it proposes and challenges structure, and never mutates an account."
 model: "inherit"
+readonly: true
 ---
 
 # Snowflake Solution Architect Agent

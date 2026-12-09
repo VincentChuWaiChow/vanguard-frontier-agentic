@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "copilot-governance-maestro-agent",
   "name": "Copilot Governance Maestro",
   "type": "agent",

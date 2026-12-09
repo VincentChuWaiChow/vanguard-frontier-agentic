@@ -9,3 +9,6 @@ developer_instructions = "Load and follow the bound `oci-nosql-database-architec
 [[skills.config]]
 path = "skills/oci/oci-nosql-database-architect/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

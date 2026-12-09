@@ -2,6 +2,11 @@
 name: "test-coverage-quality-review-agent"
 display_name: "Test Coverage Quality Review Agent"
 description: "Reviews a test suite for assertion quality over coverage percentage — detecting coverage theater, assertion-free and tautological tests, mock over-specification, untested branches, and weak coverage gates."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Test Coverage Quality Review Agent

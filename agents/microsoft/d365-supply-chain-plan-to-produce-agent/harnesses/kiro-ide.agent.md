@@ -1,6 +1,8 @@
 ---
 name: "D365 Supply Chain Plan-to-Produce"
 description: "Review Dynamics 365 Supply Chain Management master planning (Planning Optimization/MRP), inventory accuracy, procurement configuration, warehouse management setup, and production control parameters."
+tools:
+  - "read"
 ---
 
 # D365 Supply Chain Plan-to-Produce

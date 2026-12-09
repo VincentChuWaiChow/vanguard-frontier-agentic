@@ -3,6 +3,11 @@ name: "typescript-contracts-agent"
 display_name: "TypeScript Contracts & Type Safety"
 description: "Static-review agent for TypeScript tsconfig strictness posture, exported type/interface contract soundness, and narrowing correctness across component libraries and application code."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # TypeScript Contracts & Type Safety

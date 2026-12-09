@@ -22,10 +22,15 @@
       "additionalProperties": false,
       "required": [
         "missing_skill_sentence",
+        "maestro_plan_sentence",
         "forbidden_keys"
       ],
       "properties": {
         "missing_skill_sentence": {
+          "type": "string",
+          "minLength": 20
+        },
+        "maestro_plan_sentence": {
           "type": "string",
           "minLength": 20
         },
@@ -205,6 +210,12 @@
             "notice": {
               "type": "string",
               "minLength": 1
+            },
+            "resource_scheme": {
+              "enum": [
+                "skill"
+              ],
+              "description": "How an exported agent lists its bundled skills: skill means skill://<dir>/<name>/SKILL.md entries in its resources field."
             }
           },
           "allOf": [
@@ -235,6 +246,20 @@
                   "native_dir",
                   "notice"
                 ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "resource_scheme"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "status": {
+                    "const": "shipped"
+                  }
+                }
               }
             }
           ]

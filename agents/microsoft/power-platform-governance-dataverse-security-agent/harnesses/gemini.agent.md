@@ -3,6 +3,11 @@ name: "power-platform-governance-dataverse-security-agent"
 display_name: "Power Platform Governance & Dataverse Security"
 description: "Review Power Platform environment strategy, DLP policy design, Dataverse security roles, business unit hierarchy, connector governance, and CoE alignment."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Power Platform Governance & Dataverse Security

@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "huawei-maestro-agent",
   "name": "Huawei Cloud Maestro",
   "version": "0.1.0",

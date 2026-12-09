@@ -9,8 +9,11 @@ static-review adapter for each harness, so a generator supplies only what is its
 agent's id, name, summary and body.
 
 Consumers: tests/validate-harness-rules.py (the gate), scripts/export-marketplace-agents.mjs
-(resolves the same JSON), and scripts/gen_rust_agents.py. The other board generators still
-carry their own adapter code; they move onto this base in later changes.
+(resolves the same JSON) and every board generator under scripts/ that writes adapters.
+
+Only a ``static-review`` agent gets the profile's read-only grant. Any other tier renders
+without one, which leaves the harness default; that grant is a review item, never a literal
+a generator spells (HR-BASE).
 """
 from __future__ import annotations
 
@@ -46,7 +49,11 @@ GRANT_REQUIRES = {
     "toml_feature_false": ("field",),
 }
 SKILL_EXPORT_REQUIRES = {"shipped": ("dir",), "not-implemented": ("native_dir", "notice")}
-BASE_REQUIRES = ("missing_skill_sentence", "forbidden_keys")
+# How an exported agent is told where its bundled skills are. "skill": the agent lists each
+# one in `resources` as skill://<dir>/<name>/SKILL.md (Kiro custom agents load skills only so).
+RESOURCE_SCHEMES = ("skill",)
+BASE_REQUIRES = ("missing_skill_sentence", "maestro_plan_sentence", "forbidden_keys")
+STATIC = "static-review"
 # Required keys whose value is a list of names; every other required key is a non-empty string.
 LIST_KEYS = frozenset({"variant_keys", "read_only_allowlist", "static_review", "forbidden_keys"})
 # The grant checks each adapter format's renderer can draw.
@@ -120,6 +127,10 @@ def _check(name: str, merged: dict) -> None:
         raise ProfileError(f"{name}: unknown skill_export status {export['status']!r}")
     _require(name, f"skill_export ({export['status']})", export,
              SKILL_EXPORT_REQUIRES[export["status"]])
+    scheme = export.get("resource_scheme")
+    if scheme is not None and (export["status"] != "shipped" or scheme not in RESOURCE_SCHEMES):
+        raise ProfileError(f"{name}: skill_export.resource_scheme must be one of "
+                           f"{RESOURCE_SCHEMES} on a shipped export")
 
 
 def _resolve(base: dict, harnesses: dict) -> dict:
@@ -185,6 +196,7 @@ class AgentSpec:
     name: str
     summary: str
     body: str
+    tier: str = STATIC
 
 
 class HarnessAdapter:
@@ -200,6 +212,10 @@ class HarnessAdapter:
 
     def render(self, spec: AgentSpec, **board) -> str:
         raise NotImplementedError
+
+    def granted(self, spec: AgentSpec) -> bool:
+        """The profile grant is written for a static-review agent only."""
+        return spec.tier == STATIC
 
 
 class MarkdownAdapter(HarnessAdapter):
@@ -221,7 +237,8 @@ class MarkdownAdapter(HarnessAdapter):
         return []
 
     def render(self, spec: AgentSpec, **board) -> str:
-        front = "\n".join([*self.head(spec), *self.grant_lines(), *self.tail()])
+        grant = self.grant_lines() if self.granted(spec) else []
+        front = "\n".join([*self.head(spec), *grant, *self.tail()])
         return f"---\n{front}\n---\n\n{spec.body}\n"
 
 
@@ -243,8 +260,9 @@ class CopilotAdapter(MarkdownAdapter):
 
 class JsonAdapter(HarnessAdapter):
     def render(self, spec: AgentSpec, **board) -> str:
-        obj = {"name": spec.id, "description": spec.summary, "prompt": spec.body,
-               self.grant["field"]: list(self.grant["static_review"])}
+        obj = {"name": spec.id, "description": spec.summary, "prompt": spec.body}
+        if self.granted(spec):
+            obj[self.grant["field"]] = list(self.grant["static_review"])
         return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -261,9 +279,7 @@ class CodexAdapter(HarnessAdapter):
             'developer_instructions = """',
             instructions,
             '"""',
-            "",
-            f"[{table}]",
-            f"{key} = false",
+            *(["", f"[{table}]", f"{key} = false"] if self.granted(spec) else []),
             *(line for t in tables for line in ("", *t.split("\n"))),
         ]
         text = "\n".join(lines) + "\n"
@@ -285,6 +301,7 @@ _BY_FORMAT = {"markdown": MarkdownAdapter, "json": JsonAdapter, "toml": CodexAda
 # Loaded at import, after the renderers, so _check can see which harness has its own class.
 BASE, PROFILES = load_profiles()
 MISSING_SKILL_SENTENCE = BASE["missing_skill_sentence"]
+MAESTRO_PLAN_SENTENCE = BASE["maestro_plan_sentence"]
 
 
 def adapter(harness: str) -> HarnessAdapter:
@@ -328,7 +345,9 @@ def _keys_cell(p: dict) -> str:
 
 def _skill_cell(export: dict) -> str:
     if export["status"] == "shipped":
-        return f"shipped to `{export['dir']}`"
+        wired = (f"; agents list them as `{export['resource_scheme']}://` resources"
+                 if export.get("resource_scheme") else "")
+        return f"shipped to `{export['dir']}`{wired}"
     return f"not implemented (native: `{export['native_dir']}`)"
 
 

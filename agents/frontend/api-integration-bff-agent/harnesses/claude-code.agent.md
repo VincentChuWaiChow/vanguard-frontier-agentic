@@ -1,6 +1,7 @@
 ---
 name: "API Integration & BFF Boundary"
 description: "Designs and reviews the contract, ownership, and trust boundary between frontend clients and backend/BFF layers to prevent over-fetching, leaked backend implementation details, and unenforced authorization at the edge."
+tools: "Read, Grep, Glob"
 ---
 
 # API Integration & BFF Boundary

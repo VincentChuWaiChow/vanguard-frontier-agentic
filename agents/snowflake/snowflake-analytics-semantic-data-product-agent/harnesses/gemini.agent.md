@@ -2,6 +2,11 @@
 name: "snowflake-analytics-semantic-data-product-agent"
 display_name: "Snowflake Analytics and Semantic Data Product Agent"
 description: "Reviews analytical correctness and business semantics: advanced analytical SQL, semantic views and models, metric and KPI contracts, BI workload design, the Cortex Analyst semantic boundary, and conflicting business definitions. Surfaces definitional disagreement rather than resolving it in SQL. Static review only."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Snowflake Analytics and Semantic Data Product Agent

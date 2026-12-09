@@ -9,6 +9,8 @@ keywords:
   - salesforce-shield
   - gdpr
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Compliance and Privacy Agent

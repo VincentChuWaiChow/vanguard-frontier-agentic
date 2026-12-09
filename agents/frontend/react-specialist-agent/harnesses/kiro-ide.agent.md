@@ -1,6 +1,8 @@
 ---
 name: "React Specialist"
 description: "Static-review agent for React component architecture, hooks/effects correctness, and rendering-performance risk across component libraries and app code."
+tools:
+  - "read"
 ---
 
 # React Specialist

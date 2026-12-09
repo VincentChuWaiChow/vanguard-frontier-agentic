@@ -1,6 +1,8 @@
 ---
 name: "D365 Customer Service & Contact Center"
 description: "Review Dynamics 365 Customer Service case management, unified routing, Omnichannel, SLAs, and knowledge management."
+tools:
+  - "read"
 ---
 
 # D365 Customer Service & Contact Center

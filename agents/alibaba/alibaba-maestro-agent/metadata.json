@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "alibaba-maestro-agent",
   "name": "Alibaba Cloud Maestro",
   "version": "0.1.0",

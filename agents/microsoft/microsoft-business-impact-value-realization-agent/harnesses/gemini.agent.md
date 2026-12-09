@@ -3,6 +3,11 @@ name: "microsoft-business-impact-value-realization-agent"
 display_name: "Microsoft Business Impact & Value Realization"
 description: "Review Microsoft 365 and Copilot license-to-value, adoption measurement, and ROI."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Microsoft Business Impact & Value Realization

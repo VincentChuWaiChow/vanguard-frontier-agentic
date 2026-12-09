@@ -1,6 +1,8 @@
 ---
 name: "Databricks Unity Catalog Governance at Azure"
 description: "Review and design Unity Catalog namespace governance, GRANT privilege model, Microsoft Entra ID identity federation, service principal posture, and least-privilege schema-scoped grant patterns."
+tools:
+  - "read"
 ---
 
 # Databricks Unity Catalog Governance at Azure

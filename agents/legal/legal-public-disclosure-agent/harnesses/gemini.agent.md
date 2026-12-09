@@ -2,6 +2,11 @@
 name: "legal-public-disclosure-agent"
 display_name: "Legal Public Disclosure Agent"
 description: "Adversarial disclosure-risk reviewer for legal-risk inputs to public disclosure, investor relations, financial reporting, materiality escalation, securities-law sensitivity, and board visibility. Surfaces risks and escalation paths for qualified counsel; does not give legal advice."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Legal Public Disclosure Agent

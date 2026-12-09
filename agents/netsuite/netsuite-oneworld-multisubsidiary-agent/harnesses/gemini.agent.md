@@ -2,6 +2,11 @@
 name: "netsuite-oneworld-multisubsidiary-agent"
 display_name: "NetSuite OneWorld Multi-Subsidiary Agent"
 description: "Reviews NetSuite OneWorld subsidiary structures, intercompany boundaries, currency and tax-jurisdiction configurations, legal-entity mappings, and cross-subsidiary visibility restrictions; static review only, never mutates a NetSuite account."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # NetSuite OneWorld Multi-Subsidiary Agent

@@ -55,7 +55,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
 from harness_base import (  # noqa: E402  (scripts/lib is not a package)
-    MISSING_SKILL_SENTENCE, AgentSpec, ProfileError, adapter, harness_variants, y,
+    MAESTRO_PLAN_SENTENCE, MISSING_SKILL_SENTENCE, AgentSpec, ProfileError, adapter, harness_variants, y,
 )
 DATA_DIR = os.path.join(ROOT, "scripts", "rust_data", "agents")
 DATE = "2026-12-08"
@@ -182,9 +182,19 @@ def skill_categories() -> set[str]:
     return set(schema["properties"]["metadata"]["properties"]["category"]["enum"])
 
 
+# A maestro's data names where the base's dispatch-plan sentence goes; it is never retyped
+# (HR-DISPATCH checks every maestro body for it). Lower-cased first letter: it follows a
+# severity label.
+PLAN_SLOT = "{maestro_plan_sentence}"
+
+
 def rules_for(a: dict) -> list[str]:
     # The maestro carries the board rules too: it must not grant approval or execute.
-    return list(a["operating_rules"]) + BOARD_RULES
+    plan = MAESTRO_PLAN_SENTENCE[0].lower() + MAESTRO_PLAN_SENTENCE[1:]
+    rules = [r.replace(PLAN_SLOT, plan) for r in a["operating_rules"]]
+    if a.get("is_maestro") and not any(PLAN_SLOT in r for r in a["operating_rules"]):
+        sys.exit(f"ERROR {a['id']}: a maestro's operating_rules must hold {PLAN_SLOT}")
+    return rules + BOARD_RULES
 
 
 # ---------------------------------------------------------------- agent body

@@ -1,6 +1,11 @@
 ---
 name: "salesforce-hyperforce-security-agent"
 description: "Reviews Hyperforce deployment security posture, data residency commitments, HIA controls, and shared responsibility boundaries for Salesforce Hyperforce tenants."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Salesforce Hyperforce Security Agent

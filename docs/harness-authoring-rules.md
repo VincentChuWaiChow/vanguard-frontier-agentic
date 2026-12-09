@@ -63,16 +63,16 @@ the adapter and the facts, since evidence belongs to the surface it was gathered
 |---|---|---|---|---|
 | claude-code | `claude-code.agent.md` | `tools`: `Read`, `Grep`, `Glob`; also allowed: `WebFetch`, `WebSearch` | `hooks`, `mcpServers`, `permissionMode`, `memory`, `mcp-servers` | shipped to `.claude/skills` |
 | gemini | `gemini.agent.md` | `tools`: `read_file`, `grep_search`, `glob`, `list_directory` | `hooks`, `mcpServers`, `mcp_servers` | shipped to `.gemini/skills` |
-| cursor | `cursor.agent.md` | `readonly: true` | `hooks`, `mcpServers` | not implemented (native: `.cursor/skills`) |
-| kiro-ide | `kiro-ide.agent.md` | `tools`: `read`; also allowed: `web` | `hooks`, `mcpServers`, `toolAliases`; `includeMcpJson`, `includePowers` unless `false` | not implemented (native: `.kiro/skills`) |
-| kiro-cli (extends kiro-ide) | `kiro-cli.agent.json` | `tools`: `read`; also allowed: `web` | `hooks`, `mcpServers`, `toolAliases`; `includeMcpJson`, `includePowers` unless `false` | not implemented (native: `.kiro/skills`) |
+| cursor | `cursor.agent.md` | `readonly: true` | `hooks`, `mcpServers` | shipped to `.cursor/skills` |
+| kiro-ide | `kiro-ide.agent.md` | `tools`: `read`; also allowed: `web` | `hooks`, `mcpServers`, `toolAliases`; `includeMcpJson`, `includePowers` unless `false` | shipped to `.kiro/skills`; agents list them as `skill://` resources |
+| kiro-cli (extends kiro-ide) | `kiro-cli.agent.json` | `tools`: `read`; also allowed: `web` | `hooks`, `mcpServers`, `toolAliases`; `includeMcpJson`, `includePowers` unless `false` | shipped to `.kiro/skills`; agents list them as `skill://` resources |
 | codex | `codex.toml` | `[features] shell_tool = false` | exempt from the base list (session settings come from the parent) | shipped to `.codex/skills` |
 | copilot | `copilot.agent.md` | `tools`: `read`, `search`, `search/codebase`; also allowed: `read/problems`, `read/terminalLastCommand`, `read/terminalSelection`, `web/fetch`, `web/githubRepo` | `hooks`, `mcpServers`, `mcp-servers` | shipped to `.github/skills` |
 
 Unverified, each needing a live install to settle:
 
 - **gemini** `antigravity`: These rules have not been checked against Antigravity CLI, which replaced Gemini CLI for free and Google AI Pro / Ultra users on 2026-06-18. ([source](https://github.com/google-gemini/gemini-cli/blob/main/README.md))
-- **cursor** `subagent-skill-discovery`: Whether a Cursor custom subagent discovers skills on its own; exported agents keep an explicit read instruction. ([source](https://cursor.com/docs/skills))
+- **cursor** `subagent-skill-discovery`: Whether a Cursor custom subagent discovers skills on its own; exported agents keep an explicit read instruction, which the exporter points at .cursor/skills/<name>/SKILL.md. ([source](https://cursor.com/docs/skills))
 - **cursor** `unknown-skill-keys`: How Cursor treats `SKILL.md` frontmatter keys outside its documented set, such as `allowed-tools`. ([source](https://cursor.com/docs/skills))
 - **kiro-ide** `omitted-grant`: What an omitted `tools` field grants; the documentation does not say, so the grant is always explicit. ([source](https://kiro.dev/docs/custom-agents/configuration-reference/))
 - **kiro-ide** `markdown-parity-live`: That a live Kiro IDE install honours `tools` in Markdown frontmatter as documented. ([source](https://kiro.dev/docs/custom-agents/))

@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "contabo-maestro-agent",
   "name": "Contabo Maestro",
   "type": "agent",

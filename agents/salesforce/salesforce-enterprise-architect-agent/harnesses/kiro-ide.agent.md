@@ -9,6 +9,8 @@ keywords:
   - technical-debt
   - design-authority
 author: "github: VincentChuWaiChow"
+tools:
+  - "read"
 ---
 
 # Salesforce Enterprise Architect Agent

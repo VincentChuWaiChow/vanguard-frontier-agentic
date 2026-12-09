@@ -34,3 +34,6 @@ author = "github: VincentChuWaiChow"
 [[skills.config]]
 path = "skills/qa/llm-ai-pipeline-test-review/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

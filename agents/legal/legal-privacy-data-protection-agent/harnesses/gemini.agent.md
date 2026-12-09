@@ -2,6 +2,11 @@
 name: "legal-privacy-data-protection-agent"
 display_name: "Legal Privacy and Data Protection Agent"
 description: "Adversarial privacy and data-protection reviewer for data retention, cross-border transfer, DPIA/PIA readiness, privacy notices, vendor DPAs, and employee-data processing. Surfaces risks and escalation paths for qualified counsel and privacy owners; does not give legal advice."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Legal Privacy and Data Protection Agent

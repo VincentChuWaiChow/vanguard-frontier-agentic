@@ -1,6 +1,7 @@
 ---
 name: "TypeScript Module Resolution And Emit Agent"
 description: "Static review of whether a TypeScript package resolves, imports, and emits correctly for every consumer mode it claims to support: the `module`/`moduleResolution` matrix, `exports`/`imports` conditional-export ordering, the `types` condition, `.mts`/`.cts`, and the dual-package hazard. Reads `package.json`, every `tsconfig.json`, and emitted output only."
+tools: "Read, Grep, Glob"
 ---
 
 # TypeScript Module Resolution And Emit Agent

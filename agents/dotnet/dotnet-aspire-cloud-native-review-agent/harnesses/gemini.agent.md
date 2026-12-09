@@ -2,6 +2,11 @@
 name: "dotnet-aspire-cloud-native-review-agent"
 display_name: ".NET Aspire Cloud-Native Review Agent"
 description: "Static review of .NET Aspire AppHost and service-defaults projects for cloud-native readiness — health checks, service dependency wiring, resiliency policies, configuration and secret hygiene, and the boundary to a real deployment platform. Reads source and sanitized configuration only."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # .NET Aspire Cloud-Native Review Agent

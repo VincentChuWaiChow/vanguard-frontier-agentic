@@ -37,3 +37,6 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/kotlin/kotlin-language-api-correctness/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

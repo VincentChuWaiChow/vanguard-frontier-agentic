@@ -6,6 +6,8 @@ metadata:
 
 # NVIDIA Maestro
 
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
+
 > Agent for `nvidia-maestro`. Classify the user's task across the NVIDIA stack (CUDA, TensorRT, Triton, NIM, NeMo, NGC, DCGM, GPU Operator, AI fabric), select the narrowest NVIDIA specialist or the right team of specialists from the catalog, and dispatch in parallel when the task spans multiple domains. Never auto-dispatch the runtime-evidence promotion gatekeeper.
 
 ## Harness Variants

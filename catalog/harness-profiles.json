@@ -3,6 +3,7 @@
   "version": 1,
   "base": {
     "missing_skill_sentence": "If that skill is not installed in this workspace (some harness exports ship the agent without its companion skill), say so and stop: never substitute a review from memory.",
+    "maestro_plan_sentence": "Return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.",
     "forbidden_keys": [
       "hooks",
       "mcpServers"
@@ -40,13 +41,13 @@
     "cursor": {
       "adapter": {"file": "cursor.agent.md", "format": "markdown", "variant_keys": ["cursor"], "export_dir": ".cursor/agents", "export_ext": ".md"},
       "grant": {"check": "bool_true", "field": "readonly"},
-      "skill_export": {"status": "not-implemented", "native_dir": ".cursor/skills", "notice": "[vfa] Skill export to Cursor is not implemented yet. Cursor supports Agent Skills (.cursor/skills/<name>/SKILL.md, and it also loads .claude/skills/). See docs/cross-harness-skills.md.\n"},
+      "skill_export": {"status": "shipped", "dir": ".cursor/skills"},
       "facts": [
         {"id": "readonly-default", "status": "documented", "claim": "readonly defaults to false; true restricts file edits and state-changing shell commands.", "source": "https://cursor.com/docs/subagents"},
         {"id": "tool-inheritance", "status": "documented", "claim": "Subagents inherit all tools from the parent, including MCP tools; the docs do not say readonly removes MCP tools.", "source": "https://cursor.com/docs/subagents"},
         {"id": "base-forbidden-keys", "status": "house-rule", "claim": "hooks and mcpServers are not documented Cursor subagent fields; static-review adapters inherit the base ban on them as defence in depth, since subagents already inherit every parent MCP tool.", "source": "https://cursor.com/docs/subagents"},
         {"id": "native-skills", "status": "documented", "claim": "Cursor loads SKILL.md folders from .cursor/skills/ and .agents/skills/, and also from .claude/skills/ and .codex/skills/.", "source": "https://cursor.com/docs/skills"},
-        {"id": "subagent-skill-discovery", "status": "unverified", "claim": "Whether a Cursor custom subagent discovers skills on its own; exported agents keep an explicit read instruction.", "source": "https://cursor.com/docs/skills"},
+        {"id": "subagent-skill-discovery", "status": "unverified", "claim": "Whether a Cursor custom subagent discovers skills on its own; exported agents keep an explicit read instruction, which the exporter points at .cursor/skills/<name>/SKILL.md.", "source": "https://cursor.com/docs/skills"},
         {"id": "unknown-skill-keys", "status": "unverified", "claim": "How Cursor treats `SKILL.md` frontmatter keys outside its documented set, such as `allowed-tools`.", "source": "https://cursor.com/docs/skills"}
       ]
     },
@@ -55,11 +56,12 @@
       "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "web"], "static_review": ["read"]},
       "forbidden_keys": ["toolAliases"],
       "forbidden_unless_false": ["includeMcpJson", "includePowers"],
-      "skill_export": {"status": "not-implemented", "native_dir": ".kiro/skills", "notice": "[vfa] Skill export to Kiro is not implemented yet. Kiro supports Agent Skills (.kiro/skills/<name>/SKILL.md), and custom agents load them only through skill:// resources. See docs/cross-harness-skills.md.\n"},
+      "skill_export": {"status": "shipped", "dir": ".kiro/skills", "resource_scheme": "skill"},
       "facts": [
         {"id": "tools-field", "status": "documented", "claim": "tools lists all tools that the agent can potentially use; JSON and Markdown agent files support identical fields.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
         {"id": "include-switches", "status": "documented", "claim": "includeMcpJson: true gives access to all MCP servers in the global and local configurations; includePowers auto-includes installed powers.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
         {"id": "native-skills", "status": "documented", "claim": "Kiro loads Agent Skills from .kiro/skills/; custom agents load them only when listed in resources as skill:// URIs.", "source": "https://kiro.dev/docs/skills/"},
+        {"id": "skill-resources", "status": "documented", "claim": "resources takes skill:// URIs as a specific path or a glob, relative or absolute (skill://.kiro/skills/**/SKILL.md); only name and description load at startup, the rest on demand. Markdown frontmatter carries the same resources field as JSON.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
         {"id": "omitted-grant", "status": "unverified", "claim": "What an omitted `tools` field grants; the documentation does not say, so the grant is always explicit.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
         {"id": "markdown-parity-live", "status": "unverified", "claim": "That a live Kiro IDE install honours `tools` in Markdown frontmatter as documented.", "source": "https://kiro.dev/docs/custom-agents/"},
         {"id": "unknown-skill-keys", "status": "unverified", "claim": "How Kiro treats `SKILL.md` frontmatter keys outside its documented set, such as `allowed-tools`, and skill descriptions over its 1024-character limit.", "source": "https://kiro.dev/docs/skills/"},
@@ -91,6 +93,7 @@
         {"id": "omitted-grant", "status": "documented", "claim": "Omitting tools, or tools: [\"*\"], enables all available tools, MCP server tools included; an empty list disables all tools.", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"},
         {"id": "tool-aliases", "status": "documented", "claim": "Tool aliases are case insensitive: execute is also shell, Bash and powershell; edit is also Edit, MultiEdit, Write and NotebookEdit; agent is also custom-agent and Task; web is also WebSearch and WebFetch.", "source": "https://docs.github.com/en/copilot/reference/custom-agents-configuration"},
         {"id": "mcp-servers-field", "status": "documented", "claim": "The mcp-servers property configures MCP servers whose tools the custom agent can use.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/create-custom-agents"},
+        {"id": "cli-default-tools", "status": "documented", "claim": "In Copilot CLI, strict-tools-list: true limits an agent to the listed tool groups without adding the usual default tools; the page does not list those defaults, so a tools list alone may not be strict in the CLI. Adapters here do not set it yet.", "source": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-custom-agents-for-cli"},
         {"id": "read-only-allowlist", "status": "house-rule", "claim": "The allowlist is the documented read and search aliases plus the VS Code tool names in the read, search and web tool sets that this catalog's static-review agents already use. Each name is matched exactly, so any other alias, any case variant and * fail closed. The web names reach the network, which validate:agent-tool-tiers reports.", "source": "https://github.com/microsoft/vscode-copilot-chat/blob/main/assets/prompts/skills/agent-customization/references/agents.md"}
       ]
     }

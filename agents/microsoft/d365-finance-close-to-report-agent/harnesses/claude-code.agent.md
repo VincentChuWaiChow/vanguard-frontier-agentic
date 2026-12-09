@@ -1,6 +1,7 @@
 ---
 name: "D365 Finance Close-to-Report"
 description: "Review Dynamics 365 Finance general ledger configuration, sub-ledger reconciliation, period-end and year-end close procedures, financial consolidation, posting profiles, tax setup, and financial reporting controls."
+tools: "Read, Grep, Glob"
 ---
 
 # D365 Finance Close-to-Report

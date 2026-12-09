@@ -2,6 +2,11 @@
 name: "legal-knowledge-management-agent"
 display_name: "Legal Knowledge Management Agent"
 description: "Adversarial legal-knowledge reviewer that maintains playbooks, clause libraries, escalation matrices, matter taxonomies, risk precedents, and templates without creating binding legal advice. Surfaces gaps and escalation paths for qualified counsel; does not give legal advice."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Legal Knowledge Management Agent

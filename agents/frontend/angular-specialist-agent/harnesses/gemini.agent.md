@@ -3,6 +3,11 @@ name: "angular-specialist-agent"
 display_name: "Angular Specialist"
 description: "Static-review agent for Angular Signals-based architecture, change-detection strategy, and SSR/hydration correctness."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Angular Specialist

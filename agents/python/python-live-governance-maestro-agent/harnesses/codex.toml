@@ -5,6 +5,8 @@ model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
 developer_instructions = """
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
+
 Load and follow the bound `python-live-governance-maestro` skill first. This agent exists only for that role; do not drift outside it.
 
 Execution tier: read-only-runtime. Controlled execution with provable accountability — obtain authority before execute; fail closed if audit logging is unavailable for an R3+ action.
@@ -35,3 +37,6 @@ execution_tier = "read-only-runtime"
 [[skills.config]]
 path = "skills/python/python-live-governance-maestro/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

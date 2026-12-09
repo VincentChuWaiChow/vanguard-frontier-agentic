@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("vhr", ROOT / "tests" / "validate-harness-rules.py")
@@ -19,6 +20,7 @@ _spec.loader.exec_module(VHR)
 import harness_base as HB  # noqa: E402  (the gate put scripts/lib on sys.path)
 
 SENTENCE = VHR.MISSING_SKILL_SENTENCE
+PLAN = VHR.MAESTRO_PLAN_SENTENCE
 FM = '---\nname: "x"\ndescription: "x"\n{}---\n\n# X\n\n{}\n'
 GOOD = {
     "claude-code.agent.md": FM.format('tools: "Read, Grep, Glob"\n', SENTENCE),
@@ -33,15 +35,41 @@ KEYS = {"claude-code.agent.md": "claude-code", "gemini.agent.md": "gemini",
         "cursor.agent.md": "cursor", "kiro-ide.agent.md": "kiro-ide",
         "kiro-cli.agent.json": "kiro-cli", "codex.toml": "codex",
         "copilot.agent.md": "copilot"}
+
+
+def with_plan(files: dict, plan: str = PLAN) -> dict:
+    """The same adapters with the maestro dispatch-plan sentence in every body."""
+    out = {}
+    for fname, text in files.items():
+        if fname.endswith(".json"):
+            data = json.loads(text)
+            data["prompt"] = data.get("prompt", "") + "\n\n" + plan
+            out[fname] = json.dumps(data)
+        elif fname.endswith(".toml"):
+            out[fname] = f"developer_instructions = {json.dumps(plan)}\n" + text
+        else:
+            out[fname] = text + "\n" + plan + "\n"
+    return out
+
+
 EMPTY = {"skill_size": {}, "untiered": [], "static_grants": {}, "maestro_dispatch": {},
          "missing_skill_fail_closed": {}, "generator_base": {}}
 PROFILE_FILES = ("catalog/harness-profiles.json", "schemas/harness-profiles.schema.json")
+
+
+# Every harness ships skills today, so HR-SKILL would never fire on the real profiles. The
+# synthetic repo keeps its machinery tested by treating these adapters as exported without
+# their skill, as a harness whose profile says "not-implemented" would be.
+NO_EXPORT = ("cursor.agent.md", "kiro-ide.agent.md", "kiro-cli.agent.json")
 
 
 class Synthetic(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp(prefix="harness-rules-"))
         self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        patcher = mock.patch.object(VHR, "NO_SKILL_EXPORT", NO_EXPORT)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         for rel in PROFILE_FILES:
             (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / rel, self.repo / rel)
@@ -79,7 +107,7 @@ class Synthetic(unittest.TestCase):
 class SkillSize(Synthetic):
     def test_compliant_repo_passes(self):
         self.agent("ok-agent")
-        self.agent("p-maestro-agent")
+        self.agent("p-maestro-agent", **with_plan(GOOD))
         self.skill("skills/p/ok", 70)
         self.assertEqual(self.errors(), [])
 
@@ -282,6 +310,32 @@ class DispatchAndSkill(Synthetic):
                 self.agent("p-maestro-agent", tier="read-only-runtime",
                            **{"claude-code.agent.md": FM.format(tools, SENTENCE)})
                 self.assertFails("HR-DISPATCH p-maestro-agent/claude-code.agent.md")
+
+    def test_a_maestro_carries_the_plan_sentence_everywhere(self):
+        # Lower case and a severity label in front still count; wrapping does too.
+        label = "- CRITICAL — " + PLAN[0].lower() + PLAN[1:].replace(" by design:", "\nby design:")
+        self.agent("p-maestro-agent", **with_plan(GOOD, label))
+        self.assertEqual(self.errors(), [])
+        files = with_plan(GOOD)
+        files["kiro-cli.agent.json"] = GOOD["kiro-cli.agent.json"]
+        self.agent("p-maestro-agent", **files)
+        self.assertFails("HR-DISPATCH agents/p/p-maestro-agent/kiro-cli.agent.json: carries "
+                         "no dispatch-plan sentence")
+        adir = self.agent("p-maestro-agent", **with_plan(GOOD))
+        (adir / "AGENT.md").write_text(f"# P\n\n<!-- {PLAN} -->\nI dispatch.\n")
+        self.assertFails("HR-DISPATCH agents/p/p-maestro-agent/AGENT.md")
+        (adir / "AGENT.md").write_text(f"# P\n\n{PLAN}\n")
+        self.assertEqual(self.errors(), [])
+        # A non-maestro needs no plan sentence.
+        self.agent("ok-agent")
+        self.assertEqual(self.errors(), [])
+
+    def test_a_maestro_is_static_review(self):
+        for tier in ("read-only-runtime", None):
+            with self.subTest(tier=tier):
+                self.agent("p-maestro-agent", tier=tier, **with_plan(GOOD))
+                self.assertFails("HR-DISPATCH agents/p/p-maestro-agent/metadata.json: "
+                                 "execution_tier is")
 
     def test_the_sentence_is_required_with_an_explicit_or_conventional_companion(self):
         no_sentence = {"cursor.agent.md": FM.format("readonly: true\n", "")}
@@ -523,7 +577,7 @@ class ProfileSchemaConditions(Synthetic):
 
     def test_conditional_fields_are_required(self):
         cases = {
-            "notice": lambda h: h["cursor"]["skill_export"].pop("notice"),
+            "notice": lambda h: h["cursor"].update(skill_export={"status": "not-implemented", "native_dir": ".cursor/skills"}),
             "dir": lambda h: h["gemini"]["skill_export"].pop("dir"),
             "read_only_allowlist": lambda h: h["gemini"]["grant"].pop("read_only_allowlist"),
             "read_on": lambda h: next(f for f in h["codex"]["facts"]
@@ -597,7 +651,7 @@ class BaseResolution(unittest.TestCase):
         with self.assertRaisesRegex(HB.ProfileError, "extends"):
             self.resolve(bad)
         for edit, needle in (
-                (lambda h: h["cursor"]["skill_export"].pop("notice"), "notice"),
+                (lambda h: h["cursor"].update(skill_export={"status": "not-implemented", "native_dir": ".cursor/skills"}), "notice"),
                 (lambda h: h["gemini"]["grant"].pop("read_only_allowlist"), "read_only_allowlist"),
                 (lambda h: h["codex"]["grant"].update(field="features.tools.shell"), "<table>.<key>"),
                 (lambda h: h["gemini"]["grant"].update(static_review=[]), "empty")):
@@ -633,8 +687,11 @@ class BaseShape(unittest.TestCase):
             .update(status=["shipped"]),
             "field must be a non-empty string": lambda d: d["harnesses"]["codex"]["grant"]
             .update(field=5),
-            "notice must be a non-empty string": lambda d: d["harnesses"]["cursor"]
-            ["skill_export"].update(notice=""),
+            "notice must be a non-empty string": lambda d: d["harnesses"]["cursor"].update(
+                skill_export={"status": "not-implemented", "native_dir": ".cursor/skills",
+                              "notice": ""}),
+            "resource_scheme must be one of": lambda d: d["harnesses"]["kiro-ide"]
+            ["skill_export"].update(resource_scheme="file"),
             "cannot render a bool_true grant": lambda d: d["harnesses"]["cursor"]["adapter"]
             .update(format="json", file="cursor.agent.json", export_ext=".json"),
             "renderer writes markdown": lambda d: d["harnesses"]["gemini"]["adapter"]
@@ -663,7 +720,13 @@ class BaseShape(unittest.TestCase):
         import jsonschema
         validator = jsonschema.Draft202012Validator(schema)
         for name, edit in {
-                "empty notice": lambda h: h["cursor"]["skill_export"].update(notice=""),
+                "empty notice": lambda h: h["cursor"].update(skill_export={
+                    "status": "not-implemented", "native_dir": ".cursor/skills", "notice": ""}),
+                "scheme on a skipped export": lambda h: h["cursor"].update(skill_export={
+                    "status": "not-implemented", "native_dir": ".cursor/skills",
+                    "notice": "x", "resource_scheme": "skill"}),
+                "unknown scheme": lambda h: h["kiro-ide"]["skill_export"].update(
+                    resource_scheme="file"),
                 "empty dir": lambda h: h["gemini"]["skill_export"].update(dir=""),
                 "json bool grant": lambda h: h["cursor"]["adapter"].update(format="json"),
                 "suffix": lambda h: h["kiro-cli"]["adapter"].update(format="markdown"),
@@ -675,10 +738,35 @@ class BaseShape(unittest.TestCase):
                 self.assertTrue(list(validator.iter_errors(data)), name)
 
 
+class BaseRender(unittest.TestCase):
+    """The base writes the profile grant for a static-review agent and none for any other."""
+
+    def spec(self, tier):
+        return HB.AgentSpec(id="a-agent", name="A", summary="s", body="# A", tier=tier)
+
+    def test_every_harness_renders_a_checkable_grant_for_static_review(self):
+        for harness, prof in HB.PROFILES.items():
+            with self.subTest(harness=harness):
+                fname = prof["adapter"]["file"]
+                text = HB.adapter(harness).render(self.spec("static-review"), instructions="x")
+                data, _body = VHR.parse_adapter(fname, text)
+                self.assertEqual(VHR.grant_problems(fname, data), [])
+
+    def test_other_tiers_render_without_a_grant(self):
+        for harness, prof in HB.PROFILES.items():
+            with self.subTest(harness=harness):
+                fname = prof["adapter"]["file"]
+                text = HB.adapter(harness).render(self.spec("mutating-runtime"), instructions="x")
+                data, body = VHR.parse_adapter(fname, text)
+                self.assertTrue(VHR.grant_problems(fname, data), text)
+                self.assertIn("x" if fname.endswith(".toml") else "# A", body)
+
+
 class ExporterLoader(unittest.TestCase):
     def test_the_node_loader_refuses_a_profile_it_cannot_export(self):
         data = json.loads((ROOT / PROFILE_FILES[0]).read_text())
-        data["harnesses"]["cursor"]["skill_export"].pop("notice")
+        data["harnesses"]["cursor"]["skill_export"] = {"status": "not-implemented",
+                                                       "native_dir": ".cursor/skills"}
         tmp = Path(tempfile.mkdtemp(prefix="harness-js-"))
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         bad = tmp / "profiles.json"

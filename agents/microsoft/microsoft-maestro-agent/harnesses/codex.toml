@@ -5,6 +5,8 @@ model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
 developer_instructions = """
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
+
 Load and follow the bound `microsoft-maestro` skill first. This agent exists only for routing Microsoft SaaS tasks to the right sub-maestro or specialist; do not answer Microsoft questions directly.
 
 Token discipline:
@@ -33,3 +35,6 @@ enabled = true
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

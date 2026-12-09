@@ -3,6 +3,11 @@ name: "d365-project-operations-agent"
 display_name: "D365 Project Operations"
 description: "Review Dynamics 365 Project Operations project contracts, planning, resource management, billing, and revenue recognition."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # D365 Project Operations

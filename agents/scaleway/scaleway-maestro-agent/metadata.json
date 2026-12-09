@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "scaleway-maestro-agent",
   "name": "Scaleway Maestro",
   "type": "agent",

@@ -1,6 +1,7 @@
 ---
 name: "JavaScript Runtime & Async Correctness"
 description: "Reviews event-loop/microtask ordering, Promise composition, DOM event-handling lifecycle, and memory/listener cleanup for correctness under real browser scheduling — the gate against race conditions, listener leaks, and unhandled-rejection incidents."
+tools: "Read, Grep, Glob"
 ---
 
 # JavaScript Runtime & Async Correctness

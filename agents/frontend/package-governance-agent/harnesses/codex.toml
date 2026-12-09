@@ -37,3 +37,6 @@ Escalation triggers: security-sensitive dependency on unpinned latest/*; lockfil
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

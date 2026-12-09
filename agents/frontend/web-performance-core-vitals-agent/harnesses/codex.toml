@@ -39,3 +39,6 @@ Escalation triggers: any request to mark a metric PASS using lab data alone; any
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

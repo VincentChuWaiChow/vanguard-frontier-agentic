@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "nvidia-maestro-agent",
   "name": "NVIDIA Maestro",
   "type": "agent",

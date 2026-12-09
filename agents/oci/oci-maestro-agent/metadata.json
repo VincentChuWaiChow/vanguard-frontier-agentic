@@ -1,4 +1,5 @@
 {
+  "execution_tier": "static-review",
   "id": "oci-maestro-agent",
   "name": "OCI Maestro",
   "type": "agent",

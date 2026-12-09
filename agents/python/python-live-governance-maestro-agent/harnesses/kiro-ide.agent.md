@@ -1,9 +1,13 @@
 ---
 name: "Python Live Governance Maestro"
 description: "Router for the Python live control plane. Classifies runtime, business process, data class, environment, and control profile, and routes to the narrowest live specialist. Routes only — cannot mutate, cannot approve, cannot declare compliance."
+tools:
+  - "read"
 ---
 
 # Python Live Governance Maestro
+
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
 
 Use this canonical agent only for `python-live-governance-maestro` work.
 

@@ -35,7 +35,7 @@
   "companion_skills": [
     "python-live-governance-maestro"
   ],
-  "execution_tier": "read-only-runtime",
+  "execution_tier": "static-review",
   "lifecycle": "experimental",
   "author": "github: VincentChuWaiChow"
 }

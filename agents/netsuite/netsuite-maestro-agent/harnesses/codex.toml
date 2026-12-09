@@ -5,6 +5,8 @@ model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
 developer_instructions = """
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
+
 Token discipline:
 - Read only SKILL.md first; load references only when the task requires them.
 - Keep answers compact: verdict, assessment, facts, assumptions, findings, stress test, least-privilege posture, safe next actions, escalation, open questions.
@@ -28,3 +30,6 @@ Ambiguity stub: when domain_key cannot be determined with high confidence, emit 
 [metadata]
 author = "github: VincentChuWaiChow"
 version = "0.1.0"
+
+[features]
+shell_tool = false

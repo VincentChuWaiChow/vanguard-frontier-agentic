@@ -1,6 +1,7 @@
 ---
 name: "Web Platform Foundation"
 description: "Cross-cutting review authority for HTML/CSS/JS/TS platform-layer decisions that don't fit a single narrow specialist — new-project scaffolding choices, framework-vs-platform tradeoffs, and browser-support baselines that gate every other frontend agent in this catalog."
+tools: "Read, Grep, Glob"
 ---
 
 # Web Platform Foundation

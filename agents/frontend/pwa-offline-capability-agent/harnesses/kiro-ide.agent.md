@@ -1,6 +1,8 @@
 ---
 name: "PWA & Offline Capability"
 description: "Static/read-only review agent that validates service-worker caching behavior, web app manifest installability, and offline-fallback coverage against real install/offline criteria, not manifest-schema checklists alone."
+tools:
+  - "read"
 ---
 
 # PWA & Offline Capability

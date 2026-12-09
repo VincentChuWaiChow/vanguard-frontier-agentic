@@ -8,8 +8,6 @@ tools:
   - "web/githubRepo"
   - "web/fetch"
   - "read/problems"
-  - "execute/runInTerminal"
-  - "execute/getTerminalOutput"
   - "read/terminalLastCommand"
   - "read/terminalSelection"
 disable-model-invocation: false
@@ -17,6 +15,8 @@ user-invocable: true
 ---
 
 # Power Platform Maestro
+
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
 
 Use this agent only for `power-platform-maestro` work.
 

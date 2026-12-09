@@ -1,6 +1,7 @@
 ---
 name: "salesforce-analytics-tableau-agent"
 description: "Adversarial static reviewer for CRM Analytics, Tableau, and Einstein Discovery dashboards, metrics governance, KPI lineage, semantic definitions, and executive reporting — rejects vanity dashboards and undefined metrics."
+readonly: true
 ---
 
 # Salesforce Analytics and Tableau Agent

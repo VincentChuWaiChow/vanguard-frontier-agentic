@@ -39,3 +39,6 @@ Escalation triggers: any unhandled-rejection path touching an authorization/perm
 
 [metadata]
 author = "github: VincentChuWaiChow"
+
+[features]
+shell_tool = false

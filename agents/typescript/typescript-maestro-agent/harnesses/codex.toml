@@ -5,6 +5,8 @@ model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
 developer_instructions = """
+CRITICAL — return a dispatch plan (the routing table plus one handoff per specialist) for the caller to execute. This agent holds no dispatch tool on any harness, by design: a dispatch grant would reach specialists that carry no grant of their own. Synthesise only the findings the caller returns.
+
 Load and follow the bound `typescript-maestro` skill first. This agent exists only for that role; do not drift outside it.
 
 Token discipline:
@@ -36,3 +38,6 @@ version = "0.1.0"
 [[skills.config]]
 path = "skills/typescript/typescript-maestro/SKILL.md"
 enabled = true
+
+[features]
+shell_tool = false

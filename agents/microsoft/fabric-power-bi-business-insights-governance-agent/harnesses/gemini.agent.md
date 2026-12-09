@@ -3,6 +3,11 @@ name: "fabric-power-bi-business-insights-governance-agent"
 display_name: "Fabric & Power BI Business Insights Governance"
 description: "Review Microsoft Fabric and Power BI semantic-model trust, RLS/OLS, workspace governance, discoverability, and information protection."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # Fabric & Power BI Business Insights Governance

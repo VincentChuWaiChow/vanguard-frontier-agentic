@@ -1,6 +1,8 @@
 ---
 name: "Cilium Network Policy Review"
 description: "Agent for cilium-network-policy-review. Decide whether Cilium policy and transport-encryption configuration enforce the intended connectivity boundary, meaning who may connect and whether the connection is confidential, without unacceptable rollout risk: NetworkPolicy, CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy composition, default-deny readiness, egress authorization including the cloud metadata endpoint, egress gateway policy and design (SNAT, gateway selection, incompatibilities, failure behavior), L7 prerequisites, ClusterMesh policy-default-local-cluster semantics, and WireGuard or IPsec coverage claims. Reports an authorization verdict and a confidentiality verdict separately."
+tools:
+  - "read"
 ---
 
 # Cilium Network Policy Review

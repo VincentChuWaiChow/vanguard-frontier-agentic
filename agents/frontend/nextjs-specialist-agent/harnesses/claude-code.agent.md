@@ -1,6 +1,7 @@
 ---
 name: "Next.js Specialist"
 description: "Static-review agent for Next.js App Router rendering strategy, fetch/cache configuration, and Server/Client Component boundary correctness."
+tools: "Read, Grep, Glob"
 ---
 
 # Next.js Specialist

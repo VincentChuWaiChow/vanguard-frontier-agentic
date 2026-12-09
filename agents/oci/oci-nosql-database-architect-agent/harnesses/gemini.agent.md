@@ -3,6 +3,11 @@ name: "oci-nosql-database-architect-agent"
 display_name: "OCI NoSQL Database Architect"
 description: "Static reviewer for Oracle NoSQL Database Cloud Service (NDCS): shard and primary key design, EVENTUAL vs ABSOLUTE consistency, read/write units, TTL, child tables, Global Active tables, nosql-rows IAM and Oracle NoSQL SDK code. Reviews and plans; never runs DDL, capacity, replica or IAM changes."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
 ---
 
 # OCI NoSQL Database Architect
