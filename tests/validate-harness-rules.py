@@ -110,6 +110,51 @@ CLAUDE_DISPATCH = set(PROFILES["claude-code"]["dispatch_tools"])
 GRANT_HARNESSES = tuple(f for f, p in PROFILE_BY_FILE.items()
                         if p["grant"]["check"] != "external")
 
+# HR-RULE: the rule our own agents load must cite exactly the rule ids the rules page
+# defines (HR-GRANT-* count as one family), so neither can drift from the other. It lives in
+# .claude/rules/, which Claude Code loads and npm never ships; rules/ is the consumer catalog.
+# Its `paths:` globs must each match a file (a rename would silently stop it loading), `paths`
+# is its only frontmatter key (Claude Code ignores any other without an error), and it is a
+# regular file: a symlink checked out with core.symlinks=false becomes a file holding a path.
+RULE_FILE = REPO / ".claude" / "rules" / "harness-authoring.md"
+RULES_DOC = REPO / "docs" / "harness-authoring-rules.md"
+DOC_RULE_ID = re.compile(r"^\| (HR-[A-Z-]+) \||\*\*(HR-[A-Z-]+)\*\*", re.M)
+CITED_RULE_ID = re.compile(r"\bHR-[A-Z]+(?:-[A-Z]+)*\b")
+
+
+def _family(rule_id: str) -> str:
+    return "HR-GRANT" if rule_id.startswith("HR-GRANT") else rule_id
+
+
+def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC) -> list[str]:
+    """HR-RULE: ids cited by the always-on rule versus ids defined on the rules page."""
+    rel = rule_file.relative_to(REPO)
+    if rule_file.is_symlink():
+        return [f"HR-RULE {rel}: is a symlink; keep the rule a regular file"]
+    if not rule_file.is_file():
+        return [f"HR-RULE {rel}: missing"]
+    text = rule_file.read_text(encoding="utf-8")
+    problems = []
+    match = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    front = yaml.safe_load(match.group(1)) if match else None
+    if not isinstance(front, dict) or set(front) != {"paths"}:
+        problems.append(f"HR-RULE {rel}: frontmatter must hold `paths` and nothing else")
+    else:
+        globs = front["paths"]
+        if not (isinstance(globs, list) and globs and all(isinstance(g, str) for g in globs)):
+            problems.append(f"HR-RULE {rel}: `paths` must be a non-empty list of globs")
+        else:
+            problems += [f"HR-RULE {rel}: paths glob {g!r} matches no file"
+                         for g in globs if not any(p.is_file() for p in REPO.glob(g))]
+    defined = {_family(a or b) for a, b in DOC_RULE_ID.findall(doc.read_text(encoding="utf-8"))}
+    cited = {_family(m) for m in CITED_RULE_ID.findall(text)}
+    return (problems
+            + [f"HR-RULE {rel}: does not cite {i}, which {doc.name} defines"
+               for i in sorted(defined - cited)]
+            + [f"HR-RULE {rel}: cites {i}, which {doc.name} does not define"
+               for i in sorted(cited - defined)])
+
+
 RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
          "missing_skill_fail_closed", "generator_base")
 
@@ -601,6 +646,7 @@ def main() -> int:
     errors = compare(found, base)
     if (problem := doc_block_problem()) is not None:
         errors.append(f"HR-PROFILE {problem}")
+    errors += rule_sync_problems()
     if errors:
         print("FAIL: harness rules (docs/harness-authoring-rules.md)", file=sys.stderr)
         for e in errors:

@@ -1,0 +1,67 @@
+---
+paths:
+  - "agents/**"
+  - "skills/**"
+  - "powers/**/POWER.md"
+  - "scripts/gen_*.py"
+  - "scripts/lib/harness_base.py"
+  - "scripts/lib/harness-profiles.mjs"
+  - "scripts/harness-profiles-doc.py"
+  - "scripts/export-marketplace-agents.mjs"
+  - "catalog/harness-profiles.json"
+  - "schemas/harness-profiles.schema.json"
+  - "tests/validate-harness-rules.py"
+  - "tests/fixtures/harness-rules-baseline.json"
+  - "docs/harness-authoring-rules.md"
+---
+
+# Harness Authoring Rule
+
+Claude Code loads this file when it reads or edits a path listed above (`.claude/rules/`,
+`paths:` scoping). Follow it whenever you create or change an agent, a skill, a board
+generator or a harness fact in this repository, whichever harness you run in. Each line
+names the rule in `docs/harness-authoring-rules.md` that holds its evidence and says how
+it is enforced. Run `npm run validate:harness-rules`
+before you finish, and never add a baseline entry to go green.
+
+## Every role
+
+- Per-harness facts live once, in `catalog/harness-profiles.json`. Change one there with
+  its status and a primary source, then run `npm run harness-profiles:write`; never retype
+  a grant, tool list, forbidden key or export path anywhere else (HR-PROFILE).
+- Never hand-edit `model`, `model_reasoning_effort`, `model_provider` or `effort` lines
+  (HR-MODEL). Ids are slugs (HR-ID).
+- This file and `docs/harness-authoring-rules.md` change together (HR-RULE).
+
+## When you write an agent
+
+- Declare `execution_tier` (HR-TIER). A `static-review` agent gets an explicit read-only
+  grant in every adapter, from that harness's profile allowlist, and none of its forbidden
+  keys (HR-GRANT). Omitting the grant is never least privilege.
+- A maestro holds no dispatch tool on any harness; it returns a dispatch plan (HR-DISPATCH).
+- An agent with a companion skill carries the fail-closed sentence wherever the skill is not
+  exported (HR-SKILL).
+- Every adapter parses with its harness's own parser, at the path `harness_variants` names
+  (HR-PARSE); Codex `developer_instructions` round-trip through TOML (HR-TOML).
+
+## When you write a skill
+
+- `SKILL.md` is at most 70 lines; detail goes into `references/` (HR-SIZE). Safety rules stay
+  in `SKILL.md` (HR-SAFE). The skill is self-contained (HR-SELF).
+- External claims cite a primary source in the evidence ledger, and version-sensitive API
+  claims are checked in Context7 too (HR-CITE). A read-only skill also declares
+  `disallowed-tools` (HR-TOOLS).
+- Eval inputs hold only what the agent would see (HR-EVAL). Kiro `POWER.md` keeps its five
+  fields (HR-KIRO-POWER).
+
+## When you write a board generator
+
+- Supply id, name, summary and body, and render through `adapter(harness).render(...)` from
+  `scripts/lib/harness_base.py`; spell no grant of your own (HR-BASE). Moving a legacy
+  generator onto the base must leave `agents/` and `skills/` byte-identical.
+
+## When you review
+
+- A delegate's or a refuter's report is a lead: reproduce it before you act on it.
+- Reject a grant, tier or profile fact that a gate cannot see but the rule forbids, such as an
+  adapter file name assembled from pieces or a list retyped in prose.

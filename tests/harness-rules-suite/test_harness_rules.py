@@ -528,6 +528,52 @@ class ExporterLoader(unittest.TestCase):
         self.assertIn("skill_export.notice is required", run.stderr)
 
 
+class RuleSync(unittest.TestCase):
+    def _variant(self, old, new):
+        tmp = VHR.RULE_FILE.parent / ".tmp-rule-sync.md"
+        self.addCleanup(lambda: tmp.unlink(missing_ok=True))
+        text = VHR.RULE_FILE.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        tmp.write_text(text.replace(old, new), encoding="utf-8")
+        return tmp
+
+    def test_the_always_on_rule_cites_exactly_the_documented_ids(self):
+        self.assertEqual(VHR.rule_sync_problems(), [])
+
+    def test_the_rule_is_internal_not_shipped(self):
+        self.assertEqual(VHR.RULE_FILE.relative_to(VHR.REPO).parts[:2], (".claude", "rules"))
+        shipped = json.loads((ROOT / "package.json").read_text())["files"]
+        self.assertFalse([f for f in shipped if f.startswith(".claude/")])
+
+    def test_a_missing_or_invented_id_is_reported(self):
+        tmp = self._variant("(HR-DISPATCH)", "(HR-WISHFUL)")
+        self.assertEqual(VHR.rule_sync_problems(tmp), [
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: does not cite HR-DISPATCH, which "
+            "harness-authoring-rules.md defines",
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: cites HR-WISHFUL, which "
+            "harness-authoring-rules.md does not define"])
+
+    def test_a_stale_paths_glob_is_reported(self):
+        tmp = self._variant('"scripts/gen_*.py"', '"scripts/generators/*.py"')
+        self.assertEqual(VHR.rule_sync_problems(tmp), [
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: paths glob 'scripts/generators/*.py' "
+            "matches no file"])
+
+    def test_an_extra_frontmatter_key_is_reported(self):
+        tmp = self._variant("---\npaths:", "---\nalwaysApply: true\npaths:")
+        self.assertEqual(VHR.rule_sync_problems(tmp), [
+            "HR-RULE .claude/rules/.tmp-rule-sync.md: frontmatter must hold `paths` and "
+            "nothing else"])
+
+    def test_a_symlinked_rule_is_reported(self):
+        tmp = VHR.RULE_FILE.parent / ".tmp-rule-link.md"
+        self.addCleanup(lambda: tmp.unlink(missing_ok=True))
+        tmp.symlink_to(VHR.RULE_FILE.name)
+        self.assertEqual(VHR.rule_sync_problems(tmp), [
+            "HR-RULE .claude/rules/.tmp-rule-link.md: is a symlink; keep the rule a regular "
+            "file"])
+
+
 class RealBaseline(unittest.TestCase):
     def test_baseline_is_canonical(self):
         text = VHR.BASELINE.read_text(encoding="utf-8")
