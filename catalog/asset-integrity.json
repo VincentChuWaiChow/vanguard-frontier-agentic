@@ -34,7 +34,7 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "9c086fc7f0ed895ecedc29bbeef22b98574c7a1103e0b7b8366a794be5ccba32",
+      "aggregate_sha256": "8bb399820e6aa5e542f26101cb5d81e57b3cb24ef980a5debcef59147824298e",
       "files": [
         {
           "path": "agents/AGENTS.md",
@@ -1863,8 +1863,8 @@
         },
         {
           "path": "agents/alibaba/alibaba-maestro-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "2b742f8e34260bd3161f113054af81e5ca05d39544069a6b1ea2a37c8450e043",
-          "bytes": 2499
+          "sha256": "9d85a3e39eda35ac2134425cb82b4d1ac7f450a74294e1deea02827344becce5",
+          "bytes": 2831
         },
         {
           "path": "agents/alibaba/alibaba-maestro-agent/harnesses/kiro-ide.agent.md",
@@ -1873,8 +1873,8 @@
         },
         {
           "path": "agents/alibaba/alibaba-maestro-agent/metadata.json",
-          "sha256": "5701f0a3c2d13ce1a53289378e446697b0cbca7446f2663b512a77bb3eac3433",
-          "bytes": 1755
+          "sha256": "6df0ee6960fd246b551f80c6dcde81a3f6c3f21d7ef9112ac3ca2b3189e54e87",
+          "bytes": 1845
         },
         {
           "path": "agents/alibaba/alibaba-maxcompute-dataworks-analyst-agent/AGENT.md",
@@ -13948,8 +13948,8 @@
         },
         {
           "path": "agents/gcp/gcp-maestro-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "a87039eab4ee64613169be97b7a2ec36d90c0c9a3f9866cfd3fb2b6a4c49476b",
-          "bytes": 2186
+          "sha256": "eff8b1b0c9f68d8dc9fdf8dbe8ee389dac33cb019cc78cb0a20b6c211674a2e8",
+          "bytes": 2518
         },
         {
           "path": "agents/gcp/gcp-maestro-agent/harnesses/kiro-ide.agent.md",
@@ -13958,8 +13958,8 @@
         },
         {
           "path": "agents/gcp/gcp-maestro-agent/metadata.json",
-          "sha256": "305142d86857e515cab1a630301851140fd02c4c93e098c362eec090a0608aed",
-          "bytes": 1691
+          "sha256": "3dfa3b3da978e742f7bd3b10b1288ebd70f8ac1060c28b316a5fe940be51907d",
+          "bytes": 1773
         },
         {
           "path": "agents/gcp/gcp-migration-cutover-architect-agent/AGENT.md",
@@ -17058,8 +17058,8 @@
         },
         {
           "path": "agents/huawei/huawei-maestro-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "8a8560f9d7c501ec78815a13efd2d168b27a9b498c0c841434ae8c5bd26501cb",
-          "bytes": 2783
+          "sha256": "84a8f27c4babbbf6d5cf683edf97b7f5b98df4fee34e18890597c085e5347241",
+          "bytes": 3115
         },
         {
           "path": "agents/huawei/huawei-maestro-agent/harnesses/kiro-ide.agent.md",
@@ -17068,8 +17068,8 @@
         },
         {
           "path": "agents/huawei/huawei-maestro-agent/metadata.json",
-          "sha256": "921f4ebfe4f8aa58fcef319ec1982049f8261a46c261e7d705342dd5024c8104",
-          "bytes": 2054
+          "sha256": "4883fca090425c5fb0dac4084c23cff3a49ea17652b0689ec1275d0e35c68780",
+          "bytes": 2142
         },
         {
           "path": "agents/huawei/huawei-migration-architect-agent/AGENT.md",
@@ -37489,7 +37489,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "f26ba7b4280987c1b9b71184f719addd83f5e914167f805bc6d83fd4bd239bfb",
+      "aggregate_sha256": "13020c6588b1cb98aca99d52bc10b218a922a0c33975035967fc70d0e6783845",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37503,8 +37503,8 @@
         },
         {
           "path": "catalog/harness-profiles.json",
-          "sha256": "46f539ee5990f68ba3d984bc5f17f86596afc630c47516d6a948d4cb134e262d",
-          "bytes": 14468
+          "sha256": "a14fa66603ec78421d01459d867e3c9976a9f13416791c2b98a154f02fb860fa",
+          "bytes": 14460
         },
         {
           "path": "catalog/index.json",
@@ -37565,7 +37565,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "55fa838afaace152c72845df0c9f59ab192f4bc0bb290091fa3c240e92de72e4",
+      "aggregate_sha256": "0289dc46914418d5c6599256022e801e06f651bffb9ea4e92d02d02765bfa41d",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37694,8 +37694,8 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "f8b75e50b6d66678ebd08c33c565021ac0a9c191e94ba8ad4c5cff30ccdd3b21",
-          "bytes": 41139
+          "sha256": "f560c28a1a30b6614640c47c2a61c0a0fafb8c4ce36143a667fd88668655ad18",
+          "bytes": 45276
         },
         {
           "path": "scripts/gen_agentic_board.py",
@@ -38947,7 +38947,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "e5c632e086c62dd62bbe9e9370ef28a4732493924725903919c0e6047552e366",
+      "aggregate_sha256": "d15ba6901dafa645bc3c5aad00e2e7e3f1c848e1bf017bf6202f0649081fd8e3",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39981,8 +39981,8 @@
         },
         {
           "path": "tests/export-skill-references.test.mjs",
-          "sha256": "62db1cceae77bdc38eedc2444e08892c9b22e4b9a84effbf5abb44f214beb538",
-          "bytes": 8940
+          "sha256": "c88a9697587a05b325cd47ff8e93669e2f0dd0bad19e13fac85cc4c570649936",
+          "bytes": 11218
         },
         {
           "path": "tests/fixtures/README.md",
@@ -53746,8 +53746,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "47007adf4a16141befa77c5f15e28d8d978442f615fdbede50308a8e2bc1cf9a",
-          "bytes": 60069
+          "sha256": "4d9bb972c02260b613995a116f87f93914b6d04b72915af12aa043d9049fff75",
+          "bytes": 60168
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -53861,8 +53861,8 @@
         },
         {
           "path": "tests/test-vfa-export-coverage.test.mjs",
-          "sha256": "55631ae6531977048104d99b0311969b29658186395a49e8b5df6555e05ac9fd",
-          "bytes": 46843
+          "sha256": "7f1a2cf9a4add1ee04466006ee109c071a835f930a42a0eb30d728d8fb35e440",
+          "bytes": 48241
         },
         {
           "path": "tests/validate-agent-frontmatter-schema.py",
@@ -53926,8 +53926,8 @@
         },
         {
           "path": "tests/validate-harness-rules.py",
-          "sha256": "308fa1b39526ac7f8d4d41eab4241f32091e15e0e0a27afc462633ac71d24500",
-          "bytes": 49672
+          "sha256": "8bf903886c8ca171177e7d4783a65cfe50c14163b6e5b89f476f4aa69c17963d",
+          "bytes": 50194
         },
         {
           "path": "tests/validate-kiro-powers.py",
@@ -54099,5 +54099,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "9cd583a627d04052b09d8bc77da555eb3aa1d2088acbad181bbfed1c89f6d158"
+  "aggregate_sha256": "8bf473b7c2ce3c61401251548a188e7c15061eef886622681ba8e9d02f11be2b"
 }

@@ -132,8 +132,10 @@ for (const platform of ["cursor", "kiro"]) {
   }
 }
 
-// A --provider export ships no other provider's skill, so a declared companion from another
-// provider is left out; the exporter must name it, never drop it silently.
+// A --provider export ships every skill its agents declare or name, even one another
+// provider owns, so no exported agent points at a skill that is not there; the exporter
+// names each such skill on stderr. Skills nobody asked for stay out (role skills and the
+// name-paired fallback keep the provider scope).
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vfa-skillref-"));
   try {
@@ -144,16 +146,52 @@ for (const platform of ["cursor", "kiro"]) {
     );
     const scoped = run("kubernetes");
     assert.equal(scoped.status, 0, scoped.stderr);
-    assert.match(scoped.stderr, /--provider kubernetes leaves out \d+ declared companion skill/);
+    assert.match(scoped.stderr, /--provider kubernetes: bundling \d+ skill\(s\) owned by another provider/);
     assert.match(scoped.stderr, /kubernetes-live-network-policy-guard-agent -> cilium-network-policy-review \(cilium\)/);
-    assert.doesNotMatch(scoped.stdout, /export skill: cilium-/, "provider scope leaked a rival skill");
+    assert.match(scoped.stdout, /export skill: cilium-network-policy-review/, "a declared companion was dropped");
+    assert.doesNotMatch(scoped.stdout, /export skill: cilium-dataplane-diagnostics\b/, "a skill no kubernetes agent needs was bundled");
     const own = run("cilium");
     assert.equal(own.status, 0, own.stderr);
-    assert.doesNotMatch(own.stderr, /leaves out/, "a board whose companions are its own was warned");
-    console.log("PASS  --provider: cross-provider companions are named, not bundled");
+    assert.doesNotMatch(own.stderr, /owned by another provider/, "a board whose skills are its own was warned");
+    console.log("PASS  --provider: cross-provider companions are bundled and named");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// A bulk selection skips an agent without the platform's variants and names it; --agents
+// fails on the same agent instead of exporting something incomplete.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vfa-skillref-"));
+  try {
+    const gap = "nvidia-model-promotion-gatekeeper-agent"; // ships claude-code and cursor only
+    const role = spawnSync(process.execPath,
+      [exporter, "--platform", "kiro", "--role", "cloud-ai-platform-engineer", "--repo", dir, "--dry-run"],
+      { encoding: "utf8", cwd: dir });
+    assert.equal(role.status, 0, role.stderr);
+    assert.match(role.stderr, new RegExp(`--role cloud-ai-platform-engineer on platform 'kiro': skipped \\d+ agent\\(s\\).*${gap}`));
+    assert.doesNotMatch(role.stdout, new RegExp(`export agent: ${gap}`));
+    const one = spawnSync(process.execPath,
+      [exporter, "--platform", "kiro", "--agents", gap, "--repo", dir, "--dry-run"],
+      { encoding: "utf8", cwd: dir });
+    assert.equal(one.status, 1, "--agents must not skip silently");
+    assert.match(one.stderr, /does not have a kiro-ide harness variant/);
+    console.log("PASS  --role skips and names an agent without the variant; --agents fails");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A mistyped flag fails before anything is written, and names the flag it resembles.
+{
+  const r = spawnSync(process.execPath, [exporter, "--platform", "cursor", "--jprovider", "aws"], { encoding: "utf8" });
+  assert.equal(r.status, 1, "a mistyped flag must fail");
+  assert.match(r.stderr, /Unknown option '--jprovider'/);
+  assert.match(r.stderr, /Did you mean --provider\?/);
+  const far = spawnSync(process.execPath, [exporter, "--platform", "cursor", "--zzzzzz", "x"], { encoding: "utf8" });
+  assert.equal(far.status, 1);
+  assert.doesNotMatch(far.stderr, /Did you mean/, "an unrelated flag got a suggestion");
+  console.log("PASS  unknown flag: fails and suggests the nearest real flag");
 }
 
 // Unit: only a bundled skill under its own provider is rewritten.
