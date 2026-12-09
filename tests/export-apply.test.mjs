@@ -300,7 +300,9 @@ test("a plan reached through a linked directory is read, as under macOS /tmp; a 
   fs.renameSync(plans, real);
   fs.symlinkSync(real, plans, "dir");
   const expected = expectedFiles(contract, env.target);
-  assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
+  const applied = env.run(["--apply-plan", env.planFile]);
+  assertSuccess(applied, plan, expected);
+  assert.equal(applied.stderr, "");
   assertFiles(env, expected);
   // The resolved path is vetted again before the read: right after the plan directory's
   // identity lstat (the first bigint lstat of the resolved directory), move it aside and put
@@ -335,6 +337,43 @@ fs.lstatSync = function (file, ...rest) {
   assert.equal(refused.stdout, "");
   assert.equal(refused.stderr, "[vfa] PLAN_INVALID: Cannot validate the approved export plan.\n");
   assert.deepEqual(snapshot(second.target), before, "nothing written");
+});
+
+test("a plan reached through a relative link several levels above its directory is read, as under macOS /var", (t) => {
+  if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links");
+  // macOS: /var -> private/var, and the plan sits in /var/folders/<id>/T/<dir>. Every link
+  // in the directory's path is followed, not only one at the directory itself.
+  const contract = contracts.find((item) => item.name === "codex");
+  const env = setup(t);
+  const plan = env.preview(contract.args);
+  const real = path.join(env.root, "private/var/folders/xy/T/.tmp");
+  fs.mkdirSync(real, { recursive: true });
+  fs.renameSync(env.planFile, path.join(real, "approved.json"));
+  fs.symlinkSync("private/var", path.join(env.root, "var"), "dir");
+  const expected = expectedFiles(contract, env.target);
+  const applied = env.run(["--apply-plan", path.join(env.root, "var/folders/xy/T/.tmp/approved.json")]);
+  assertSuccess(applied, plan, expected);
+  assert.equal(applied.stderr, "");
+  assertFiles(env, expected);
+});
+
+test("a plan directory link whose target is not UTF-8 is refused, even where a sibling has the lossy spelling", (t) => {
+  if (process.platform !== "linux") return t.skip("a filename that is not UTF-8 needs Linux (APFS refuses one)");
+  // The link names "plans-<0xff>". Read as UTF-8 text its target becomes "plans-�", which
+  // here is a real sibling holding an applicable plan. Only the identity check tells them apart.
+  const contract = contracts.find((item) => item.name === "codex");
+  const env = setup(t);
+  env.preview(contract.args);
+  const named = Buffer.concat([Buffer.from("plans-"), Buffer.from([0xff])]);
+  fs.mkdirSync(Buffer.concat([Buffer.from(env.root + path.sep), named]));
+  fs.copyFileSync(env.planFile, Buffer.concat([Buffer.from(env.root + path.sep), named, Buffer.from(path.sep + "approved.json")]));
+  fs.mkdirSync(path.join(env.root, "plans-�"));
+  fs.copyFileSync(env.planFile, path.join(env.root, "plans-�", "approved.json"));
+  fs.symlinkSync(named, path.join(env.root, "link"), "dir");
+  const refused = rejectedWithoutEffects(env, ["--apply-plan", path.join(env.root, "link", "approved.json")]);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stderr, "[vfa] PLAN_INVALID: Cannot validate the approved export plan.\n");
+  assert.equal(fs.existsSync(env.target), false, "no plan applied");
 });
 
 test("a plan path that names no file in a directory has no location, a Windows share or drive root included", () => {
