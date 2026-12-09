@@ -38,9 +38,15 @@ function canonicalJson(value) {
   return JSON.stringify(value);
 }
 
+// Device and inode numbers are opaque unsigned 64-bit ids (libuv's uv_stat_t holds them as
+// uint64_t, and Rust's MetadataExt::dev()/ino() return u64), but Node 18.7 and later fill
+// bigint stats from a BigInt64Array (earlier releases used a BigUint64Array), so an id at or
+// above 2^63 comes back negative. Serialize the unsigned value: one form whichever typed
+// array Node uses, and the form the plan validators accept. The mapping is one-to-one on
+// 64 bits, so identity equality is unchanged.
 function identity(stat) {
   return {
-    device: String(stat.dev), inode: String(stat.ino), size: String(stat.size),
+    device: String(BigInt.asUintN(64, stat.dev)), inode: String(BigInt.asUintN(64, stat.ino)), size: String(stat.size),
     mode: Number(stat.mode & 0o7777n), mtime_ns: String(stat.mtimeNs), links: String(stat.nlink),
   };
 }
@@ -1214,6 +1220,11 @@ function buildPlan(args, agents, byId, platform, notices) {
 
 // Directory bindings deliberately exclude mutable times/size/link counts:
 // writing children (or unrelated sibling activity) must not invalidate them.
+// They are only as unique as the volume's file ids. FAT and exFAT ids are neither
+// stable nor unique, and ReFS reports an id with no 64-bit form as all ones
+// (MS-FSCC Appendix B, note 10), so there a replaced parent with the same mode can
+// go unnoticed. Like checkPath, this is a staleness check, not protection against a
+// malicious same-user filesystem race.
 function stableDirectoryIdentity(value) {
   return { device: value.device, inode: value.inode, type: "directory", mode: value.mode };
 }

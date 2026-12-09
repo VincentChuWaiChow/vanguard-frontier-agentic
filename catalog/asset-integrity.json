@@ -37580,7 +37580,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "6356d878e8cb387884a3373fb2f5bb8c804cf094e2d20aa8c4c36f17dd7a473f",
+      "aggregate_sha256": "12a4c454f54ab2a4e04a9deaf4459c55058390bc4baffd6881e5d093785646d9",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37709,8 +37709,8 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "af39afd22dfbca966c6303bed342e0db3e70af1bf86fca88036ae5b921f1f5c1",
-          "bytes": 80374
+          "sha256": "d9ce1538ab88f7973e653679d26108e78e53abfa6e2bb5625a5c0cdfcc0a8e85",
+          "bytes": 81287
         },
         {
           "path": "scripts/gen_agentic_board.py",
@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "f994cbc77654db42eeb0bd18a7cc1301bcad4c299f370b9c9d55ad4c969f61cc",
+      "aggregate_sha256": "7c64d172abf4e2a66d73aa0b4b27c7ae93778ccab81817cf87b2889ad14bdc4c",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39996,8 +39996,8 @@
         },
         {
           "path": "tests/export-apply.test.mjs",
-          "sha256": "a3bfd3c71c40af77559702cc6305caf953f39f79892545f03d9edf2eb716a4c9",
-          "bytes": 31651
+          "sha256": "724d3522f5c3052e790ea8e978e3583601d973567267d0885a38340c0a4cb714",
+          "bytes": 38027
         },
         {
           "path": "tests/export-plan.test.mjs",
@@ -54329,5 +54329,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "50afed274046af5a627c09d92d97772e1f9be907401f16276b51410808fd3564"
+  "aggregate_sha256": "b3a09ccf26a944bef95a6ba7b59c3f7e9fefceb65964ab3685460313ce5f83a0"
 }

@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -553,4 +553,128 @@ test("an artifact rendered past the source limit can be inspected and re-exporte
   assert.equal(oversized.status, 1, oversized.stdout);
   assert.equal(oversized.stdout, "");
   assert.match(oversized.stderr, /PLAN_LIMIT: destination file exceeds 256 MiB: .*alpha-agent\.toml/);
+});
+
+// Node 18.7 and later fill bigint stats from a BigInt64Array, so a filesystem that hands
+// out ids at or above 2^63 has lstat/fstat report them negative. highIds() replays that for
+// every stat the exporter makes: its hook sets the top bit of each bigint device and inode,
+// as such a filesystem would, and the returned runner starts the exporter under it.
+function highIds(env) {
+  const hook = path.join(env.root, "high-id-hook.mjs");
+  fs.writeFileSync(hook, `import fs from "node:fs";
+const high = (value) => BigInt.asIntN(64, value | (1n << 63n));
+for (const name of ["lstatSync", "fstatSync", "statSync"]) {
+  const real = fs[name];
+  fs[name] = function (target, options, ...rest) {
+    const stat = real.call(this, target, options, ...rest);
+    if (!options?.bigint || !stat) return stat;
+    const copy = Object.create(Object.getPrototypeOf(stat), Object.getOwnPropertyDescriptors(stat));
+    copy.dev = high(stat.dev);
+    copy.ino = high(stat.ino);
+    return copy;
+  };
+}
+`);
+  return (args) => {
+    const result = spawnSync(process.execPath, ["--import", pathToFileURL(hook).href, env.script, ...args], {
+      cwd: env.root, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null, result.stderr);
+    return result;
+  };
+}
+function identitiesIn(plan) {
+  const found = [];
+  (function collect(value) {
+    if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === "object") {
+      if ("inode" in value) found.push(value);
+      Object.values(value).forEach(collect);
+    }
+  })(plan);
+  return found;
+}
+function assertHighIds(plan) {
+  for (const { device, inode } of identitiesIn(plan)) {
+    for (const id of [device, inode]) {
+      assert.match(id, /^\d+$/);
+      assert.ok(BigInt(id) >= 1n << 63n && BigInt(id) < 1n << 64n, id);
+    }
+  }
+}
+
+test("device and inode numbers at or above 2^63 are planned as unsigned ids and the plan applies", (t) => {
+  const env = setup(t);
+  const hooked = highIds(env);
+  const contract = contracts.find((item) => item.name === "codex");
+  const expected = expectedFiles(contract, env.target);
+  function plan(args) {
+    const result = hooked([...args, "--repo", env.target, "--plan-json"]);
+    assert.equal(result.status, 0, result.stderr);
+    fs.writeFileSync(env.planFile, result.stdout, { mode: 0o600 });
+    const approved = JSON.parse(result.stdout);
+    assert.equal(approved.confirmable, true);
+    return approved;
+  }
+  // Create: the hook reached the exporter, and the plan holds the unsigned value of what it reported.
+  const created = plan(contract.args);
+  const anchor = fs.lstatSync(created.destination.anchor.path, { bigint: true });
+  assert.equal(created.destination.anchor.identity.device, String(BigInt.asUintN(64, anchor.dev | (1n << 63n))));
+  assert.equal(created.destination.anchor.identity.inode, String(BigInt.asUintN(64, anchor.ino | (1n << 63n))));
+  assert.ok(identitiesIn(created).length >= 3, "the plan binds source, anchor and parent identities");
+  assertHighIds(created);
+  assertSuccess(hooked(["--apply-plan", env.planFile]), created, expected);
+  assertFiles(env, expected);
+  // Overwrite: the existing root and destinations are bound and rechecked with high ids too.
+  const overwritten = plan([...contract.args, "--force"]);
+  assert.ok(overwritten.files.every((file) => file.action === "overwrite"));
+  assert.notEqual(overwritten.destination.identity, null);
+  assert.ok(overwritten.files.every((file) => file.destination.identity !== null));
+  assertHighIds(overwritten);
+  assertSuccess(hooked(["--apply-plan", env.planFile]), overwritten, expected);
+  assertFiles(env, expected);
+  // The validators stay strict: the signed spelling Node reports is not a plan identity, in a
+  // directory identity or a file identity. The re-signed digest is the exporter's own, so each
+  // probe reaches the shape check rather than stopping at a digest mismatch.
+  assert.equal(resign(structuredClone(overwritten)).digest, overwritten.digest);
+  for (const pick of [
+    (p) => p.destination.anchor.identity, (p) => p.destination.identity,
+    (p) => p.files[0].source.identity, (p) => p.files[0].destination.identity,
+  ]) {
+    for (const field of ["device", "inode"]) {
+      const signed = structuredClone(overwritten);
+      pick(signed)[field] = String(BigInt.asIntN(64, BigInt(pick(signed)[field])));
+      assert.match(pick(signed)[field], /^-\d+$/);
+      fs.writeFileSync(env.planFile, JSON.stringify(resign(signed)));
+      assert.match(rejectedWithoutEffects(env).stderr, /PLAN_INVALID: Invalid export plan shape/, field);
+    }
+  }
+});
+
+test("the source/destination alias check still fires for device and inode numbers at or above 2^63", (t) => {
+  // Exporting a package into itself, where an adapter path is its own destination, makes the
+  // destination the source file: the plan must refuse it, keyed on the serialized ids.
+  const env = setup(t);
+  // The exporter reads an agent's variants from its metadata.json; the catalog says the same.
+  const metadata = path.join(env.source, "agents/aws/alpha-agent/metadata.json");
+  const agent = JSON.parse(fs.readFileSync(metadata, "utf8"));
+  agent.harness_variants.codex = ".codex/agents/alpha-agent.toml";
+  fs.writeFileSync(metadata, JSON.stringify(agent));
+  const catalog = path.join(env.source, "catalog/agents.json");
+  const agents = JSON.parse(fs.readFileSync(catalog, "utf8"));
+  agents.find((item) => item.id === "alpha-agent").harness_variants.codex = ".codex/agents/alpha-agent.toml";
+  fs.writeFileSync(catalog, JSON.stringify(agents));
+  const aliased = path.join(env.source, ".codex/agents/alpha-agent.toml");
+  fs.mkdirSync(path.dirname(aliased), { recursive: true });
+  fs.copyFileSync(path.join(env.source, "agents/aws/alpha-agent/codex.toml"), aliased);
+  const before = fs.readFileSync(aliased);
+  const args = ["--platform", "codex", "--agents", "alpha-agent", "--no-skills", "--force", "--repo", env.source, "--plan-json"];
+  for (const run of [env.run, highIds(env)]) {
+    const result = run(args);
+    assert.equal(result.status, 1, result.stdout);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /Destination collision through an aliased file: .*alpha-agent\.toml/);
+    assert.deepEqual(fs.readFileSync(aliased), before);
+  }
 });
