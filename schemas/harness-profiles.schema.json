@@ -5,97 +5,316 @@
   "description": "One base every harness extends: adapter file and format, read-only grant, forbidden keys, skill export and sourced facts. Read by tests/validate-harness-rules.py, scripts/export-marketplace-agents.mjs and the board generators through scripts/lib/harness_base.py.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "base", "harnesses"],
+  "required": [
+    "version",
+    "base",
+    "harnesses"
+  ],
   "properties": {
-    "$schema": {"type": "string"},
-    "version": {"const": 1},
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
     "base": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["summary", "static_review", "missing_skill_sentence", "adapter_frontmatter", "forbidden_keys"],
+      "required": [
+        "summary",
+        "missing_skill_sentence",
+        "forbidden_keys"
+      ],
       "properties": {
-        "summary": {"type": "string"},
-        "static_review": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["explicit_grant_required", "network_tools_allowed"],
-          "properties": {
-            "explicit_grant_required": {"const": true},
-            "network_tools_allowed": {"type": "string"}
-          }
+        "summary": {
+          "type": "string"
         },
-        "missing_skill_sentence": {"type": "string", "minLength": 20},
-        "adapter_frontmatter": {"$ref": "#/$defs/names"},
-        "forbidden_keys": {"$ref": "#/$defs/names"}
+        "missing_skill_sentence": {
+          "type": "string",
+          "minLength": 20
+        },
+        "forbidden_keys": {
+          "$ref": "#/$defs/names"
+        }
       }
     },
     "harnesses": {
       "type": "object",
       "minProperties": 1,
-      "propertyNames": {"pattern": "^[a-z][a-z0-9-]*$"},
-      "additionalProperties": {"$ref": "#/$defs/harness"}
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/harness"
+      }
     }
   },
   "$defs": {
-    "names": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
     "harness": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["adapter"],
+      "required": [
+        "adapter"
+      ],
       "properties": {
-        "extends": {"type": "string", "description": "Another harness whose fields this one inherits (shallow, key by key); adapter and facts are never inherited."},
+        "extends": {
+          "type": "string",
+          "description": "Another harness whose fields this one inherits (shallow, key by key); adapter and facts are never inherited."
+        },
         "adapter": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["file", "format", "variant_keys", "export_dir", "export_ext"],
+          "required": [
+            "file",
+            "format",
+            "variant_keys",
+            "export_dir",
+            "export_ext"
+          ],
           "properties": {
-            "file": {"type": "string", "pattern": "^[a-z0-9.-]+$"},
-            "format": {"enum": ["markdown", "json", "toml"]},
-            "variant_keys": {"$ref": "#/$defs/names"},
-            "export_dir": {"type": "string", "pattern": "^\\.[a-z]+/[a-z]+$"},
-            "export_ext": {"type": "string", "pattern": "^\\.[a-z.]+$"}
+            "file": {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]+$"
+            },
+            "format": {
+              "enum": [
+                "markdown",
+                "json",
+                "toml"
+              ]
+            },
+            "variant_keys": {
+              "$ref": "#/$defs/names"
+            },
+            "export_dir": {
+              "type": "string",
+              "pattern": "^\\.[a-z]+/[a-z]+$"
+            },
+            "export_ext": {
+              "type": "string",
+              "pattern": "^\\.[a-z.]+$"
+            }
           }
         },
         "grant": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["check", "field"],
+          "required": [
+            "check",
+            "field"
+          ],
           "properties": {
-            "check": {"enum": ["tool_list", "bool_true", "toml_feature_false", "external"]},
-            "field": {"type": "string"},
-            "style": {"enum": ["csv", "list", "quoted-list"]},
-            "read_only_allowlist": {"$ref": "#/$defs/names"},
-            "static_review": {"$ref": "#/$defs/names"},
-            "checked_by": {"type": "string"}
-          }
+            "check": {
+              "enum": [
+                "tool_list",
+                "bool_true",
+                "toml_feature_false",
+                "external"
+              ]
+            },
+            "field": {
+              "type": "string"
+            },
+            "style": {
+              "enum": [
+                "csv",
+                "list",
+                "quoted-list"
+              ]
+            },
+            "read_only_allowlist": {
+              "$ref": "#/$defs/names"
+            },
+            "static_review": {
+              "$ref": "#/$defs/names",
+              "minItems": 1
+            },
+            "checked_by": {
+              "type": "string"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "check": {
+                    "const": "tool_list"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "style",
+                  "read_only_allowlist",
+                  "static_review"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "check": {
+                    "const": "toml_feature_false"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "field": {
+                    "pattern": "^[a-z_]+\\.[a-z_]+$"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "check": {
+                    "const": "external"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "style",
+                  "static_review",
+                  "checked_by"
+                ]
+              }
+            }
+          ]
         },
-        "dispatch_tools": {"$ref": "#/$defs/names"},
-        "forbidden_keys": {"$ref": "#/$defs/names"},
-        "forbidden_keys_exempt": {"type": "boolean", "description": "true when the harness documents that agent-file session settings cannot widen the parent (Codex)."},
-        "forbidden_unless_false": {"$ref": "#/$defs/names"},
+        "dispatch_tools": {
+          "$ref": "#/$defs/names"
+        },
+        "forbidden_keys": {
+          "$ref": "#/$defs/names"
+        },
+        "forbidden_keys_exempt": {
+          "type": "boolean",
+          "description": "true when the harness documents that agent-file session settings cannot widen the parent (Codex)."
+        },
+        "forbidden_unless_false": {
+          "$ref": "#/$defs/names"
+        },
         "skill_export": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["status"],
+          "required": [
+            "status"
+          ],
           "properties": {
-            "status": {"enum": ["shipped", "not-implemented"]},
-            "dir": {"type": "string"},
-            "native_dir": {"type": "string"},
-            "notice": {"type": "string"}
-          }
+            "status": {
+              "enum": [
+                "shipped",
+                "not-implemented"
+              ]
+            },
+            "dir": {
+              "type": "string"
+            },
+            "native_dir": {
+              "type": "string"
+            },
+            "notice": {
+              "type": "string"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "shipped"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "dir"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "not-implemented"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "native_dir",
+                  "notice"
+                ]
+              }
+            }
+          ]
         },
         "facts": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "status", "claim", "source"],
+            "required": [
+              "id",
+              "status",
+              "claim",
+              "source"
+            ],
             "properties": {
-              "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
-              "status": {"enum": ["documented", "observed", "unverified"]},
-              "claim": {"type": "string", "minLength": 10},
-              "source": {"type": "string", "pattern": "^https://"}
-            }
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "status": {
+                "enum": [
+                  "documented",
+                  "observed",
+                  "house-rule",
+                  "unverified"
+                ],
+                "description": "documented: an official page says it. observed: source code read on read_on. house-rule: this repository's deliberate choice, with its reason in claim. unverified: needs a live install to settle."
+              },
+              "claim": {
+                "type": "string",
+                "minLength": 10
+              },
+              "source": {
+                "type": "string",
+                "pattern": "^https://"
+              },
+              "read_on": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "Date the source code was read (observed facts)."
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "observed"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "read_on"
+                  ]
+                }
+              }
+            ]
           }
         }
       }

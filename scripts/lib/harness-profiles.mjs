@@ -33,9 +33,33 @@ export function loadHarnessProfiles(file = PROFILES_PATH) {
       }
     }
     for (const [k, v] of Object.entries(own)) if (k !== "extends") merged[k] = v;
+    requireExportFields(name, merged);
     resolved[name] = merged;
   }
   return resolved;
+}
+
+// Fail loudly on a profile the exporter cannot use, rather than silently exporting to a
+// wrong path or falling back to a generic notice.
+const SKILL_EXPORT_REQUIRES = { shipped: ["dir"], "not-implemented": ["native_dir", "notice"] };
+
+function requireExportFields(name, profile) {
+  const adapter = profile.adapter ?? {};
+  for (const key of ["file", "export_dir", "export_ext"]) {
+    if (typeof adapter[key] !== "string" || adapter[key] === "") {
+      throw new Error(`catalog/harness-profiles.json: ${name}: adapter.${key} is missing`);
+    }
+  }
+  const exp = profile.skill_export ?? {};
+  const required = SKILL_EXPORT_REQUIRES[exp.status];
+  if (!required) {
+    throw new Error(`catalog/harness-profiles.json: ${name}: skill_export.status ${JSON.stringify(exp.status)} is not shipped or not-implemented`);
+  }
+  for (const key of required) {
+    if (typeof exp[key] !== "string" || exp[key] === "") {
+      throw new Error(`catalog/harness-profiles.json: ${name}: skill_export.${key} is required when status is ${exp.status}`);
+    }
+  }
 }
 
 /** Export platforms: one per harness, plus `kiro`, which writes both Kiro adapters. */

@@ -10990,17 +10990,61 @@
       "kiro-ide.agent.md"
     ]
   },
-  "generator_base": [
-    "scripts/gen_azure_live_guards.py",
-    "scripts/gen_databricks_agents.py",
-    "scripts/gen_kotlin_agents.py",
-    "scripts/gen_kyverno_board.py",
-    "scripts/gen_netsuite_agents.py",
-    "scripts/gen_oci_live_guards.py",
-    "scripts/gen_python_agents.py",
-    "scripts/gen_python_live_agents.py",
-    "scripts/gen_snowflake_agents.py",
-    "scripts/gen_terraform_agents.py",
-    "scripts/gen_typescript_agents.py"
-  ]
+  "generator_base": {
+    "scripts/gen_azure_live_guards.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_databricks_agents.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_kotlin_agents.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_kyverno_board.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_netsuite_agents.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_oci_live_guards.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_python_agents.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_python_live_agents.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_snowflake_agents.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_terraform_agents.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ],
+    "scripts/gen_typescript_agents.py": [
+      "base:not-imported",
+      "base:not-rendering",
+      "grant:literal"
+    ]
+  }
 }

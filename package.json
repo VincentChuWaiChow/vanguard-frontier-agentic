@@ -73,7 +73,7 @@
     "validate:frontend-security-detection": "python3 tests/validate-frontend-security-detection.py",
     "validate:agent-tool-tiers": "python3 tests/validate-agent-tool-tiers.py",
     "harness-profiles:write": "python3 scripts/harness-profiles-doc.py",
-    "validate:harness-rules": "python3 tests/validate-harness-rules.py && python3 -m unittest discover -s tests/harness-rules-suite -p \"test_*.py\"",
+    "validate:harness-rules": "python3 tests/validate-harness-rules.py && python3 -m unittest discover -s tests/harness-rules-suite -p \"test_*.py\" && node tests/export-cursor-kiro-skill-notice.test.mjs",
     "validate:cilium-board": "python3 tests/validate-cilium-board.py",
     "validate:kyverno-board": "python3 scripts/gen_kyverno_board.py --check && python3 -m unittest discover -s tests/kyverno-board-suite -p \"test_*.py\"",
     "kyverno-board:write": "python3 scripts/gen_kyverno_board.py",

@@ -15,6 +15,7 @@ carry their own adapter code; they move onto this base in later changes.
 from __future__ import annotations
 
 import json
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +36,58 @@ def y(s: str) -> str:
     return json.dumps(s, ensure_ascii=False)
 
 
+# Fields each part of a resolved profile must carry, so a consumer never meets a KeyError.
+# schemas/harness-profiles.schema.json states the same requirements; this is the check that
+# runs at import, before any gate or generator reads a profile.
+ADAPTER_REQUIRES = ("file", "format", "variant_keys", "export_dir", "export_ext")
+GRANT_REQUIRES = {
+    "tool_list": ("field", "style", "read_only_allowlist", "static_review"),
+    "bool_true": ("field",),
+    "toml_feature_false": ("field",),
+    "external": ("field", "style", "static_review", "checked_by"),
+}
+SKILL_EXPORT_REQUIRES = {"shipped": ("dir",), "not-implemented": ("native_dir", "notice")}
+TOML_FEATURE = re.compile(r"^([a-z_]+)\.([a-z_]+)$")
+
+
+def toml_feature(field: str) -> tuple[str, str]:
+    """``features.shell_tool`` -> (``features``, ``shell_tool``): one table, one key."""
+    match = TOML_FEATURE.match(field)
+    if match is None:
+        raise ProfileError(f"toml_feature_false field {field!r} must be <table>.<key>")
+    return match.group(1), match.group(2)
+
+
+def _require(name: str, part: str, data: object, keys) -> None:
+    if not isinstance(data, dict):
+        raise ProfileError(f"{name}: {part} must be an object")
+    missing = [k for k in keys if k not in data]
+    if missing:
+        raise ProfileError(f"{name}: {part} is missing {', '.join(missing)}")
+
+
+def _check(name: str, merged: dict) -> None:
+    _require(name, "adapter", merged.get("adapter"), ADAPTER_REQUIRES)
+    grant, export = merged.get("grant"), merged.get("skill_export")
+    _require(name, "grant", grant, ("check",))
+    if grant["check"] not in GRANT_REQUIRES:
+        raise ProfileError(f"{name}: unknown grant check {grant['check']!r}")
+    _require(name, f"grant ({grant['check']})", grant, GRANT_REQUIRES[grant["check"]])
+    if grant["check"] == "toml_feature_false":
+        toml_feature(grant["field"])
+    if "static_review" in grant and not grant["static_review"]:
+        raise ProfileError(f"{name}: static_review grant is empty")
+    allow = grant.get("read_only_allowlist")
+    if allow is not None and not set(grant["static_review"]) <= set(allow):
+        raise ProfileError(f"{name}: static_review grant {grant['static_review']} is not "
+                           f"within {allow}")
+    _require(name, "skill_export", export, ("status",))
+    if export["status"] not in SKILL_EXPORT_REQUIRES:
+        raise ProfileError(f"{name}: unknown skill_export status {export['status']!r}")
+    _require(name, f"skill_export ({export['status']})", export,
+             SKILL_EXPORT_REQUIRES[export["status"]])
+
+
 def _resolve(base: dict, harnesses: dict) -> dict:
     resolved = {}
     for name, own in harnesses.items():
@@ -51,12 +104,7 @@ def _resolve(base: dict, harnesses: dict) -> dict:
         merged.setdefault("forbidden_unless_false", [])
         merged.setdefault("dispatch_tools", [])
         merged.setdefault("facts", [])
-        if "grant" not in merged or "skill_export" not in merged:
-            raise ProfileError(f"{name}: grant and skill_export are required (directly or via extends)")
-        grant = merged["grant"]
-        allow, given = grant.get("read_only_allowlist"), grant.get("static_review")
-        if allow is not None and given is not None and not set(given) <= set(allow):
-            raise ProfileError(f"{name}: static_review grant {given} is not within {allow}")
+        _check(name, merged)
         resolved[name] = merged
     files = [h["adapter"]["file"] for h in resolved.values()]
     keys = [k for h in resolved.values() for k in h["adapter"]["variant_keys"]]
@@ -160,7 +208,7 @@ class CodexAdapter(HarnessAdapter):
 
     def render(self, spec: AgentSpec, *, instructions: str, tables: list[str] = (),
                **board) -> str:
-        table, key = self.grant["field"].rsplit(".", 1)
+        table, key = toml_feature(self.grant["field"])
         lines = [
             f"name = {y(spec.id.replace('-', '_'))}",
             f"description = {y(spec.summary)}",
@@ -212,13 +260,27 @@ def _grant_cell(grant: dict) -> str:
     if check == "bool_true":
         return f"`{field}: true`"
     if check == "toml_feature_false":
-        table, key = field.split(".")
+        table, key = toml_feature(field)
         return f"`[{table}] {key} = false`"
     text = f"`{field}`: {_code(grant['static_review'])}"
     if check == "external":
         return f"{text} (checked by `{grant['checked_by']}`)"
     extra = [t for t in grant["read_only_allowlist"] if t not in grant["static_review"]]
     return f"{text}; also allowed: {_code(extra)}" if extra else text
+
+
+def _keys_cell(p: dict) -> str:
+    # Show only what tests/validate-harness-rules.py enforces: a harness whose grant is
+    # checked elsewhere gets no forbidden-key check from that gate.
+    if p["grant"]["check"] == "external":
+        return f"not checked (the grant is checked by `{p['grant']['checked_by']}`)"
+    keys = _code(p["forbidden_keys"])
+    if p.get("forbidden_keys_exempt"):
+        keys = "exempt from the base list (session settings come from the parent)" + (
+            f"; {_code(p['forbidden_keys'])}" if p["forbidden_keys"] else "")
+    if p["forbidden_unless_false"]:
+        keys += f"; {_code(p['forbidden_unless_false'])} unless `false`"
+    return keys
 
 
 def _skill_cell(export: dict) -> str:
@@ -234,11 +296,7 @@ def profiles_markdown(profiles: dict | None = None) -> str:
             "|---|---|---|---|---|"]
     unverified = []
     for name, p in profiles.items():
-        keys = _code(p["forbidden_keys"])
-        if p["forbidden_unless_false"]:
-            keys += f"; {_code(p['forbidden_unless_false'])} unless `false`"
-        if p.get("forbidden_keys_exempt"):
-            keys = "exempt (session settings come from the parent)"
+        keys = _keys_cell(p)
         label = f"{name} (extends {p['extends']})" if p.get("extends") else name
         rows.append(f"| {label} | `{p['adapter']['file']}` | {_grant_cell(p['grant'])} | "
                     f"{keys} | {_skill_cell(p['skill_export'])} |")
@@ -249,13 +307,22 @@ def profiles_markdown(profiles: dict | None = None) -> str:
                       *unverified, "", DOC_END])
 
 
+def block_span(text: str) -> tuple[int, int] | None:
+    """(start, end) of the one generated block, or None unless exactly one, in order."""
+    if text.count(DOC_BEGIN) != 1 or text.count(DOC_END) != 1:
+        return None
+    start, end = text.index(DOC_BEGIN), text.index(DOC_END)
+    return (start, end + len(DOC_END)) if start < end else None
+
+
 def doc_block_problem(path: Path = DOC_PATH) -> str | None:
     """None when the generated block in ``path`` is current, else what is wrong."""
     text = path.read_text(encoding="utf-8")
-    if text.count(DOC_BEGIN) != 1 or text.count(DOC_END) != 1:
-        return f"{path.relative_to(REPO)}: needs exactly one generated harness-profiles block"
-    start = text.index(DOC_BEGIN)
-    end = text.index(DOC_END) + len(DOC_END)
+    span = block_span(text)
+    if span is None:
+        return (f"{path.relative_to(REPO)}: needs exactly one generated harness-profiles "
+                "block, begin marker before end marker")
+    start, end = span
     if text[start:end] != profiles_markdown():
         return (f"{path.relative_to(REPO)}: harness-profiles block is stale; run "
                 "npm run harness-profiles:write")

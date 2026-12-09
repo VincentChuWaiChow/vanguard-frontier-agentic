@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from harness_base import DOC_BEGIN, DOC_END, DOC_PATH, doc_block_problem, profiles_markdown  # noqa: E402
+from harness_base import DOC_PATH, block_span, doc_block_problem, profiles_markdown  # noqa: E402
 
 
 def main() -> int:
@@ -25,10 +25,12 @@ def main() -> int:
               file=sys.stderr if problem else sys.stdout)
         return 1 if problem else 0
     text = DOC_PATH.read_text(encoding="utf-8")
-    if text.count(DOC_BEGIN) != 1 or text.count(DOC_END) != 1:
-        print(f"FAIL: {DOC_PATH} needs exactly one begin and one end marker", file=sys.stderr)
+    span = block_span(text)
+    if span is None:
+        print(f"FAIL: {DOC_PATH} needs exactly one begin marker before one end marker",
+              file=sys.stderr)
         return 1
-    start, end = text.index(DOC_BEGIN), text.index(DOC_END) + len(DOC_END)
+    start, end = span
     DOC_PATH.write_text(text[:start] + profiles_markdown() + text[end:], encoding="utf-8")
     print(f"OK: wrote {DOC_PATH.relative_to(DOC_PATH.parents[1])}")
     return 0

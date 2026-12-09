@@ -55,11 +55,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
 import sys
 import tomllib
+import warnings
 from pathlib import Path
 
 import yaml
@@ -71,7 +73,11 @@ MAX_SKILL_LINES = 70
 STATIC = "static-review"
 
 sys.path.insert(0, str(REPO / "scripts" / "lib"))
-from harness_base import BASE, PROFILES, by_file, doc_block_problem  # noqa: E402  (path set just above)
+try:
+    from harness_base import (BASE, PROFILES, by_file, doc_block_problem,  # noqa: E402
+                              toml_feature)
+except ValueError as exc:  # ProfileError, raised while the profiles load at import
+    sys.exit(f"FAIL: HR-PROFILE catalog/harness-profiles.json: {exc}")
 
 # Every per-harness fact below comes from catalog/harness-profiles.json, resolved by
 # scripts/lib/harness_base.py: the same base the generators render adapters from, so a
@@ -106,13 +112,24 @@ GRANT_HARNESSES = tuple(f for f, p in PROFILE_BY_FILE.items()
 
 RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
          "missing_skill_fail_closed", "generator_base")
-LIST_RULES = ("untiered", "generator_base")
 
-PROFILES_SCHEMA = REPO / "schemas" / "harness-profiles.schema.json"
-# HR-BASE: a board generator is a scripts/gen_*.py that writes into an agent's
-# harnesses/ directory. It must extend scripts/lib/harness_base.py rather than render
-# adapters and grants of its own.
-BASE_IMPORT = re.compile(r"^\s*(?:from harness_base import|import harness_base\b)", re.M)
+# HR-BASE. A board generator is any script under scripts/ (outside scripts/lib/) that
+# spells an adapter file name from the profiles. It must import harness_base, render
+# through adapter(...), and spell no grant of its own. Read through the AST, so a comment
+# or docstring satisfies nothing. Detection is by name: a generator that assembles an
+# adapter file name from pieces escapes it, which review must catch.
+ADAPTER_FILES = tuple(PROFILE_BY_FILE)
+GRANT_LITERAL = re.compile(r"(?m)^\s*(?:readonly:\s*true|shell_tool\s*=\s*false|tools:)")
+# The generators that predated HR-BASE, seeded with the rule. The baseline may only hold a
+# subset: a new generator starts on the base, so its debt can never be baselined.
+HR_BASE_SEED = frozenset({
+    "scripts/gen_azure_live_guards.py", "scripts/gen_databricks_agents.py",
+    "scripts/gen_kotlin_agents.py", "scripts/gen_kyverno_board.py",
+    "scripts/gen_netsuite_agents.py", "scripts/gen_oci_live_guards.py",
+    "scripts/gen_python_agents.py", "scripts/gen_python_live_agents.py",
+    "scripts/gen_snowflake_agents.py", "scripts/gen_terraform_agents.py",
+    "scripts/gen_typescript_agents.py",
+})
 
 
 class ParseError(ValueError):
@@ -229,13 +246,45 @@ def profile_schema_errors(repo: Path = REPO) -> list[str]:
             f": {e.message}" for e in sorted(validator.iter_errors(data), key=str)]
 
 
-def generators_off_base(repo: Path = REPO) -> list[str]:
-    """HR-BASE: board generators that write harness adapters without the shared base."""
-    out = []
-    for path in sorted((repo / "scripts").glob("gen_*.py")):
-        text = path.read_text(encoding="utf-8")
-        if "harnesses" in text and not BASE_IMPORT.search(text):
-            out.append(path.relative_to(repo).as_posix())
+def generator_problems(source: str) -> list[str]:
+    """HR-BASE problem codes for one board generator's source; empty when it is on the base."""
+    with warnings.catch_warnings():  # a legacy generator's own escape warnings are noise
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = ast.parse(source)
+    imported = any(
+        (isinstance(n, ast.ImportFrom) and n.module == "harness_base")
+        or (isinstance(n, ast.Import) and any(a.name == "harness_base" for a in n.names))
+        for n in ast.walk(tree))
+    renders = any(
+        isinstance(n, ast.Call) and (
+            (isinstance(n.func, ast.Name) and n.func.id == "adapter")
+            or (isinstance(n.func, ast.Attribute) and n.func.attr == "adapter"))
+        for n in ast.walk(tree))
+    literal = any(isinstance(n, ast.Constant) and isinstance(n.value, str)
+                  and GRANT_LITERAL.search(n.value) for n in ast.walk(tree))
+    return ([] if imported else ["base:not-imported"]) + \
+        ([] if renders else ["base:not-rendering"]) + (["grant:literal"] if literal else [])
+
+
+def generators_off_base(repo: Path = REPO, errors: list | None = None) -> dict[str, list[str]]:
+    """HR-BASE: board generators that render adapters or grants outside the shared base."""
+    out: dict[str, list[str]] = {}
+    scripts = repo / "scripts"
+    for path in sorted(scripts.rglob("*.py")):
+        if path.relative_to(scripts).parts[0] == "lib":
+            continue
+        rel = path.relative_to(repo).as_posix()
+        source = path.read_text(encoding="utf-8")
+        if not any(f in source for f in ADAPTER_FILES):
+            continue
+        try:
+            problems = generator_problems(source)
+        except SyntaxError as exc:
+            if errors is not None:
+                errors.append(f"HR-PARSE {rel}: {exc}")
+            continue
+        if problems:
+            out[rel] = problems
     return out
 
 
@@ -246,7 +295,7 @@ def grant_problems(fname: str, data: dict) -> list[str]:
     problems += [f"key:{k}" for k in FORBIDDEN_UNLESS_FALSE[fname]
                  if k in data and data[k] is not False]
     if grant["check"] == "toml_feature_false":
-        table, key = grant["field"].split(".")
+        table, key = toml_feature(grant["field"])
         section = data.get(table)
         if not isinstance(section, dict) or section.get(key) is not False:
             problems.append(f"{key}:not-false")
@@ -312,10 +361,10 @@ def collect(repo: Path = REPO) -> dict:
     """
     found: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
                    "maestro_dispatch": {}, "missing_skill_fail_closed": {},
-                   "generator_base": [], "errors": [], "agents": {}}
+                   "generator_base": {}, "errors": [], "agents": {}}
     errors = found["errors"]
     errors += profile_schema_errors(repo)
-    found["generator_base"] = generators_off_base(repo)
+    found["generator_base"] = generators_off_base(repo, errors)
     for path in _skill_files(repo, errors):
         rel = path.relative_to(repo).as_posix()
         try:
@@ -398,7 +447,7 @@ def collect(repo: Path = REPO) -> dict:
 
 def load_baseline(path: Path = BASELINE) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
-    return {k: data.get(k, [] if k in LIST_RULES else {}) for k in RULES}
+    return {k: data.get(k, [] if k == "untiered" else {}) for k in RULES}
 
 
 def _applies(rule: str, info: dict | None) -> bool:
@@ -439,12 +488,16 @@ def compare(found: dict, base: dict) -> list[str]:
         errors.append(f"HR-TIER {agent_id}: metadata.json declares no execution_tier")
     for agent_id in sorted(set(base["untiered"]) - set(found["untiered"])):
         errors.append(f"HR-TIER {agent_id}: stale baseline entry; run --prune")
-    for rel in sorted(set(found["generator_base"]) - set(base["generator_base"])):
-        errors.append(f"HR-BASE {rel}: writes harness adapters without extending "
-                      "scripts/lib/harness_base.py; render through its adapter classes")
-    for rel in sorted(set(base["generator_base"]) - set(found["generator_base"])):
-        errors.append(f"HR-BASE {rel}: stale baseline entry (now on the base, or gone); "
-                      "run --prune")
+    for rel in sorted(set(base["generator_base"]) - HR_BASE_SEED):
+        errors.append(f"HR-BASE {rel}: baseline entry outside the generators seeded with "
+                      "the rule; a new generator starts on scripts/lib/harness_base.py")
+    now = {(f, p) for f, probs in found["generator_base"].items() for p in probs}
+    then = {(f, p) for f, probs in base["generator_base"].items() for p in probs}
+    for rel, problem in sorted(now - then):
+        errors.append(f"HR-BASE {rel}: {problem}: not in baseline; import harness_base, "
+                      "render through adapter(...) and spell no grant of your own")
+    for rel, problem in sorted(then - now):
+        errors.append(f"HR-BASE {rel}: {problem}: stale baseline entry; run --prune")
 
     labels = {"static_grants": "HR-GRANT", "maestro_dispatch": "HR-DISPATCH",
               "missing_skill_fail_closed": "HR-SKILL"}
@@ -474,12 +527,15 @@ def prune(found: dict, base: dict) -> dict:
     """
     out: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
                  "maestro_dispatch": {}, "missing_skill_fail_closed": {},
-                 "generator_base": []}
+                 "generator_base": {}}
     for path, lines in base["skill_size"].items():
         if path in found["skill_size"]:
             out["skill_size"][path] = min(lines, found["skill_size"][path])
     out["untiered"] = sorted(set(base["untiered"]) & set(found["untiered"]))
-    out["generator_base"] = sorted(set(base["generator_base"]) & set(found["generator_base"]))
+    for rel, probs in sorted(base["generator_base"].items()):
+        kept = sorted(set(probs) & set(found["generator_base"].get(rel, [])))
+        if kept:
+            out["generator_base"][rel] = kept
     for rule in ("static_grants", "maestro_dispatch", "missing_skill_fail_closed"):
         for agent_id, value in sorted(base[rule].items()):
             info = found["agents"].get(agent_id)
@@ -516,7 +572,8 @@ def dump(data: dict) -> str:
                                    sorted(data["maestro_dispatch"].items())}
     ordered["missing_skill_fail_closed"] = {
         a: sorted(f) for a, f in sorted(data["missing_skill_fail_closed"].items())}
-    ordered["generator_base"] = sorted(data["generator_base"])
+    ordered["generator_base"] = {f: sorted(p) for f, p in
+                                 sorted(data["generator_base"].items())}
     return json.dumps(ordered, indent=2) + "\n"
 
 

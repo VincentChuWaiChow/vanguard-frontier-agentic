@@ -37403,7 +37403,7 @@
     },
     {
       "tree": "schemas",
-      "aggregate_sha256": "ced98c963658c7674f97f6b2d1ab5e25ec8b26e4132ac08161cab27791919a25",
+      "aggregate_sha256": "8de6c382af3e8e32256220851c4292e5c628c6ab2f93e1a1796b06ea9ae5f14e",
       "files": [
         {
           "path": "schemas/AGENTS.md",
@@ -37442,8 +37442,8 @@
         },
         {
           "path": "schemas/harness-profiles.schema.json",
-          "sha256": "d01df1d12e95cdb703c37e512df40dd5ddee51dccf1386420c5b47034839aefa",
-          "bytes": 4415
+          "sha256": "3bd97dd5b84dbfd3cbd4da63358f503ff2d53c4b54cd9a1f86faf264e6a368ac",
+          "bytes": 8344
         },
         {
           "path": "schemas/istio-review-contract.schema.json",
@@ -37489,7 +37489,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "2fe113020c702d44e2ce28fd7b6385cff3112d40bdea1e9b55529c57d2838c35",
+      "aggregate_sha256": "c580a88a9730550033c25bb031c05b2aad7e954db54a0997f9ecb5c171e345a1",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37503,8 +37503,8 @@
         },
         {
           "path": "catalog/harness-profiles.json",
-          "sha256": "9f73b45b876252d7c74ea339cf106e379d6bb18bd84f9c7f93026ced44eee4e6",
-          "bytes": 10509
+          "sha256": "01df3f337c4c150dc12bb88d756860e5ff67cc2a30de7c29f6b60abf5b55bccc",
+          "bytes": 10855
         },
         {
           "path": "catalog/index.json",
@@ -37565,7 +37565,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "f7ddf18df4f48f99b6c117aec66b111fc19df64cd997b3ddff43d623b7cf11a0",
+      "aggregate_sha256": "9f26365fa6fd9e86aacd4c4925dccbc822abe0e40d717eb71b7950738f7f5b32",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37789,8 +37789,8 @@
         },
         {
           "path": "scripts/harness-profiles-doc.py",
-          "sha256": "d4e6e96605d982492cc87a8c12ab9710249ea1210c8f7dcd4479f83a29d2190d",
-          "bytes": 1585
+          "sha256": "5c739a209148aebad6831bc4c51d6da250c9bf0c6afe4177a79d1ebc0e4ad236",
+          "bytes": 1534
         },
         {
           "path": "scripts/install-codex-home.mjs",
@@ -37904,13 +37904,13 @@
         },
         {
           "path": "scripts/lib/harness-profiles.mjs",
-          "sha256": "457a2a1c56012f80fc77ca92136469717b742197cf1e513a7a682173f3009db0",
-          "bytes": 2833
+          "sha256": "bd23f1e8b18df99f5c963ed819f78b7d67a790e4fc4b6583064b7ae0241c697c",
+          "bytes": 3924
         },
         {
           "path": "scripts/lib/harness_base.py",
-          "sha256": "dea30b808037334a05de9524ff97589bfb61dd8920f6a599b77e398898314482",
-          "bytes": 11034
+          "sha256": "93b82fd77bb8c4920859367d086f32ad5122afd5431e04588b41892193b28f4e",
+          "bytes": 13965
         },
         {
           "path": "scripts/model-policy.mjs",
@@ -38902,7 +38902,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "7154ba07454abff48d528db193e7bb58ae6a8c9f659df950785ccc35324e41bc",
+      "aggregate_sha256": "7c3bf9f698c3a92125b143cd3dda21ae4c433dd717aa10e99b075b77a639a422",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -45251,8 +45251,8 @@
         },
         {
           "path": "tests/fixtures/harness-rules-baseline.json",
-          "sha256": "094967d83cf40ed7da34f871a6dfa6d9514c6f06a820c78e351eb14c499ac4ac",
-          "bytes": 277229
+          "sha256": "10294f8aea31f9b67c8fa62ac62145ba2bb1624840fb6dfad71600b440e584fb",
+          "bytes": 278175
         },
         {
           "path": "tests/fixtures/hetzner-maestro-routing/expected/001-happy-capacity-planner.json",
@@ -53701,8 +53701,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "4de6de5f209ff0db73cbbff5298c6f88b62081245fa9fbb5d00fb7d6487c7c26",
-          "bytes": 23366
+          "sha256": "7f4447482627f18f4e2014d6f8a46539526db9f87291eeaefa57c81771aaf959",
+          "bytes": 28774
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -53881,8 +53881,8 @@
         },
         {
           "path": "tests/validate-harness-rules.py",
-          "sha256": "d1d6def2c3732dc307eab05a4ac558e498838d805476f1a1d3e50517a571aa91",
-          "bytes": 26378
+          "sha256": "29781ee0c49db6b3501f982b59ae85b0f5bd29fe1d8adfb66551a7480cef811b",
+          "bytes": 29333
         },
         {
           "path": "tests/validate-kiro-powers.py",
@@ -54030,8 +54030,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "fd495513427759867cfbd616bbf0df7c2edeef40d54d733dfdd30ead535ece2b",
-      "bytes": 28017
+      "sha256": "e0ffff3dbf2fed95c5ccdfb6e217eca56a9bec3d219b9a9ff1f35a7562d9e988",
+      "bytes": 28294
     },
     {
       "path": "AGENTS.md",
@@ -54045,8 +54045,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "160ed5a1acd12d18c9ba81a0b0f9df510258111bdd5e937868fd28fa5b8bacd6",
-      "bytes": 10251
+      "sha256": "a2ed9c5faa5724043bf34bc35822b406e91b628498a386ad16392a61a97acf5c",
+      "bytes": 10306
     },
     {
       "path": ".releaserc.js",
@@ -54054,5 +54054,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "8afb96425eb04bec8b0a75eb6036e8ed05e5404c0373502ceb08b02883991081"
+  "aggregate_sha256": "116806b88f30846172aeb7953fc6b5095fdba59980a5753d1b31d040e3863609"
 }

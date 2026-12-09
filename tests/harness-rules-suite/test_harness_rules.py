@@ -5,7 +5,9 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,7 +32,7 @@ KEYS = {"claude-code.agent.md": "claude-code", "gemini.agent.md": "gemini",
         "cursor.agent.md": "cursor", "kiro-ide.agent.md": "kiro-ide",
         "kiro-cli.agent.json": "kiro-cli", "codex.toml": "codex"}
 EMPTY = {"skill_size": {}, "untiered": [], "static_grants": {}, "maestro_dispatch": {},
-         "missing_skill_fail_closed": {}, "generator_base": []}
+         "missing_skill_fail_closed": {}, "generator_base": {}}
 PROFILE_FILES = ("catalog/harness-profiles.json", "schemas/harness-profiles.schema.json")
 
 
@@ -324,7 +326,7 @@ class Ratchet(Synthetic):
                 "static_grants": {"b-agent": {"codex.toml": ["shell_tool:not-false"],
                                               "cursor.agent.md": ["readonly:not-true"]}},
                 "maestro_dispatch": {"fixed-maestro-agent": ["tools:omitted"]},
-                "missing_skill_fail_closed": {}, "generator_base": []}
+                "missing_skill_fail_closed": {}, "generator_base": {}}
         found = VHR.collect(self.repo)
         found["static_grants"]["new-agent"] = {"codex.toml": ["shell_tool:not-false"]}
         found["untiered"].append("new-agent")
@@ -336,36 +338,67 @@ class Ratchet(Synthetic):
         self.assertEqual(pruned["maestro_dispatch"], {})
 
 
+ON_BASE = ('from harness_base import adapter\n'
+           'def render(h, spec):\n    return adapter(h).render(spec)  # claude-code.agent.md\n')
+HAND_ROLLED = 'OUT = "claude-code.agent.md"\nFRONT = "---\\ntools: Read, Bash\\n---"\n'
+
+
 class GeneratorBase(Synthetic):
-    def generator(self, name: str, text: str):
-        path = self.repo / "scripts" / name
+    def generator(self, rel: str, text: str):
+        path = self.repo / "scripts" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
-    def test_a_generator_writing_adapters_must_extend_the_base(self):
-        self.generator("gen_x_agents.py", 'OUT = "agents/x/a/harnesses"\n')
-        self.generator("gen_x_routing_fixtures.py", 'OUT = "tests/fixtures"\n')
-        errors = self.errors(EMPTY)
-        self.assertEqual([e for e in errors if e.startswith("HR-BASE")],
-                         ["HR-BASE scripts/gen_x_agents.py: writes harness adapters without "
-                          "extending scripts/lib/harness_base.py; render through its adapter "
-                          "classes"])
-        self.generator("gen_x_agents.py",
-                       'from harness_base import adapter\nOUT = "agents/x/a/harnesses"\n')
-        self.assertEqual(self.errors(EMPTY), [])
+    def base_errors(self, base=EMPTY):
+        return [e for e in self.errors(base) if e.startswith("HR-BASE")]
 
-    def test_a_comment_naming_the_base_does_not_count(self):
-        self.generator("gen_x_agents.py", '# from harness_base import adapter (todo)\n'
-                                          'OUT = "harnesses"\n')
-        self.assertTrue(any(e.startswith("HR-BASE") for e in self.errors(EMPTY)))
+    def test_a_hand_rolled_generator_fails_on_every_problem(self):
+        self.generator("gen_x_agents.py", HAND_ROLLED)
+        self.assertEqual(VHR.collect(self.repo)["generator_base"],
+                         {"scripts/gen_x_agents.py": ["base:not-imported", "base:not-rendering",
+                                                     "grant:literal"]})
+        self.generator("gen_x_agents.py", ON_BASE)
+        self.assertEqual(self.errors(), [])
 
-    def test_baselined_generator_debt_only_shrinks(self):
-        self.generator("gen_x_agents.py", 'OUT = "harnesses"\n')
-        base = {**EMPTY, "generator_base": ["scripts/gen_x_agents.py"]}
-        self.assertEqual(self.errors(base), [])
-        self.generator("gen_x_agents.py", 'import harness_base\nOUT = "harnesses"\n')
-        self.assertIn("stale baseline entry", " ".join(self.errors(base)))
-        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["generator_base"], [])
+    def test_an_unused_import_or_a_docstring_does_not_count(self):
+        self.generator("gen_x_agents.py", "import harness_base  # noqa\n" + HAND_ROLLED)
+        self.assertEqual(VHR.collect(self.repo)["generator_base"]["scripts/gen_x_agents.py"],
+                         ["base:not-rendering", "grant:literal"])
+        self.generator("gen_x_agents.py", '"""\n    from harness_base import adapter\n'
+                                          '    adapter(h)\n"""\n' + HAND_ROLLED)
+        self.assertIn("base:not-imported",
+                      VHR.collect(self.repo)["generator_base"]["scripts/gen_x_agents.py"])
+
+    def test_detection_covers_every_script_but_the_shared_library(self):
+        self.generator("boards/build_x.py", HAND_ROLLED)
+        self.generator("lib/helpers.py", HAND_ROLLED)
+        self.generator("gen_x_routing_fixtures.py", 'OUT = "agents/x/harnesses"\n')
+        self.assertEqual(sorted(VHR.collect(self.repo)["generator_base"]),
+                         ["scripts/boards/build_x.py"])
+
+    def test_debt_is_per_problem_and_only_for_the_seeded_generators(self):
+        seeded = sorted(VHR.HR_BASE_SEED)[0]
+        self.generator(seeded.removeprefix("scripts/"), "import harness_base\n" + HAND_ROLLED)
+        base = {**EMPTY, "generator_base": {seeded: ["base:not-rendering"]}}
+        self.assertEqual(self.base_errors(base),
+                         [f"HR-BASE {seeded}: grant:literal: not in baseline; import "
+                          "harness_base, render through adapter(...) and spell no grant of "
+                          "your own"])
+        self.generator("gen_new_agents.py", HAND_ROLLED)
+        outside = {**EMPTY, "generator_base": {
+            "scripts/gen_new_agents.py": ["base:not-imported", "base:not-rendering",
+                                          "grant:literal"]}}
+        self.assertIn("baseline entry outside the generators seeded with the rule",
+                      " ".join(self.base_errors(outside)))
+
+    def test_prune_retires_only_fixed_problems(self):
+        seeded = sorted(VHR.HR_BASE_SEED)[0]
+        self.generator(seeded.removeprefix("scripts/"), "import harness_base\n" + HAND_ROLLED)
+        base = {**EMPTY, "generator_base": {seeded: ["base:not-imported", "base:not-rendering",
+                                                     "grant:literal"]}}
+        self.assertIn("base:not-imported: stale baseline entry", " ".join(self.errors(base)))
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["generator_base"],
+                         {seeded: ["base:not-rendering", "grant:literal"]})
 
 
 class ProfileSchema(Synthetic):
@@ -379,6 +412,32 @@ class ProfileSchema(Synthetic):
                                          "harnesses/cursor/grant") for e in errors), errors)
 
 
+class ProfileSchemaConditions(Synthetic):
+    def mutate(self, edit):
+        path = self.repo / "catalog" / "harness-profiles.json"
+        data = json.loads(path.read_text())
+        edit(data["harnesses"])
+        path.write_text(json.dumps(data))
+        return [e for e in self.errors() if e.startswith("HR-PROFILE")]
+
+    def test_conditional_fields_are_required(self):
+        cases = {
+            "notice": lambda h: h["cursor"]["skill_export"].pop("notice"),
+            "dir": lambda h: h["gemini"]["skill_export"].pop("dir"),
+            "read_only_allowlist": lambda h: h["gemini"]["grant"].pop("read_only_allowlist"),
+            "checked_by": lambda h: h["copilot"]["grant"].pop("checked_by"),
+            "read_on": lambda h: next(f for f in h["codex"]["facts"]
+                                      if f["status"] == "observed").pop("read_on"),
+        }
+        for name, edit in cases.items():
+            with self.subTest(name):
+                shutil.copy(ROOT / PROFILE_FILES[0], self.repo / PROFILE_FILES[0])
+                self.assertTrue(any(name in e for e in self.mutate(edit)), name)
+        shutil.copy(ROOT / PROFILE_FILES[0], self.repo / PROFILE_FILES[0])
+        errs = self.mutate(lambda h: h["codex"]["grant"].update(field="features.tools.shell"))
+        self.assertTrue(errs and "does not match" in errs[0], errs)
+
+
 class ProfileDoc(unittest.TestCase):
     def test_the_generated_block_is_current(self):
         self.assertIsNone(HB.doc_block_problem())
@@ -387,7 +446,9 @@ class ProfileDoc(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="harness-doc-"))
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         doc = HB.DOC_PATH.read_text(encoding="utf-8")
-        cases = {"stale": doc.replace("`readonly: true`", "`readonly: false`", 1),
+        row = "| cursor | `cursor.agent.md` | `readonly: true` |"
+        self.assertEqual(doc.count(row), 1)
+        cases = {"stale": doc.replace(row, row.replace("true", "false")),
                  "missing": doc.replace(HB.DOC_END, "", 1)}
         for name, text in cases.items():
             path = HB.REPO / "docs" / f".tmp-harness-doc-{name}.md"
@@ -395,6 +456,16 @@ class ProfileDoc(unittest.TestCase):
             path.write_text(text, encoding="utf-8")
             self.assertIn("stale" if name == "stale" else "exactly one",
                           HB.doc_block_problem(path))
+
+    def test_misordered_markers_are_refused_and_never_spliced(self):
+        doc = HB.DOC_PATH.read_text(encoding="utf-8")
+        swapped = (doc.replace(HB.DOC_BEGIN, "@@B@@").replace(HB.DOC_END, HB.DOC_BEGIN)
+                   .replace("@@B@@", HB.DOC_END))
+        self.assertIsNone(HB.block_span(swapped))
+        path = HB.REPO / "docs" / ".tmp-harness-doc-swapped.md"
+        self.addCleanup(lambda: path.unlink(missing_ok=True))
+        path.write_text(swapped, encoding="utf-8")
+        self.assertIn("begin marker before end marker", HB.doc_block_problem(path))
 
 
 class BaseResolution(unittest.TestCase):
@@ -425,10 +496,36 @@ class BaseResolution(unittest.TestCase):
         bad["kiro-ide"]["extends"] = "codex"
         with self.assertRaisesRegex(HB.ProfileError, "extends"):
             self.resolve(bad)
+        for edit, needle in (
+                (lambda h: h["cursor"]["skill_export"].pop("notice"), "notice"),
+                (lambda h: h["gemini"]["grant"].pop("read_only_allowlist"), "read_only_allowlist"),
+                (lambda h: h["codex"]["grant"].update(field="features.tools.shell"), "<table>.<key>"),
+                (lambda h: h["gemini"]["grant"].update(static_review=[]), "empty")):
+            bad = json.loads(json.dumps(self.harnesses))
+            edit(bad)
+            with self.assertRaisesRegex(HB.ProfileError, re.escape(needle)):
+                self.resolve(bad)
         bad = json.loads(json.dumps(self.harnesses))
         bad["gemini"]["adapter"]["file"] = "cursor.agent.md"
         with self.assertRaisesRegex(HB.ProfileError, "unique"):
             self.resolve(bad)
+
+
+class ExporterLoader(unittest.TestCase):
+    def test_the_node_loader_refuses_a_profile_it_cannot_export(self):
+        data = json.loads((ROOT / PROFILE_FILES[0]).read_text())
+        data["harnesses"]["cursor"]["skill_export"].pop("notice")
+        tmp = Path(tempfile.mkdtemp(prefix="harness-js-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bad = tmp / "profiles.json"
+        bad.write_text(json.dumps(data))
+        lib = (ROOT / "scripts" / "lib" / "harness-profiles.mjs").as_uri()
+        script = (f'import {{loadHarnessProfiles}} from "{lib}";'
+                  f'loadHarnessProfiles({json.dumps(str(bad))});')
+        run = subprocess.run(["node", "--input-type=module", "-e", script],
+                             capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("skill_export.notice is required", run.stderr)
 
 
 class RealBaseline(unittest.TestCase):
