@@ -7,6 +7,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
+// The exporter creates a new agent file under the umask it inherits (0o666 & ~umask, as
+// develop's open() did), and the fixed mode oracles below hold under 022: pin it, so the
+// gate does not depend on the runner's umask. A test that needs another umask sets it in
+// a shell wrapper around the exporter it runs (exportTo's mask).
+process.umask(0o022);
+
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtures = path.join(repository, "tests/fixtures/export-plan");
 // Captured with the unmodified legacy CLI BEFORE implementation. These final
@@ -82,6 +88,14 @@ function expectedFiles(contract, target) {
     const bytes = relative.endsWith(".toml") ? Buffer.from(original.toString("utf8").replace(/"<TARGET>\/([^"\n]+)"/g, (_match, suffix) => JSON.stringify(path.join(target, suffix)))) : original;
     return [relative, { base64: bytes.toString("base64"), mode: value.mode }];
   }));
+}
+// develop overwrites an agent file in place (O_TRUNC, no chmod), so it keeps the
+// existing file's permission bits; a skill file is copied with its source mode. The
+// legacy oracles predate that writer (they were captured from copyFileSync), so an
+// overwritten agent file's mode is the one the test gave it.
+const isAgentFile = (relative) => /^\.[^/]+\/agents\//.test(relative);
+function keptAgentModes(files, mode) {
+  return Object.fromEntries(Object.entries(files).map(([relative, value]) => [relative, isAgentFile(relative) ? { ...value, mode } : value]));
 }
 function expectedStdout(value) {
   return value.replace(/^(installed\t[^\n]*\t)([^\t\n]+)$/gm, (_match, prefix, relative) => prefix + relative.split("/").join(path.sep));
@@ -174,7 +188,7 @@ test("fixed pre-change legacy stdout/stderr, final bytes and modes remain compat
       assert.equal(forced.status, 0, forced.stderr);
       assert.equal(forced.stdout, expectedStdout(contract.overwrite.stdout));
       assert.equal(forced.stderr, contract.overwrite.stderr);
-      assert.deepEqual(snapshot(env.target), expectedFiles(contract.overwrite, env.target), `${contract.name} overwrite`);
+      assert.deepEqual(snapshot(env.target), keptAgentModes(expectedFiles(contract.overwrite, env.target), 0o700), `${contract.name} overwrite`);
     }
   }
 });
@@ -205,21 +219,27 @@ test("existing trees have explicit no-force conflicts; dry-run refuses them too;
   assert.equal(blocked.conflicts.length, 10);
   assert.ok(blocked.files.every((file) => file.action === "conflict"));
   assert.equal(blocked.files[0].destination.sha256, hash("existing user bytes\n"));
-  // master 9d970af0: --dry-run runs the same collision check as a real run.
+  // master 9d970af0: --dry-run runs the same collision check as a real run, and both
+  // report every existing destination at once, as develop's collision check did.
+  const refusal = "Refusing to install: 10 destination(s) already exist and --force was not given. Nothing was written.\n" +
+    Object.keys(contract.files).map((relative) => `  ${relative.split("/").join(path.sep)}\n`).join("");
   const preview = env.run([...contract.args, "--dry-run"]);
   assert.equal(preview.status, 1, "a preview must not report success for a refused install");
-  assert.match(preview.stderr, /Refusing to overwrite existing file without --force/);
+  assert.equal(preview.stderr, refusal);
   assert.equal(preview.stdout, "", "a refused preview lists no would-be exports");
   assert.equal(env.run([...contract.args, "--dry-run", "--force"]).status, 0);
-  assert.equal(env.run(contract.args).status, 1);
+  const refused = env.run(contract.args);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stderr, refusal);
   assert.deepEqual(snapshot(env.target, true), before);
   const forced = readPlan(env.run([...contract.args, "--plan-json", "--force"]));
   assert.ok(forced.files.every((file) => file.action === "overwrite"));
+  assert.equal(forced.files[0].final.mode, 0o600, "an overwritten agent file keeps its mode");
   assert.deepEqual(snapshot(env.target, true), before);
   const result = env.run([...contract.args, "--force"]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, expectedStdout(contract.stdout));
-  assert.deepEqual(snapshot(env.target), expectedFiles(contract, env.target));
+  assert.deepEqual(snapshot(env.target), keptAgentModes(expectedFiles(contract, env.target), 0o600));
 });
 
 test("Codex installer preflight refuses a colliding export before any marketplace mutation", (t) => {
@@ -249,7 +269,7 @@ test("Codex installer preflight refuses a colliding export before any marketplac
   const blocked = install();
   assert.notEqual(blocked.status, 0);
   assert.match(blocked.stderr, /\[preflight\] exited 1/);
-  assert.match(blocked.stderr, /Refusing to overwrite existing file without --force/);
+  assert.match(blocked.stderr, /^Refusing to install: \d+ destination\(s\) already exist and --force was not given\. Nothing was written\.$/m);
   assert.equal(fs.existsSync(log), false, "marketplace must not be touched after a refused preflight");
   assert.deepEqual(snapshot(env.target, true), before);
 });
@@ -789,10 +809,10 @@ test("unsafe source metadata, traversal and duplicate destination definitions fa
   assert.notEqual(env.run(["--platform", "codex", "--role", "reviewers", "--provider", "aws", "--plan-json"]).status, 0);
 });
 
-test("symlink ancestors/leaves and non-regular destinations are rejected without target effects", (t) => {
+// A link at or above the target root is resolved (see the resolved-root test below);
+// every link below it, and every non-regular destination, is still refused.
+test("symlink ancestors/leaves below the target root and non-regular destinations are rejected without target effects", (t) => {
   for (const prepare of [
-    (e) => { fs.mkdirSync(path.dirname(e.target), { recursive: true }); fs.symlinkSync(e.source, e.target, "dir"); },
-    (e) => { fs.symlinkSync(e.source, path.dirname(e.target), "dir"); },
     (e) => { fs.mkdirSync(path.join(e.target, ".codex"), { recursive: true }); fs.symlinkSync(e.source, path.join(e.target, ".codex/agents"), "dir"); },
     (e) => { fs.mkdirSync(path.join(e.target, ".codex/agents"), { recursive: true }); fs.symlinkSync(path.join(e.root, "missing"), path.join(e.target, ".codex/agents/alpha-agent.toml")); },
     (e) => { fs.mkdirSync(path.join(e.target, ".codex/agents/alpha-agent.toml"), { recursive: true }); },
@@ -808,7 +828,7 @@ test("symlink ancestors/leaves and non-regular destinations are rejected without
       const result = env.run(["--platform", "codex", "--agents", "alpha-agent", "--force", ...(preview ? ["--plan-json"] : [])]);
       assert.notEqual(result.status, 0, result.stdout);
       assert.equal(result.stdout, "");
-      assert.match(result.stderr, /symbolic link|non-directory|non-regular/i);
+      assert.match(result.stderr, /symbolic link|is not a directory|non-regular/i);
       assert.deepEqual(snapshot(env.root, true), before);
     }
   }
@@ -894,4 +914,437 @@ test("JSON plan and help cannot report a successful human-only response", (t) =>
   const help = env.run(["--help"]);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Usage:/);
+});
+
+// ── Legacy-mode parity with develop (design D6, R8.2, R15.4) ─────────────────
+// develop's direct-write exporter is the oracle for these: each expectation below was
+// compared byte for byte with develop's output on this fixture package.
+
+function exportTo(env, args, repo, { mask = null, ...options } = {}) {
+  const command = mask === null
+    ? [process.execPath, [env.script, ...args, "--repo", repo]]
+    // A wrapper sets the umask the exporter inherits; exec keeps the exit status.
+    : ["sh", ["-c", `umask ${mask} && exec "$0" "$@"`, process.execPath, env.script, ...args, "--repo", repo]];
+  const result = spawnSync(command[0], command[1], { cwd: env.root, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024, ...options });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null, result.stderr);
+  return result;
+}
+function fileModes(root) {
+  return Object.fromEntries(Object.entries(snapshot(root)).map(([relative, value]) => [relative, value.mode]));
+}
+
+test("a --repo reached through a symbolic link is resolved, not refused, and every output names the resolved root", (t) => {
+  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  const contract = contracts.find((item) => item.name === "codex");
+  // macOS reaches /tmp and /var/folders through links into /private: the root itself, or
+  // an ancestor of a root that does not exist yet, is a link to a separate real directory.
+  for (const layout of ["root link", "ancestor link"]) {
+    const env = setup(t);
+    const real = path.join(env.root, "real 東京");
+    const link = path.join(env.root, "link Ω");
+    fs.mkdirSync(real);
+    fs.symlinkSync(real, link, "dir");
+    const repo = layout === "root link" ? link : path.join(link, "not yet created");
+    const resolved = layout === "root link" ? real : path.join(real, "not yet created");
+    const plan = readPlan(exportTo(env, [...contract.args, "--plan-json"], repo));
+    assert.equal(plan.destination.root, resolved, layout);
+    assert.equal(plan.destination.requested, repo, layout);
+    assert.equal(plan.destination.exists, layout === "root link");
+    for (const file of plan.files) assert.ok(file.destination.path.startsWith(resolved + path.sep), file.destination.path);
+    assert.equal(plan.files.find((file) => file.kind === "agent").transformation.options.targetRoot, resolved);
+    const preview = exportTo(env, [...contract.args, "--dry-run"], repo);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.equal(fs.existsSync(path.join(real, ".codex")) || fs.existsSync(path.join(real, "not yet created")), false, "a preview writes nothing");
+    const result = exportTo(env, contract.args, repo);
+    assert.equal(result.status, 0, `${layout}: ${result.stderr}`);
+    assert.equal(result.stdout, expectedStdout(contract.stdout));
+    assert.equal(result.stderr, contract.stderr);
+    // The [[skills.config]] path names the resolved root, like every other output.
+    assert.deepEqual(snapshot(resolved), expectedFiles(contract, resolved), layout);
+    assert.ok(fs.lstatSync(link).isSymbolicLink(), "the link itself is left alone");
+  }
+});
+
+test("a dangling symbolic link at or above the target root is refused with one line and no writes", (t) => {
+  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  for (const layout of ["root", "ancestor"]) {
+    const env = setup(t);
+    const missing = path.join(env.root, "missing target");
+    const link = path.join(env.root, "dangling Ω");
+    fs.symlinkSync(missing, link, "dir");
+    const repo = layout === "root" ? link : path.join(link, "child");
+    const before = snapshot(env.root, true);
+    for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+      const result = exportTo(env, ["--platform", "claude-code", "--agents", "alpha-agent", ...mode], repo);
+      assert.equal(result.status, 1, `${layout} ${mode}: ${result.stdout}`);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, `Refusing to use destination root: '${link}' is a dangling symbolic link (its target does not exist). Remove or fix the symlink and retry.\n`);
+      assert.deepEqual(snapshot(env.root, true), before, `${layout} ${mode}`);
+      assert.equal(fs.existsSync(missing), false, "the link target is never created");
+    }
+  }
+});
+
+test("a --repo below a regular file is refused at that file in one line, with no writes", (t) => {
+  const env = setup(t);
+  const file = path.join(env.root, "a file Ω");
+  fs.writeFileSync(file, "not a directory\n");
+  const before = snapshot(env.root, true);
+  for (const repo of [path.join(file, "child"), path.join(file, "child", "grandchild")]) {
+    for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+      const result = exportTo(env, ["--platform", "claude-code", "--agents", "alpha-agent", ...mode], repo);
+      const label = `--repo ${path.relative(env.root, repo)} ${mode}`;
+      assert.equal(result.status, 1, `${label}: ${result.stdout}`);
+      assert.equal(result.stdout, "", label);
+      assert.equal(result.stderr, `Refusing to use destination root: non-directory path ${file}\n`, label);
+      assert.deepEqual(snapshot(env.root, true), before, label);
+    }
+  }
+});
+
+test("a link put above the resolved root after it was resolved is refused, not followed", (t) => {
+  if (process.platform === "win32") return t.skip("the swap needs POSIX symlink and rename semantics");
+  const env = setup(t);
+  const parent = path.join(env.root, "parent Ω");
+  const repo = path.join(parent, "root 東京");
+  const moved = `${parent} moved`;
+  const elsewhere = path.join(env.root, "elsewhere");
+  fs.mkdirSync(repo, { recursive: true });
+  fs.mkdirSync(path.join(elsewhere, "root 東京"), { recursive: true });
+  // The root is resolved once and then vetted by checkPath, which refuses any link in it.
+  // Replay the window between the two: right after the root's identity lstat (the first
+  // bigint lstat of the resolved root), move its parent aside and put a link to another
+  // directory in its place, where following it would write into `elsewhere`.
+  const hook = path.join(env.root, "swap-hook.mjs");
+  const swaps = path.join(env.root, "swaps.log");
+  fs.writeFileSync(hook, `import fs from "node:fs";
+const real = fs.lstatSync;
+let swapped = false;
+fs.lstatSync = function (file, ...rest) {
+  const stat = real.call(this, file, ...rest);
+  if (!swapped && file === ${JSON.stringify(repo)} && rest[0]?.bigint) {
+    swapped = true;
+    fs.renameSync(${JSON.stringify(parent)}, ${JSON.stringify(moved)});
+    fs.symlinkSync(${JSON.stringify(elsewhere)}, ${JSON.stringify(parent)});
+    fs.appendFileSync(${JSON.stringify(swaps)}, "swapped\\n");
+  }
+  return stat;
+};
+`);
+  const args = ["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"];
+  const planFile = path.join(env.root, "approved.json");
+  const approved = exportTo(env, [...args, "--plan-json"], repo);
+  assert.equal(approved.status, 0, approved.stderr);
+  fs.writeFileSync(planFile, approved.stdout);
+  const refusal = `Refusing to use destination root: symbolic link ancestor ${parent}\n`;
+  for (const [mode, expected] of [[["--plan-json"], refusal], [["--dry-run"], refusal], [[], refusal],
+    [["--apply-plan", planFile], "[vfa] PLAN_INVALID: Cannot validate the approved export plan.\n"]]) {
+    if (fs.existsSync(moved)) {
+      fs.unlinkSync(parent);
+      fs.renameSync(moved, parent);
+    }
+    fs.rmSync(swaps, { force: true });
+    const command = mode[0] === "--apply-plan" ? mode : [...args, ...mode, "--repo", repo];
+    const result = spawnSync(process.execPath, ["--import", pathToFileURL(hook).href, env.script, ...command], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assert.ifError(result.error);
+    assert.equal(fs.readFileSync(swaps, "utf8"), "swapped\n", `${mode}: precondition: the swap happened`);
+    assert.notEqual(result.status, 0, `${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "", `${mode}`);
+    assert.equal(result.stderr, expected, `${mode}`);
+    assert.deepEqual(fs.readdirSync(path.join(moved, "root 東京")), [], `${mode}: nothing written in the root`);
+    assert.deepEqual(fs.readdirSync(path.join(elsewhere, "root 東京")), [], `${mode}: nothing written through the link`);
+  }
+});
+
+test("a link whose target's name is not valid UTF-8 is refused instead of being resolved to another spelling", (t) => {
+  if (process.platform !== "linux") return t.skip("only Linux filesystems here hold a name that is not valid UTF-8");
+  const env = setup(t);
+  // "caf" and the Latin-1 byte 0xe9: develop wrote through the link, where the kernel
+  // follows its bytes. fs.realpathSync reads the target as UTF-8 text and gets "caf�",
+  // which names nothing, or a sibling directory of that spelling.
+  const name = Buffer.from([0x63, 0x61, 0x66, 0xe9]);
+  const real = Buffer.concat([Buffer.from(env.root + path.sep), name]);
+  try { fs.mkdirSync(real); } catch (error) {
+    if (error.code === "EILSEQ" || error.code === "EINVAL") return t.skip("this filesystem refuses a name that is not valid UTF-8");
+    throw error;
+  }
+  const link = path.join(env.root, "lnk");
+  fs.symlinkSync(name, link, "dir");
+  const sibling = path.join(env.root, "caf�");
+  const refusal = `Refusing to use destination root: '${link}' leads to a directory whose path cannot be spelled as UTF-8 text, ` +
+    "or it changed while it was resolved. Rename that directory or retry.\n";
+  const args = ["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"];
+  for (const withSibling of [false, true]) {
+    if (withSibling) fs.mkdirSync(sibling);
+    for (const repo of [link, path.join(link, "child")]) {
+      for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+        const result = exportTo(env, [...args, ...mode], repo);
+        const label = `${withSibling ? "with" : "without"} the U+FFFD sibling, --repo ${path.basename(repo)} ${mode}`;
+        assert.equal(result.status, 1, `${label}: ${result.stdout}`);
+        assert.equal(result.stdout, "", label);
+        assert.equal(result.stderr, refusal, label);
+        assert.deepEqual(fs.readdirSync(real), [], `${label}: nothing written through the link`);
+        if (withSibling) assert.deepEqual(fs.readdirSync(sibling), [], `${label}: nothing written in the other spelling`);
+      }
+    }
+  }
+});
+
+test("stderr shows control and bidirectional characters in a resolved path as \\u escapes", (t) => {
+  if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links and control characters in names");
+  const env = setup(t);
+  // A directory the user reaches through a link they did not name: its name carries an OSC
+  // title, BEL, a screen clear, CR, DEL, a C1 CSI and a right-to-left override. A tab is
+  // shown as it is, like the newlines between message lines.
+  const name = "evil\u001b]0;PWNED\u0007\u001b[2J\r\u007f\u009b31m‮txt\tend";
+  const shown = "evil\\u001b]0;PWNED\\u0007\\u001b[2J\\u000d\\u007f\\u009b31m\\u202etxt\tend";
+  const outside = path.join(env.root, "outside");
+  const cwd = path.join(env.root, "cwd");
+  fs.mkdirSync(outside);
+  fs.mkdirSync(cwd);
+  fs.mkdirSync(path.join(env.root, name));
+  fs.symlinkSync(outside, path.join(env.root, name, ".codex"), "dir");
+  fs.symlinkSync(path.join(env.root, name), path.join(cwd, "benign"), "dir");
+  const root = path.join(env.root, shown);
+  const expected = `[vfa] Warning: --repo '${root}' is outside the current working directory.\n` +
+    "[vfa] Verify this is the intended target before continuing.\n" +
+    `Refusing to write file destination: symbolic link ancestor '${path.join(root, ".codex")}' would redirect writes outside '${root}'. ` +
+    "Remove the symlink and retry.\n";
+  for (const mode of [[], ["--dry-run"], ["--plan-json"]]) {
+    const result = exportTo(env, ["--platform", "codex", "--agents", "alpha-agent", "--force", ...mode], "benign", { cwd });
+    assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "", String(mode));
+    assert.equal(result.stderr, expected, String(mode));
+    assert.doesNotMatch(result.stderr, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮]/, String(mode));
+    assert.deepEqual(fs.readdirSync(outside), [], `${mode}: nothing written outside`);
+  }
+});
+
+test("the outside-the-working-directory warning tests and names the resolved root", (t) => {
+  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  const env = setup(t);
+  const args = ["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"];
+  const warning = (root) => `[vfa] Warning: --repo '${root}' is outside the current working directory.\n` +
+    "[vfa] Verify this is the intended target before continuing.\n";
+  // A link inside the working directory that leads outside it: develop tested --repo as
+  // typed and printed nothing while every file landed outside the working directory.
+  const project = path.join(env.root, "project");
+  const elsewhere = path.join(env.root, "elsewhere");
+  fs.mkdirSync(project);
+  fs.mkdirSync(elsewhere);
+  fs.symlinkSync(path.join("..", "elsewhere"), path.join(project, "link"), "dir");
+  for (const [mode, rest] of [
+    [["--dry-run"], "export agent: alpha-agent [provider=aws]\n"],
+    [["--plan-json"], null],
+    [[], "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\n"],
+  ]) {
+    const result = exportTo(env, [...args, ...mode], "link", { cwd: project });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stderr.startsWith(warning(elsewhere)), `${mode}: ${result.stderr}`);
+    assert.equal(result.stderr.split("[vfa] Warning:").length, 2, `${mode}: one warning`);
+    if (rest !== null) assert.equal(result.stdout, rest, String(mode));
+    else assert.equal(readPlan(result).destination.root, elsewhere);
+  }
+  assert.deepEqual(Object.keys(snapshot(elsewhere)), [".claude/agents/alpha-agent.md"]);
+  // A link spelling of a directory inside the (physical) working directory is not outside it.
+  const real = path.join(env.root, "real");
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, path.join(env.root, "alias"), "dir");
+  for (const mode of [["--dry-run"], ["--plan-json"]]) {
+    const result = exportTo(env, [...args, ...mode], path.join(env.root, "alias", "t"), { cwd: real });
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /Warning/, String(mode));
+  }
+  // A root that does not resolve is refused by the planner; the warning tests it as typed.
+  fs.symlinkSync(path.join(env.root, "missing"), path.join(env.root, "dangling"));
+  const dangling = exportTo(env, [...args, "--dry-run"], path.join(env.root, "dangling"), { cwd: real });
+  assert.equal(dangling.status, 1);
+  assert.equal(dangling.stderr, warning(path.join(env.root, "dangling")) + `Refusing to use destination root: '${path.join(env.root, "dangling")}' ` +
+    "is a dangling symbolic link (its target does not exist). Remove or fix the symlink and retry.\n");
+});
+
+test("a new agent file is created under the umask and an overwritten one keeps its mode; skill files keep their source mode", (t) => {
+  if (process.platform === "win32") return t.skip("umask and POSIX permission bits");
+  const contract = contracts.find((item) => item.name === "claude");
+  const env = setup(t);
+  const agent = ".claude/agents/alpha-agent.md";
+  const skillModes = Object.fromEntries(Object.entries(expectedFiles(contract, env.target))
+    .filter(([relative]) => !isAgentFile(relative)).map(([relative, value]) => [relative, value.mode]));
+  assert.equal(skillModes[".claude/skills/alpha/scripts/helper.sh"], 0o755, "precondition: an executable skill file");
+  // develop opened a new agent file with no mode argument: 0o666 less the umask.
+  for (const [mask, mode] of [["077", 0o600], ["022", 0o644], ["027", 0o640]]) {
+    const repo = path.join(env.root, `umask ${mask}`);
+    const plan = readPlan(exportTo(env, [...contract.args, "--plan-json"], repo, { mask }));
+    assert.equal(plan.files.find((file) => file.kind === "agent").final.mode, mode, `umask ${mask}`);
+    const result = exportTo(env, contract.args, repo, { mask });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(fileModes(repo), { [agent]: mode, ...skillModes }, `umask ${mask}`);
+  }
+  // develop overwrote an agent file in place (O_TRUNC, no chmod) and copied skill files
+  // with copyFileSync, which sets the source mode again.
+  const repo = path.join(env.root, "umask 022");
+  fs.chmodSync(path.join(repo, agent), 0o600);
+  fs.chmodSync(path.join(repo, ".claude/skills/alpha/SKILL.md"), 0o600);
+  fs.chmodSync(path.join(repo, ".claude/skills/alpha/scripts/helper.sh"), 0o600);
+  const plan = readPlan(exportTo(env, [...contract.args, "--force", "--plan-json"], repo, { mask: "077" }));
+  assert.deepEqual(plan.files.map((file) => [file.destination.relative, file.final.mode]),
+    Object.entries({ [agent]: 0o600, ...skillModes }));
+  const result = exportTo(env, [...contract.args, "--force"], repo, { mask: "002" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(fileModes(repo), { [agent]: 0o600, ...skillModes });
+});
+
+test("a new agent file under a default ACL gets the ACL's mode, as develop's open() gave it; an approved plan writes its recorded mode", (t) => {
+  if (process.platform !== "linux") return t.skip("the test sets a default ACL through a Linux extended attribute");
+  const contract = contracts.find((item) => item.name === "no-skills");
+  const agent = ".claude/agents/alpha-agent.md";
+  // system.posix_acl_default holds acl_ea v2 (linux/posix_acl_xattr.h): a little-endian
+  // version 2, then tag, permission and id per entry, in tag order (user, group, other).
+  const setDefaultAcl = (dir, [user, group, other]) => spawnSync("python3", ["-I", "-c", `import errno, os, struct, sys
+entries = ((0x01, ${user}), (0x04, ${group}), (0x20, ${other}))
+blob = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", tag, perm, 0xFFFFFFFF) for tag, perm in entries)
+try:
+    os.setxattr(sys.argv[1], "system.posix_acl_default", blob)
+except OSError as error:
+    sys.exit(3 if error.errno in (errno.EOPNOTSUPP, errno.ENOTSUP) else 1)
+`, dir], { encoding: "utf8" });
+  // A default ACL replaces the umask for a new file: open(0o666) gets 0o666 within the ACL.
+  // One ACL is narrower than the umask, the other wider.
+  for (const [acl, mask, mode] of [[[7, 0, 0], "022", 0o600], [[7, 7, 5], "077", 0o664]]) {
+    const env = setup(t);
+    const recorded = 0o666 & ~parseInt(mask, 8);
+    const legacy = path.join(env.root, "legacy");
+    const approved = path.join(env.root, "approved");
+    for (const dir of [legacy, approved]) {
+      fs.mkdirSync(dir);
+      const set = setDefaultAcl(dir, acl);
+      if (set.error || set.status === 3) return t.skip("python3 or a default ACL is unavailable here");
+      assert.equal(set.status, 0, set.stderr);
+    }
+    const label = `default ACL ${acl.join("")} under umask ${mask}`;
+    const result = exportTo(env, contract.args, legacy, { mask });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fileModes(legacy)[agent], mode, label);
+    // The plan records 0o666 less the umask, and the outcome record reports that mode, so an
+    // approved plan writes it here too (R8.9): the planner cannot read the ACL.
+    const plan = readPlan(exportTo(env, [...contract.args, "--plan-json"], approved, { mask }));
+    assert.equal(plan.files[0].final.mode, recorded, label);
+    const planFile = path.join(env.root, "plan.json");
+    fs.writeFileSync(planFile, canonical(plan) + "\n", { mode: 0o600 });
+    const apply = spawnSync("sh", ["-c", `umask ${mask} && exec "$0" "$@"`, process.execPath, env.script, "--apply-plan", planFile], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assert.equal(apply.status, 0, apply.stderr);
+    assert.equal(fileModes(approved)[agent], recorded, label);
+  }
+});
+
+test("a re-export without --force reports every existing destination as develop did, in normal and dry-run modes", (t) => {
+  const contract = contracts.find((item) => item.name === "provider");
+  const env = setup(t);
+  assert.equal(env.run(contract.args).status, 0);
+  const lines = (count, relatives, more) => `Refusing to install: ${count} destination(s) already exist and --force was not given. Nothing was written.\n` +
+    relatives.map((relative) => `  ${relative.split("/").join(path.sep)}\n`).join("") + (more ? `  ... and ${more} more\n` : "");
+  const skills = [
+    ".claude/skills/alpha/SKILL.md", ".claude/skills/alpha/blob.bin", ".claude/skills/alpha/metadata.json",
+    ".claude/skills/alpha/references/nested/note.txt", ".claude/skills/alpha/scripts/helper.sh",
+    ".claude/skills/gamma/SKILL.md", ".claude/skills/gamma/metadata.json", ".claude/skills/rival/SKILL.md",
+    ".claude/skills/rival/metadata.json", ".claude/skills/shared-ref/SKILL.md",
+  ];
+  const all = lines(13, [".claude/agents/alpha-agent.md", ".claude/agents/gamma-agent.md", ...skills.slice(0, 8)], 3);
+  const before = snapshot(env.target, true);
+  for (const mode of [[], ["--dry-run"]]) {
+    const result = env.run([...contract.args, ...mode]);
+    assert.equal(result.status, 1, String(mode));
+    assert.equal(result.stdout, "", String(mode));
+    assert.equal(result.stderr, all, String(mode));
+  }
+  assert.deepEqual(snapshot(env.target, true), before, "nothing was written");
+  // --plan-json keeps one conflict per file, in the plan and on stderr.
+  const plan = readPlan(env.run([...contract.args, "--plan-json"]), 1);
+  assert.equal(plan.conflicts.length, 13);
+  assert.ok(plan.conflicts.every((conflict) => conflict.code === "EXISTS_WITHOUT_FORCE"));
+  assert.match(env.run([...contract.args, "--plan-json"]).stderr, /^Refusing to overwrite existing file without --force: .*alpha-agent\.md$/m);
+  // Only the destinations that exist are counted.
+  fs.rmSync(path.join(env.target, ".claude/agents"), { recursive: true });
+  const partial = env.run(contract.args);
+  assert.equal(partial.status, 1);
+  assert.equal(partial.stderr, lines(11, skills, 1));
+});
+
+test("an unknown or malformed --role lists the valid roles; control bytes are escaped; stricter selections stay", (t) => {
+  const env = setup(t);
+  for (const [role, shown] of [
+    ["unknown", "unknown"], ["constructor", "constructor"], ["toString", '"toString"'],
+    ["Not-A-Role", '"Not-A-Role"'], ["__proto__", '"__proto__"'],
+    ["a\u001b[31mred\u009b‮", '"a\\u001b[31mred\\u009b\\u202e"'],
+  ]) {
+    for (const mode of [[], ["--dry-run"], ["--plan-json"]]) {
+      const result = env.run(["--platform", "codex", "--role", role, ...mode]);
+      assert.equal(result.status, 1, `${shown} ${mode}`);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, `Unknown role: ${shown}. Valid roles: reviewers\n`, `${shown} ${mode}`);
+      assert.equal(fs.existsSync(path.dirname(env.target)), false);
+    }
+  }
+  // An empty --role is a value outside the role-id pattern as well, not "no role": alone or
+  // with --provider it is unknown, and beside --all or --agents it is ambiguous, so an unset
+  // `--role "$ROLE"` neither widens an export nor is silently ignored, as develop let it.
+  const ambiguous = "Ambiguous selection: use --agents, --role [--provider], --provider [--all], or --all.\n";
+  for (const [args, message] of [
+    [["--role", ""], 'Unknown role: "". Valid roles: reviewers\n'],
+    [["--role=", "--provider", "aws"], 'Unknown role: "". Valid roles: reviewers\n'],
+    [["--role=", "--all"], ambiguous],
+    [["--role=", "--agents", "alpha-agent"], ambiguous],
+  ]) {
+    for (const mode of [[], ["--dry-run"], ["--plan-json"]]) {
+      const result = env.run(["--platform", "codex", ...args, ...mode]);
+      assert.equal(result.status, 1, `${args} ${mode}: ${result.stdout}`);
+      assert.equal(result.stdout, "", `${args} ${mode}`);
+      assert.equal(result.stderr, message, `${args} ${mode}`);
+    }
+  }
+  // Kept stricter than develop, which exported a duplicated id twice and mixed selectors.
+  assert.equal(env.run(["--platform", "codex", "--agents", "alpha-agent,alpha-agent"]).stderr, "--agents requires non-empty, unique comma-separated agent ids.\n");
+  assert.match(env.run(["--platform", "codex", "--role", "reviewers", "--all"]).stderr, /^Ambiguous selection: /);
+  assert.equal(fs.existsSync(path.dirname(env.target)), false);
+});
+
+test("a refused destination below the target root names the link and the fix as develop did", (t) => {
+  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  const env = setup(t);
+  const outside = path.join(env.root, "outside");
+  fs.mkdirSync(outside);
+  const at = (relative) => path.join(env.target, relative);
+  const ancestor = (label, relative) => `Refusing to ${label}: symbolic link ancestor '${at(relative)}' would redirect writes outside '${env.target}'. Remove the symlink and retry.\n`;
+  for (const [name, prepare, message] of [
+    ["agent ancestor link", () => { fs.mkdirSync(at(".codex"), { recursive: true }); fs.symlinkSync(outside, at(".codex/agents")); },
+      ancestor("write file destination", ".codex/agents")],
+    ["agent leaf link", () => { fs.mkdirSync(at(".codex/agents"), { recursive: true }); fs.symlinkSync(path.join(outside, "x"), at(".codex/agents/alpha-agent.toml")); },
+      `Refusing to write to symbolic link destination: ${at(".codex/agents/alpha-agent.toml")}. Remove the symlink and retry.\n`],
+    ["agent ancestor file", () => { fs.mkdirSync(env.target, { recursive: true }); fs.writeFileSync(at(".codex"), "file"); },
+      `Refusing to write file destination: path ancestor '${at(".codex")}' is not a directory.\n`],
+    ["skill directory link", () => { fs.mkdirSync(at(".codex/skills"), { recursive: true }); fs.symlinkSync(outside, at(".codex/skills/alpha")); },
+      ancestor("write skill tree destination", ".codex/skills/alpha")],
+    ["skill leaf link", () => { fs.mkdirSync(at(".codex/skills/alpha"), { recursive: true }); fs.symlinkSync(path.join(outside, "x"), at(".codex/skills/alpha/SKILL.md")); },
+      `Refusing to write to symbolic link destination in skill tree: ${at(".codex/skills/alpha/SKILL.md")}. Remove the symlink and retry.\n`],
+    ["skill subdirectory link", () => { fs.mkdirSync(at(".codex/skills/alpha/references"), { recursive: true }); fs.symlinkSync(outside, at(".codex/skills/alpha/references/nested")); },
+      `Refusing to write to symbolic link destination in skill tree: ${at(".codex/skills/alpha/references/nested")}. Remove the symlink and retry.\n`],
+    ["skill subdirectory file", () => { fs.mkdirSync(at(".codex/skills/alpha"), { recursive: true }); fs.writeFileSync(at(".codex/skills/alpha/references"), "file"); },
+      `Refusing to write skill tree destination: path ancestor '${at(".codex/skills/alpha/references")}' is not a directory.\n`],
+  ]) {
+    fs.rmSync(path.dirname(env.target), { recursive: true, force: true });
+    prepare();
+    const before = snapshot(env.root, true);
+    for (const mode of [[], ["--dry-run"], ["--plan-json"]]) {
+      const result = env.run(["--platform", "codex", "--agents", "alpha-agent", "--force", ...mode]);
+      assert.equal(result.status, 1, `${name} ${mode}`);
+      assert.equal(result.stdout, "", `${name} ${mode}`);
+      assert.equal(result.stderr, message, `${name} ${mode}`);
+      assert.deepEqual(snapshot(env.root, true), before, `${name} ${mode}: nothing was written`);
+    }
+  }
 });

@@ -37580,7 +37580,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "12a4c454f54ab2a4e04a9deaf4459c55058390bc4baffd6881e5d093785646d9",
+      "aggregate_sha256": "f6a7dbb97a473fef6673a430ad745dff63843c7c093e97a30745a214ed01d980",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37709,8 +37709,8 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "d9ce1538ab88f7973e653679d26108e78e53abfa6e2bb5625a5c0cdfcc0a8e85",
-          "bytes": 81287
+          "sha256": "108822a37aef3487ef82343d9a91aa4e1356644576dfecabee6f3238d3f84cfe",
+          "bytes": 93440
         },
         {
           "path": "scripts/gen_agentic_board.py",
@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "7c64d172abf4e2a66d73aa0b4b27c7ae93778ccab81817cf87b2889ad14bdc4c",
+      "aggregate_sha256": "b129de4c84a5d9ef8330cac05e7a05c55fa674f2238c63ea9bd0ceb73663cedc",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39996,13 +39996,13 @@
         },
         {
           "path": "tests/export-apply.test.mjs",
-          "sha256": "724d3522f5c3052e790ea8e978e3583601d973567267d0885a38340c0a4cb714",
-          "bytes": 38027
+          "sha256": "c596d5cb12cde1e5be959a0e82990d0db11c34c2ac20cdaa77b8e6c091ea1580",
+          "bytes": 50094
         },
         {
           "path": "tests/export-plan.test.mjs",
-          "sha256": "5f6a270147237de11b7273b1a0fb9f649597d5a0c52292c8eaf6c621e8527606",
-          "bytes": 50656
+          "sha256": "1c03a0fa34a50e890bec7965563193d81eb1b8cc30381e2aadd4f6b93955fbec",
+          "bytes": 79709
         },
         {
           "path": "tests/export-skill-references.test.mjs",
@@ -54091,8 +54091,8 @@
         },
         {
           "path": "tests/test-vfa-export-coverage.test.mjs",
-          "sha256": "7f1a2cf9a4add1ee04466006ee109c071a835f930a42a0eb30d728d8fb35e440",
-          "bytes": 48241
+          "sha256": "4a6005c32e925684305cf9d032c3d46c3c94696b4108089f291bfd44b527f713",
+          "bytes": 48519
         },
         {
           "path": "tests/validate-agent-frontmatter-schema.py",
@@ -54329,5 +54329,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "b3a09ccf26a944bef95a6ba7b59c3f7e9fefceb65964ab3685460313ce5f83a0"
+  "aggregate_sha256": "6a2cd3b342901455f78b394fd43f99f8a1fd6378de04b5356841442712eccad2"
 }

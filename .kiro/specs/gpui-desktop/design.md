@@ -338,6 +338,55 @@ Preflight/per-write checks do not prevent a
 malicious same-user actor racing filesystem changes; operators must not edit
 inputs/targets concurrently under the approved concurrency boundary.
 
+Legacy-mode differences from develop: textual dry-run and normal export keep
+develop's flags, output lines, refusal texts and file modes, except as follows.
+Selection is stricter: `--agents` needs non-empty, unique ids, and only one
+selector form (`--agents`, `--role [--provider]`, `--provider [--all]` or `--all`)
+is accepted, because develop installs the first copy of a duplicate id before
+refusing the second and silently ignores `--agents` when `--role` is also given;
+an empty `--role` counts as given (an unknown role, or ambiguous beside `--agents`
+or `--all`) where develop ignored it. Every check runs while planning, before the
+first write, and `--dry-run` runs the same checks, so a refused export writes
+nothing where develop could install an agent before refusing its skill tree;
+checks develop lacks (malformed or duplicate metadata, source symlinks and
+non-regular source files, hard-linked destinations, size and count limits) refuse
+the same way. A symlinked `--repo` is resolved once, so plan paths, refusals, the
+Codex `[[skills.config]]` path and the outside-the-working-directory warning
+(tested against the physical working directory) name the real root, and a
+dangling link is refused in one line instead of a raw `ENOENT`; a `--repo` that
+is a file, a link to a file or a link loop is refused in one line naming the
+resolved path instead of a raw `ENOTDIR` or `ELOOP`, and a link whose target's
+name is not valid UTF-8 (Linux allows one) is refused, because the exporter
+cannot spell that path, where develop wrote through it. A directory at a file
+destination is refused as a non-regular file instead of a raw `EISDIR`. Planning
+reads every existing destination to bind its content, so one the runner cannot
+read fails with a raw `EACCES` where develop listed it among the collisions
+without `--force` and overwrote a write-only file with `--force`. A skill file
+that cannot be opened for writing fails with an `EACCES` that names `open` where
+develop's named `copyfile`. A destination that changes after planning is refused
+as changed (in the instant before its open, with a raw `ELOOP` or `EEXIST`),
+where develop refused only a link or, without `--force`, an existing file, in its
+own words. A `--role` value outside the role-id pattern is shown
+JSON-quoted, with every character outside printable ASCII escaped, and stderr
+shows every other control character except tab and newline, and every
+bidirectional formatting character, as `\uXXXX`, so a path reached through a
+link cannot put terminal escapes on screen; develop printed them raw. When an
+existing destination meets another conflict, that conflict's text replaces the
+collision list. The usage text adds the `--apply-plan` and `--plan-json` lines.
+An overwritten agent file keeps its mode without setuid/setgid bits; where the
+write leaves one (a privileged runner, or setgid without group-execute),
+removing it is a chmod, which needs the file's owner. A skill file is chmodded
+only when its mode differs from its source's, so one the runner may write but
+does not own is overwritten when the modes match and otherwise gets the new
+bytes, then fails with `EPERM`; develop's `copyFileSync` failed with `EPERM`
+either way and removed the file. A new agent file is created as develop created
+it: opened with mode 0o666, which the umask or the directory's default ACL
+narrows, and never chmodded. An approved plan records 0o666 less the previewing
+umask, and `--apply-plan` writes that mode even where a default ACL would narrow
+it, because the planner cannot read ACLs and the outcome record reports the
+recorded mode. No file gets its source's setuid or setgid bit, since a plan mode
+is at most 0o1777.
+
 ### D7: Native jobs, process ownership and output bounds
 
 `ProcessBackend` accepts `ProgramSpec`, timeout and operation ID; it exposes

@@ -54,10 +54,14 @@ function identity(stat) {
 // Inspect every existing component, including ancestors outside the selected
 // root. Missing suffixes are valid; links and non-directory ancestors are not.
 // This is preflight, not protection against a malicious same-user filesystem race.
-function checkPath(file, kind, label) {
+// `refuse(reason, path, last)` may supply the refusal for a component ("symlink",
+// "non-directory" or "non-regular"); without one, or when it returns null, the
+// planner's own text is used.
+function checkPath(file, kind, label, refuse = null) {
   const absolute = path.resolve(file);
   const root = path.parse(absolute).root;
   const parts = absolute.slice(root.length).split(path.sep).filter(Boolean);
+  const fail = (reason, cursor, last, text) => refuse?.(reason, cursor, last) ?? new Error(text);
   let cursor = root;
   let anchor = { path: root, identity: identity(fs.lstatSync(root, { bigint: true })) };
   for (let index = 0; index < parts.length; index += 1) {
@@ -70,15 +74,94 @@ function checkPath(file, kind, label) {
     }
     const last = index === parts.length - 1;
     if (stat.isSymbolicLink()) {
-      throw new Error(last
+      throw fail("symlink", cursor, last, last
         ? `Refusing to ${label}: symbolic link ${cursor}`
         : `Refusing to ${label}: symbolic link ancestor ${cursor}`);
     }
-    if ((!last || kind === "directory") && !stat.isDirectory()) throw new Error(`Refusing to ${label}: non-directory path ${cursor}`);
-    if (last && kind === "file" && !stat.isFile()) throw new Error(`Refusing to ${label}: non-regular file ${cursor}`);
+    if ((!last || kind === "directory") && !stat.isDirectory()) throw fail("non-directory", cursor, last, `Refusing to ${label}: non-directory path ${cursor}`);
+    if (last && kind === "file" && !stat.isFile()) throw fail("non-regular", cursor, last, `Refusing to ${label}: non-regular file ${cursor}`);
     anchor = { path: cursor, identity: identity(stat) };
   }
   return { exists: true, identity: anchor.identity, anchor, missing: [] };
+}
+
+const isBelow = (parent, child) => {
+  const relative = path.relative(parent, child);
+  return relative !== "" && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative);
+};
+
+// The refusal texts and labels the direct-write exporter used for a path below the
+// target root (develop's assertNoSymlinkAncestor, copyFile and copySkillTree), so a
+// legacy run still names the link and says how to fix it. A component strictly below a
+// skill's own directory was a copied tree entry there, refused as a skill-tree
+// destination; the target root and its ancestors keep the planner's text.
+function destinationRefusals(targetRoot, kind, skillDir = null) {
+  const label = kind === "skill" ? "write skill tree destination" : "write file destination";
+  return (reason, cursor, last) => {
+    if (!isBelow(targetRoot, cursor)) return null;
+    if (reason === "symlink") {
+      if (kind === "skill" && skillDir !== null && isBelow(skillDir, cursor)) {
+        return new Error(`Refusing to write to symbolic link destination in skill tree: ${cursor}. Remove the symlink and retry.`);
+      }
+      if (last) return new Error(`Refusing to write to symbolic link destination: ${cursor}. Remove the symlink and retry.`);
+      return new Error(
+        `Refusing to ${label}: symbolic link ancestor '${cursor}' would redirect writes outside '${targetRoot}'. ` +
+        `Remove the symlink and retry.`
+      );
+    }
+    if (reason === "non-directory" && !last) return new Error(`Refusing to ${label}: path ancestor '${cursor}' is not a directory.`);
+    if (reason === "non-regular") return new Error(`Refusing to ${label}: non-regular file ${cursor}`);
+    return null;
+  };
+}
+
+// The destination root as the filesystem resolves it (R15.4: native path and symlink
+// identity are resolved before the operation scope is accepted). The longest existing
+// prefix of the requested path is resolved with fs.realpathSync and the components that
+// do not exist yet are appended, so a --repo reached through a symbolic link (on macOS
+// /tmp and /var/folders are links into /private) is followed once, here, and every
+// destination, plan field and message names the canonical root. checkPath then vets the
+// result: no link remains in it by construction, so one inserted since is still refused,
+// and below the root every link is refused as before.
+function resolveDestinationRoot(requested) {
+  const absolute = path.resolve(requested);
+  const { root } = path.parse(absolute);
+  const parts = absolute.slice(root.length).split(path.sep).filter(Boolean);
+  let existing = 0;
+  while (existing < parts.length) {
+    try { fs.lstatSync(path.join(root, ...parts.slice(0, existing + 1))); }
+    catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") break;
+      throw error;
+    }
+    existing += 1;
+  }
+  const prefix = path.join(root, ...parts.slice(0, existing));
+  // stat follows the links in the prefix in the kernel, byte for byte. lstat found the
+  // prefix, so a failure here is its own link not resolving: dangling, a loop, or a target
+  // through a non-directory. Nothing has been read or written yet.
+  let reached;
+  try { reached = fs.statSync(prefix, { bigint: true }); }
+  catch (error) {
+    const detail = { ENOENT: "is a dangling symbolic link (its target does not exist)", ELOOP: "is a symbolic link loop", ENOTDIR: "is a symbolic link through a non-directory" }[error.code];
+    if (detail) throw new Error(`Refusing to use destination root: '${prefix}' ${detail}. Remove or fix the symlink and retry.`);
+    throw error;
+  }
+  // fs.realpathSync reads each link's target as UTF-8 text, so a target name that is not
+  // valid UTF-8 (Linux allows one) comes back with U+FFFD in place of its bytes: a spelling
+  // that names nothing, or names another directory. Use the result only when it is the
+  // directory the kernel reached.
+  let resolved = null;
+  let named = null;
+  try {
+    resolved = fs.realpathSync(prefix);
+    named = fs.lstatSync(resolved, { bigint: true });
+  } catch { /* refused below */ }
+  if (named === null || named.dev !== reached.dev || named.ino !== reached.ino) {
+    throw new Error(`Refusing to use destination root: '${prefix}' leads to a directory whose path cannot be ` +
+      "spelled as UTF-8 text, or it changed while it was resolved. Rename that directory or retry.");
+  }
+  return path.join(resolved, ...parts.slice(existing));
 }
 
 // O_NOFOLLOW on a symbolic link fails with ELOOP on Linux and macOS, EMLINK on
@@ -161,9 +244,8 @@ function recordInput(record) {
   if (sourceInputs.size > MAX_FILES) throw new Error(`PLAN_LIMIT: source manifest exceeds ${MAX_FILES} inputs.`);
 }
 
-function destinationState(file, skill = false) {
-  // Retain the established skill-link diagnostic for legacy callers.
-  const state = checkPath(file, "file", skill ? "write to symbolic link destination in skill tree" : "write destination");
+function destinationState(file, refuse) {
+  const state = checkPath(file, "file", "write destination", refuse);
   // Truncating a multiply-linked file also changes paths outside this plan,
   // including source metadata/executables or unrelated external sentinels.
   if (state.exists && state.identity.links !== "1") {
@@ -334,8 +416,32 @@ function renderArtifact(source, kind, destination, agent = null) {
   const transformation = steps.length > 0 ? { id: `${steps.join("+")}/v1`, options } : { id: "identity/v1", options: {} };
   return {
     content, source: record, transformation,
+    // A skill file keeps its source mode (copyFileSync). finalMode() decides an agent's.
     final: { sha256: sha256(content), size: content.length, mode: record.identity.mode & 0o1777 },
   };
+}
+
+// The mode a newly created agent file gets, as develop's open(dest, flags) with no mode
+// gave it: 0o666 less the process umask. process.umask() with no argument is the
+// documentation-only deprecation DEP0139 because it writes the process-wide mask twice,
+// racing other threads that create files; Node documents no safe cross-platform
+// alternative. Here it is read once, synchronously, while planning, when this CLI has no
+// Worker and no asynchronous file operation in flight. The value is recorded in the plan
+// (final.mode), so --apply-plan writes the recorded mode under any umask of its own, and in
+// a directory with a default ACL too; a legacy run lets the kernel decide (writeArtifact).
+let agentCreateModeValue = null;
+function agentCreateMode() {
+  agentCreateModeValue ??= 0o666 & ~process.umask();
+  return agentCreateModeValue;
+}
+
+// An agent artifact's final mode follows develop's direct write: a new file is created
+// under the umask, and an overwrite (O_TRUNC, no chmod) keeps the existing file's
+// permission bits. Skill files keep their source mode on create and overwrite, as
+// fs.copyFileSync gave them. Windows keeps the source mode for every artifact.
+function finalMode(kind, rendered, destination, createMode) {
+  if (kind !== "agent" || process.platform === "win32") return rendered.final.mode;
+  return destination.exists ? destination.identity.mode & 0o1777 : createMode ?? agentCreateMode();
 }
 
 function writeArtifact(artifact, prepareParents = null) {
@@ -344,21 +450,37 @@ function writeArtifact(artifact, prepareParents = null) {
   const currentSource = readSource(source).record;
   if (canonicalJson(currentSource) !== canonicalJson(file.source)) throw new Error(`Source changed before write: ${source}`);
   const destination = file.destination.path;
-  const currentDestination = destinationState(destination, file.kind === "skill");
+  const currentDestination = destinationState(destination, artifact.refuse);
   const expected = file.destination;
   if (canonicalJson(currentDestination) !== canonicalJson({ exists: expected.exists, identity: expected.identity, sha256: expected.sha256 })) {
     throw new Error(`Destination changed before write: ${destination}`);
   }
   if (prepareParents) prepareParents(destination);
   else fs.mkdirSync(path.dirname(destination), { recursive: true });
-  checkPath(destination, "file", "write destination");
+  checkPath(destination, "file", "write destination", artifact.refuse);
   const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT |
     (file.action === "create" ? fs.constants.O_EXCL : fs.constants.O_TRUNC) |
     (fs.constants.O_NOFOLLOW ?? 0);
-  const descriptor = fs.openSync(destination, flags, file.final.mode);
+  // A legacy run creates a new agent file as develop's open() did: mode 0o666, narrowed by
+  // the umask or, where the directory has one, by its default ACL (which then replaces the
+  // umask), and never chmodded, so the kernel's mode stands. Without a default ACL that is
+  // the 0o666 less the umask that the plan recorded. An approved plan's artifact carries
+  // `recordedMode`: its file must end with the recorded mode, which the outcome record
+  // reports (R8.9).
+  const asCreated = !artifact.recordedMode && file.kind === "agent" && file.action === "create" && process.platform !== "win32";
+  const descriptor = fs.openSync(destination, flags, asCreated ? 0o666 : file.final.mode);
   try {
     fs.writeFileSync(descriptor, artifact.content);
-    fs.fchmodSync(descriptor, file.final.mode);
+    // Set the recorded mode only where the written file lacks it: a new file whose mode the
+    // umask or a default ACL masked (a skill file's source mode, as copyFileSync restored
+    // it, or an agent file applied under another umask), or a bit the write left. fchmod
+    // needs ownership, and an overwrite usually changes no bit: an agent file keeps its
+    // own, and an unprivileged write has already dropped setuid (and setgid with
+    // group-execute). So a file the runner may write but does not own is overwritten as
+    // develop's O_TRUNC write overwrote it.
+    if (!asCreated && Number(fs.fstatSync(descriptor, { bigint: true }).mode & 0o7777n) !== file.final.mode) {
+      fs.fchmodSync(descriptor, file.final.mode);
+    }
   } finally {
     fs.closeSync(descriptor);
   }
@@ -552,10 +674,10 @@ function parseArgs(argv) {
   } catch (err) {
     // Unknown or mistyped flags surface here with a clear message, and a near miss of a
     // known flag (--jprovider, --platfrom) is named so the typo is obvious.
-    console.error(err.message);
+    writeStderr(`${err.message}\n`);
     const unknown = /^Unknown option '-{1,2}([^'=]+)/.exec(err.message)?.[1];
     const suggestion = unknown ? closestFlag(unknown) : null;
-    if (suggestion) console.error(`Did you mean --${suggestion}?`);
+    if (suggestion) writeStderr(`Did you mean --${suggestion}?\n`);
     usage(1);
   }
 
@@ -582,14 +704,13 @@ function parseArgs(argv) {
   if (v["plan-json"] && (v["dry-run"] || v.list || v["list-roles"] || v["list-providers"])) {
     throw new Error("--plan-json cannot be combined with --dry-run or listing modes.");
   }
-  if ((v.role && (v.agents !== undefined || v.all)) || (v.agents !== undefined && (v.provider !== undefined || v.all))) {
+  // A given --role counts even when empty, so `--role "$UNSET"` cannot widen or be
+  // ignored by another selector; alone or with --provider it is an unknown role.
+  if ((v.role !== undefined && (v.agents !== undefined || v.all)) || (v.agents !== undefined && (v.provider !== undefined || v.all))) {
     throw new Error("Ambiguous selection: use --agents, --role [--provider], --provider [--all], or --all.");
   }
   if (v.agents !== undefined && (!v.agents.trim() || v.agents.split(",").some((id) => !id.trim()) || new Set(v.agents.split(",").map((id) => id.trim())).size !== v.agents.split(",").length)) {
     throw new Error("--agents requires non-empty, unique comma-separated agent ids.");
-  }
-  if (v.role !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(v.role)) {
-    throw new Error("Invalid --role value.");
   }
 
   return {
@@ -603,12 +724,32 @@ function parseArgs(argv) {
     planJson:      v["plan-json"] ?? false,
     noSkills:      v["no-skills"] ?? false,
     platform:      v.platform ?? null,
+    // Every given value is looked up, the empty one included; one that is not a role id
+    // is reported as an unknown role.
     role:          v.role ?? null,
     provider:      providerRaw !== null ? providerRaw.trim() : null,
     agents:        v.agents
       ? v.agents.split(",").map((s) => s.trim()).filter(Boolean)
       : [],
   };
+}
+
+// A command-line value echoed in a message. A role id is printed as typed; anything else
+// is quoted as a JSON string with every character outside printable ASCII escaped, so
+// control bytes (ESC, C1, bidirectional overrides) cannot reach the terminal.
+function displayValue(value) {
+  if (validId(value)) return value;
+  return JSON.stringify(value).replace(/[^\x20-\x7e]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+// Everything this CLI writes to stderr passes through here. A path in a message can come
+// from a link target the user never typed (the resolved --repo), so each control character
+// other than tab and newline (C0, DEL, C1) and each bidirectional formatting character is
+// shown as \uXXXX: none reaches the terminal as an escape sequence or reorders the line.
+// Text without one is written byte for byte as before.
+const UNSAFE_DISPLAY = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+function writeStderr(text) {
+  process.stderr.write(text.replace(UNSAFE_DISPLAY, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`));
 }
 
 function walk(dir, matcher, results = []) {
@@ -665,7 +806,7 @@ function ensurePlatform(platform) {
   if (!platform) usage(1);
   const normalized = normalizePlatform(platform);
   if (!harness().platforms[normalized]) {
-    console.error(`Unsupported platform: ${platform}`);
+    writeStderr(`Unsupported platform: ${platform}\n`);
     usage(1);
   }
   return normalized;
@@ -1012,13 +1153,15 @@ function buildPlan(args, agents, byId, platform, notices) {
 
   let selectedAgents;
   let selectedRole = null;
-  if (args.role) {
+  if (args.role !== null) {
     const rolesData = loadRoles();
-    const role = Object.hasOwn(rolesData.roles, args.role) ? rolesData.roles[args.role] : undefined;
+    // Only an own key that is a role id selects a role: never a prototype key such as
+    // __proto__ or constructor, and never a key the role id pattern rejects.
+    const role = validId(args.role) && Object.hasOwn(rolesData.roles, args.role) ? rolesData.roles[args.role] : undefined;
     selectedRole = role;
     if (!role) {
       const validRoles = Object.keys(rolesData.roles).join(", ");
-      throw new Error(`Unknown role: ${args.role}. Valid roles: ${validRoles}`);
+      throw new Error(`Unknown role: ${displayValue(args.role)}. Valid roles: ${validRoles}`);
     }
     if (!Array.isArray(role.agents) || role.agents.some((id) => !validId(id)) || new Set(role.agents).size !== role.agents.length ||
         (role.skills !== undefined && (!Array.isArray(role.skills) || role.skills.some((id) => !validId(id))))) {
@@ -1069,8 +1212,10 @@ function buildPlan(args, agents, byId, platform, notices) {
     throw new Error("No agents selected. Use --agents, --role, --provider, or --all.");
   }
 
-  const rootState = checkPath(args.repo, "directory", "use destination root");
-  const targetRoot = path.join(fs.realpathSync(rootState.anchor.path), ...rootState.missing);
+  // A legacy run resolved --repo once, in main(), for its warning too; --apply-plan
+  // resolves the recorded request again here.
+  const targetRoot = args.root ?? resolveDestinationRoot(args.repo);
+  const rootState = checkPath(targetRoot, "directory", "use destination root");
   // Every adapter path is validated here, before referencedSkills reads any adapter.
   const operations = selectedAgents.flatMap((agent) =>
     buildDestinations(agent, platform).map((operation) => ({ ...operation, agent })));
@@ -1101,7 +1246,7 @@ function buildPlan(args, agents, byId, platform, notices) {
   const conflicts = [];
   const destinations = new Set();
   let renderedBytes = 0;
-  function addArtifact(source, destRelative, kind, id, variant, group, render = null) {
+  function addArtifact(source, destRelative, kind, id, variant, group, render = null, skillDir = null) {
     const dest = path.join(targetRoot, destRelative);
     assertWithin(targetRoot, dest, "write destination");
     const collisionKey = process.platform === "win32" ? dest.toLowerCase() : dest;
@@ -1111,7 +1256,8 @@ function buildPlan(args, agents, byId, platform, notices) {
     const rendered = renderArtifact(source, kind, dest, render);
     renderedBytes += rendered.content.length;
     if (renderedBytes > MAX_RENDER_BYTES) throw new Error("PLAN_LIMIT: rendered artifacts exceed 256 MiB.");
-    const destination = { path: dest, relative: relativePath(targetRoot, dest), ...destinationState(dest, kind === "skill"), parent_chain: directoryBindings(dest) };
+    const refuse = destinationRefusals(targetRoot, kind, skillDir);
+    const destination = { path: dest, relative: relativePath(targetRoot, dest), ...destinationState(dest, refuse), parent_chain: directoryBindings(dest) };
     const action = destination.exists ? (args.force ? "overwrite" : "conflict") : "create";
     if (action === "conflict") conflicts.push({
       code: "EXISTS_WITHOUT_FORCE", path: destination.relative,
@@ -1119,10 +1265,11 @@ function buildPlan(args, agents, byId, platform, notices) {
     });
     const file = {
       kind, id, variant, source: rendered.source, destination, action,
-      transformation: rendered.transformation, final: rendered.final,
+      transformation: rendered.transformation,
+      final: { ...rendered.final, mode: finalMode(kind, rendered, destination, args.agentCreateMode) },
     };
     files.push(file);
-    group.artifacts.push({ file, content: rendered.content });
+    group.artifacts.push({ file, content: rendered.content, refuse, recordedMode: args.applying === true });
   }
   for (const { agent, ...operation } of operations) {
     const group = { kind: "agent", artifacts: [], message: `installed\t${agent.id}\t${operation.variantKey}\t${operation.destRelative}` };
@@ -1140,13 +1287,14 @@ function buildPlan(args, agents, byId, platform, notices) {
     const sourceDir = skillsByName.get(skillName).dir;
     const destRelative = path.join(skillsDestRoot, skillName);
     const group = { kind: "skill", artifacts: [], message: `installed\tskill:${skillName}\t${platform}\t${destRelative}` };
+    const skillDir = path.join(targetRoot, destRelative);
     function visit(dir) {
       checkPath(dir, "directory", "read skill source");
       for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
         const source = path.join(dir, entry.name);
         if (entry.isSymbolicLink()) throw new Error(`Refusing to copy symbolic link in skill tree: ${source}`);
         if (entry.isDirectory()) visit(source);
-        else if (entry.isFile()) addArtifact(source, path.join(destRelative, path.relative(sourceDir, source)), "skill", skillName, platform, group);
+        else if (entry.isFile()) addArtifact(source, path.join(destRelative, path.relative(sourceDir, source)), "skill", skillName, platform, group, null, skillDir);
         else throw new Error(`Refusing non-regular file in skill tree: ${source}`);
       }
     }
@@ -1194,7 +1342,7 @@ function buildPlan(args, agents, byId, platform, notices) {
   }
   const inputs = [...sourceInputs.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   const selection = {
-    kind: args.role ? "role" : args.provider ? "provider" : args.all ? "all" : "agents",
+    kind: args.role !== null ? "role" : args.provider ? "provider" : args.all ? "all" : "agents",
     role: args.role, provider: args.provider, all: args.all,
     agents: selectedAgents.map((agent) => agent.id), skills: skillNames,
   };
@@ -1205,7 +1353,9 @@ function buildPlan(args, agents, byId, platform, notices) {
     source, selection, selection_sha256: sha256(canonicalJson(selection)),
     options, options_sha256: sha256(canonicalJson(options)),
     destination: {
-      root: targetRoot, ...rootState,
+      // `requested` is --repo as given; --apply-plan resolves it again, so a link in it
+      // that now leads elsewhere yields a different plan (PLAN_STALE), never a write.
+      root: targetRoot, requested: args.repo, ...rootState,
       identity: rootState.exists ? stableDirectoryIdentity(rootState.identity) : null,
       anchor: { path: rootState.anchor.path, identity: stableDirectoryIdentity(rootState.anchor.identity) },
     },
@@ -1389,8 +1539,9 @@ function validateApprovedPlan(plan) {
       validateSourceRecord(record);
     } else exactFields(catalog, ["path", "exists"]);
   }
-  exactFields(plan.destination, ["root", "exists", "identity", "anchor", "missing"]);
+  exactFields(plan.destination, ["root", "requested", "exists", "identity", "anchor", "missing"]);
   planCheck(typeof plan.destination.root === "string" && path.isAbsolute(plan.destination.root));
+  planCheck(typeof plan.destination.requested === "string" && path.isAbsolute(plan.destination.requested));
   planCheck(typeof plan.destination.exists === "boolean");
   if (plan.destination.exists) validateDirectoryIdentity(plan.destination.identity);
   else planCheck(plan.destination.identity === null);
@@ -1422,6 +1573,18 @@ function validateApprovedPlan(plan) {
     planCheck(Number.isSafeInteger(file.final.size) && file.final.size >= 0 && file.final.size <= MAX_RENDER_BYTES);
     planCheck(Number.isSafeInteger(file.final.mode) && file.final.mode >= 0 && file.final.mode <= 0o1777);
   }
+}
+
+// The create mode the approved plan recorded for new agent files (0o666 less the
+// previewing process's umask), so the plan is recomputed, and written, with that mode
+// whatever this process's umask is. Every new agent file shares it, and it can hold no
+// bit outside 0o666, as a mode a umask produced.
+function approvedCreateMode(plan) {
+  if (process.platform === "win32") return undefined;
+  const modes = new Set(plan.files.filter((file) => file.kind === "agent" && file.action === "create").map((file) => file.final.mode));
+  planCheck(modes.size <= 1, "New agent files must share one create mode.");
+  planCheck([...modes].every((mode) => (mode & ~0o666) === 0), "A new agent file's create mode must be within 0o666.");
+  return modes.size === 1 ? [...modes][0] : undefined;
 }
 
 function readApprovedPlan(file) {
@@ -1532,9 +1695,10 @@ async function applyPlan(file) {
     validateApprovedPlan(approved);
     const selected = approved.selection;
     const args = {
-      repo: approved.destination.root, ...approved.options,
+      repo: approved.destination.requested, ...approved.options,
       role: selected.role, provider: selected.provider, all: selected.all,
       agents: selected.kind === "agents" ? selected.agents : [],
+      agentCreateMode: approvedCreateMode(approved), applying: true,
     };
     const { agents, byId } = loadAgents();
     result = planExport(args, agents, byId, approved.options.platform);
@@ -1576,15 +1740,35 @@ async function applyPlan(file) {
   if (failure) throw applyError(failure, "Export apply did not finish with a flushed success summary; effects may be partial.");
 }
 
+// The legacy refusal for an unconfirmable plan. Existing destinations without --force
+// are reported together, as develop's collision check did: their count, then up to ten
+// paths relative to the target root in write order. Any other conflict keeps its own text.
+function conflictMessage(plan) {
+  if (!plan.conflicts.every((conflict) => conflict.code === "EXISTS_WITHOUT_FORCE")) return plan.conflicts[0].message;
+  const collisions = plan.files.filter((file) => file.action === "conflict").map((file) => path.relative(plan.destination.root, file.destination.path));
+  const shown = collisions.slice(0, 10).map((relative) => `  ${relative}`);
+  if (collisions.length > shown.length) shown.push(`  ... and ${collisions.length - shown.length} more`);
+  return `Refusing to install: ${collisions.length} destination(s) already exist and ` +
+    `--force was not given. Nothing was written.\n${shown.join("\n")}`;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.applyPlan) return applyPlan(args.applyPlan);
 
-  const cwd = process.cwd();
+  // --repo is resolved once, here (R15.4): the plan binds this root, and the warning
+  // tests and names it against the physical working directory, so a link inside the
+  // working directory that leads outside it is reported and a link spelling of a
+  // directory inside it is not. A root that does not resolve is left to the planner,
+  // which refuses it in its own words; until then the warning tests --repo as given.
+  try { args.root = resolveDestinationRoot(args.repo); } catch { args.root = null; }
+  const root = args.root ?? args.repo;
+  let cwd = process.cwd();
+  try { cwd = fs.realpathSync(cwd); } catch { /* compare with the working directory as reported */ }
   const cwdWithSep = cwd.endsWith(path.sep) ? cwd : cwd + path.sep;
-  if (args.repo !== cwd && !args.repo.startsWith(cwdWithSep)) {
-    process.stderr.write(
-      `[vfa] Warning: --repo '${args.repo}' is outside the current working directory.\n` +
+  if (root !== cwd && !root.startsWith(cwdWithSep)) {
+    writeStderr(
+      `[vfa] Warning: --repo '${root}' is outside the current working directory.\n` +
       `[vfa] Verify this is the intended target before continuing.\n`
     );
   }
@@ -1613,17 +1797,17 @@ async function main() {
   try {
     result = planExport(args, agents, byId, platform);
   } catch (error) {
-    for (const notice of error.notices ?? []) process.stderr.write(notice);
+    for (const notice of error.notices ?? []) writeStderr(notice);
     throw error;
   }
-  for (const notice of result.notices) process.stderr.write(notice);
+  for (const notice of result.notices) writeStderr(notice);
   if (args.planJson) {
-    for (const notice of result.crossProviderNotices) process.stderr.write(notice);
+    for (const notice of result.crossProviderNotices) writeStderr(notice);
     const output = canonicalJson(result.plan);
     if (Buffer.byteLength(output + "\n") > MAX_PLAN_BYTES) throw new Error("PLAN_LIMIT: export plan exceeds 8 MiB.");
     process.stdout.write(output + "\n");
     if (!result.plan.confirmable) {
-      process.stderr.write(result.plan.conflicts.map((conflict) => conflict.message).join("\n") + "\n");
+      writeStderr(result.plan.conflicts.map((conflict) => conflict.message).join("\n") + "\n");
       process.exitCode = 1;
     }
     return;
@@ -1632,12 +1816,12 @@ async function main() {
   // real run, so a preview never reports success for an install that would be
   // refused. scripts/install-codex-home.mjs uses --dry-run as its preflight
   // and depends on this to leave marketplace state untouched on a collision.
-  if (!result.plan.confirmable) throw new Error(result.plan.conflicts[0].message);
-  for (const notice of result.crossProviderNotices) process.stderr.write(notice);
+  if (!result.plan.confirmable) throw new Error(conflictMessage(result.plan));
+  for (const notice of result.crossProviderNotices) writeStderr(notice);
   if (args.dryRun) {
     for (const agent of result.selectedAgents) console.log(`export agent: ${agent.id} [provider=${agent.provider}]`);
     for (const skillName of result.skillNames) console.log(`export skill: ${skillName}`);
-    process.stderr.write(
+    writeStderr(
       `[vfa] --dry-run: ${result.selectedAgents.length} agent(s)` +
       (result.skillNames.length > 0 ? `, ${result.skillNames.length} skill(s)` : "") +
       ` planned, no files written.\n`
@@ -1649,10 +1833,10 @@ async function main() {
     for (const artifact of group.artifacts) writeArtifact(artifact);
     console.log(group.message);
     if (group === lastAgentGroup) {
-      for (const notice of result.skillNoticesBefore) process.stderr.write(notice);
+      for (const notice of result.skillNoticesBefore) writeStderr(notice);
     }
   }
-  for (const notice of result.skillNoticesAfter) process.stderr.write(notice);
+  for (const notice of result.skillNoticesAfter) writeStderr(notice);
 }
 
 // Run the CLI only when this file is the entry point. Without this guard the
@@ -1674,7 +1858,7 @@ if (invokedDirectly) {
   try {
     await main();
   } catch (error) {
-    console.error(error.message);
+    writeStderr(`${error.message}\n`);
     process.exitCode = 1;
   }
 }

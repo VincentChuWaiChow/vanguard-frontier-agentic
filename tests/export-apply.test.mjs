@@ -6,6 +6,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
+// The exporter creates a new agent file under the umask it inherits (0o666 & ~umask, as
+// develop's open() did), and the fixed mode oracles below hold under 022: pin it, so the
+// gate does not depend on the runner's umask. A test that needs another umask sets it in
+// a shell wrapper around the exporter it runs, as the umask test below does.
+process.umask(0o022);
+
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtures = path.join(repository, "tests/fixtures/export-plan");
 const work = path.join(repository, "tools/vfa-tui/target/process-export-wave");
@@ -196,6 +202,9 @@ test("force apply restores fixed legacy bytes/modes; no-force conflict plans are
   rejectedWithoutEffects(env);
   const plan = env.preview([...contract.args, "--force"]);
   assert.ok(plan.files.every((file) => file.action === "overwrite"));
+  // An overwritten agent file keeps its permission bits, as develop's O_TRUNC write did;
+  // skill files take their source mode, as develop's copyFileSync did.
+  for (const [relative, value] of Object.entries(expected)) if (/^\.[^/]+\/agents\//.test(relative)) value.mode = 0o700;
   assertSuccess(env.run(["--apply-plan=" + env.planFile]), plan, expected);
   assertFiles(env, expected);
 });
@@ -652,6 +661,21 @@ test("device and inode numbers at or above 2^63 are planned as unsigned ids and 
   }
 });
 
+test("an approved plan whose requested root is not absolute is PLAN_INVALID, even where it would resolve to the root", (t) => {
+  // --apply-plan resolves destination.requested again, and a relative spelling resolves
+  // against the applying process's working directory, not the one the plan was made in.
+  // From the exporter's working directory here it names the planned root, so the plan
+  // would otherwise rebuild identically and apply: only the shape check refuses it.
+  const env = setup(t);
+  const approved = env.preview();
+  const relative = path.relative(env.root, env.target);
+  assert.equal(path.isAbsolute(relative), false);
+  assert.equal(path.resolve(env.root, relative), approved.destination.requested);
+  approved.destination.requested = relative;
+  fs.writeFileSync(env.planFile, JSON.stringify(resign(approved)));
+  assert.equal(rejectedWithoutEffects(env).stderr, "[vfa] PLAN_INVALID: Invalid export plan shape.\n");
+});
+
 test("the source/destination alias check still fires for device and inode numbers at or above 2^63", (t) => {
   // Exporting a package into itself, where an adapter path is its own destination, makes the
   // destination the source file: the plan must refuse it, keyed on the serialized ids.
@@ -676,5 +700,194 @@ test("the source/destination alias check still fires for device and inode number
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /Destination collision through an aliased file: .*alpha-agent\.toml/);
     assert.deepEqual(fs.readFileSync(aliased), before);
+  }
+});
+
+// ── Legacy-mode parity with develop: resolved root and recorded modes ────────
+
+function previewWithUmask(env, args, mask) {
+  // A wrapper sets the umask the exporter inherits; exec keeps the exit status.
+  const result = spawnSync("sh", ["-c", `umask ${mask} && exec "$0" "$@"`, process.execPath, env.script, ...args, "--plan-json"], {
+    cwd: env.root, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  fs.writeFileSync(env.planFile, result.stdout, { mode: 0o600 });
+  return JSON.parse(result.stdout);
+}
+
+test("apply re-resolves --repo: a link re-pointed after preview is PLAN_STALE and writes in neither directory", (t) => {
+  if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links");
+  const env = setup(t);
+  const contract = contracts.find((item) => item.name === "codex");
+  const first = path.join(env.consumer, "first real");
+  const second = path.join(env.consumer, "second real");
+  fs.mkdirSync(first);
+  fs.mkdirSync(second);
+  const link = path.join(env.consumer, "link");
+  fs.symlinkSync(first, link, "dir");
+  const previewed = env.run([...contract.args, "--repo", link, "--plan-json"]);
+  assert.equal(previewed.status, 0, previewed.stderr);
+  fs.writeFileSync(env.planFile, previewed.stdout, { mode: 0o600 });
+  const plan = JSON.parse(previewed.stdout);
+  assert.equal(plan.destination.root, first);
+  assert.equal(plan.destination.requested, link);
+  fs.unlinkSync(link);
+  fs.symlinkSync(second, link, "dir");
+  const result = env.run(["--apply-plan", env.planFile]);
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /PLAN_STALE/);
+  assert.deepEqual(fs.readdirSync(first), []);
+  assert.deepEqual(fs.readdirSync(second), []);
+  // Control: the same approved plan applies once the link leads where it did.
+  fs.unlinkSync(link);
+  fs.symlinkSync(first, link, "dir");
+  const expected = expectedFiles(contract, first);
+  assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
+  const files = Object.fromEntries(Object.entries(snapshot(first)).filter(([, value]) => !value.directory));
+  assert.deepEqual(Object.keys(files).sort(), Object.keys(expected).sort());
+  for (const [relative, value] of Object.entries(expected)) assert.equal(files[relative].base64, value.bytes.toString("base64"), relative);
+  assert.deepEqual(fs.readdirSync(second), []);
+});
+
+test("apply writes the agent mode the plan recorded, whatever its own umask", (t) => {
+  if (process.platform === "win32") return t.skip("umask and POSIX permission bits");
+  const contract = contracts.find((item) => item.name === "codex");
+  for (const [previewMask, applyMask, mode] of [["022", "077", 0o644], ["077", "022", 0o600]]) {
+    const env = setup(t);
+    const plan = previewWithUmask(env, [...contract.args, "--repo", env.target], previewMask);
+    assert.equal(plan.files.find((file) => file.kind === "agent").final.mode, mode, `preview under ${previewMask}`);
+    const expected = expectedFiles(contract, env.target);
+    expected[".codex/agents/alpha-agent.toml"].mode = mode;
+    const result = spawnSync("sh", ["-c", `umask ${applyMask} && exec "$0" "$@"`, process.execPath, env.script, "--apply-plan", env.planFile], {
+      cwd: env.root, encoding: "utf8", timeout: 30000,
+    });
+    assertSuccess(result, plan, expected);
+    assertFiles(env, expected);
+  }
+  // A recorded create mode must be one a umask can produce, shared by every new agent
+  // file. A bad mode is set on both of Kiro's new agent files, so the shared-mode check
+  // passes and only the bound can refuse it; the control re-signs a mode a umask produces.
+  const kiro = contracts.find((item) => item.name === "kiro");
+  for (const [modes, refusal] of [
+    [[0o755, 0o755], "A new agent file's create mode must be within 0o666."],
+    [[0o1666, 0o1666], "A new agent file's create mode must be within 0o666."],
+    [[0o644, 0o600], "New agent files must share one create mode."],
+    [[0o600, 0o600], null],
+  ]) {
+    const env = setup(t);
+    const plan = env.preview(kiro.args);
+    const creates = plan.files.filter((file) => file.kind === "agent" && file.action === "create");
+    assert.equal(creates.length, 2, "Kiro writes two agent files");
+    for (const [index, file] of creates.entries()) file.final.mode = modes[index];
+    fs.writeFileSync(env.planFile, JSON.stringify(resign(plan)));
+    if (refusal) {
+      assert.equal(rejectedWithoutEffects(env).stderr, `[vfa] PLAN_INVALID: ${refusal}\n`, modes.map((mode) => mode.toString(8)).join(" "));
+      continue;
+    }
+    const expected = expectedFiles(kiro, env.target);
+    for (const file of creates) expected[file.destination.relative].mode = 0o600;
+    assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
+    assertFiles(env, expected);
+  }
+});
+
+test("an overwritten agent file keeps its permission and sticky bits but never setuid or setgid", (t) => {
+  if (process.platform === "win32") return t.skip("POSIX permission bits");
+  const contract = contracts.find((item) => item.name === "no-skills");
+  const relative = ".claude/agents/alpha-agent.md";
+  // develop's unprivileged O_TRUNC write dropped setuid, and setgid with group-execute, and
+  // kept the sticky bit; the plan records that as the existing mode & 0o1777, the bound
+  // the plan validator and the Rust engine accept, and the written file must end with
+  // exactly that mode. A write leaves setgid without group-execute (2644) in place, and a
+  // privileged runner's write leaves setuid and setgid too, so those files need the chmod
+  // that compares every 0o7777 bit with the recorded mode.
+  let kept = 0;
+  for (const [start, recorded] of [[0o7755, 0o1755], [0o2644, 0o644], [0o4755, 0o755]]) {
+    const env = setup(t);
+    const agent = path.join(env.target, relative);
+    const legacy = (extra = []) => env.run([...contract.args, ...extra, "--repo", env.target]);
+    assert.equal(legacy().status, 0);
+    const label = start.toString(8);
+    const setSpecialBits = () => {
+      try { fs.chmodSync(agent, start); } catch (error) { if (error.code === "EFTYPE") return false; throw error; }
+      // Read back through a descriptor: a stat of a path rewritten later is what CodeQL's
+      // js/file-system-race query flags.
+      return Number(readOpenedFile(agent).stat.mode & 0o7777n) === start;
+    };
+    if (!setSpecialBits()) continue;
+    kept += 1;
+    const plan = env.preview([...contract.args, "--force"]);
+    assert.deepEqual(plan.files.map((file) => [file.kind, file.action, file.final.mode]), [["agent", "overwrite", recorded]], label);
+    const expected = expectedFiles(contract, env.target);
+    expected[relative].mode = recorded;
+    assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
+    assertFiles(env, expected);
+    assert.ok(setSpecialBits(), label);
+    const result = legacy(["--force"]);
+    assert.equal(result.status, 0, result.stderr);
+    assertFiles(env, expected);
+  }
+  if (kept === 0) return t.skip("this platform keeps no setuid, setgid or sticky bit on a regular file");
+});
+
+test("an overwrite of a file the runner may write but does not own needs no chmod, as develop's write needed none", (t) => {
+  if (process.platform === "win32") return t.skip("POSIX ownership and permission bits");
+  // fchmod needs the file's owner. A preloaded hook makes every fchmod fail as it fails for
+  // a non-owner, and logs the attempt; as root on Linux, setpriv (util-linux) also drops
+  // the capabilities that let root chmod or write any file, and the file really belongs to
+  // another user. Either way the exporter runs as an ordinary member of the file's group.
+  const runners = [["fchmod refused", (env) => {
+    const hook = path.join(env.root, "fchmod-hook.mjs");
+    fs.writeFileSync(hook, `import fs from "node:fs";
+fs.fchmodSync = () => {
+  fs.appendFileSync(${JSON.stringify(path.join(env.root, "fchmod.log"))}, "fchmod\\n");
+  throw Object.assign(new Error("EPERM: operation not permitted, fchmod"), { code: "EPERM", syscall: "fchmod" });
+};
+`);
+    return [process.execPath, "--import", pathToFileURL(hook).href];
+  }]];
+  const restricted = ["setpriv", "--bounding-set=-dac_override,-dac_read_search,-fowner", "--"];
+  if (process.platform === "linux" && process.getuid() === 0 && spawnSync(restricted[0], [...restricted.slice(1), "true"]).status === 0) {
+    runners.push(["another owner", () => [...restricted, process.execPath]]);
+  }
+  const contract = contracts.find((item) => item.name === "claude");
+  const relative = ".claude/agents/alpha-agent.md";
+  for (const [name, prefix] of runners) {
+    const env = setup(t);
+    const command = prefix(env);
+    const run = (args) => {
+      const result = spawnSync(command[0], [...command.slice(1), env.script, ...args], { cwd: env.root, encoding: "utf8", timeout: 30000 });
+      assert.ifError(result.error);
+      return result;
+    };
+    const agent = path.join(env.target, relative);
+    assert.equal(env.run([...contract.args, "--repo", env.target]).status, 0);
+    // A teammate's group-writable export: the runner may write the file but not chmod it.
+    const handOver = () => {
+      fs.writeFileSync(agent, "stale bytes\n");
+      if (name === "another owner") fs.chownSync(agent, 65534, process.getgid());
+      fs.chmodSync(agent, 0o664);
+    };
+    const expected = expectedFiles(contract, env.target);
+    expected[relative].mode = 0o664;
+    const assertOverwritten = () => {
+      assertFiles(env, expected);
+      if (name === "another owner") assert.equal(Number(readOpenedFile(agent).stat.uid), 65534);
+      else assert.equal(fs.existsSync(path.join(env.root, "fchmod.log")), false, "no fchmod was attempted");
+    };
+    handOver();
+    const result = run([...contract.args, "--force", "--repo", env.target]);
+    assert.equal(result.status, 0, `${name}: ${result.stderr}`);
+    assert.equal(result.stdout, contract.stdout, name);
+    assert.equal(result.stderr, contract.stderr, name);
+    assertOverwritten();
+    // --apply-plan writes through the same code.
+    handOver();
+    const plan = env.preview([...contract.args, "--force"]);
+    assert.equal(plan.files.find((file) => file.destination.relative === relative).final.mode, 0o664);
+    assertSuccess(run(["--apply-plan", env.planFile]), plan, expected);
+    assertOverwritten();
   }
 });
