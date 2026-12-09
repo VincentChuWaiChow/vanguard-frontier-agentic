@@ -98,7 +98,7 @@ fn project(input: &[u8], split: usize) -> String {
 fn every_byte_split_suppresses_all_documented_classes() {
     for token in [
         GHP,
-        concat!("github", "_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456"),
+        "github_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456",
         "npm_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn",
         "sk-abcdefghijklmnopqrstuvwxyz",
         XOXB,
@@ -243,7 +243,7 @@ fn controls_invalid_utf8_and_incomplete_escape_remain_inert() {
 fn ansi_insertions_inside_each_class_are_recognized_bytewise() {
     for token in [
         GHP,
-        concat!("github", "_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456"),
+        "github_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456",
         "npm_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn",
         "sk-abcdefghijklmnopqrstuvwxyz",
         XOXB,
