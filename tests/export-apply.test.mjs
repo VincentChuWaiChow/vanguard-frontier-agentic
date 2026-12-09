@@ -508,3 +508,47 @@ test("a legitimate rendered artifact may exceed its source read limit within the
   assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
   assertFiles(env, expected);
 });
+
+test("an artifact rendered past the source limit can be inspected and re-exported, up to the renderer limit", (t) => {
+  const env = setup(t);
+  const limit = 128 * 1024;
+  const renderLimit = 512 * 1024;
+  const original = fs.readFileSync(env.script, "utf8");
+  const changed = original
+    .replace("const MAX_FILE_BYTES = 64 * 1024 * 1024;", `const MAX_FILE_BYTES = ${limit};`)
+    .replace("const MAX_RENDER_BYTES = 256 * 1024 * 1024;", `const MAX_RENDER_BYTES = ${renderLimit};`);
+  assert.equal((changed.match(/^const MAX_(FILE|RENDER)_BYTES = \d+;$/gm) ?? []).length, 2, "both bounds instrumented");
+  fs.writeFileSync(env.script, changed);
+  const args = ["--platform", "codex", "--agents", "alpha-agent", "--no-skills"];
+  const source = path.join(env.source, env.preview(args).files[0].source.path);
+  const line = 'path = "skills/example/alpha/SKILL.md"\n';
+  const body = Buffer.concat([Buffer.from(line), Buffer.alloc(limit - Buffer.byteLength(line), 32)]);
+  fs.writeFileSync(source, body);
+  fs.chmodSync(source, 0o644);
+  const expected = {
+    ".codex/agents/alpha-agent.toml": {
+      bytes: Buffer.concat([Buffer.from('# VFA-EXPORT: {"id":"alpha-agent"}\n'), body]),
+      mode: 0o644,
+    },
+  };
+  const first = env.preview(args);
+  assertSuccess(env.run(["--apply-plan", env.planFile]), first, expected);
+  const destination = path.join(env.target, ".codex/agents/alpha-agent.toml");
+  assert.ok(fs.statSync(destination).size > limit, "the exporter's own output exceeds the source limit");
+  // Without --force the existing output is a conflict, not a size refusal.
+  const blocked = env.run([...args, "--repo", env.target, "--plan-json"]);
+  assert.equal(blocked.status, 1, blocked.stderr);
+  assert.equal(JSON.parse(blocked.stdout).confirmable, false);
+  assert.doesNotMatch(blocked.stderr, /PLAN_LIMIT/);
+  // With --force the exporter overwrites its own output.
+  const again = env.preview([...args, "--force"]);
+  assert.equal(again.files[0].destination.exists, true);
+  assertSuccess(env.run(["--apply-plan", env.planFile]), again, expected);
+  assertFiles(env, expected);
+  // A destination beyond what the renderer may produce is still refused unread.
+  fs.writeFileSync(destination, Buffer.alloc(renderLimit + 1, 32));
+  const oversized = env.run([...args, "--force", "--repo", env.target, "--plan-json"]);
+  assert.equal(oversized.status, 1, oversized.stdout);
+  assert.equal(oversized.stdout, "");
+  assert.match(oversized.stderr, /PLAN_LIMIT: destination file exceeds 256 MiB: .*alpha-agent\.toml/);
+});

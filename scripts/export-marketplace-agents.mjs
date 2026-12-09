@@ -163,7 +163,9 @@ function destinationState(file, skill = false) {
   if (state.exists && state.identity.links !== "1") {
     throw new Error(`Destination collision: aliased hard-link file ${file}`);
   }
-  if (state.exists && Number(state.identity.size) > MAX_FILE_BYTES) throw new Error(`PLAN_LIMIT: destination file exceeds 64 MiB: ${file}`);
+  // An existing destination is usually this exporter's own earlier output, which may
+  // exceed the source bound by what rendering adds; bound it by what rendering may produce.
+  if (state.exists && Number(state.identity.size) > MAX_RENDER_BYTES) throw new Error(`PLAN_LIMIT: destination file exceeds 256 MiB: ${file}`);
   const digest = state.exists
     ? sha256(readVetted(file, state.identity, "inspect destination", "Destination changed while reading"))
     : null;
