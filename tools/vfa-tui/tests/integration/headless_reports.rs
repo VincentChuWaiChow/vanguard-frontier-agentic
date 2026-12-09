@@ -431,10 +431,18 @@ fn cli_registered_workspace_coverage_writes_canonical_cache_and_filter_retains_i
 
 #[test]
 fn cli_operational_partial_and_compliance_exit_codes_are_exact() {
+    // Without the waiver an absent policy already exits 2 (zero evaluated
+    // rules), which would mask the registry error. The waiver isolates it: an
+    // empty registry exits 0, so only the malformed registry can yield 2.
     let sandbox = Sandbox::new();
-    std::fs::write(&sandbox.registry, "[[workspace]\n").unwrap();
-    let output = sandbox.launch(&["--quiet", "--report", "summary"]);
+    std::fs::write(&sandbox.registry, "").unwrap();
+    let output = sandbox.launch(&["--quiet", "--allow-empty-policy", "--report", "summary"]);
     let mut expected = golden()["summary"].clone();
+    expected["exit_code"] = json!(0);
+    assert_report(&output, &expected);
+    assert_quiet_stderr(&output);
+    std::fs::write(&sandbox.registry, "[[workspace]\n").unwrap();
+    let output = sandbox.launch(&["--quiet", "--allow-empty-policy", "--report", "summary"]);
     expected["exit_code"] = json!(2);
     assert_report(&output, &expected);
     assert_quiet_stderr(&output);
@@ -444,7 +452,7 @@ fn cli_operational_partial_and_compliance_exit_codes_are_exact() {
     std::fs::write(sandbox.root.join("catalog/agents.json"), "not JSON").unwrap();
     expected["exit_code"] = json!(3);
     expected["data"]["total_agents"] = json!(0);
-    let output = sandbox.launch(&["--quiet", "--report", "summary"]);
+    let output = sandbox.launch(&["--quiet", "--allow-empty-policy", "--report", "summary"]);
     assert_report(&output, &expected);
     assert_quiet_stderr(&output);
 
