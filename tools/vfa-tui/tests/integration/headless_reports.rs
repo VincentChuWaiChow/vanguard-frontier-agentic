@@ -455,6 +455,12 @@ fn cli_operational_partial_and_compliance_exit_codes_are_exact() {
     let output = sandbox.launch(&["--quiet", "--allow-empty-policy", "--report", "summary"]);
     assert_report(&output, &expected);
     assert_quiet_stderr(&output);
+    // The default invocation too: without the waiver the absent policy raises
+    // its own exit-2 finding, and the partial catalog must still dominate it.
+    let output = sandbox.launch(&["--quiet", "--report", "summary"]);
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(value["exit_code"], 3);
 
     // Isolate the compliance exit: a present (empty) registry and an explicit
     // exploratory policy waiver clear the operational findings that would
