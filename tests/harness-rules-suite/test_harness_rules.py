@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("vhr", ROOT / "tests" / "validate-harness-rules.py")
 VHR = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(VHR)
+import harness_base as HB  # noqa: E402  (the gate put scripts/lib on sys.path)
 
 SENTENCE = VHR.MISSING_SKILL_SENTENCE
 FM = '---\nname: "x"\ndescription: "x"\n{}---\n\n# X\n\n{}\n'
@@ -29,13 +30,17 @@ KEYS = {"claude-code.agent.md": "claude-code", "gemini.agent.md": "gemini",
         "cursor.agent.md": "cursor", "kiro-ide.agent.md": "kiro-ide",
         "kiro-cli.agent.json": "kiro-cli", "codex.toml": "codex"}
 EMPTY = {"skill_size": {}, "untiered": [], "static_grants": {}, "maestro_dispatch": {},
-         "missing_skill_fail_closed": {}}
+         "missing_skill_fail_closed": {}, "generator_base": []}
+PROFILE_FILES = ("catalog/harness-profiles.json", "schemas/harness-profiles.schema.json")
 
 
 class Synthetic(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp(prefix="harness-rules-"))
         self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        for rel in PROFILE_FILES:
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / rel, self.repo / rel)
 
     def agent(self, agent_id: str, tier="static-review", skills=("s",), **overrides):
         adir = self.repo / "agents" / "p" / agent_id
@@ -319,7 +324,7 @@ class Ratchet(Synthetic):
                 "static_grants": {"b-agent": {"codex.toml": ["shell_tool:not-false"],
                                               "cursor.agent.md": ["readonly:not-true"]}},
                 "maestro_dispatch": {"fixed-maestro-agent": ["tools:omitted"]},
-                "missing_skill_fail_closed": {}}
+                "missing_skill_fail_closed": {}, "generator_base": []}
         found = VHR.collect(self.repo)
         found["static_grants"]["new-agent"] = {"codex.toml": ["shell_tool:not-false"]}
         found["untiered"].append("new-agent")
@@ -329,6 +334,101 @@ class Ratchet(Synthetic):
         self.assertEqual(pruned["static_grants"],
                          {"b-agent": {"codex.toml": ["shell_tool:not-false"]}})
         self.assertEqual(pruned["maestro_dispatch"], {})
+
+
+class GeneratorBase(Synthetic):
+    def generator(self, name: str, text: str):
+        path = self.repo / "scripts" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def test_a_generator_writing_adapters_must_extend_the_base(self):
+        self.generator("gen_x_agents.py", 'OUT = "agents/x/a/harnesses"\n')
+        self.generator("gen_x_routing_fixtures.py", 'OUT = "tests/fixtures"\n')
+        errors = self.errors(EMPTY)
+        self.assertEqual([e for e in errors if e.startswith("HR-BASE")],
+                         ["HR-BASE scripts/gen_x_agents.py: writes harness adapters without "
+                          "extending scripts/lib/harness_base.py; render through its adapter "
+                          "classes"])
+        self.generator("gen_x_agents.py",
+                       'from harness_base import adapter\nOUT = "agents/x/a/harnesses"\n')
+        self.assertEqual(self.errors(EMPTY), [])
+
+    def test_a_comment_naming_the_base_does_not_count(self):
+        self.generator("gen_x_agents.py", '# from harness_base import adapter (todo)\n'
+                                          'OUT = "harnesses"\n')
+        self.assertTrue(any(e.startswith("HR-BASE") for e in self.errors(EMPTY)))
+
+    def test_baselined_generator_debt_only_shrinks(self):
+        self.generator("gen_x_agents.py", 'OUT = "harnesses"\n')
+        base = {**EMPTY, "generator_base": ["scripts/gen_x_agents.py"]}
+        self.assertEqual(self.errors(base), [])
+        self.generator("gen_x_agents.py", 'import harness_base\nOUT = "harnesses"\n')
+        self.assertIn("stale baseline entry", " ".join(self.errors(base)))
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["generator_base"], [])
+
+
+class ProfileSchema(Synthetic):
+    def test_an_invalid_profile_fails_and_is_never_baselined(self):
+        path = self.repo / "catalog" / "harness-profiles.json"
+        data = json.loads(path.read_text())
+        data["harnesses"]["cursor"]["grant"]["check"] = "trust_me"
+        path.write_text(json.dumps(data))
+        errors = self.errors(EMPTY)
+        self.assertTrue(any(e.startswith("HR-PROFILE catalog/harness-profiles.json: "
+                                         "harnesses/cursor/grant") for e in errors), errors)
+
+
+class ProfileDoc(unittest.TestCase):
+    def test_the_generated_block_is_current(self):
+        self.assertIsNone(HB.doc_block_problem())
+
+    def test_a_hand_edited_or_missing_block_is_reported(self):
+        tmp = Path(tempfile.mkdtemp(prefix="harness-doc-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        doc = HB.DOC_PATH.read_text(encoding="utf-8")
+        cases = {"stale": doc.replace("`readonly: true`", "`readonly: false`", 1),
+                 "missing": doc.replace(HB.DOC_END, "", 1)}
+        for name, text in cases.items():
+            path = HB.REPO / "docs" / f".tmp-harness-doc-{name}.md"
+            self.addCleanup(lambda p=path: p.unlink(missing_ok=True))
+            path.write_text(text, encoding="utf-8")
+            self.assertIn("stale" if name == "stale" else "exactly one",
+                          HB.doc_block_problem(path))
+
+
+class BaseResolution(unittest.TestCase):
+    """scripts/lib/harness_base.py resolves the profiles and refuses inconsistent ones."""
+
+    def setUp(self):
+        raw = json.loads((ROOT / "catalog" / "harness-profiles.json").read_text())
+        self.base, self.harnesses = raw["base"], raw["harnesses"]
+
+    def resolve(self, harnesses):
+        return HB._resolve(self.base, harnesses)
+
+    def test_extends_inherits_everything_but_the_adapter_and_the_facts(self):
+        got = self.resolve(self.harnesses)
+        self.assertEqual(got["kiro-cli"]["grant"], got["kiro-ide"]["grant"])
+        self.assertEqual(got["kiro-cli"]["adapter"]["file"], "kiro-cli.agent.json")
+        self.assertTrue(got["kiro-ide"]["facts"])
+        self.assertEqual(got["kiro-cli"]["facts"], [])
+        self.assertIn("hooks", got["cursor"]["forbidden_keys"])
+        self.assertEqual(got["codex"]["forbidden_keys"], [])
+
+    def test_inconsistent_profiles_are_refused(self):
+        bad = json.loads(json.dumps(self.harnesses))
+        bad["kiro-ide"]["grant"]["static_review"] = ["read", "shell"]
+        with self.assertRaisesRegex(HB.ProfileError, "not within"):
+            self.resolve(bad)
+        bad = json.loads(json.dumps(self.harnesses))
+        bad["kiro-ide"]["extends"] = "codex"
+        with self.assertRaisesRegex(HB.ProfileError, "extends"):
+            self.resolve(bad)
+        bad = json.loads(json.dumps(self.harnesses))
+        bad["gemini"]["adapter"]["file"] = "cursor.agent.md"
+        with self.assertRaisesRegex(HB.ProfileError, "unique"):
+            self.resolve(bad)
 
 
 class RealBaseline(unittest.TestCase):

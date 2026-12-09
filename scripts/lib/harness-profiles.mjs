@@ -1,0 +1,73 @@
+// Resolve catalog/harness-profiles.json for Node consumers (the exporter).
+//
+// Mirrors scripts/lib/harness_base.py: a harness may `extends` one other harness
+// (shallow, key by key; never the adapter or the facts). Only the fields the exporter needs are
+// resolved here; tests/validate-harness-rules.py checks the file against its schema and
+// harness_base.py refuses an inconsistent one, so this stays a thin reader.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PROFILES_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "catalog",
+  "harness-profiles.json",
+);
+
+const NOT_INHERITED = new Set(["adapter", "facts", "extends"]);
+
+export function loadHarnessProfiles(file = PROFILES_PATH) {
+  const { harnesses } = JSON.parse(fs.readFileSync(file, "utf8"));
+  const resolved = {};
+  for (const [name, own] of Object.entries(harnesses)) {
+    const merged = {};
+    if (own.extends !== undefined) {
+      const parent = harnesses[own.extends];
+      if (!parent || parent.extends !== undefined) {
+        throw new Error(`${name}: extends must name a harness that extends nothing`);
+      }
+      for (const [k, v] of Object.entries(parent)) {
+        if (!NOT_INHERITED.has(k)) merged[k] = v;
+      }
+    }
+    for (const [k, v] of Object.entries(own)) if (k !== "extends") merged[k] = v;
+    resolved[name] = merged;
+  }
+  return resolved;
+}
+
+/** Export platforms: one per harness, plus `kiro`, which writes both Kiro adapters. */
+export function exportPlatforms(profiles, composites = { kiro: ["kiro-ide", "kiro-cli"] }) {
+  const variant = (h) => [h, profiles[h].adapter.export_dir, profiles[h].adapter.export_ext];
+  const out = {};
+  for (const h of Object.keys(profiles)) out[h] = { variants: [variant(h)] };
+  for (const [name, members] of Object.entries(composites)) {
+    out[name] = { variants: members.map(variant) };
+  }
+  return out;
+}
+
+/** Destination skill directory per harness whose skill export ships. */
+export function skillExportDirs(profiles) {
+  return Object.fromEntries(
+    Object.entries(profiles)
+      .filter(([, p]) => p.skill_export.status === "shipped")
+      .map(([h, p]) => [h, p.skill_export.dir]),
+  );
+}
+
+/** Notice per harness whose skill export is not implemented (a composite inherits). */
+export function skillExportNotices(profiles, composites = { kiro: ["kiro-ide", "kiro-cli"] }) {
+  const out = Object.fromEntries(
+    Object.entries(profiles)
+      .filter(([, p]) => p.skill_export.status === "not-implemented")
+      .map(([h, p]) => [h, p.skill_export.notice]),
+  );
+  for (const [name, members] of Object.entries(composites)) {
+    const notices = [...new Set(members.map((h) => out[h]).filter(Boolean))];
+    if (notices.length === 1) out[name] = notices[0];
+  }
+  return out;
+}

@@ -70,58 +70,49 @@ SKILL_ROOTS = ("skills", ".claude/skills", "plugins", "templates")
 MAX_SKILL_LINES = 70
 STATIC = "static-review"
 
-# The sentence every Cursor/Kiro adapter of an agent with a companion skill must carry,
-# matched whole (whitespace-normalised) in the adapter body, never in frontmatter or an
-# HTML comment.
-MISSING_SKILL_SENTENCE = (
-    "If that skill is not installed in this workspace (some harness exports ship the "
-    "agent without its companion skill), say so and stop: never substitute a review "
-    "from memory."
-)
-NO_SKILL_EXPORT = ("cursor.agent.md", "kiro-ide.agent.md", "kiro-cli.agent.json")
+sys.path.insert(0, str(REPO / "scripts" / "lib"))
+from harness_base import BASE, PROFILES, by_file, doc_block_problem  # noqa: E402  (path set just above)
 
-# harness_variants key -> the only file name it may point at. "kiro" is the older key a
-# few agents still use for the Kiro IDE adapter.
-VARIANT_FILES = {
-    "claude-code": "claude-code.agent.md", "gemini": "gemini.agent.md",
-    "cursor": "cursor.agent.md", "kiro-ide": "kiro-ide.agent.md",
-    "kiro": "kiro-ide.agent.md", "kiro-cli": "kiro-cli.agent.json",
-    "codex": "codex.toml", "copilot": "copilot.agent.md",
-}
+# Every per-harness fact below comes from catalog/harness-profiles.json, resolved by
+# scripts/lib/harness_base.py: the same base the generators render adapters from, so a
+# generator and this gate cannot disagree about a grant. Add or change a harness fact
+# there, never here. docs/harness-authoring-rules.md cites the evidence for each.
 
-# Read-only allowlists. A name outside the list is a violation (fail closed); extend a
-# list only with a tool name cited from that harness's official documentation.
-CLAUDE_READ = {"Read", "Grep", "Glob", "WebFetch", "WebSearch"}
-GEMINI_READ = {"read_file", "grep_search", "glob", "list_directory"}
-KIRO_READ = {"read", "web"}
-CLAUDE_DISPATCH = {"Agent", "Task"}
+# The sentence every adapter of an agent with a companion skill must carry where the
+# skill is not exported (Cursor, Kiro), matched whole (whitespace-normalised) in the
+# adapter body, never in frontmatter or an HTML comment.
+MISSING_SKILL_SENTENCE = BASE["missing_skill_sentence"]
+PROFILE_BY_FILE = by_file()
+NO_SKILL_EXPORT = tuple(f for f, p in PROFILE_BY_FILE.items()
+                        if p["skill_export"]["status"] == "not-implemented")
 
-# Keys that add tools, run commands or lift permission checks outside the grant. A
-# static-review adapter carries none of them. Codex is absent on purpose: its docs say
-# session settings such as mcp_servers and sandbox_mode in a custom agent file do not
-# override the parent. Claude Code `memory` adds Read, Write and Edit even to an explicit
-# `tools` list (code.claude.com/docs/en/tools-reference). Gemini's subagents doc names the
-# inline-MCP field `mcpServers` while its agent loader's strict schema reads
-# `mcp_servers`, so both spellings are rejected. docs/harness-authoring-rules.md cites each.
-FORBIDDEN_KEYS = {
-    "claude-code.agent.md": ("hooks", "mcpServers", "permissionMode", "memory"),
-    "gemini.agent.md": ("hooks", "mcpServers", "mcp_servers"),
-    "kiro-ide.agent.md": ("hooks", "mcpServers", "toolAliases"),
-    "kiro-cli.agent.json": ("hooks", "mcpServers", "toolAliases"),
-}
+# harness_variants key -> the only file name it may point at ("kiro" is the older key a
+# few agents still use for the Kiro IDE adapter).
+VARIANT_FILES = {k: p["adapter"]["file"] for p in PROFILES.values()
+                 for k in p["adapter"]["variant_keys"]}
 
-# Kiro switches that pull in every configured MCP server or installed power. Allowed only
-# when explicitly false (kiro.dev/docs/custom-agents/configuration-reference/).
-FORBIDDEN_UNLESS_FALSE = {
-    "kiro-ide.agent.md": ("includeMcpJson", "includePowers"),
-    "kiro-cli.agent.json": ("includeMcpJson", "includePowers"),
-}
+# Keys that add tools, run commands or lift permission checks outside the grant, and Kiro
+# switches allowed only when explicitly false. Codex is exempt from the base list: its
+# docs say session settings in a custom agent file do not override the parent.
+FORBIDDEN_KEYS = {f: tuple(p["forbidden_keys"]) for f, p in PROFILE_BY_FILE.items()}
+FORBIDDEN_UNLESS_FALSE = {f: tuple(p["forbidden_unless_false"])
+                          for f, p in PROFILE_BY_FILE.items()}
+CLAUDE_DISPATCH = set(PROFILES["claude-code"]["dispatch_tools"])
 
-GRANT_HARNESSES = ("claude-code.agent.md", "gemini.agent.md", "cursor.agent.md",
-                   "kiro-ide.agent.md", "kiro-cli.agent.json", "codex.toml")
+# Harnesses whose static-review grant this gate checks. Copilot's is checked by
+# tests/validate-agent-tool-tiers.py (grant.check == "external").
+GRANT_HARNESSES = tuple(f for f, p in PROFILE_BY_FILE.items()
+                        if p["grant"]["check"] != "external")
 
 RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
-         "missing_skill_fail_closed")
+         "missing_skill_fail_closed", "generator_base")
+LIST_RULES = ("untiered", "generator_base")
+
+PROFILES_SCHEMA = REPO / "schemas" / "harness-profiles.schema.json"
+# HR-BASE: a board generator is a scripts/gen_*.py that writes into an agent's
+# harnesses/ directory. It must extend scripts/lib/harness_base.py rather than render
+# adapters and grants of its own.
+BASE_IMPORT = re.compile(r"^\s*(?:from harness_base import|import harness_base\b)", re.M)
 
 
 class ParseError(ValueError):
@@ -227,27 +218,51 @@ def tool_list(tools):
     return None
 
 
+def profile_schema_errors(repo: Path = REPO) -> list[str]:
+    """HR-PROFILE: catalog/harness-profiles.json against its schema. Never baselined."""
+    import jsonschema  # tests/requirements-ci.txt
+
+    schema = json.loads((repo / "schemas" / "harness-profiles.schema.json").read_text())
+    data = json.loads((repo / "catalog" / "harness-profiles.json").read_text())
+    validator = jsonschema.Draft202012Validator(schema)
+    return [f"HR-PROFILE catalog/harness-profiles.json: {'/'.join(map(str, e.absolute_path))}"
+            f": {e.message}" for e in sorted(validator.iter_errors(data), key=str)]
+
+
+def generators_off_base(repo: Path = REPO) -> list[str]:
+    """HR-BASE: board generators that write harness adapters without the shared base."""
+    out = []
+    for path in sorted((repo / "scripts").glob("gen_*.py")):
+        text = path.read_text(encoding="utf-8")
+        if "harnesses" in text and not BASE_IMPORT.search(text):
+            out.append(path.relative_to(repo).as_posix())
+    return out
+
+
 def grant_problems(fname: str, data: dict) -> list[str]:
     """Problem codes for a static-review adapter's grant; empty when it is read-only."""
-    problems = [f"key:{k}" for k in FORBIDDEN_KEYS.get(fname, ()) if k in data]
-    problems += [f"key:{k}" for k in FORBIDDEN_UNLESS_FALSE.get(fname, ())
+    grant = PROFILE_BY_FILE[fname]["grant"]
+    problems = [f"key:{k}" for k in FORBIDDEN_KEYS[fname] if k in data]
+    problems += [f"key:{k}" for k in FORBIDDEN_UNLESS_FALSE[fname]
                  if k in data and data[k] is not False]
-    if fname == "codex.toml":
-        features = data.get("features")
-        if not isinstance(features, dict) or features.get("shell_tool") is not False:
-            problems.append("shell_tool:not-false")
+    if grant["check"] == "toml_feature_false":
+        table, key = grant["field"].split(".")
+        section = data.get(table)
+        if not isinstance(section, dict) or section.get(key) is not False:
+            problems.append(f"{key}:not-false")
         return problems
-    if fname == "cursor.agent.md":
-        if data.get("readonly") is not True:
-            problems.append("readonly:not-true")
+    if grant["check"] == "bool_true":
+        if data.get(grant["field"]) is not True:
+            problems.append(f"{grant['field']}:not-true")
         return problems
-    allowed = {"claude-code.agent.md": CLAUDE_READ, "gemini.agent.md": GEMINI_READ,
-               "kiro-ide.agent.md": KIRO_READ, "kiro-cli.agent.json": KIRO_READ}[fname]
-    if "tools" not in data:
-        return problems + ["tools:omitted"]
-    tools = tool_list(data["tools"])
+    if grant["check"] != "tool_list":
+        raise ValueError(f"{fname}: grant check {grant['check']!r} is not handled here")
+    field, allowed = grant["field"], set(grant["read_only_allowlist"])
+    if field not in data:
+        return problems + [f"{field}:omitted"]
+    tools = tool_list(data[field])
     if tools is None:
-        return problems + ["tools:malformed"]
+        return problems + [f"{field}:malformed"]
     return problems + [f"tool:{t}" for t in sorted(set(tools) - allowed)]
 
 
@@ -297,8 +312,10 @@ def collect(repo: Path = REPO) -> dict:
     """
     found: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
                    "maestro_dispatch": {}, "missing_skill_fail_closed": {},
-                   "errors": [], "agents": {}}
+                   "generator_base": [], "errors": [], "agents": {}}
     errors = found["errors"]
+    errors += profile_schema_errors(repo)
+    found["generator_base"] = generators_off_base(repo)
     for path in _skill_files(repo, errors):
         rel = path.relative_to(repo).as_posix()
         try:
@@ -381,7 +398,7 @@ def collect(repo: Path = REPO) -> dict:
 
 def load_baseline(path: Path = BASELINE) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
-    return {k: data.get(k, [] if k == "untiered" else {}) for k in RULES}
+    return {k: data.get(k, [] if k in LIST_RULES else {}) for k in RULES}
 
 
 def _applies(rule: str, info: dict | None) -> bool:
@@ -422,6 +439,12 @@ def compare(found: dict, base: dict) -> list[str]:
         errors.append(f"HR-TIER {agent_id}: metadata.json declares no execution_tier")
     for agent_id in sorted(set(base["untiered"]) - set(found["untiered"])):
         errors.append(f"HR-TIER {agent_id}: stale baseline entry; run --prune")
+    for rel in sorted(set(found["generator_base"]) - set(base["generator_base"])):
+        errors.append(f"HR-BASE {rel}: writes harness adapters without extending "
+                      "scripts/lib/harness_base.py; render through its adapter classes")
+    for rel in sorted(set(base["generator_base"]) - set(found["generator_base"])):
+        errors.append(f"HR-BASE {rel}: stale baseline entry (now on the base, or gone); "
+                      "run --prune")
 
     labels = {"static_grants": "HR-GRANT", "maestro_dispatch": "HR-DISPATCH",
               "missing_skill_fail_closed": "HR-SKILL"}
@@ -450,11 +473,13 @@ def prune(found: dict, base: dict) -> dict:
     stopped applying to a live agent is kept, so relabelling cannot launder debt.
     """
     out: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
-                 "maestro_dispatch": {}, "missing_skill_fail_closed": {}}
+                 "maestro_dispatch": {}, "missing_skill_fail_closed": {},
+                 "generator_base": []}
     for path, lines in base["skill_size"].items():
         if path in found["skill_size"]:
             out["skill_size"][path] = min(lines, found["skill_size"][path])
     out["untiered"] = sorted(set(base["untiered"]) & set(found["untiered"]))
+    out["generator_base"] = sorted(set(base["generator_base"]) & set(found["generator_base"]))
     for rule in ("static_grants", "maestro_dispatch", "missing_skill_fail_closed"):
         for agent_id, value in sorted(base[rule].items()):
             info = found["agents"].get(agent_id)
@@ -480,6 +505,7 @@ def dump(data: dict) -> str:
         "Ratchet baseline for tests/validate-harness-rules.py; rules in",
         "docs/harness-authoring-rules.md. Entries may only be removed or lowered",
         "(run --prune after a fix). Never add an entry to make the gate pass.",
+        "A new rule's legacy debt is seeded once, in the commit that adds the rule.",
     ]}
     ordered["skill_size"] = dict(sorted(data["skill_size"].items()))
     ordered["untiered"] = sorted(data["untiered"])
@@ -490,6 +516,7 @@ def dump(data: dict) -> str:
                                    sorted(data["maestro_dispatch"].items())}
     ordered["missing_skill_fail_closed"] = {
         a: sorted(f) for a, f in sorted(data["missing_skill_fail_closed"].items())}
+    ordered["generator_base"] = sorted(data["generator_base"])
     return json.dumps(ordered, indent=2) + "\n"
 
 
@@ -515,6 +542,8 @@ def main() -> int:
         print(f"OK: pruned {BASELINE.relative_to(REPO)}")
         return 0
     errors = compare(found, base)
+    if (problem := doc_block_problem()) is not None:
+        errors.append(f"HR-PROFILE {problem}")
     if errors:
         print("FAIL: harness rules (docs/harness-authoring-rules.md)", file=sys.stderr)
         for e in errors:

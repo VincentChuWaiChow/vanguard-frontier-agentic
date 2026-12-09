@@ -6,37 +6,20 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs as utilParseArgs } from "node:util";
 
+import {
+  exportPlatforms,
+  loadHarnessProfiles,
+  skillExportDirs,
+  skillExportNotices,
+} from "./lib/harness-profiles.mjs";
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const PLATFORM_CONFIG = {
-  codex: {
-    variants: [["codex", ".codex/agents", ".toml"]],
-  },
-  copilot: {
-    variants: [["copilot", ".github/agents", ".agent.md"]],
-  },
-  "claude-code": {
-    variants: [["claude-code", ".claude/agents", ".md"]],
-  },
-  cursor: {
-    variants: [["cursor", ".cursor/agents", ".md"]],
-  },
-  gemini: {
-    variants: [["gemini", ".gemini/agents", ".md"]],
-  },
-  "kiro-ide": {
-    variants: [["kiro-ide", ".kiro/agents", ".md"]],
-  },
-  "kiro-cli": {
-    variants: [["kiro-cli", ".kiro/agents", ".json"]],
-  },
-  kiro: {
-    variants: [
-      ["kiro-ide", ".kiro/agents", ".md"],
-      ["kiro-cli", ".kiro/agents", ".json"],
-    ],
-  },
-};
+// Per-harness export paths and skill-export status come from catalog/harness-profiles.json
+// (the same profiles the generators and tests/validate-harness-rules.py extend); edit a
+// harness there, never here.
+const HARNESS_PROFILES = loadHarnessProfiles();
+const PLATFORM_CONFIG = exportPlatforms(HARNESS_PROFILES);
 
 // Security-critical validation patterns. These are exported so the
 // property-based fuzz suite can exercise the *shipped* definitions instead of
@@ -51,12 +34,7 @@ const PLATFORM_ALIASES = {
   kirocli: "kiro-cli",
 };
 
-const SKILLS_PLATFORM_CONFIG = {
-  codex: ".codex/skills",
-  "claude-code": ".claude/skills",
-  copilot: ".github/skills",
-  gemini: ".gemini/skills",
-};
+const SKILLS_PLATFORM_CONFIG = skillExportDirs(HARNESS_PROFILES);
 
 /**
  * Platforms whose skill export is not implemented yet. The value is an explicit
@@ -68,20 +46,7 @@ const SKILLS_PLATFORM_CONFIG = {
  * an open decision, not a harness limitation; until then the adapters fail closed
  * (HR-SKILL in docs/harness-authoring-rules.md).
  */
-const KIRO_SKILL_NOTICE =
-  "[vfa] Skill export to Kiro is not implemented yet. Kiro supports Agent " +
-  "Skills (.kiro/skills/<name>/SKILL.md), and custom agents load them only " +
-  "through skill:// resources. See docs/cross-harness-skills.md.\n";
-
-const SKIP_SKILLS_PLATFORM_NOTICES = {
-  cursor:
-    "[vfa] Skill export to Cursor is not implemented yet. Cursor supports Agent " +
-    "Skills (.cursor/skills/<name>/SKILL.md, and it also loads .claude/skills/). " +
-    "See docs/cross-harness-skills.md.\n",
-  kiro: KIRO_SKILL_NOTICE,
-  "kiro-ide": KIRO_SKILL_NOTICE,
-  "kiro-cli": KIRO_SKILL_NOTICE,
-};
+const SKIP_SKILLS_PLATFORM_NOTICES = skillExportNotices(HARNESS_PROFILES);
 
 function usage(exitCode = 0) {
   const message = `

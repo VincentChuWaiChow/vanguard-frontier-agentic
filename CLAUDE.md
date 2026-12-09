@@ -77,6 +77,7 @@ These are the behaviors that make the difference between passable and trustworth
 - Every `SKILL.md` must declare an `allowed-tools` field (least-privilege baseline) and conform to `schemas/skill.frontmatter.schema.json`.
 - For agents that have a 1:1 companion skill, declare it explicitly via `companion_skills: [<skill-id>]` in the agent's `metadata.json`.
 - Follow `docs/harness-authoring-rules.md` for every new agent and skill: `SKILL.md` at most 70 lines with detail in `references/`, a declared `execution_tier` on every agent, explicit read-only grants per harness for `static-review` agents, no dispatch tool on a maestro, and a fail-closed line for a missing companion skill. `validate:harness-rules` enforces these as a ratchet over `tests/fixtures/harness-rules-baseline.json`, which may only shrink — never add an entry to go green.
+- **One harness base, extended — never retyped.** Every per-harness fact (adapter file and format, static-review grant, forbidden keys, skill-export path or notice, and the evidence behind each) lives once in `catalog/harness-profiles.json` (schema: `schemas/harness-profiles.schema.json`). A harness inherits `base` and states only what differs. `scripts/lib/harness_base.py` renders adapters from it; `tests/validate-harness-rules.py`, `scripts/export-marketplace-agents.mjs` (via `scripts/lib/harness-profiles.mjs`) and the generated block in `docs/harness-authoring-rules.md` all read it. So: change a harness fact only there, then run `npm run harness-profiles:write`; a board generator supplies id, name, summary and body and calls `adapter(harness).render(...)` — it never spells a grant, tool list or forbidden key (HR-BASE, gated as a ratchet; the 11 legacy generators are baselined and move over one per change, each proven byte-identical by regenerating and checking `git diff` on `agents/` and `skills/`). Record each fact with its status (`documented` / `observed` / `unverified`) and a primary source; never promote `unverified` without a live install.
 
 ## Definition of done
 
@@ -204,6 +205,7 @@ This repo supports multiple harnesses without pretending they are identical.
 
 - Keep portable logic in canonical specs and shared docs.
 - Keep harness-specific behavior in the right adapter format.
+- Per-harness adapter facts belong in `catalog/harness-profiles.json` (see "One harness base" above), never in a generator.
 - Do not invent unsupported metadata fields in executable agent files. Extend `HARNESS_CAPABILITIES` in `scripts/model-policy.mjs` only with officially documented harness support, verified against current docs (capabilities change — claude-code's `effort:` frontmatter field was added upstream after this repo's first policy engine landed).
 
 ## Important files

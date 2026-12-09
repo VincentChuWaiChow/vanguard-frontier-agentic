@@ -1,0 +1,262 @@
+"""The common harness base every board generator and gate extends.
+
+catalog/harness-profiles.json is the single source of per-harness facts: adapter file and
+format, read-only grant, forbidden keys, skill export and the evidence behind each. A
+harness entry extends ``base`` and may ``extends`` one other harness (shallow, key by key;
+``adapter`` and ``facts`` are never inherited: an adapter is one file, and evidence belongs
+to the surface it was gathered on). This module resolves those profiles and renders a
+static-review adapter for each harness, so a generator supplies only what is its own: the
+agent's id, name, summary and body.
+
+Consumers: tests/validate-harness-rules.py (the gate), scripts/export-marketplace-agents.mjs
+(resolves the same JSON), and scripts/gen_rust_agents.py. The other board generators still
+carry their own adapter code; they move onto this base in later changes.
+"""
+from __future__ import annotations
+
+import json
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+PROFILES_PATH = REPO / "catalog" / "harness-profiles.json"
+
+
+NOT_INHERITED = ("adapter", "facts", "extends")
+
+
+class ProfileError(ValueError):
+    """catalog/harness-profiles.json is inconsistent."""
+
+
+def y(s: str) -> str:
+    """Quote as a single-line double-quoted scalar (YAML, TOML and JSON safe)."""
+    return json.dumps(s, ensure_ascii=False)
+
+
+def _resolve(base: dict, harnesses: dict) -> dict:
+    resolved = {}
+    for name, own in harnesses.items():
+        merged: dict = {}
+        parent = own.get("extends")
+        if parent is not None:
+            if parent not in harnesses or "extends" in harnesses[parent]:
+                raise ProfileError(f"{name}: extends must name a harness that extends nothing")
+            merged.update({k: v for k, v in harnesses[parent].items() if k not in NOT_INHERITED})
+        merged.update(own)
+        merged["name"] = name
+        keys = [] if merged.get("forbidden_keys_exempt") else base["forbidden_keys"]
+        merged["forbidden_keys"] = list(dict.fromkeys([*keys, *merged.get("forbidden_keys", [])]))
+        merged.setdefault("forbidden_unless_false", [])
+        merged.setdefault("dispatch_tools", [])
+        merged.setdefault("facts", [])
+        if "grant" not in merged or "skill_export" not in merged:
+            raise ProfileError(f"{name}: grant and skill_export are required (directly or via extends)")
+        grant = merged["grant"]
+        allow, given = grant.get("read_only_allowlist"), grant.get("static_review")
+        if allow is not None and given is not None and not set(given) <= set(allow):
+            raise ProfileError(f"{name}: static_review grant {given} is not within {allow}")
+        resolved[name] = merged
+    files = [h["adapter"]["file"] for h in resolved.values()]
+    keys = [k for h in resolved.values() for k in h["adapter"]["variant_keys"]]
+    if len(files) != len(set(files)) or len(keys) != len(set(keys)):
+        raise ProfileError("adapter files and variant keys must be unique across harnesses")
+    return resolved
+
+
+def load_profiles(path: Path = PROFILES_PATH) -> tuple[dict, dict]:
+    """Return (base, resolved harness profiles keyed by harness name)."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return raw["base"], _resolve(raw["base"], raw["harnesses"])
+
+
+BASE, PROFILES = load_profiles()
+MISSING_SKILL_SENTENCE = BASE["missing_skill_sentence"]
+
+
+def by_file() -> dict[str, dict]:
+    return {p["adapter"]["file"]: p for p in PROFILES.values()}
+
+
+def harness_variants(prefix: str, harnesses: list[str]) -> dict[str, str]:
+    """metadata.json ``harness_variants`` for an agent rooted at ``prefix``."""
+    return {h: f"{prefix}/harnesses/{PROFILES[h]['adapter']['file']}" for h in harnesses}
+
+
+@dataclass(frozen=True)
+class AgentSpec:
+    """What a board supplies; everything else comes from the harness profile."""
+
+    id: str
+    name: str
+    summary: str
+    body: str
+
+
+class HarnessAdapter:
+    """Base renderer: one static-review adapter per harness, grant taken from the profile."""
+
+    def __init__(self, harness: str):
+        self.profile = PROFILES[harness]
+        self.grant = self.profile["grant"]
+
+    @property
+    def file(self) -> str:
+        return self.profile["adapter"]["file"]
+
+    def render(self, spec: AgentSpec, **board) -> str:
+        raise NotImplementedError
+
+
+class MarkdownAdapter(HarnessAdapter):
+    """YAML frontmatter plus body. Subclasses change the head or tail, never the grant."""
+
+    def head(self, spec: AgentSpec) -> list[str]:
+        return [f"name: {y(spec.name)}", f"description: {y(spec.summary)}"]
+
+    def grant_lines(self) -> list[str]:
+        g = self.grant
+        if g["check"] == "bool_true":
+            return [f"{g['field']}: true"]
+        tools = g["static_review"]
+        if g["style"] == "csv":
+            return [f"{g['field']}: {y(', '.join(tools))}"]
+        return [f"{g['field']}:", *(f"  - {y(t)}" for t in tools)]
+
+    def tail(self) -> list[str]:
+        return []
+
+    def render(self, spec: AgentSpec, **board) -> str:
+        front = "\n".join([*self.head(spec), *self.grant_lines(), *self.tail()])
+        return f"---\n{front}\n---\n\n{spec.body}\n"
+
+
+class GeminiAdapter(MarkdownAdapter):
+    # Gemini CLI requires `name` to be a slug; the readable name moves to display_name.
+    def head(self, spec: AgentSpec) -> list[str]:
+        return [f"name: {y(spec.id)}", f"display_name: {y(spec.name)}",
+                f"description: {y(spec.summary)}", 'kind: "local"']
+
+
+class CopilotAdapter(MarkdownAdapter):
+    # static-review tier: read/search only (tests/validate-agent-tool-tiers.py).
+    def head(self, spec: AgentSpec) -> list[str]:
+        return [f"description: {y(spec.summary)}", f"name: {y(spec.name)}"]
+
+    def tail(self) -> list[str]:
+        return ["disable-model-invocation: false", "user-invocable: true"]
+
+
+class JsonAdapter(HarnessAdapter):
+    def render(self, spec: AgentSpec, **board) -> str:
+        obj = {"name": spec.id, "description": spec.summary, "prompt": spec.body,
+               self.grant["field"]: list(self.grant["static_review"])}
+        return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
+
+
+class CodexAdapter(HarnessAdapter):
+    """TOML agent. The board passes developer_instructions and any extra tables."""
+
+    def render(self, spec: AgentSpec, *, instructions: str, tables: list[str] = (),
+               **board) -> str:
+        table, key = self.grant["field"].rsplit(".", 1)
+        lines = [
+            f"name = {y(spec.id.replace('-', '_'))}",
+            f"description = {y(spec.summary)}",
+            "",
+            'developer_instructions = """',
+            instructions,
+            '"""',
+            "",
+            f"[{table}]",
+            f"{key} = false",
+            *(line for t in tables for line in ("", *t.split("\n"))),
+        ]
+        text = "\n".join(lines) + "\n"
+        # A multi-line basic string processes backslash escapes and ends at a triple
+        # quote, and the newline before the closing delimiter is part of the value.
+        # Parse it back and fail closed unless it round-trips (HR-TOML).
+        try:
+            parsed = tomllib.loads(text)["developer_instructions"]
+        except tomllib.TOMLDecodeError as exc:
+            raise ProfileError(f"{spec.id}: codex adapter does not parse: {exc}") from exc
+        if parsed != instructions + "\n":
+            raise ProfileError(f"{spec.id}: codex developer_instructions does not round-trip")
+        return text
+
+
+_CLASSES = {"gemini": GeminiAdapter, "copilot": CopilotAdapter}
+_BY_FORMAT = {"markdown": MarkdownAdapter, "json": JsonAdapter, "toml": CodexAdapter}
+
+
+def adapter(harness: str) -> HarnessAdapter:
+    cls = _CLASSES.get(harness) or _BY_FORMAT[PROFILES[harness]["adapter"]["format"]]
+    return cls(harness)
+
+
+# ---------------------------------------------------------------------------------------
+# Generated documentation: docs/harness-authoring-rules.md carries this block between the
+# markers, written by scripts/harness-profiles-doc.py and checked by the harness-rules gate.
+DOC_PATH = REPO / "docs" / "harness-authoring-rules.md"
+DOC_BEGIN = "<!-- harness-profiles:begin (generated by scripts/harness-profiles-doc.py; do not edit) -->"
+DOC_END = "<!-- harness-profiles:end -->"
+
+
+def _code(items) -> str:
+    return ", ".join(f"`{i}`" for i in items) if items else "none"
+
+
+def _grant_cell(grant: dict) -> str:
+    check, field = grant["check"], grant["field"]
+    if check == "bool_true":
+        return f"`{field}: true`"
+    if check == "toml_feature_false":
+        table, key = field.split(".")
+        return f"`[{table}] {key} = false`"
+    text = f"`{field}`: {_code(grant['static_review'])}"
+    if check == "external":
+        return f"{text} (checked by `{grant['checked_by']}`)"
+    extra = [t for t in grant["read_only_allowlist"] if t not in grant["static_review"]]
+    return f"{text}; also allowed: {_code(extra)}" if extra else text
+
+
+def _skill_cell(export: dict) -> str:
+    if export["status"] == "shipped":
+        return f"shipped to `{export['dir']}`"
+    return f"not implemented (native: `{export['native_dir']}`)"
+
+
+def profiles_markdown(profiles: dict | None = None) -> str:
+    """The generated block, markers included."""
+    profiles = PROFILES if profiles is None else profiles
+    rows = ["| Harness | Adapter | Static-review grant | Forbidden keys | Skill export |",
+            "|---|---|---|---|---|"]
+    unverified = []
+    for name, p in profiles.items():
+        keys = _code(p["forbidden_keys"])
+        if p["forbidden_unless_false"]:
+            keys += f"; {_code(p['forbidden_unless_false'])} unless `false`"
+        if p.get("forbidden_keys_exempt"):
+            keys = "exempt (session settings come from the parent)"
+        label = f"{name} (extends {p['extends']})" if p.get("extends") else name
+        rows.append(f"| {label} | `{p['adapter']['file']}` | {_grant_cell(p['grant'])} | "
+                    f"{keys} | {_skill_cell(p['skill_export'])} |")
+        unverified += [f"- **{name}** `{f['id']}`: {f['claim']} ([source]({f['source']}))"
+                       for f in p["facts"] if f["status"] == "unverified"]
+    return "\n".join([DOC_BEGIN, "", *rows, "",
+                      "Unverified, each needing a live install to settle:", "",
+                      *unverified, "", DOC_END])
+
+
+def doc_block_problem(path: Path = DOC_PATH) -> str | None:
+    """None when the generated block in ``path`` is current, else what is wrong."""
+    text = path.read_text(encoding="utf-8")
+    if text.count(DOC_BEGIN) != 1 or text.count(DOC_END) != 1:
+        return f"{path.relative_to(REPO)}: needs exactly one generated harness-profiles block"
+    start = text.index(DOC_BEGIN)
+    end = text.index(DOC_END) + len(DOC_END)
+    if text[start:end] != profiles_markdown():
+        return (f"{path.relative_to(REPO)}: harness-profiles block is stale; run "
+                "npm run harness-profiles:write")
+    return None
