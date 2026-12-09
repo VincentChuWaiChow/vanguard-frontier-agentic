@@ -132,18 +132,42 @@ fn mod_taint(value: &serde_json::Value, field: &str) -> Option<(String, usize)> 
 /// Returns an error if the file exceeds `max_size`.
 fn read_catalog_file_with_limit(path: &std::path::Path, max_size: u64) -> Result<String, TuiError> {
     let bytes = read_catalog_bytes_with_limit(path, max_size)?;
-    String::from_utf8(bytes).map_err(|_| TuiError::CatalogNotFound {
+    String::from_utf8(bytes).map_err(|_| not_utf8(path))
+}
+
+/// `CatalogNotFound` only when nothing exists at `path`. A file that is present
+/// but unusable keeps its cause (non-regular file, permission or I/O error) as
+/// `CatalogParse`, so a report never calls an existing file missing.
+fn catalog_io_error(path: &Path, what: &str, error: std::io::Error) -> TuiError {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        TuiError::CatalogNotFound {
+            path: path.display().to_string(),
+        }
+    } else {
+        TuiError::CatalogParse {
+            path: path.display().to_string(),
+            offset: 0,
+            detail: format!("{what}: {error}"),
+        }
+    }
+}
+
+pub(crate) fn not_utf8(path: &Path) -> TuiError {
+    TuiError::CatalogParse {
         path: path.display().to_string(),
-    })
+        offset: 0,
+        detail: "not valid UTF-8".into(),
+    }
 }
 
 fn read_catalog_bytes_with_limit(path: &Path, max_size: u64) -> Result<Vec<u8>, TuiError> {
-    let metadata = std::fs::metadata(path).map_err(|_| TuiError::CatalogNotFound {
-        path: path.display().to_string(),
-    })?;
+    let metadata = std::fs::metadata(path)
+        .map_err(|error| catalog_io_error(path, "could not inspect", error))?;
     if !metadata.is_file() {
-        return Err(TuiError::CatalogNotFound {
+        return Err(TuiError::CatalogParse {
             path: path.display().to_string(),
+            offset: 0,
+            detail: "not a regular file".into(),
         });
     }
     if metadata.len() > max_size {
@@ -157,15 +181,12 @@ fn read_catalog_bytes_with_limit(path: &Path, max_size: u64) -> Result<Vec<u8>, 
             ),
         });
     }
-    let file = std::fs::File::open(path).map_err(|_| TuiError::CatalogNotFound {
-        path: path.display().to_string(),
-    })?;
+    let file = std::fs::File::open(path)
+        .map_err(|error| catalog_io_error(path, "could not open", error))?;
     let mut bytes = Vec::new();
     file.take(max_size.saturating_add(1))
         .read_to_end(&mut bytes)
-        .map_err(|_| TuiError::CatalogNotFound {
-            path: path.display().to_string(),
-        })?;
+        .map_err(|error| catalog_io_error(path, "could not read", error))?;
     if bytes.len() as u64 > max_size {
         return Err(TuiError::CatalogParse {
             path: path.display().to_string(),
@@ -1019,6 +1040,46 @@ mod tests {
             errors.first(),
             Some(TuiError::TaintedEntry { .. })
         ));
+    }
+
+    #[test]
+    fn present_but_unusable_catalog_files_keep_their_cause() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let missing = tmp.path().join("missing.json");
+        assert!(matches!(
+            read_catalog_bytes(&missing),
+            Err(TuiError::CatalogNotFound { .. })
+        ));
+
+        let directory = tmp.path().join("directory.json");
+        std::fs::create_dir(&directory).unwrap();
+        match read_catalog_bytes(&directory) {
+            Err(TuiError::CatalogParse { detail, .. }) => {
+                assert_eq!(detail, "not a regular file");
+            }
+            other => panic!("a directory is present, not missing: {other:?}"),
+        }
+
+        let latin1 = tmp.path().join("latin1.json");
+        std::fs::write(&latin1, b"[\"caf\xe9\"]").unwrap();
+        match read_catalog_file(&latin1) {
+            Err(TuiError::CatalogParse { detail, .. }) => assert_eq!(detail, "not valid UTF-8"),
+            other => panic!("invalid UTF-8 is present, not missing: {other:?}"),
+        }
+
+        #[cfg(unix)]
+        {
+            let fifo = tmp.path().join("fifo.json");
+            let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+            // SAFETY: `name` is a valid NUL-terminated path for the call's duration.
+            assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+            match read_catalog_bytes(&fifo) {
+                Err(TuiError::CatalogParse { detail, .. }) => {
+                    assert_eq!(detail, "not a regular file");
+                }
+                other => panic!("a FIFO is present, not missing: {other:?}"),
+            }
+        }
     }
 
     #[test]

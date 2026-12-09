@@ -225,11 +225,16 @@ fn needs_rollback(error: &rusqlite::Error) -> bool {
 
 /// Lets SQLite replay a hot rollback journal left by a crash mid-commit.
 ///
-/// Only reached after the header identified this store as ours, so a foreign
-/// store with a hot journal is still refused byte-for-byte. Playback copies the
-/// journal's pages into the database, so the sidecar is held to the same
-/// private-file rules as the database itself: a journal planted by anyone else
-/// must not be able to rewrite the store.
+/// Only reached after the on-disk header identified this store as ours, so a
+/// store whose on-disk header is foreign, newer or WAL is refused byte-for-byte.
+/// That header may be torn: playback restores the committed page 1, which can
+/// itself be foreign, newer or WAL. The caller re-inspects after playback and
+/// refuses such a store then, but only after SQLite's standard crash recovery
+/// has rewritten it to its committed state and deleted the journal, as any
+/// SQLite writer opening it would. Playback copies the journal's pages into the
+/// database, so the sidecar is held to the same private-file rules as the
+/// database itself: a journal planted by anyone else must not be able to
+/// rewrite the store.
 fn recover_hot_journal(path: &Path) -> Result<(), JournalError> {
     let mut sidecar = path.as_os_str().to_owned();
     sidecar.push("-journal");

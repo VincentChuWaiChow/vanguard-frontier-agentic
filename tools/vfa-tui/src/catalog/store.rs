@@ -114,9 +114,7 @@ impl CatalogStore {
                 });
             }
             content_hashes.insert(path.clone(), sha256_hex(&bytes));
-            String::from_utf8(bytes).map_err(|_| TuiError::CatalogNotFound {
-                path: path.display().to_string(),
-            })
+            String::from_utf8(bytes).map_err(|_| loader::not_utf8(&path))
         };
 
         let (mut agents, errs) =

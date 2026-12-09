@@ -50,10 +50,13 @@ pub fn format_date(at: OffsetDateTime) -> String {
 ///   fraction. A UTC clock never produces them.
 /// - Instants whose UTC form falls outside years 0000-9999 are rejected,
 ///   because RFC 3339 has no wider year field.
+/// - The offset sign must be ASCII `+` or `-`, as the RFC 3339 grammar requires.
+///   chrono also accepted U+2212 MINUS SIGN there; this does not.
 ///
 /// Outside those refusals the output matches the chrono form previously stored,
-/// `to_rfc3339_opts(SecondsFormat::AutoSi, true)`; a differential run over a grid
-/// of dates, separators, times, fractions and offsets found no other difference.
+/// `to_rfc3339_opts(SecondsFormat::AutoSi, true)`. A differential run over a grid
+/// of dates, ASCII separators, times, fractions and ASCII offsets found no other
+/// difference; inputs outside that grid were not compared exhaustively.
 pub fn canonical_rfc3339(value: &str) -> Option<String> {
     let bytes = value.as_bytes();
     if !matches!(bytes.get(10), Some(b'T' | b't' | b' ')) || bytes.get(17..19) == Some(b"60") {
@@ -190,6 +193,9 @@ mod tests {
             // panic (past 9999) or emit a three-digit negative year.
             "9999-12-31T23:30:00-01:00",
             "0000-01-01T00:30:00+01:00",
+            // RFC 3339 offsets use ASCII signs; chrono also took U+2212.
+            "2026-11-12T10:11:12\u{2212}01:00",
+            "2026-11-12T10:11:12\u{2212}00:00",
         ] {
             assert_eq!(canonical_rfc3339(input), None, "{input:?}");
         }
