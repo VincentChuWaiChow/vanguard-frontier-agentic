@@ -62,7 +62,7 @@ Delegate elsewhere for static review (risk-review skill) or any config change (s
 | `references/stdm-queries.md` | STDM query patterns, SOQL/SQL examples, Apex service methods, Data Cloud `cdp_query_api` scope, anti-patterns |
 | `references/observability-rubric.md` | Thresholds for faithfulness, relevance, error rate, abandonment; escalation matrix |
 | `references/privacy-redaction.md` | Agentforce-specific redaction rules, session content policy, human-in-the-loop path |
-| [safety-rules](references/safety-rules.md) | Load when: always before acting on a finding (T1 contract, refusal triggers, redaction, stop conditions) |
+| [safety-rules](references/safety-rules.md) | Load when: always, before any workflow step runs (live call, retrieval, mutation or review) (T1 contract, refusal triggers, redaction, stop conditions) |
 | [workflow-and-context](references/workflow-and-context.md) | Load when: gathering context or running the STDM query steps |
 | [output-contract](references/output-contract.md) | Load when: scoring the run or shaping the audit envelope and output |
 | [handoff-and-triggers](references/handoff-and-triggers.md) | Load when: deciding ownership, delegating, or handing off anomalies |

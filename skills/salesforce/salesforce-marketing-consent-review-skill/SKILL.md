@@ -61,7 +61,7 @@ authorize changes.
 - Read-only static review; never accesses live Marketing Cloud accounts or APIs.
 - Lawful basis findings are not legal conclusions; route to qualified privacy counsel and regulated-data flows to compliance review.
 - Treat unsubscribe failures as High; verify SPF, DKIM and DMARC findings against current DNS records.
-- Full wording: [Safety Rules](references/safety-rules.md) — Load when: always before acting on a finding.
+- Full wording: [Safety Rules](references/safety-rules.md) — Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 
 ## References
 - [Workflow](references/workflow.md) — Load when: performing the review steps in detail.

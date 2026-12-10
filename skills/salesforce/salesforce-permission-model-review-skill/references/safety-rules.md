@@ -1,6 +1,6 @@
 # Safety Rules
 
-Load when: always before acting on a finding.
+Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 
 ## Redaction rules
 - Never request secrets, credentials, OAuth tokens, refresh tokens, session IDs, MFA seeds, customer PII.

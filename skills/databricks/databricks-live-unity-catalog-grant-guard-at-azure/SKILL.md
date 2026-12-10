@@ -66,5 +66,5 @@ Live mutating guard: executes exactly ONE Unity Catalog `GRANT` or `REVOKE` on o
 
 ## References
 
-- [Safety rules](references/safety-rules.md) - Load when: always before acting on a finding or executing.
+- [Safety rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Operation details](references/operation-details.md) - Load when drafting the preflight, checking scope or citing sources.

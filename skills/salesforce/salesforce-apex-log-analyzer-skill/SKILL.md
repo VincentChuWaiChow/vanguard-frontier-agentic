@@ -61,4 +61,4 @@ Confirm target org alias, log identifier, transaction context, goal and sensitiv
 | [quality-rubric](references/quality-rubric.md) | Load when: scoring the analysis |
 | [output-contract](references/output-contract.md) | Load when: shaping the audit envelope and output |
 | [triggers-and-handoff](references/triggers-and-handoff.md) | Load when: deciding ownership, delegating or handing off |
-| [safety-rules](references/safety-rules.md) | Load when: always before acting on a finding |
+| [safety-rules](references/safety-rules.md) | Load when: always, before any workflow step runs (live call, retrieval, mutation or review) |

@@ -53,6 +53,6 @@ structured findings report. It does not access live orgs or authorize changes.
 - [Minimum payload and workflow](references/workflow.md) - Load when: running a review.
 - [Toxic combination registry](references/toxic-combination-registry.md) - Load when: rating a finding.
 - [Output format and handoff](references/response-contract.md) - Load when: producing the report or handing off.
-- [Safety rules](references/safety-rules.md) - Load when: always before acting on a finding.
+- [Safety rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [FLS patterns](references/fls-review-patterns.md), [permission set strategy](references/permission-set-strategy.md) and [toxic combinations](references/toxic-combinations.md) - Load when: judging a specific finding.
 

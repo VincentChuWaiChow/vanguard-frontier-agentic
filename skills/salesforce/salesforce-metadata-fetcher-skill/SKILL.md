@@ -52,16 +52,19 @@ Delegate everything else (SOQL records, pasted XML review, deploys, org assessme
 - T1 least privilege only: scopes `api` + `refresh_token`; never `ModifyMetadata`, `AuthorApex` or `ManageConnectedApps`.
 - Never repeat org IDs or user IDs verbatim; use placeholders.
 - Never pass unsanitized output downstream; reject payloads with URL credentials or Named Credential headers.
-- Refuse wildcard "dump everything" retrieval and encryption-configuration types.
-- Regulated-vertical production orgs need explicit human confirmation before retrieval.
-- Stop mid-execution on encrypted-field markers, suspected secrets, or hardcoded session IDs.
+- Refuse before execution: wildcard "dump everything" retrieval; encryption-configuration types
+  (`EncryptionKey`, `TenantSecret`, `ManagedContentType`); a regulated-vertical production org
+  without confirmed compliance review coverage; full Profile or PermissionSet retrieval from a
+  production-named alias without explicit confirmation.
+- Stop mid-execution on encrypted-field markers, suspected secrets, hardcoded session IDs,
+  incomplete sanitization, or a regulated-vertical production org with no compliance review skill declared.
 
 ## References
 
 - [Trigger catalog and delegation routing](references/trigger-catalog.md) - Load when: deciding whether this skill owns a request.
 - [Workflow detail](references/workflow.md) - Load when: running any retrieval step.
 - [Response contract](references/response-contract.md) - Load when: producing output, audit envelope or handoff.
-- [Safety rules](references/safety-rules.md) - Load when: always before acting on a finding.
+- [Safety rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Sanitization rules](references/sanitization-rules.md) - Load when: redacting output.
 - [Delegation routing](references/delegation-routing.md) and [CLI commands](references/cli-commands.md) - Load when: choosing the downstream skill or command.
 

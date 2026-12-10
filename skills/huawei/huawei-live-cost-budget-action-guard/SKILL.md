@@ -63,5 +63,5 @@ The operator must explicitly state all of the following before any budget or com
 ## References
 
 - [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
-- [Safety Rules](references/safety-rules.md) - Load when: always before acting on a finding.
+- [Safety Rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

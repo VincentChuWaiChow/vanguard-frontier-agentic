@@ -65,6 +65,6 @@ Review each area in order and emit findings per area:
 - [Inputs and evidence](references/inputs-and-evidence.md) - Load when: preparing the payload or judging evidence.
 - [Review workflow](references/review-workflow.md) - Load when: performing the eight-area review.
 - [Output format](references/output-format.md) - Load when: emitting findings.
-- [Safety rules](references/safety-rules.md) - Load when: always before acting on a finding.
+- [Safety rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Handoff and audit fields](references/handoff-and-audit.md) - Load when: handing off or writing the audit entry.
 

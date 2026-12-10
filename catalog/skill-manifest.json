@@ -8889,12 +8889,12 @@
     {
       "id": "databricks-live-unity-catalog-grant-guard-at-azure",
       "path": "skills/databricks/databricks-live-unity-catalog-grant-guard-at-azure",
-      "aggregate_sha256": "b48d162f3e54d1a6de484e08fee2cb79f63a528116267209fb054ab2701be9f3",
+      "aggregate_sha256": "7088e9cf817f848e452ab09231cecf137a1aaaf2319522e68b4cfddb53e4e778",
       "files": [
         {
           "path": "skills/databricks/databricks-live-unity-catalog-grant-guard-at-azure/SKILL.md",
-          "sha256": "bc85ca8c97c303deab5069b6e18af2b0cc4f37df6eab479e235401deed296793",
-          "bytes": 3905
+          "sha256": "9507780dd9e34b6708a46fab6800e966ec78c6957c8512cbb464f4571571c89a",
+          "bytes": 3939
         },
         {
           "path": "skills/databricks/databricks-live-unity-catalog-grant-guard-at-azure/metadata.json",
@@ -8908,8 +8908,8 @@
         },
         {
           "path": "skills/databricks/databricks-live-unity-catalog-grant-guard-at-azure/references/safety-rules.md",
-          "sha256": "2d8575eef9de292b85e83f95a038b45d5bfe2decbe5142a8d1aeef37f9ee33bf",
-          "bytes": 3214
+          "sha256": "027f3554614f780a494dca67434768f778e4939bd44cc3834e74b8e395ce5942",
+          "bytes": 3228
         }
       ]
     },
@@ -13441,12 +13441,12 @@
     {
       "id": "huawei-live-cce-rollout-guard",
       "path": "skills/huawei/huawei-live-cce-rollout-guard",
-      "aggregate_sha256": "a0e650775f05c652ba887bc8f63bd82be347cee53f01d99f8e9f09161415cad4",
+      "aggregate_sha256": "d75d26ad70b2614ad71fb3f6d9702a81302e6136df04b6cb08d6237cce0e881c",
       "files": [
         {
           "path": "skills/huawei/huawei-live-cce-rollout-guard/SKILL.md",
-          "sha256": "2b3410088d76dbf0128b792fc8af7b2655086179708118f413127c22d20d068c",
-          "bytes": 3632
+          "sha256": "763e0b051a10ad904a03233731cfd45042dc0eb53c8140e689fb1147ddd66297",
+          "bytes": 3679
         },
         {
           "path": "skills/huawei/huawei-live-cce-rollout-guard/metadata.json",
@@ -13460,8 +13460,8 @@
         },
         {
           "path": "skills/huawei/huawei-live-cce-rollout-guard/references/safety-rules.md",
-          "sha256": "d1df0af0ad3abac9d4d633944d2725b51e739eab3e6e5d57e03e059f1a4e56cf",
-          "bytes": 1650
+          "sha256": "0d1f03214787904ead5cb6b886644f3e8fb46744a4dfd4334b899995cc403133",
+          "bytes": 1697
         },
         {
           "path": "skills/huawei/huawei-live-cce-rollout-guard/references/workflow-and-output.md",
@@ -13473,12 +13473,12 @@
     {
       "id": "huawei-live-cost-budget-action-guard",
       "path": "skills/huawei/huawei-live-cost-budget-action-guard",
-      "aggregate_sha256": "3a196e2a7c9d0bfca92f03502fefadd0e2a590b1f77446de56cbf2acbea35462",
+      "aggregate_sha256": "8113a3161059d0a79f616e2d97c0ad37653a37cd530bbbfd3aab78a22fac8d05",
       "files": [
         {
           "path": "skills/huawei/huawei-live-cost-budget-action-guard/SKILL.md",
-          "sha256": "eeb17431fac515cbc0716053015eafa77565e9f242d5789d65c1a2728809714a",
-          "bytes": 3892
+          "sha256": "eb272882455f2b123af0fbf573e4578d3c392eed677a5807f27736be8f732638",
+          "bytes": 3939
         },
         {
           "path": "skills/huawei/huawei-live-cost-budget-action-guard/metadata.json",
@@ -13492,8 +13492,8 @@
         },
         {
           "path": "skills/huawei/huawei-live-cost-budget-action-guard/references/safety-rules.md",
-          "sha256": "989f1eedbb84d69cd15d365472b436cd09bc38b96dc60f5ea0d17d6f53ce3a55",
-          "bytes": 1904
+          "sha256": "3b67425c2a133b95e4b24d4d4169a17304f1416df0591c5059e5f1f8041521ff",
+          "bytes": 1951
         },
         {
           "path": "skills/huawei/huawei-live-cost-budget-action-guard/references/workflow-and-output.md",
@@ -13505,12 +13505,12 @@
     {
       "id": "huawei-live-gaussdb-mutation-guard",
       "path": "skills/huawei/huawei-live-gaussdb-mutation-guard",
-      "aggregate_sha256": "645abab6b7f3180aa29143e4e92a6544de581ed20f452e37e79907d5273747f3",
+      "aggregate_sha256": "a7bbbcb26d0f8e06439615e7bca2b0a8a3b013194402423de5e30694610be191",
       "files": [
         {
           "path": "skills/huawei/huawei-live-gaussdb-mutation-guard/SKILL.md",
-          "sha256": "23ce2dd50dcd555b1157d8361026912c279bcf179bc1929e7871ee52824acc47",
-          "bytes": 3888
+          "sha256": "af1fbd0c67d0691178f9675e75d7b95ac9cb375a01ed392b15c38ace2fac93ab",
+          "bytes": 3935
         },
         {
           "path": "skills/huawei/huawei-live-gaussdb-mutation-guard/metadata.json",
@@ -13524,8 +13524,8 @@
         },
         {
           "path": "skills/huawei/huawei-live-gaussdb-mutation-guard/references/safety-rules.md",
-          "sha256": "484faf65ed7983ce54479f8363fbc9b8cf362b0d97fd7b2e8b1388f158474448",
-          "bytes": 1968
+          "sha256": "35ca49c4b1576c320e0ad242ed40551adfe4e4becc078ef878ce2376c23cf093",
+          "bytes": 2015
         },
         {
           "path": "skills/huawei/huawei-live-gaussdb-mutation-guard/references/workflow-and-output.md",
@@ -13537,12 +13537,12 @@
     {
       "id": "huawei-live-iam-policy-change-guard",
       "path": "skills/huawei/huawei-live-iam-policy-change-guard",
-      "aggregate_sha256": "736c45bcf0b4bbb304737571e55da2780131a963d37566905bf34463429ce446",
+      "aggregate_sha256": "5cc3e5ad48034ac69bf56fa0ba9866716f5cc9fb5d82cc60d4b12c39fdd0c318",
       "files": [
         {
           "path": "skills/huawei/huawei-live-iam-policy-change-guard/SKILL.md",
-          "sha256": "80bf8828bc483ea4cfacc1768ab4382470eeae3f98357be9ca8df67a9e6e183f",
-          "bytes": 3699
+          "sha256": "7f1dbf925b47d079e2cb1bdbdd44a56c1a0eaf2c868719580660dbd93acd9ad1",
+          "bytes": 3746
         },
         {
           "path": "skills/huawei/huawei-live-iam-policy-change-guard/metadata.json",
@@ -13556,8 +13556,8 @@
         },
         {
           "path": "skills/huawei/huawei-live-iam-policy-change-guard/references/safety-rules.md",
-          "sha256": "11d0420857cd2dc67717b33a1783be4ad51ea0160ccc9613d54545556bdb4ad0",
-          "bytes": 1363
+          "sha256": "ca499df6b09c3ba44ff9f9c98a9a23bbf093d4506f91243b2ced3c2d95ccb424",
+          "bytes": 1410
         },
         {
           "path": "skills/huawei/huawei-live-iam-policy-change-guard/references/workflow-and-output.md",
@@ -13569,12 +13569,12 @@
     {
       "id": "huawei-live-kms-key-destruction-guard",
       "path": "skills/huawei/huawei-live-kms-key-destruction-guard",
-      "aggregate_sha256": "dbba8562953ad9bcdf8b088765cbbf6f2d618ce12c7b4895721123f3ebc05a1c",
+      "aggregate_sha256": "b5431b078a9c58250593541f0a4892daa50b999603f469193d1a3f137092aa22",
       "files": [
         {
           "path": "skills/huawei/huawei-live-kms-key-destruction-guard/SKILL.md",
-          "sha256": "3995aed85fd871cb851cb70a64050d2ab03128539455928fc667d6cfde44db12",
-          "bytes": 4044
+          "sha256": "db9fbbb82fb3fa56b97eb74e1b46104e2229a8fdfb78f622c9713a745654df01",
+          "bytes": 4091
         },
         {
           "path": "skills/huawei/huawei-live-kms-key-destruction-guard/metadata.json",
@@ -13588,8 +13588,8 @@
         },
         {
           "path": "skills/huawei/huawei-live-kms-key-destruction-guard/references/safety-rules.md",
-          "sha256": "ca717c7b06d128e8fbf0014115109b78c896a8684c088621c05aedc3d682d876",
-          "bytes": 2277
+          "sha256": "ed057f2f36153d32504d8df5aee39a1935c1e22afba7a1334f108fd534da7e75",
+          "bytes": 2324
         },
         {
           "path": "skills/huawei/huawei-live-kms-key-destruction-guard/references/workflow-and-output.md",
@@ -13601,12 +13601,12 @@
     {
       "id": "huawei-live-obs-bucket-policy-guard",
       "path": "skills/huawei/huawei-live-obs-bucket-policy-guard",
-      "aggregate_sha256": "7aab5887c9f8622806444917c57300134cc8ced365bfde2ee92f361d4228f1bf",
+      "aggregate_sha256": "e6857fc035845c6ca5b8eec10e3e115ee49445ebf29af396e3ad6632d88df91b",
       "files": [
         {
           "path": "skills/huawei/huawei-live-obs-bucket-policy-guard/SKILL.md",
-          "sha256": "d4ba7f7e3877f5493ae789dce1d6ae24944e69a79d775418e69554418a1b3bd9",
-          "bytes": 4088
+          "sha256": "b8de6ccc0523bd6c0e9b5dd76f2490c9c5eaf60dd91e17a463dfa53983424dae",
+          "bytes": 4135
         },
         {
           "path": "skills/huawei/huawei-live-obs-bucket-policy-guard/metadata.json",
@@ -13620,8 +13620,8 @@
         },
         {
           "path": "skills/huawei/huawei-live-obs-bucket-policy-guard/references/safety-rules.md",
-          "sha256": "7e382b12fcd5b468ed99017b274dd9350203c78d79eaf8392d3dd012cff279e1",
-          "bytes": 2004
+          "sha256": "45a933a8fdfd4d98019568837f71e91e98eaeddf32e45be34f22dd2b7c70f781",
+          "bytes": 2051
         },
         {
           "path": "skills/huawei/huawei-live-obs-bucket-policy-guard/references/workflow-and-output.md",
@@ -25557,12 +25557,12 @@
     {
       "id": "salesforce-agentforce-risk-review-skill",
       "path": "skills/salesforce/salesforce-agentforce-risk-review-skill",
-      "aggregate_sha256": "194c7a27a2886b4b87deb349070dd7a5e8c114293228b209432d8920d97a00f6",
+      "aggregate_sha256": "d4c50ce620f82ad0f9a9e6468e81e0c9b90900f7f5538b340bcd52f25eb86328",
       "files": [
         {
           "path": "skills/salesforce/salesforce-agentforce-risk-review-skill/SKILL.md",
-          "sha256": "9d632fa6bb9a7b2613b226a6a46f25ea1b594d1b9d7866ffed06c060fc47f009",
-          "bytes": 4612
+          "sha256": "9038cfe1a5cea07ac7a2f5dda85ef524a4478b53c09f88e9c0195edf89cd8e36",
+          "bytes": 4659
         },
         {
           "path": "skills/salesforce/salesforce-agentforce-risk-review-skill/metadata.json",
@@ -25606,20 +25606,20 @@
         },
         {
           "path": "skills/salesforce/salesforce-agentforce-risk-review-skill/references/safety-rules.md",
-          "sha256": "29b9dbed2f0a9ec62f104e3e6c71e561df6b77c2e07f6a75b95bbfb08f8cceaf",
-          "bytes": 1272
+          "sha256": "ed9f5a1247cb18d1954411f93a4dd53279b70d80c364052d18c6c13d2ce0f6a7",
+          "bytes": 1319
         }
       ]
     },
     {
       "id": "salesforce-agentforce-stdm-observer-skill",
       "path": "skills/salesforce/salesforce-agentforce-stdm-observer-skill",
-      "aggregate_sha256": "37287209a1fcf7a478fc6f564127e7d743d9262dc0def23605c898fe5bd655ec",
+      "aggregate_sha256": "b05910f8eed969c488e14bc9fe13139b656da4ef1597fd3a34c87ec56b60a3f2",
       "files": [
         {
           "path": "skills/salesforce/salesforce-agentforce-stdm-observer-skill/SKILL.md",
-          "sha256": "68cd49a0cf88fae2592be58c08b7ab6019ff4a151215b923bcf0e25e9a6bf1f0",
-          "bytes": 5008
+          "sha256": "16fb8d7fc3cb880e32cf277b7faf910078e76d199dfd984de750d008453ae42e",
+          "bytes": 5055
         },
         {
           "path": "skills/salesforce/salesforce-agentforce-stdm-observer-skill/metadata.json",
@@ -25648,8 +25648,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-agentforce-stdm-observer-skill/references/safety-rules.md",
-          "sha256": "c94071a2009a80d8487210061e1c36d8abb20c2734c476043ebdaaea58dc4f1f",
-          "bytes": 7042
+          "sha256": "c2d732207976b00546e9dd7b2ef34418eaebf42818ca7a6080da5c11fa427226",
+          "bytes": 7089
         },
         {
           "path": "skills/salesforce/salesforce-agentforce-stdm-observer-skill/references/stdm-queries.md",
@@ -25728,12 +25728,12 @@
     {
       "id": "salesforce-apex-log-analyzer-skill",
       "path": "skills/salesforce/salesforce-apex-log-analyzer-skill",
-      "aggregate_sha256": "e9f6a83c1ac71c1e5f4a538a25fe279ccd6bae9bf64befa04e18bcc26353faea",
+      "aggregate_sha256": "952639f850849895278b088d739d8fe5dc6e2e86cfc9dc99e90b3e06f186fcdb",
       "files": [
         {
           "path": "skills/salesforce/salesforce-apex-log-analyzer-skill/SKILL.md",
-          "sha256": "3a2eb5e81c5e6b43f9174366c6287e889309e4fde31b43ba3c1ffc77e77b3c9a",
-          "bytes": 4249
+          "sha256": "6a3e2f7a09bd2790b743d88c739926e453178689f1d72e529eb4daa52082bba4",
+          "bytes": 4296
         },
         {
           "path": "skills/salesforce/salesforce-apex-log-analyzer-skill/metadata.json",
@@ -25767,8 +25767,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-apex-log-analyzer-skill/references/safety-rules.md",
-          "sha256": "85faec5b963bd3bbb7793038a5a7e1010542d9a09137a80afd7e531ae9c9e177",
-          "bytes": 3681
+          "sha256": "45351a9bf11de800e6be0112080d2144b699c277ee5ff76c4fa9cb9f28839f09",
+          "bytes": 3728
         },
         {
           "path": "skills/salesforce/salesforce-apex-log-analyzer-skill/references/triggers-and-handoff.md",
@@ -25785,12 +25785,12 @@
     {
       "id": "salesforce-apex-lwc-code-review-skill",
       "path": "skills/salesforce/salesforce-apex-lwc-code-review-skill",
-      "aggregate_sha256": "284a1edd1cddd898eb0703c09051c25f1c6fb5d2f4496e2099fea1578b6357ed",
+      "aggregate_sha256": "b1f6a373a595f084c3d632d3487652bb38a93ff1b93a91c1e7e4cb187e6f2a55",
       "files": [
         {
           "path": "skills/salesforce/salesforce-apex-lwc-code-review-skill/SKILL.md",
-          "sha256": "c64a6d070bd5534ca7ec0f8cb1fa0245cafc0879fe1445af2322f2322deedfab",
-          "bytes": 4233
+          "sha256": "a4f202e157b62a7d010a1385e86c5b00bc2ba6d742e5290f208c50eca4084da5",
+          "bytes": 4280
         },
         {
           "path": "skills/salesforce/salesforce-apex-lwc-code-review-skill/metadata.json",
@@ -25834,8 +25834,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-apex-lwc-code-review-skill/references/safety-rules.md",
-          "sha256": "5afaa2f11f499ca348c3c91100aede99e2565e81133a2a67d843b79a5efe4c81",
-          "bytes": 643
+          "sha256": "f51973c5dfd49a8619cd02e4e360ea3de6fbb9776595ec4d1ee605981e158792",
+          "bytes": 690
         }
       ]
     },
@@ -26082,12 +26082,12 @@
     {
       "id": "salesforce-deployment-validator-skill",
       "path": "skills/salesforce/salesforce-deployment-validator-skill",
-      "aggregate_sha256": "fed20285ea2288b53582a4c708f3ae5e6525ff02599ad6b63d2c2906f006d514",
+      "aggregate_sha256": "62fe6ce3dc966ab83957d1bcbba7654bdfd507c37ba61736c874b2df579c60f9",
       "files": [
         {
           "path": "skills/salesforce/salesforce-deployment-validator-skill/SKILL.md",
-          "sha256": "711d0c65be34d2a7081605cb43577410e79854537c2a0f0d3369189aa7588c28",
-          "bytes": 4831
+          "sha256": "46d3ead68a7099f9ccb8fb0f7dcf5e2f087ed26c230c4bd033579e63d638621f",
+          "bytes": 4878
         },
         {
           "path": "skills/salesforce/salesforce-deployment-validator-skill/metadata.json",
@@ -26121,8 +26121,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-deployment-validator-skill/references/safety-rules.md",
-          "sha256": "fb0949ef909aff925367a2070ba78475ac29096601da649dfcd2d905d8a001b2",
-          "bytes": 3486
+          "sha256": "9ae3fb065675498223e09f978e07030c9414bc1e8c10af63a1e7baa87429c3f1",
+          "bytes": 3533
         },
         {
           "path": "skills/salesforce/salesforce-deployment-validator-skill/references/test-selection-strategy.md",
@@ -26191,12 +26191,12 @@
     {
       "id": "salesforce-field-mapping-skill",
       "path": "skills/salesforce/salesforce-field-mapping-skill",
-      "aggregate_sha256": "4e02355444e67216f8f59a5dfadc3fa8cf9ebe81cf528bb0c9ac22fe7ee21310",
+      "aggregate_sha256": "202975393a3b2e2e2af6947c1564352cc2828ad8057a11a1c27170d4d8d055c6",
       "files": [
         {
           "path": "skills/salesforce/salesforce-field-mapping-skill/SKILL.md",
-          "sha256": "c8916eecb55035f9f3f47f70962a1e720c5a0e9e8d2355a83d940de8e3119fc9",
-          "bytes": 4164
+          "sha256": "5d81c83a783c2627cf3fea4e57bac8d1e0297d9010999b62a88247d56e1ccf03",
+          "bytes": 4211
         },
         {
           "path": "skills/salesforce/salesforce-field-mapping-skill/metadata.json",
@@ -26230,8 +26230,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-field-mapping-skill/references/safety-rules.md",
-          "sha256": "61d066005c57b9724aad62c0c14174a2bb8de5012177fb3e36cbcd9f72fe5b39",
-          "bytes": 2501
+          "sha256": "c0406cd74b8a0d5a143f865a29a702e320b4fdee3c7954062b6148e44ab0a9f6",
+          "bytes": 2548
         },
         {
           "path": "skills/salesforce/salesforce-field-mapping-skill/references/trigger-catalog.md",
@@ -26300,12 +26300,12 @@
     {
       "id": "salesforce-flow-debugger-skill",
       "path": "skills/salesforce/salesforce-flow-debugger-skill",
-      "aggregate_sha256": "953b3c930e40cacd1c790e6aea4880749aeb65dd4d87788b65f6cd443d282ad3",
+      "aggregate_sha256": "1a2937edfa4450135cf3cb53c118cab7709d4d3c396c297f99a9fcefe737dcc2",
       "files": [
         {
           "path": "skills/salesforce/salesforce-flow-debugger-skill/SKILL.md",
-          "sha256": "428069bb8b3af6e2e1d8af9659b03f3a68ddf2819005448451485512253fc665",
-          "bytes": 4547
+          "sha256": "75e7889f5fe25c50e4456c75b108dc644f3294873d723b5142ac3fd8870fa04f",
+          "bytes": 4594
         },
         {
           "path": "skills/salesforce/salesforce-flow-debugger-skill/metadata.json",
@@ -26344,8 +26344,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-flow-debugger-skill/references/safety-rules.md",
-          "sha256": "e5b4d273361c5d317c2eddad348d421a578a5ddd2bc1e728041572d60f667557",
-          "bytes": 3442
+          "sha256": "293a9c54b60d0b411af4073119d57249200feb74b68b50409bafa0c6aaf7826a",
+          "bytes": 3489
         },
         {
           "path": "skills/salesforce/salesforce-flow-debugger-skill/references/trigger-catalog.md",
@@ -26488,12 +26488,12 @@
     {
       "id": "salesforce-marketing-consent-review-skill",
       "path": "skills/salesforce/salesforce-marketing-consent-review-skill",
-      "aggregate_sha256": "a483fd1e366cfa166c785f40038c2a36deadf6aaec004e6209a631444a685cf2",
+      "aggregate_sha256": "4eabcf47897fa5501cda71a0389c22b855f4defee0a92e9988d5d26d10191600",
       "files": [
         {
           "path": "skills/salesforce/salesforce-marketing-consent-review-skill/SKILL.md",
-          "sha256": "74c71c8891d0fb0a0c1f28a53d256e81993cb72be328062ff4a13d583e4167fd",
-          "bytes": 4629
+          "sha256": "b9fff3e5e4128249ee7d228dd0f1af6fa679df1ad4445991f7f04f5e36a09ea6",
+          "bytes": 4676
         },
         {
           "path": "skills/salesforce/salesforce-marketing-consent-review-skill/metadata.json",
@@ -26527,8 +26527,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-marketing-consent-review-skill/references/safety-rules.md",
-          "sha256": "bb5f097c34b6c55ac51c5010e76d03ede3934bb434c1adf529767c8199b55bfa",
-          "bytes": 902
+          "sha256": "168823a02cd5b931d0916a9c75d6baec8b44a5d216a97780814de452a2a74f05",
+          "bytes": 949
         },
         {
           "path": "skills/salesforce/salesforce-marketing-consent-review-skill/references/workflow.md",
@@ -26540,12 +26540,12 @@
     {
       "id": "salesforce-metadata-fetcher-skill",
       "path": "skills/salesforce/salesforce-metadata-fetcher-skill",
-      "aggregate_sha256": "f1d80c9f10e6ae32fc77057332f1a8ec7df158317bf755a8b819aa73c827a5e2",
+      "aggregate_sha256": "93c4b3787932bc55178810ebf1acef1b31af2d6b48670695c9fd5dfdf60a28bf",
       "files": [
         {
           "path": "skills/salesforce/salesforce-metadata-fetcher-skill/SKILL.md",
-          "sha256": "1aba8cd214d3f3ad065203d88d5f92e4222032160e8622646fa484c39c0f803b",
-          "bytes": 4541
+          "sha256": "d9975ce4eae117adbdd2eb311ff8ead34db8647375cfa3e835daa3397500f0ce",
+          "bytes": 4865
         },
         {
           "path": "skills/salesforce/salesforce-metadata-fetcher-skill/metadata.json",
@@ -26569,8 +26569,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-metadata-fetcher-skill/references/safety-rules.md",
-          "sha256": "df8252284a9d50485ba92d48c4ff921d60a00594c2a24b38136d030c2922bbe1",
-          "bytes": 6106
+          "sha256": "df9737717ffd0ce4e14916a6fdfad566c296f22099f29d258918262a985630d1",
+          "bytes": 6153
         },
         {
           "path": "skills/salesforce/salesforce-metadata-fetcher-skill/references/sanitization-rules.md",
@@ -26592,12 +26592,12 @@
     {
       "id": "salesforce-metadata-review-skill",
       "path": "skills/salesforce/salesforce-metadata-review-skill",
-      "aggregate_sha256": "17b6b1ec695004d2dd06b0f368e27e15cc786fc0a21b142ab978783823f43d7b",
+      "aggregate_sha256": "5c192023cb074a6d1479a246fa6a93fc93c147b2d36558c252b1d52a08a7df15",
       "files": [
         {
           "path": "skills/salesforce/salesforce-metadata-review-skill/SKILL.md",
-          "sha256": "702563ec14efd722884925e696ca7bd537569f1b0f22d6f74bd6e29a68558396",
-          "bytes": 3653
+          "sha256": "b50440d60cd56fe30aff58e7df5dbea2cc6cc21964c50bfa0fc36b0054d6f89f",
+          "bytes": 3700
         },
         {
           "path": "skills/salesforce/salesforce-metadata-review-skill/metadata.json",
@@ -26626,8 +26626,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-metadata-review-skill/references/safety-rules.md",
-          "sha256": "736e74c9366381ec96c93513176f86d1f1e796181ff5138911e5055b872563c0",
-          "bytes": 1208
+          "sha256": "38053297860adf5525a9f6d1de9dbc32a4db1a73abeb80b79f17363a930fc4da",
+          "bytes": 1255
         },
         {
           "path": "skills/salesforce/salesforce-metadata-review-skill/references/workflow.md",
@@ -26639,12 +26639,12 @@
     {
       "id": "salesforce-org-assessment-skill",
       "path": "skills/salesforce/salesforce-org-assessment-skill",
-      "aggregate_sha256": "14b7db6dda49fc90546881c99b872fe3e1f346232c0368508afc59129e2b2d12",
+      "aggregate_sha256": "e99dc432b0941d71f512574ae2eb04a772ae223444d4fdcf8155ca615be0f9b8",
       "files": [
         {
           "path": "skills/salesforce/salesforce-org-assessment-skill/SKILL.md",
-          "sha256": "7ff778950dca92de5b32b6e8ece8309872119c59bf8a19234fb0d80c8ea1a0c3",
-          "bytes": 3633
+          "sha256": "9fe80b5182a5c0b3c1b84a671508b80cedabcdd134f14ccf35661e424368f98a",
+          "bytes": 3680
         },
         {
           "path": "skills/salesforce/salesforce-org-assessment-skill/metadata.json",
@@ -26668,8 +26668,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-org-assessment-skill/references/safety-rules.md",
-          "sha256": "e6564a8e81875a63b2050f6334f55b034efb8e325182a765fdc25b6771dce2ca",
-          "bytes": 1391
+          "sha256": "4a1b0e353f240a6a420040bb0936a0c1516313b6226dceb8cad9ba40b0ef9e69",
+          "bytes": 1438
         },
         {
           "path": "skills/salesforce/salesforce-org-assessment-skill/references/tech-debt-indicators.md",
@@ -26686,12 +26686,12 @@
     {
       "id": "salesforce-permission-model-review-skill",
       "path": "skills/salesforce/salesforce-permission-model-review-skill",
-      "aggregate_sha256": "4ce1766982f5fcc25b051cb5aaf50c84d39eeb920f8adc5f093bb91894bb3a10",
+      "aggregate_sha256": "75ef215aa8a1987c6caff2c8b000cd41b77ad92843e45fc8cab5fa1f69b4c485",
       "files": [
         {
           "path": "skills/salesforce/salesforce-permission-model-review-skill/SKILL.md",
-          "sha256": "e50ca62205cadcb1d4e3f7373f796e669ab88921fa740f46d15a1fe2a5c18c65",
-          "bytes": 3978
+          "sha256": "2470e6722c44c31218632bcb6f79fec9f52a5d110f6600caa47efec56bc31957",
+          "bytes": 4025
         },
         {
           "path": "skills/salesforce/salesforce-permission-model-review-skill/metadata.json",
@@ -26715,8 +26715,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-permission-model-review-skill/references/safety-rules.md",
-          "sha256": "d1e78c444ec79561e31524ea78b3ef40bbd39ef1b01eb792bec2f97a2c8838f4",
-          "bytes": 1275
+          "sha256": "e50549a2a56b415ef5625d54c54b0e682433aaeed76fb7b4b3e9671dee42ebbf",
+          "bytes": 1322
         },
         {
           "path": "skills/salesforce/salesforce-permission-model-review-skill/references/toxic-combination-registry.md",
@@ -26738,12 +26738,12 @@
     {
       "id": "salesforce-release-readiness-skill",
       "path": "skills/salesforce/salesforce-release-readiness-skill",
-      "aggregate_sha256": "9db41fb39fd625c83566f86a3d1c861997d5026d8d49227b407de237cd85affe",
+      "aggregate_sha256": "94ca08f6e37e8ca10f98ffeadb7be678807836dd412961eb753d492304486ba5",
       "files": [
         {
           "path": "skills/salesforce/salesforce-release-readiness-skill/SKILL.md",
-          "sha256": "7225d209fda0eb5e99bb9cb6d45801a1a8a471747ce7d15366b4d85f963627a3",
-          "bytes": 3680
+          "sha256": "acd25ddd8129f91bb8324d43af7c6dd66c1c1fcbdcbce6533553f009f965499a",
+          "bytes": 3727
         },
         {
           "path": "skills/salesforce/salesforce-release-readiness-skill/metadata.json",
@@ -26767,8 +26767,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-release-readiness-skill/references/safety-rules.md",
-          "sha256": "b5e820a4b3439c9590ab5934d8347d372633b13065debdbf3591d5e3e1f1ec1a",
-          "bytes": 1201
+          "sha256": "c3fd5864b4bac2543da2eb01e4d4e87e79ea7a31632702270a2521e5c9d48e4c",
+          "bytes": 1248
         },
         {
           "path": "skills/salesforce/salesforce-release-readiness-skill/references/test-coverage-strategy.md",
@@ -26849,12 +26849,12 @@
     {
       "id": "salesforce-soql-explorer-skill",
       "path": "skills/salesforce/salesforce-soql-explorer-skill",
-      "aggregate_sha256": "a91d3db9dacbd8afcc08796273750754014501bff8f84bbf13f5bad804fa1584",
+      "aggregate_sha256": "5780888d6614c4ee7b94701fad7e653d03318a9d372b60d00791ffdd3885c916",
       "files": [
         {
           "path": "skills/salesforce/salesforce-soql-explorer-skill/SKILL.md",
-          "sha256": "91207dc7b7b9347d3389c34cdf79d4e8e7d2f968213b43b81199b8dff26ba7b4",
-          "bytes": 3918
+          "sha256": "0030a386544777d3798bc568c17f85550bc82296909d8b35ddb3b640916c39fa",
+          "bytes": 3965
         },
         {
           "path": "skills/salesforce/salesforce-soql-explorer-skill/metadata.json",
@@ -26883,8 +26883,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-soql-explorer-skill/references/safety-rules.md",
-          "sha256": "bb0c83df541e2548581ff11abda13ff4ce230dcd791cc30bef8aa2f06a6e7139",
-          "bytes": 5339
+          "sha256": "74a9a6a7a902195a9a5fe6492eb0885e7d5c59b76b41fd67bcfa6e3cf5807421",
+          "bytes": 5386
         },
         {
           "path": "skills/salesforce/salesforce-soql-explorer-skill/references/trigger-catalog.md",
@@ -26953,12 +26953,12 @@
     {
       "id": "salesforce-validation-rule-writer-skill",
       "path": "skills/salesforce/salesforce-validation-rule-writer-skill",
-      "aggregate_sha256": "e4a43f63ed48fbac79868ea407a52a638f0d928c2f57fba18198e2339d06ba08",
+      "aggregate_sha256": "0d8abf56becdc085c62c2b1354d3e0980c1cefc2ad29e982b5af9b9b06da7283",
       "files": [
         {
           "path": "skills/salesforce/salesforce-validation-rule-writer-skill/SKILL.md",
-          "sha256": "88df910e200e84c736bd33840b8595c5412d39f03c43c3425043bb9596cdcfc2",
-          "bytes": 3782
+          "sha256": "c2f801ac4f0ef8dcb97b64254c076e6a152d9a5ceefac3d132ea06028a574141",
+          "bytes": 3829
         },
         {
           "path": "skills/salesforce/salesforce-validation-rule-writer-skill/metadata.json",
@@ -26982,8 +26982,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-validation-rule-writer-skill/references/safety-rules.md",
-          "sha256": "7f6708aadf3391540eead6e5de28cca9b40bec5fe04fa517a2be50d321faff69",
-          "bytes": 2568
+          "sha256": "46be67bcf1cb81d864c5a33abbd8b683360280498f3c124048e2eab9d19a0360",
+          "bytes": 2615
         },
         {
           "path": "skills/salesforce/salesforce-validation-rule-writer-skill/references/trigger-catalog.md",
@@ -27005,12 +27005,12 @@
     {
       "id": "salesforce-zero-trust-maturity-skill",
       "path": "skills/salesforce/salesforce-zero-trust-maturity-skill",
-      "aggregate_sha256": "ba8b7dab6d9937f92e205a2da024a6d71426b1438355ae40b144c0f6d0015fe5",
+      "aggregate_sha256": "e5fea0d72b9317235c0327b1a22e44a342b480969c0d674b1834a03f98488c1f",
       "files": [
         {
           "path": "skills/salesforce/salesforce-zero-trust-maturity-skill/SKILL.md",
-          "sha256": "9886faf63877bb83a7118d920431d9144039e136ac2540e3e07910ebc669ab66",
-          "bytes": 4540
+          "sha256": "b749aa4f3601303b210c6e9ed1cc18dc4473857b9fa4f766ce919a69f1ad5083",
+          "bytes": 4587
         },
         {
           "path": "skills/salesforce/salesforce-zero-trust-maturity-skill/metadata.json",
@@ -27039,8 +27039,8 @@
         },
         {
           "path": "skills/salesforce/salesforce-zero-trust-maturity-skill/references/safety-rules.md",
-          "sha256": "5ebe89df92aba148144ea424f23482b90f75b20435e1b2676dbdec4ecd476407",
-          "bytes": 1557
+          "sha256": "fc38054926c486a84b254721197fcdf21c0afac3d88d907889b937fde3881579",
+          "bytes": 1604
         },
         {
           "path": "skills/salesforce/salesforce-zero-trust-maturity-skill/references/workflow.md",
@@ -27171,12 +27171,12 @@
     {
       "id": "sap-ai-governance-security-architecture-protocol",
       "path": "skills/sap/sap-ai-governance-security-architecture-protocol",
-      "aggregate_sha256": "343754d20cb62d767b171c032d5f5699060779fbd0c2be559f1d846aa00c3b35",
+      "aggregate_sha256": "adc237ca4b2afbc9f0131299fdde2fe598b998b0e8cf5d3048a927f065ee11f1",
       "files": [
         {
           "path": "skills/sap/sap-ai-governance-security-architecture-protocol/SKILL.md",
-          "sha256": "071cc1c451f501bcfe56b737576cc9234602712f25a92d6aa872dbaf1ca32c20",
-          "bytes": 5177
+          "sha256": "0f9528dc3a0ec9fd88c0800d553631070427e710b1b917137ec55b38c935be29",
+          "bytes": 5224
         },
         {
           "path": "skills/sap/sap-ai-governance-security-architecture-protocol/agents/openai.yaml",
@@ -27230,8 +27230,8 @@
         },
         {
           "path": "skills/sap/sap-ai-governance-security-architecture-protocol/references/safety-rules.md",
-          "sha256": "81405d802deff53827e9e3333d50221f402098809fc3616aea15e161805c4e67",
-          "bytes": 2227
+          "sha256": "39aefcc6b2ee511c18ba396b8c6757eeaffe4e94cd9f0da4afa953e338fccf88",
+          "bytes": 2274
         },
         {
           "path": "skills/sap/sap-ai-governance-security-architecture-protocol/references/trigger-catalog.md",
@@ -27714,12 +27714,12 @@
     {
       "id": "sap-data-privacy-analytics-ai-protocol",
       "path": "skills/sap/sap-data-privacy-analytics-ai-protocol",
-      "aggregate_sha256": "96718c7992915c0859090164f9c1f37b543e915fea3524ee3dec19c198aba4b7",
+      "aggregate_sha256": "e85c9766ac44850b7aad64188c853ce0bd1554c0eff11f2a517e5017927dcde0",
       "files": [
         {
           "path": "skills/sap/sap-data-privacy-analytics-ai-protocol/SKILL.md",
-          "sha256": "1a756ef2f2dd37065c0f9024c721a8dfbd50ce6c31e38461871348325c722ad5",
-          "bytes": 5500
+          "sha256": "333be36390c7690ea21f7be458829a13a809a9d27597e8cf6b221a7b23b3bc2b",
+          "bytes": 5547
         },
         {
           "path": "skills/sap/sap-data-privacy-analytics-ai-protocol/agents/openai.yaml",
@@ -27773,8 +27773,8 @@
         },
         {
           "path": "skills/sap/sap-data-privacy-analytics-ai-protocol/references/safety-rules.md",
-          "sha256": "30b3393f8e906f33903ed39b70f2887ec1beeb8b8769dd5fac5e07d5182e5df0",
-          "bytes": 3255
+          "sha256": "f626527db0caa5225eaa3f367d403d625e71fce2cdcd9714c1ad34d0350be7b4",
+          "bytes": 3302
         },
         {
           "path": "skills/sap/sap-data-privacy-analytics-ai-protocol/references/trigger-catalog.md",
@@ -28411,12 +28411,12 @@
     {
       "id": "sap-integration-platform-businessops-protocol",
       "path": "skills/sap/sap-integration-platform-businessops-protocol",
-      "aggregate_sha256": "61b3bff00f8d0f03d27f7b2d81e06f8b65d80942bb4d0df811722781560dcc11",
+      "aggregate_sha256": "9e91603e4140efc6fcff3ecf2e337be35225ad2039ee856765b7624f7d87e307",
       "files": [
         {
           "path": "skills/sap/sap-integration-platform-businessops-protocol/SKILL.md",
-          "sha256": "5889467ba85dc8f8ef41572f56b89238fe056b45c59204ec645128bb7fe39758",
-          "bytes": 4976
+          "sha256": "5cb999027ed6e46752225c8f0c14a2532dfd259725ecf10f5523e9be8281c7c6",
+          "bytes": 5023
         },
         {
           "path": "skills/sap/sap-integration-platform-businessops-protocol/agents/openai.yaml",
@@ -28470,8 +28470,8 @@
         },
         {
           "path": "skills/sap/sap-integration-platform-businessops-protocol/references/safety-rules.md",
-          "sha256": "0083cb0bbe81db7f761587fc503ac510b53a961cfea63f9e1fd7ce491ac5cee0",
-          "bytes": 2126
+          "sha256": "06f227f2c7b6672bfe72e5e8499f26873de4d8892e85febd97e4a039e66a6874",
+          "bytes": 2173
         },
         {
           "path": "skills/sap/sap-integration-platform-businessops-protocol/references/trigger-catalog.md",
@@ -30806,12 +30806,12 @@
     {
       "id": "snowflake-live-rbac-grant-guard-at-azure",
       "path": "skills/snowflake/snowflake-live-rbac-grant-guard-at-azure",
-      "aggregate_sha256": "cf8b5a17e6fde3d47febea23460b6442392aaf7d5b62ec051f3f14fe667bf425",
+      "aggregate_sha256": "b76440455f95b4d0914a96a02e5302d7aa68db03e076b957c0d6ae8a274c2295",
       "files": [
         {
           "path": "skills/snowflake/snowflake-live-rbac-grant-guard-at-azure/SKILL.md",
-          "sha256": "ccb8f625d7e3552d3f8914bb4b15d9e94d5a4444079027f0a959dd5f76aa75f0",
-          "bytes": 4265
+          "sha256": "d886bde5a1bb066e853dfc636e48b29d417b9cde0266c799f7533f885ec05f18",
+          "bytes": 4299
         },
         {
           "path": "skills/snowflake/snowflake-live-rbac-grant-guard-at-azure/metadata.json",
@@ -30825,8 +30825,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-live-rbac-grant-guard-at-azure/references/safety-rules.md",
-          "sha256": "144eebd51a75882c6e3473ff1085c101a591a56a0da1cf6c9024ba492627f588",
-          "bytes": 3815
+          "sha256": "d945747259a91ccbc13478e0cdf1b933bd322a3f7409dc5c716782523555f43c",
+          "bytes": 3829
         }
       ]
     },

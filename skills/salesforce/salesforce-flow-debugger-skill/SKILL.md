@@ -50,7 +50,7 @@ a Flow failed or is not working**:
 - Least privilege: scopes `api` and `refresh_token` only; never `ModifyAllData`, `ViewAllData`, `ViewEncryptedData`, `ModifyMetadata` or `AuthorApex`.
 - Production T1 needs explicit user confirmation and production safety review; refuse DML fixes (route to `salesforce-live-guard-agent`) and refuse requests to skip redaction.
 - Always redact record IDs, user IDs, org IDs, instance URLs and PII variable values; never include OAuth tokens or session IDs; log each redaction in `redaction_log`.
-- Full contract, refusal triggers, redaction rules, stop conditions and security notes: [Safety Rules](references/safety-rules.md) — Load when: always before acting on a finding.
+- Full contract, refusal triggers, redaction rules, stop conditions and security notes: [Safety Rules](references/safety-rules.md) — Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 
 ## Reference File Index
 

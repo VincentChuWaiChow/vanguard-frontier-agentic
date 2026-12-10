@@ -52,6 +52,6 @@ access live orgs, or authorize production changes.
 
 - [Minimum payload and workflow](references/workflow.md) - Load when: running an assessment.
 - [Output format and handoff](references/response-contract.md) - Load when: producing the assessment or handing off.
-- [Safety rules](references/safety-rules.md) - Load when: always before acting on a finding.
+- [Safety rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Release checklist](references/release-checklist.md), [rollback strategy](references/rollback-strategy.md) and [test coverage strategy](references/test-coverage-strategy.md) - Load when: judging a specific finding.
 

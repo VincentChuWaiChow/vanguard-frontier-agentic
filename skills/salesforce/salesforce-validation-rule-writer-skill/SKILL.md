@@ -64,4 +64,4 @@ Delegate review, deployment, bulk enable/disable and existing-rule lookups per t
 | [Trigger catalog](references/trigger-catalog.md) | Delegation routing and full ownership examples |
 | [Workflow detail](references/workflow.md) | Required context and the full step procedure |
 | [Response contract](references/response-contract.md) | Scoring rubric, output format, handoff rules |
-| [Safety rules](references/safety-rules.md) | Load always before acting on a finding |
+| [Safety rules](references/safety-rules.md) | Load always, before any workflow step runs (live call, retrieval, mutation or review) |

@@ -52,6 +52,6 @@ not access live orgs, request credentials, or authorize changes.
 
 - [Minimum payload and workflow](references/workflow.md) - Load when: running an assessment.
 - [Output format and handoff](references/response-contract.md) - Load when: producing the report or handing off.
-- [Safety rules](references/safety-rules.md) - Load when: always before acting on a finding.
+- [Safety rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Assessment rubric](references/assessment-rubric.md), [risk register template](references/risk-register-template.md) and [tech debt indicators](references/tech-debt-indicators.md) - Load when: scoring or recording a finding.
 

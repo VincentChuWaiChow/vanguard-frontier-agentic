@@ -49,6 +49,6 @@ This skill evaluates Salesforce deployment zero-trust readiness using NIST SP 80
 
 - [Minimum payload and workflow](references/workflow.md) - Load when: running an assessment.
 - [Output format and handoff](references/response-contract.md) - Load when: producing the findings or handing off.
-- [Safety rules](references/safety-rules.md) - Load when: always before acting on a finding.
+- [Safety rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Continuous verification patterns](references/continuous-verification-patterns.md), [maturity scoring rubric](references/maturity-scoring-rubric.md) and [NIST ZTA pillars](references/nist-zta-pillars.md) - Load when: scoring a pillar.
 

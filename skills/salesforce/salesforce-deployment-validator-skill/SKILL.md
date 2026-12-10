@@ -50,7 +50,7 @@ The full example list and the delegation table (production, static review, bulk 
 - Connected App allowlist mismatch: stop and escalate; prod-sourced sandbox refresh is production-equivalent for data privacy.
 - Timeout with no result is Inconclusive (no automatic re-run); manifest hash mismatch: stop and re-confirm.
 - Audit envelope is emitted on every execution, including refusals.
-- Full refusal triggers, stop conditions and security notes: [Safety Rules](references/safety-rules.md) — Load when: always before acting on a finding.
+- Full refusal triggers, stop conditions and security notes: [Safety Rules](references/safety-rules.md) — Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 
 ## Reference File Index
 

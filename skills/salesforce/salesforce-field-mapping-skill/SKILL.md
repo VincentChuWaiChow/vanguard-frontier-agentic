@@ -45,7 +45,7 @@ validate a field mapping** for a data import:
 - Refuse and route live migration to `salesforce-bulk-data-ops-skill`; hard-deletes are T3 prohibited (route to `salesforce-live-guard-agent`).
 - Stop if required fields are entirely missing, every column maps to one field, or the object or column list is not provided after clarification.
 - Flag that upsert external ID fields need "External ID" checked in Setup.
-- Full contract, refusal triggers, redaction rules, stop conditions and security notes: [Safety Rules](references/safety-rules.md) — Load when: always before acting on a finding.
+- Full contract, refusal triggers, redaction rules, stop conditions and security notes: [Safety Rules](references/safety-rules.md) — Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 
 ## Reference File Index
 

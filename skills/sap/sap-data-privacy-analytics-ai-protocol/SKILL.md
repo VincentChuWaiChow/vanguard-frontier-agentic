@@ -56,7 +56,7 @@ This protocol and all participating agents must refuse the following requests:
 Load only when needed:
 
 - [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.
-- [Safety rules](references/safety-rules.md) — Load when always before acting on a finding (full redaction policy and irreversible-action list).
+- [Safety rules](references/safety-rules.md) — Load when always, before any workflow step runs (live call, retrieval, mutation or review) (full redaction policy and irreversible-action list).
 - [Participating agents](references/protocol-roles.md) — Load when deciding which advisory roles to activate.
 - [Required evidence](references/required-evidence.md) — Load when checking that the activating party has supplied enough evidence.
 - [Decision rights, escalation owners and approval requirements](references/decision-rights.md) — Load when naming approvers, escalation owners or approval forms.

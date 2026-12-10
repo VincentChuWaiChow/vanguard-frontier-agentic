@@ -60,4 +60,4 @@ Delegate metadata review, schema, DML, bulk exports and change proposals per the
 | [Trigger catalog](references/trigger-catalog.md) | Delegation routing and full ownership examples |
 | [Workflow detail](references/workflow.md) | Running any query step |
 | [Response contract](references/response-contract.md) | Scoring, audit envelope, output format, handoff |
-| [Safety rules](references/safety-rules.md) | Load always before acting on a finding |
+| [Safety rules](references/safety-rules.md) | Load always, before any workflow step runs (live call, retrieval, mutation or review) |

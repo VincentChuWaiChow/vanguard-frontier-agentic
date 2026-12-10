@@ -1,6 +1,6 @@
 # Safety rules — SAP AI Governance / Security / Architecture Protocol
 
-Load when: always before acting on a finding.
+Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 
 ## Redaction policy
 

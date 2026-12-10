@@ -1,6 +1,6 @@
 # Safety rules
 
-Load when: always before acting on a finding or executing any grant or revoke.
+Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 
 ## Live-guard gate
 

@@ -1,6 +1,6 @@
 # Safety Rules
 
-Load when: always before acting on a finding.
+Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 
 ## Privilege / data handling rules
 - This review may surface findings that have regulatory notification implications.

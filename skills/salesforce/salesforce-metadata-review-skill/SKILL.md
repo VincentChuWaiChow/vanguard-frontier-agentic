@@ -52,6 +52,6 @@ orgs and does not authorize changes.
 
 - [Minimum payload and workflow](references/workflow.md) - Load when: running a review.
 - [Output format and handoff](references/response-contract.md) - Load when: producing the report or handing off.
-- [Safety rules](references/safety-rules.md) - Load when: always before acting on a finding.
+- [Safety rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Deprecated metadata](references/deprecated-metadata.md), [field hygiene](references/field-hygiene-rules.md) and [object design patterns](references/object-design-patterns.md) - Load when: judging a specific finding.
 
