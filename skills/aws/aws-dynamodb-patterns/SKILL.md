@@ -62,3 +62,4 @@ Load these only when needed:
 - [Official sources](references/official-sources.md) — evidence ledger, evidence index and primary AWS pages.
 - [Safety checklist](references/safety-checklist.md) — before any live read or proposed change.
 - Selective routes: [Data types and vectors](references/data-types-and-vectors.md) for native vector schemas; [Streams and DAX](references/streams-and-dax.md) for stream consumers or DAX cache.
+- Broad design/validation sequence: [Workflow](references/workflow.md); embedding CLI examples: [Embedding CLI](references/commands/embedding.md).

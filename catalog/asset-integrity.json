@@ -37489,7 +37489,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "13020c6588b1cb98aca99d52bc10b218a922a0c33975035967fc70d0e6783845",
+      "aggregate_sha256": "3483f681444ff4548353a1f9f414bd46661194c8ee3bcea84159af75539667d2",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37548,8 +37548,8 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "99e1ab104e9416833899d3492e1742b217366f653b0d1b409a19b5c9898898e7",
-          "bytes": 1251212
+          "sha256": "03e48e752cde13669396c553c8ba905e1ab82a659e8d7577b486aa4b034eb699",
+          "bytes": 1436934
         },
         {
           "path": "catalog/skills.json",
@@ -37565,7 +37565,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "0289dc46914418d5c6599256022e801e06f651bffb9ea4e92d02d02765bfa41d",
+      "aggregate_sha256": "96e07bf965f5607a10750c9b6acdd240f27c27fba1d4c6135e83a3fd40563a0a",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37714,8 +37714,8 @@
         },
         {
           "path": "scripts/gen_databricks_agents.py",
-          "sha256": "84cca77bcb2627631ffab96909a04eda6c5bcfae08efe1c2acb25d12cbbab3f2",
-          "bytes": 30130
+          "sha256": "612e7235d3a8639c6545a5adf1fc5980973a9abeb091782dfe482dcf72022eb9",
+          "bytes": 35322
         },
         {
           "path": "scripts/gen_kotlin_agents.py",
@@ -37729,8 +37729,8 @@
         },
         {
           "path": "scripts/gen_netsuite_agents.py",
-          "sha256": "3da5e6f6de46c58687994a80dc3176071fb77fef828e0a974ddb77f4ce6c5fe9",
-          "bytes": 24295
+          "sha256": "09df388b898215c3223df044c82c5aec51f59f9c123bc5ed9e3b0f827a6f6af5",
+          "bytes": 25800
         },
         {
           "path": "scripts/gen_oci_live_guards.py",
@@ -37769,13 +37769,13 @@
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
-          "sha256": "70a5d5daf12e46799fd2366d798dee2218e225e28545922b0c38b80935bdd428",
-          "bytes": 46223
+          "sha256": "06414c681114ae85b9c70ca98668d80443e12c4573179bc9694e86e8c7cf6e8c",
+          "bytes": 53162
         },
         {
           "path": "scripts/gen_terraform_agents.py",
-          "sha256": "e473668afbb921797e7dfdd4a8f85af1f10a4beb8ec0020eb57772abc57709a7",
-          "bytes": 27955
+          "sha256": "c4a405e149427bb9da46b6b8c27436ad21c3b18b3a15deb240cd659c0f548d0d",
+          "bytes": 30719
         },
         {
           "path": "scripts/gen_typescript_agents.py",
@@ -38947,7 +38947,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "d15ba6901dafa645bc3c5aad00e2e7e3f1c848e1bf017bf6202f0649081fd8e3",
+      "aggregate_sha256": "6e76c0d0a7d37c20e5f5ddaeaf2566a2e6064279acc5d994058e411bf4cb6c84",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -45296,8 +45296,8 @@
         },
         {
           "path": "tests/fixtures/harness-rules-baseline.json",
-          "sha256": "8eb6382a66575e35b4aadccd4b9f74204e02898d0dfe5e8c543ce182f274803c",
-          "bytes": 36918
+          "sha256": "b047f60bf28e1d65c39d780ed9cae97ac3496fc2afb97a10d372d82a65280a02",
+          "bytes": 15357
         },
         {
           "path": "tests/fixtures/hetzner-maestro-routing/expected/001-happy-capacity-planner.json",
@@ -54099,5 +54099,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "1767a902a0bb06cd5ee959029a8cbf7fba35ff7c6394d1fa951e3c9d244e4f11"
+  "aggregate_sha256": "145f95bea10613140ffd9653afb34735069eca28ee7bc3b68dd30f75df711be6"
 }
