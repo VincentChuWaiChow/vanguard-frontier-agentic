@@ -328,6 +328,8 @@ produce an explicit `PLAN_LIMIT`/`PROTOCOL_LIMIT` error, never truncation-as-suc
 A plan binds each existing destination directory once, in one table, rather than
 once per file, so a full-install refresh plan fits the bound; each file and table
 entry still carries the absolute destination root, so a long root reaches it sooner.
+Before each file write, apply re-checks every bound directory and every directory it
+has created, so its time grows with files times directories.
 
 Protocol stdout is not lossy display text. The engine incrementally parses bounded
 raw records before display dropping, control sanitization or redaction can alter
@@ -354,11 +356,13 @@ develop's flags, output lines, refusal texts and file modes, except as follows.
 Selection is stricter: `--agents` needs non-empty, unique ids, and only one
 selector form (`--agents`, `--role [--provider]`, `--provider [--all]` or `--all`)
 is accepted, because develop installs the first copy of a duplicate id before
-refusing the second, and silently drops a selector given beside another
-(`--agents` beside `--role`, `--provider` or `--all`, and `--all` beside `--role`);
-an empty `--role` counts as given (an unknown role, or ambiguous beside `--agents`
-or `--all`) where develop ignored it. Every check runs while planning, before the
-first write, and `--dry-run` runs the same checks, so a refused export writes
+refusing the second, silently drops a selector given beside another (`--agents`
+beside `--role`, `--provider` or `--all`, and `--all` beside `--role --provider`),
+and given `--role` with `--all` exports the role's agents with every skill in the
+catalog, which no accepted form selects; an empty `--role` counts as given (an
+unknown role, or ambiguous beside `--agents` or `--all`) where develop ignored
+it. Every check runs while planning, before the first write, and `--dry-run`
+runs the same checks, so a refused export writes
 nothing where develop could install an agent before refusing its skill tree;
 checks develop lacks refuse the same way: malformed or duplicate metadata,
 non-regular source files (a FIFO as a harness source, which develop waited on
@@ -387,8 +391,14 @@ develop's `--dry-run`, which never looked at the root, exited 0 for each of them
 A link whose target's name is not valid UTF-8 (Linux allows one), or that leads
 to a directory whose full path is longer than the system allows, is refused in
 one line, because the exporter cannot spell that path, where develop wrote
-through it. A directory or FIFO at a file destination is refused as a
-non-regular file, where develop, given `--force`, failed with a raw `EISDIR` or
+through it. The working directory, which is the default root and which the
+outside-root warning compares with, is resolved the same way. Started in a
+directory whose name is not valid UTF-8, the exporter lists, and exports to
+another `--repo`, as develop did; as the default root that directory reads
+back with U+FFFD in its name, so it is refused in that line where a link of
+that spelling leads to it (develop wrote through the link), and otherwise names
+a new sibling directory, as it did for develop. A directory or FIFO at a file
+destination is refused as a non-regular file, where develop, given `--force`, failed with a raw `EISDIR` or
 waited forever on the FIFO. Planning
 reads every existing destination to bind its content, so one the runner cannot
 read fails with a raw `EACCES` where develop listed it among the collisions

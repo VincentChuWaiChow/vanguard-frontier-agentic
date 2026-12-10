@@ -1138,6 +1138,12 @@ test("a refresh plan binds each existing destination directory once, sorted and 
 test("re-signed plans with a malformed directory table fail shape validation before effects", (t) => {
   const contract = contracts.find((item) => item.name === "codex");
   const middle = (p) => p.destination.directories.findIndex((entry) => entry.path === path.join(p.destination.root, ".codex"));
+  // Add an entry beside a bound directory, with that directory's identity, in table order.
+  const addBeside = (p, bound, name) => {
+    const entry = p.destination.directories.find((item) => item.path === bound);
+    p.destination.directories.push({ path: path.join(bound, name), identity: structuredClone(entry.identity) });
+    p.destination.directories.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  };
   for (const [name, mutate] of [
     ["absent", (p) => { delete p.destination.directories; }],
     ["not an array", (p) => { p.destination.directories = null; }],
@@ -1154,6 +1160,11 @@ test("re-signed plans with a malformed directory table fail shape validation bef
       p.destination.directories.push({ path: env.source, identity: { device: String(BigInt.asUintN(64, stat.dev)), inode: String(BigInt.asUintN(64, stat.ino)), type: "directory", mode: Number(stat.mode & 0o7777n) } });
       p.destination.directories.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
     }],
+    // An entry is a destination's parent or a whole-component ancestor of one. "<target>/.cod"
+    // spells the start of "<target>/.codex" but is no ancestor of it, and "<root>/aside" sorts
+    // before every destination parent below "<root>/consumer Ω" but is an ancestor of none.
+    ["string prefix of a parent", (p) => { addBeside(p, p.destination.root, ".cod"); }],
+    ["unrelated directory before every parent", (p, env) => { addBeside(p, env.root, "aside"); }],
     ["file identity", (p) => { p.destination.directories[middle(p)].identity.type = "file"; }],
     ["parent_chain re-added", (p) => { p.files[0].destination.parent_chain = p.destination.directories.filter((entry) => p.files[0].destination.path.startsWith(entry.path)); }],
     ["extra entry field", (p) => { p.destination.directories[middle(p)].note = "extra"; }],
@@ -1190,6 +1201,22 @@ test("a re-signed destination path 20,000 levels deep is refused before effects 
   const result = rejectedWithoutEffects(env, undefined, { env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" } });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /^\[vfa\] PLAN_STALE: /);
+});
+
+test("a re-signed root 20,000 levels deep is refused before effects without exhausting the heap", (t) => {
+  const contract = contracts.find((item) => item.name === "codex");
+  const env = setup(t);
+  const plan = env.preview(contract.args);
+  assert.equal(plan.confirmable, true);
+  // The re-plan builds every destination below the requested root and binds its existing
+  // ancestors, stopping at the first missing one. Building each ancestor's string before
+  // that stop, as a full list of a destination's ancestors does, needs gigabytes here.
+  plan.destination.requested = path.join(env.consumer, "a/".repeat(20000) + "x");
+  fs.writeFileSync(env.planFile, JSON.stringify(resign(plan)));
+  const result = rejectedWithoutEffects(env, undefined, { env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" } });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /^\[vfa\] PLAN_STALE: /);
+  assert.deepEqual(fs.readdirSync(env.consumer), [], "nothing created below the requested root's existing prefix");
 });
 
 test("the directory table inspects each destination ancestor once however many files share it", (t) => {

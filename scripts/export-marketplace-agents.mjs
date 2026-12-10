@@ -124,6 +124,16 @@ function destinationRefusals(targetRoot, kind, skillDir = null) {
 // result: no link remains in it by construction, so one inserted since is still refused,
 // and below the root every link is refused as before. The approved plan's directory is
 // resolved the same way, with its own label (readApprovedPlan).
+//
+// On Linux and macOS the C library's realpath (fs.realpathSync.native) follows the links
+// in the kernel's order, so a target that climbs with ".." out of another link climbs from
+// where that link led. fs.realpathSync applies ".." to the text and names another directory,
+// or none, and it never returns where a link's target reads back as its own spelling (a
+// name that is not valid UTF-8, whose U+FFFD spelling is a link to it). Windows keeps
+// fs.realpathSync, unchanged. The root, the plan's directory and the working directory the
+// outside-root warning compares with are all resolved with it.
+const kernelRealpath = process.platform === "win32" ? fs.realpathSync : fs.realpathSync.native;
+
 function resolveDestinationRoot(requested, label = "use destination root") {
   const absolute = path.resolve(requested);
   const { root } = path.parse(absolute);
@@ -150,18 +160,14 @@ function resolveDestinationRoot(requested, label = "use destination root") {
     if (detail) throw new Error(`Refusing to ${label}: '${prefix}' ${detail}. Remove or fix the symlink and retry.`);
     throw error;
   }
-  // On Linux and macOS the C library's realpath (fs.realpathSync.native) follows the links
-  // in the kernel's order, so a target that climbs with ".." out of another link climbs from
-  // where that link led; fs.realpathSync applies ".." to the text and names another
-  // directory, or none. Windows keeps fs.realpathSync, unchanged. Either result is decoded
-  // as UTF-8, so a name that is not valid UTF-8 (Linux allows one) comes back with U+FFFD in
-  // place of its bytes: a spelling that names nothing, or names another directory. Use the
-  // result only when it is the directory the kernel reached.
-  const realpath = process.platform === "win32" ? fs.realpathSync : fs.realpathSync.native;
+  // kernelRealpath's result is decoded as UTF-8, so a name that is not valid UTF-8 (Linux
+  // allows one) comes back with U+FFFD in place of its bytes: a spelling that names nothing,
+  // or names another directory. Use the result only when it is the directory the kernel
+  // reached.
   let resolved = null;
   let named = null;
   try {
-    resolved = realpath(prefix);
+    resolved = kernelRealpath(prefix);
     named = fs.lstatSync(resolved, { bigint: true });
   } catch (error) {
     // The kernel reaches the directory one link at a time, but its full path is longer than
@@ -1406,12 +1412,20 @@ function directoryIdentity(stat) {
   return stableDirectoryIdentity(identity(stat));
 }
 
-function parentPaths(file) {
+// A destination's ancestors, from the filesystem root down. Each is built only when the
+// caller takes it, so a caller that stops at the first missing component never builds the
+// rest: a string per level for every level would be quadratic in the depth of a re-signed
+// root, enough to exhaust the heap in the re-plan before its comparison refuses the plan.
+function* parentPaths(file) {
   const parent = path.dirname(path.resolve(file));
   const root = path.parse(parent).root;
-  const paths = [root];
-  for (const part of parent.slice(root.length).split(path.sep).filter(Boolean)) paths.push(path.join(paths.at(-1), part));
-  return paths;
+  let current = root;
+  yield current;
+  for (const part of parent.slice(root.length).split(path.sep)) {
+    if (part === "") continue;
+    current = path.join(current, part);
+    yield current;
+  }
 }
 
 const MISSING_DIRECTORY = "missing";
@@ -1879,7 +1893,7 @@ async function main() {
   try { args.root = resolveDestinationRoot(args.repo); } catch { args.root = null; }
   const root = args.root ?? args.repo;
   let cwd = process.cwd();
-  try { cwd = fs.realpathSync(cwd); } catch { /* compare with the working directory as reported */ }
+  try { cwd = kernelRealpath(cwd); } catch { /* compare with the working directory as reported */ }
   const cwdWithSep = cwd.endsWith(path.sep) ? cwd : cwd + path.sep;
   if (root !== cwd && !root.startsWith(cwdWithSep)) {
     writeStderr(

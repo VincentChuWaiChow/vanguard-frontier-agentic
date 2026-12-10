@@ -1184,6 +1184,43 @@ test("a link whose target's name is not valid UTF-8 is refused instead of being 
   }
 });
 
+test("run from a directory whose name is not valid UTF-8, the exporter lists and refuses that directory as the default root in one line", (t) => {
+  if (process.platform !== "linux") return t.skip("only Linux filesystems here hold a name that is not valid UTF-8");
+  const env = setup(t);
+  // "caf" and 0xe9, and a link at its U+FFFD spelling that leads back to it. The working
+  // directory reads back as that spelling: fs.realpathSync follows the link to the same
+  // text forever, so a run that resolved it that way printed nothing and never exited.
+  // Develop used the working directory as reported and listed the catalog.
+  const name = Buffer.from([0x63, 0x61, 0x66, 0xe9]);
+  const real = Buffer.concat([Buffer.from(env.root + path.sep), name]);
+  try { fs.mkdirSync(real); } catch (error) {
+    if (error.code === "EILSEQ" || error.code === "EINVAL") return t.skip("this filesystem refuses a name that is not valid UTF-8");
+    throw error;
+  }
+  const lossy = path.join(env.root, "caf�");
+  fs.symlinkSync(name, lossy, "dir");
+  // Starting the exporter in the link puts its working directory in the real directory.
+  const run = (args, cwd = lossy) => {
+    const result = spawnSync(process.execPath, [env.script, ...args], { cwd, encoding: "utf8", timeout: 30000 });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null, `${args.join(" ")}: did not exit`);
+    return result;
+  };
+  const listed = run(["--list"]);
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.equal(listed.stderr, "");
+  assert.equal(listed.stdout, run(["--list"], env.root).stdout, "the same list as from an ordinary directory");
+  const refusal = `Refusing to use destination root: '${lossy}' leads to a directory whose path cannot be spelled as UTF-8 text, ` +
+    "or it changed while it was resolved. Rename that directory or retry.\n";
+  for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+    const result = run(["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills", ...mode]);
+    assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "", `${mode}`);
+    assert.equal(result.stderr, refusal, `${mode}`);
+    assert.deepEqual(fs.readdirSync(real), [], `${mode}: nothing written`);
+  }
+});
+
 test("stderr shows control and bidirectional characters in a resolved path or an argument as \\u escapes", (t) => {
   if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links and control characters in names");
   const env = setup(t);
