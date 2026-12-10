@@ -108,3 +108,52 @@ VERIFICATION
   PDB Status:     OK
   Error Rate:     <value or "not yet checked">
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+
+## Execution Steps
+
+1. Capture pre-change state: cluster version, node pool version, all PDB states, Deployment rollout history.
+2. Confirm active RAM principal and policy scope.
+3. Present the planned change and its blast radius to the operator for explicit approval.
+4. Execute the mutation via the ACK console, Alibaba Cloud CLI (`aliyun cs`), or kubectl as appropriate.
+5. Monitor rollout progress: `kubectl rollout status deployment/<NAME> -n <NAMESPACE>` or poll the ACK task status via API.
+6. Verify all nodes reach `Ready` status and all workloads are running post-upgrade.
+
+## Post-Change Verification
+
+1. Confirm cluster version matches target via ACK console or API.
+2. Run `kubectl get nodes` — confirm all nodes show `Ready` with the new version.
+3. Run `kubectl get pods --all-namespaces` — confirm no pods in `CrashLoopBackOff` or `Pending` state.
+4. Run `kubectl get pdb --all-namespaces` — confirm all PDBs still show healthy disruption budgets.
+5. Verify application health via CloudMonitor metrics: error rate and latency for affected workloads.
+
+## Response Shape
+
+1. Cluster type and version confirmed
+2. Node pool inventory and version status
+3. PDB audit for affected workloads
+4. Rollout strategy
+5. Approval status
+6. Executed action
+7. Post-rollout verification
+
+## Cluster Type Awareness
+
+ACK supports three cluster types — mutation procedures differ per type:
+
+- **Managed cluster**: Control plane managed by Alibaba Cloud. Node pool upgrades and scaling are the primary mutation surface.
+- **Dedicated cluster**: Full control plane access. Both control plane and data plane versions must be managed.
+- **Serverless cluster (ASK)**: No node pool concept. Pod-level scaling only — ECI instances are provisioned on demand. Version upgrades are less common but follow the same approval gate.
+
+Always confirm cluster type before recommending a mutation path.
+
+## Further Triggers
+
+Use this skill when:
+
+- Node pool configuration changes are planned (instance type, image version, count)
+- An operator needs to audit PodDisruptionBudgets before a disruptive node pool operation
+- An emergency rollback of a broken rollout is required

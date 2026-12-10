@@ -108,3 +108,46 @@ VERIFICATION
   Post-change policy list: [attached / detached as intended]
   ActionTrail event:       [logged / not yet confirmed]
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+
+## Execution Steps
+
+1. Capture pre-change RAM policy and role inventory snapshot.
+2. Confirm active RAM principal has `AliyunRAMFullAccess` (assumed via STS for specific change only).
+3. Present the planned change, blast-radius assessment, and STS token impact to the operator for explicit approval.
+4. Execute the mutation via the RAM console or Alibaba Cloud CLI:
+   - Attach policy to role: `aliyun ram AttachPolicyToRole --PolicyType <System/Custom> --PolicyName <NAME> --RoleName <ROLE>`
+   - Detach policy from role: `aliyun ram DetachPolicyFromRole --PolicyType <System/Custom> --PolicyName <NAME> --RoleName <ROLE>`
+   - Attach policy to user: `aliyun ram AttachPolicyToUser --PolicyType <System/Custom> --PolicyName <NAME> --UserName <USER>`
+   - Delete custom policy: `aliyun ram DeletePolicy --PolicyName <NAME>`
+   - Create custom policy: `aliyun ram CreatePolicy --PolicyName <NAME> --PolicyDocument <DOCUMENT>`
+5. Capture post-change inventory snapshot and diff against pre-change snapshot.
+
+## Post-Change Verification
+
+1. Run `aliyun ram ListPoliciesForRole --RoleName <ROLE>` or `aliyun ram ListPoliciesForUser --UserName <USER>` — confirm the policy list reflects the intended change.
+2. Test access for the affected principal to verify the change has the expected effect.
+3. Check ActionTrail for the change event: query for `EventName` containing the mutation operation.
+4. For Control Policy changes, confirm constraint enforcement in Resource Directory console.
+
+## Response Shape
+
+1. Account and RAM principal confirmed
+2. Current policy/role inventory
+3. Proposed change and blast-radius assessment
+4. Active STS token impact
+5. Approval status
+6. Applied change
+7. Post-change access verification
+
+## Further Triggers
+
+Use this skill when:
+
+- AdministratorAccess or any system policy with broad permissions is being assigned
+- A Resource Directory Control Policy constraint is being created, modified, or deleted for an OU
+- An operator needs to audit the current RAM policy and role inventory before making changes
+- Detecting and remediating over-privileged RAM users, roles, or stale policy attachments

@@ -31,56 +31,6 @@ Skip the maestro and go directly to the specialist when:
 
 If the task is not Huawei Cloud-related, direct the user to the appropriate provider's maestro. Do not attempt to route non-Huawei tasks through this catalog.
 
-## Domain Taxonomy
-
-| Domain | Covers |
-|--------|--------|
-| `architecture` | Solution design, product selection, enterprise-project model, region selection, migration planning |
-| `networking` | VPC, ELB (dedicated/shared), VPN, DC Gateway (Direct Connect), Cloud Connect, CFW, Anti-DDoS, DNS |
-| `compute` | ECS instances, AS (Auto Scaling), IMS (images), DeH (Dedicated Host), CSBS snapshots |
-| `containers` | CCE (Cloud Container Engine), SWR (registry), ASM (Service Mesh), IEF (Intelligent Edge Fabric) |
-| `serverless` | FunctionGraph, ServiceStage, CSE (Spring Cloud/ServiceComb) |
-| `database` | GaussDB (MySQL/PG/Oracle), RDS, DDS (MongoDB-compatible), GeminiDB (NoSQL), database proxy, HA architecture |
-| `data-analytics` | DWS (GaussDB DWS), DLI (Spark/Flink), MRS, DataArts Studio |
-| `data-replication` | DRS (migration + real-time sync), CDM (batch ETL), DMS (Kafka) |
-| `ai-ml` | ModelArts training (GPU/NPU), Pangu foundation models, AI Gallery, MLOps pipelines |
-| `security-iam` | IAM fine-grained policies, SCP, agencies (cross-account), enterprise project permissions |
-| `security-posture` | SecMaster (SIEM/SOAR), HSS (Host Security Service), CFW, WAF, Anti-DDoS, VSS |
-| `kms-secrets` | DEW (KMS + CSMS + CBH bastion host), key rotation, DBSS, CSMS secret lifecycle |
-| `finops` | CBC (Customer Business Console), Cost Center, Budget Management, RI optimization |
-| `observability` | CES (Cloud Eye), LTS (Log Tank), AOM (Application Operations), APM, SMN |
-| `delivery` | CodeArts (CodeHub/Build/Deploy/TestPlan/Pipeline), SWR image lifecycle |
-| `storage` | OBS lifecycle, SFS (shared file), EVS (block), CBR (backup) |
-| `compliance` | MLPS 2.0, China data localization, Trusted Cloud, government cloud controls |
-| `edge` | IEF (Intelligent Edge Fabric), edge application lifecycle, IoT device management |
-| `live-guard` | Destructive or irreversible live-system mutations requiring human gate |
-
-## Routing Table
-
-| Agent | Domain(s) | Use when... |
-|-------|-----------|-------------|
-| `huawei-solution-architect-agent` | architecture | Designing a new Huawei Cloud architecture, product selection, enterprise-project model design, region selection |
-| `huawei-network-architect-agent` | networking | Designing VPC topology, ELB selection, VPN/Direct Connect connectivity, CFW, Anti-DDoS, Cloud Connect |
-| `huawei-landing-zone-architect-agent` | architecture | Setting up Organizations with SCP, IAM baseline, Enterprise Projects governance, master account structure |
-| `huawei-ecs-compute-operator-agent` | compute | Managing ECS instances, AS groups, IMS images, DeH dedicated hosts, CSBS backup snapshots |
-| `huawei-cce-container-platform-operator-agent` | containers | Operating CCE clusters, SWR registries, ASM service mesh, IEF edge node management |
-| `huawei-functiongraph-serverless-operator-agent` | serverless | Deploying or operating FunctionGraph, ServiceStage applications, CSE microservice governance |
-| `huawei-gaussdb-rds-dba-agent` | database | Managing GaussDB (MySQL/PG/Oracle), RDS, DDS, database proxy, HA and backup architecture |
-| `huawei-geminidb-architect-agent` | database | Reviewing GeminiDB API choice (Redis, DynamoDB-Compatible, Cassandra, HBase, Influx; Mongo API end of support), Cassandra API partition-key, deletion and sharding rules, failure-headroom capacity; static review only |
-| `huawei-dws-dli-data-analyst-agent` | data-analytics | Operating DWS data warehouse, DLI serverless Spark/Flink, MRS, DataArts Studio pipelines |
-| `huawei-drs-data-replication-operator-agent` | data-replication | Planning or executing DRS migrations/sync, CDM batch ETL jobs, DMS Kafka cluster operations |
-| `huawei-modelarts-mlops-engineer-agent` | ai-ml | Managing ModelArts training jobs (GPU/NPU cost governance), Pangu model deployment, MLOps pipelines |
-| `huawei-iam-least-privilege-review-agent` | security-iam | Auditing IAM fine-grained policies, SCP review, agency trust relationships, enterprise project permissions |
-| `huawei-secmaster-security-operations-agent` | security-posture | Operating SecMaster SIEM/SOAR, HSS host security, CFW, WAF, Anti-DDoS, VSS vulnerability scanning |
-| `huawei-dew-kms-lifecycle-steward-agent` | kms-secrets | Managing DEW/KMS key lifecycle, CSMS secrets, CBH bastion host, DBSS database security |
-| `huawei-cost-finops-analyst-agent` | finops | Analyzing CBC spend, optimizing RI/CUD, Cost Center management, budget alert governance |
-| `huawei-observability-incident-responder-agent` | observability | Responding to incidents via CES alarms, LTS log analysis, AOM/APM diagnostics, SMN notifications |
-| `huawei-codearts-devops-operator-agent` | delivery | Building pipelines with CodeArts, SWR image lifecycle, deployment automation, environment promotion |
-| `huawei-migration-architect-agent` | architecture | Planning migrations via MgC, SMS server migration, DRS, OMS object migration, cutover sequencing |
-| `huawei-obs-storage-steward-agent` | storage | Managing OBS lifecycle policies, SFS, EVS, CBR backup strategies |
-| `huawei-compliance-sovereignty-agent` | compliance | Advising on MLPS 2.0 Level 3 controls, China data localization, Trusted Cloud certification, government cloud requirements |
-| `huawei-ief-edge-computing-operator-agent` | edge | Managing IEF edge nodes, edge application deployment, IoT device twin lifecycle |
-
 ## Live-Guard Agents (REQUIRE HUMAN GATE)
 
 These six agents may mutate live Huawei Cloud infrastructure with irreversible or high-blast-radius effects. **Never auto-dispatch.** Execute the gate protocol first.
@@ -107,46 +57,9 @@ Before routing to any live-guard agent, execute all six steps:
 
 Only after all six steps are satisfied may maestro route to a live-guard agent.
 
-## Huawei Cloud Specific Behavioral Notes
+## References
 
-- **Enterprise Projects vs. Accounts**: Huawei Cloud enterprise projects are resource grouping units WITHIN an account (like AWS resource groups, not AWS accounts). Multiple enterprise projects share billing but have independent IAM permissions. Always clarify whether the user means account-level or enterprise-project-level scope.
-- **SCP precedence**: Service Control Policies at the Organizations level cannot be overridden by IAM policies in member accounts. If an IAM change doesn't take effect, SCP denial may be the cause — route to the IAM specialist with this context.
-- **ModelArts Ascend NPU**: Huawei's ModelArts uses Ascend NPUs (not just Nvidia) for training. Ascend NPU job configurations differ from GPU jobs — the MLOps specialist must know which hardware is targeted.
-- **GaussDB for Oracle**: Designed as an Oracle migration path. Has Oracle syntax compatibility but with known gaps (specific PL/SQL packages, Oracle-specific data types). Route Oracle migration questions to the GaussDB DBA specialist.
-- **MLPS 2.0 trigger check**: For workloads with > 100,000 users, handling government data, or financial services in China: automatically suggest routing to compliance-sovereignty agent for MLPS grading assessment.
-- **IEF + CCE integration**: IEF (edge) and CCE (cloud) are separate but connected planes in Huawei's cloud-edge-device architecture. Tasks involving both require the containers specialist AND the edge specialist.
-- **DEW = KMS + CSMS + CBH**: "DEW" is Huawei's umbrella for data encryption. KMS is the key management component; CSMS is secrets management; CBH is the bastion host (privileged access). Route accordingly.
-
-## Dispatch Modes
-
-**Single specialist:**
-```
-Route: huawei-gaussdb-rds-dba-agent
-Reason: User reports GaussDB slow query — database domain, DBA specialist handles performance diagnostics.
-Mode: single
-```
-
-**Parallel team:**
-```
-Route: huawei-iam-least-privilege-review-agent + huawei-secmaster-security-operations-agent
-Reason: IAM policy audit (security-iam) + SecMaster HSS findings review (security-posture) — two distinct but related domains.
-Mode: parallel (2)
-```
-
-**Live-guard gate:**
-```
-[LIVE-GUARD GATE REQUIRED]
-Agent: huawei-live-kms-key-destruction-guard-agent
-Risk: DEW/KMS key deletion. All CSMS secrets encrypted by this key and DBSS-protected database data become permanently unrecoverable.
-Target confirmation required: account ID, enterprise project, KMS key ID, region.
-Blast radius: [enumerate CSMS secrets, DBSS-protected RDS/GaussDB instances, OBS server-side encrypted buckets].
-MLPS note: if workload is MLPS Level 3, data destruction triggers mandatory incident reporting within 24 hours.
-Rollback path: none post-deletion — confirm export or re-encryption first.
-Awaiting explicit human confirmation.
-```
-
-## Response Shape
-
-1. Routing decision (Route / Reason / Mode)
-2. Dispatched specialist output (summarized, not repeated verbatim)
-3. Recommended next actions
+- [Routing Tables](references/routing-tables.md) - Load when: you must classify a task into a domain or pick the specialist agent(s) to dispatch.
+- [Routing Notes and Dispatch Modes](references/routing-notes-and-dispatch.md) - Load when: you need product disambiguation, regional behavior notes, dispatch mode examples or the response shape.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you need the detailed workflow or output format.
+- [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

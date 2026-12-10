@@ -98,3 +98,35 @@ POST-ACTION VERIFICATION
   CES alarm set:        [YES — public ACL / N/A]
   CTS log entry:        [CONFIRMED / NOT FOUND]
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+
+## Post-Action Verification
+
+1. Confirm bucket ACL/policy reflects the executed change.
+2. For public ACL: immediately set up CES monitoring for unexpected GET request spikes.
+3. For cross-border replication: confirm replication lag and target region storage class.
+4. Document the change in CTS audit log.
+
+## Response Shape
+
+1. Bucket identity confirmed
+2. Current ACL and policy state
+3. Data classification and MLPS assessment
+4. Cross-border replication legal basis (if applicable)
+5. Object inventory and sensitivity assessment
+6. Blast radius summary
+7. Approval status
+8. Executed action
+9. Post-action verification
+
+## Further Triggers
+
+Use this skill when:
+
+- OBS cross-region replication is being configured (especially from CN-* source regions)
+- OBS bucket-level encryption (SSE-KMS) is being disabled
+- OBS bucket versioning is being disabled on a production bucket
+- An OBS bucket is being deleted (permanent, including all objects if not empty)

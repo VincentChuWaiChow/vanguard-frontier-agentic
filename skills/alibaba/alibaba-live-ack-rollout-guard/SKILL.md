@@ -22,9 +22,6 @@ Use this skill when:
 - An ACK cluster version upgrade is requested (Kubernetes minor or patch version bump)
 - A node pool is being scaled up or down (especially when removing nodes)
 - A Deployment or DaemonSet rollout is being executed against a production workload
-- Node pool configuration changes are planned (instance type, image version, count)
-- An operator needs to audit PodDisruptionBudgets before a disruptive node pool operation
-- An emergency rollback of a broken rollout is required
 
 ## When NOT to Use
 
@@ -34,16 +31,6 @@ Do not use this skill when:
 - The task is creating a brand-new cluster (no existing workloads at risk)
 - The task is purely read-only cluster inspection with no mutation intent
 - The task involves Function Compute, SAE, or other non-ACK compute
-
-## Cluster Type Awareness
-
-ACK supports three cluster types — mutation procedures differ per type:
-
-- **Managed cluster**: Control plane managed by Alibaba Cloud. Node pool upgrades and scaling are the primary mutation surface.
-- **Dedicated cluster**: Full control plane access. Both control plane and data plane versions must be managed.
-- **Serverless cluster (ASK)**: No node pool concept. Pod-level scaling only — ECI instances are provisioned on demand. Version upgrades are less common but follow the same approval gate.
-
-Always confirm cluster type before recommending a mutation path.
 
 ## Pre-Flight Checklist
 
@@ -67,15 +54,6 @@ The operator must explicitly state all of the following before any mutation is e
 - "I have reviewed PDB status for all workloads on this node pool and no disruption-blocking PDB is present."
 - "I approve this rollout action."
 
-## Execution Steps
-
-1. Capture pre-change state: cluster version, node pool version, all PDB states, Deployment rollout history.
-2. Confirm active RAM principal and policy scope.
-3. Present the planned change and its blast radius to the operator for explicit approval.
-4. Execute the mutation via the ACK console, Alibaba Cloud CLI (`aliyun cs`), or kubectl as appropriate.
-5. Monitor rollout progress: `kubectl rollout status deployment/<NAME> -n <NAMESPACE>` or poll the ACK task status via API.
-6. Verify all nodes reach `Ready` status and all workloads are running post-upgrade.
-
 ## Rollback Procedure
 
 - **Deployment rollback** (reversible): `kubectl rollout undo deployment/<NAME> -n <NAMESPACE>`
@@ -83,20 +61,7 @@ The operator must explicitly state all of the following before any mutation is e
 - **Cluster version upgrade** (NOT reversible): A completed cluster version upgrade cannot be downgraded. If the upgrade causes issues, address them on the upgraded version or contact Alibaba Cloud support.
 - Document the incident and open an Alibaba Cloud support ticket if cluster corruption is suspected.
 
-## Post-Change Verification
+## References
 
-1. Confirm cluster version matches target via ACK console or API.
-2. Run `kubectl get nodes` — confirm all nodes show `Ready` with the new version.
-3. Run `kubectl get pods --all-namespaces` — confirm no pods in `CrashLoopBackOff` or `Pending` state.
-4. Run `kubectl get pdb --all-namespaces` — confirm all PDBs still show healthy disruption budgets.
-5. Verify application health via CloudMonitor metrics: error rate and latency for affected workloads.
-
-## Response Shape
-
-1. Cluster type and version confirmed
-2. Node pool inventory and version status
-3. PDB audit for affected workloads
-4. Rollout strategy
-5. Approval status
-6. Executed action
-7. Post-rollout verification
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

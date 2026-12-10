@@ -73,3 +73,25 @@ VERIFICATION
   CBC record confirmed: [YES / NO]
   SMN alert bound:      [YES / NO / N/A]
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+
+## Response Shape
+
+1. Action type and account confirmed
+2. Current spend level
+3. Irreversibility assessment
+4. Blast radius (service suspension scope)
+5. Approval status
+6. Executed action
+7. Post-action verification
+
+## Further Triggers
+
+Use this skill when:
+
+- A CUD (Committed Use Discount) is being activated (hourly commitment × term, non-refundable)
+- A Cost Center tag policy is being changed in a way that affects cost attribution or budget scope
+- An enterprise project cost transfer is being executed that may shift spend between budget-governed projects

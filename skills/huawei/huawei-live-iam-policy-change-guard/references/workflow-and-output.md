@@ -99,3 +99,47 @@ VERIFICATION
   Access Test:        [PASS / FAIL / NOT YET RUN]
   CTS Logged:         [YES / NO / PENDING]
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+
+## Execution Steps
+
+1. Capture pre-change state: list all current policy attachments, active SCPs, and agency trust relationships for the target principal.
+2. Confirm active principal IAM FullAccess authority.
+3. Present the planned change and its blast radius to the operator for explicit approval.
+4. Execute the mutation via Huawei Cloud IAM console or API:
+   - Attach policy to user/group: IAM console > Users/User Groups > Permissions > Grant Permissions
+   - Create/modify fine-grained policy: IAM console > Permissions > Custom Policies
+   - Create/modify agency: IAM console > Agencies
+   - Apply SCP: Organizations console > Policies > Service Control Policies > Attach
+5. Verify the change took effect by re-listing policies for the target principal.
+6. Test access for a dependent service or resource to confirm the intended effect.
+
+## Post-Change Verification
+
+1. Re-list policies attached to the target principal — confirm the change is applied.
+2. Verify dependent services can still authenticate and authorize correctly.
+3. Check CTS logs for any unexpected policy evaluation errors following the change.
+4. For SCP changes, verify member account access for a sample set of previously allowed operations.
+5. If MFA policy changed, verify at least one admin user retains console access.
+
+## Response Shape
+
+1. Account and IAM principal confirmed
+2. Current policy/SCP inventory
+3. Proposed change and blast-radius
+4. Agency trust assessment
+5. Approval status
+6. Applied change
+7. Post-change access verification
+
+## Further Triggers
+
+Use this skill when:
+
+- An agency trust relationship is being created or modified (cross-account access grants)
+- Enterprise project IAM permission bindings are being changed
+- A user or group is being added to a privileged IAM group
+- An MFA policy is being changed for privileged accounts
