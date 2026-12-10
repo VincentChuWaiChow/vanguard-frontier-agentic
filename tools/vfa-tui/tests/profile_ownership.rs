@@ -247,6 +247,41 @@ fn invalid_roots_never_fallback_or_modify_existing_content() {
     assert_eq!(fs::read_dir(fixture.path()).unwrap().count(), 1);
 }
 
+#[cfg(unix)]
+#[test]
+fn missing_roots_follow_ancestor_links_but_never_create_before_dotdot() {
+    let (fixture, _) = fixture();
+    let base = fixture.path().canonicalize().unwrap();
+    fs::create_dir(base.join("real")).unwrap();
+    symlink(base.join("real"), base.join("link")).unwrap();
+    let paths = ProfilePaths::resolve(Some(&base.join("link/missing/profile"))).unwrap();
+    assert_eq!(paths.root(), base.join("real/missing/profile"));
+    for root in [
+        base.join("new").join(".."),
+        base.join("new").join("..").join("x"),
+    ] {
+        assert!(
+            ProfilePaths::resolve(Some(&root)).is_err(),
+            "{}",
+            root.display()
+        );
+    }
+    assert!(!base.join("new").exists() && !base.join("x").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_narrow_umask_still_creates_a_usable_private_profile() {
+    let (_fixture, root) = fixture();
+    let root = root.join("profile");
+    child_succeeds(&root, "umask");
+    child_succeeds(&root, "umask");
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(root.parent().unwrap()), 0o700);
+    assert_eq!(mode(&root), 0o700);
+    assert_eq!(mode(&root.join(".owner.lock")), 0o600);
+}
+
 #[test]
 fn nonregular_lock_is_rejected_without_deleting_it() {
     let (_fixture, root) = fixture();
@@ -315,16 +350,25 @@ fn unsafe_unix_modes_symlinks_and_hardlinks_are_rejected_without_repairs() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn linux_discovery_requires_explicit_absolute_xdg_without_home_or_tmp_fallback() {
+fn linux_discovery_uses_xdg_then_home_local_share_and_never_tmp() {
     let (fixture, root) = fixture();
-    for xdg in [None, Some(""), Some("relative data")] {
+    let base = fixture.path().canonicalize().unwrap();
+    // Neither an absolute XDG_DATA_HOME nor an existing absolute HOME: refused,
+    // and nothing is created (a missing HOME is not made).
+    for home in [None, Some(""), Some("relative home"), Some("missing home")] {
         let mut command = child_command(&root, "discovery-error");
         command
             .env_remove("XDG_DATA_HOME")
-            .env("HOME", fixture.path().join("unused home"))
-            .env("TMPDIR", fixture.path().join("unused tmp"));
-        if let Some(value) = xdg {
-            command.env("XDG_DATA_HOME", value);
+            .env_remove("HOME")
+            .env("TMPDIR", base.join("unused tmp"));
+        match home {
+            Some("missing home") => {
+                command.env("HOME", base.join("missing home"));
+            }
+            Some(value) => {
+                command.env("HOME", value);
+            }
+            None => {}
         }
         let output = bounded_output(command);
         assert!(
@@ -334,13 +378,59 @@ fn linux_discovery_requires_explicit_absolute_xdg_without_home_or_tmp_fallback()
         );
         assert_eq!(fs::read_dir(fixture.path()).unwrap().count(), 0);
     }
-    let data = fixture
-        .path()
-        .canonicalize()
-        .unwrap()
-        .join("XDG private data Ω");
+    // Another user's HOME (as under `sudo -E`) is refused before anything is
+    // made in it. Only root can make such a directory, so other runs skip it.
+    // SAFETY: geteuid has no preconditions or side effects.
+    if unsafe { libc::geteuid() } == 0 {
+        let foreign = base.join("foreign home");
+        fs::create_dir(&foreign).unwrap();
+        std::os::unix::fs::chown(&foreign, Some(65534), Some(65534)).unwrap();
+        let mut command = child_command(&root, "discovery-error");
+        command
+            .env_remove("XDG_DATA_HOME")
+            .env("HOME", &foreign)
+            .env("TMPDIR", base.join("unused tmp"));
+        let output = bounded_output(command);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(fs::read_dir(&foreign).unwrap().count(), 0);
+    }
+    // An unset, empty or relative XDG_DATA_HOME is ignored: the XDG default.
+    for (index, xdg) in [None, Some(""), Some("relative data")]
+        .into_iter()
+        .enumerate()
+    {
+        let home = base.join(format!("home {index} Ω"));
+        fs::create_dir(&home).unwrap();
+        let mut command = child_command(&root, "discovery-home");
+        command
+            .env_remove("XDG_DATA_HOME")
+            .env("HOME", &home)
+            .env("TMPDIR", base.join("unused tmp"));
+        if let Some(value) = xdg {
+            command.env("XDG_DATA_HOME", value);
+        }
+        let output = bounded_output(command);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(home
+            .join(".local/share/vanguard-frontier-agentic/desktop")
+            .is_dir());
+    }
+    // An absolute XDG_DATA_HOME wins over HOME.
+    let unused_home = base.join("unused home");
+    fs::create_dir(&unused_home).unwrap();
+    let data = base.join("XDG private data Ω");
     let mut command = child_command(&root, "discovery-valid");
-    command.env("XDG_DATA_HOME", &data);
+    command
+        .env("XDG_DATA_HOME", &data)
+        .env("HOME", &unused_home);
     let output = bounded_output(command);
     assert!(
         output.status.success(),
@@ -357,8 +447,8 @@ fn linux_discovery_requires_explicit_absolute_xdg_without_home_or_tmp_fallback()
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(root.is_dir());
-    assert!(!fixture.path().join("unused home").exists());
-    assert!(!fixture.path().join("unused tmp").exists());
+    assert_eq!(fs::read_dir(&unused_home).unwrap().count(), 0);
+    assert!(!base.join("unused tmp").exists());
 }
 
 /// The same integration test executable is the only child helper; no helper
@@ -372,6 +462,12 @@ fn ownership_child() {
     match mode.to_str().unwrap() {
         "discovery-error" => {
             assert!(ProfilePaths::resolve(None).is_err());
+        }
+        "discovery-home" => {
+            let expected = PathBuf::from(std::env::var_os("HOME").unwrap())
+                .join(".local/share/vanguard-frontier-agentic/desktop");
+            let paths = ProfilePaths::resolve(None).unwrap();
+            assert_eq!(paths.root(), expected.canonicalize().unwrap());
         }
         "discovery-valid" => {
             let expected = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap())
@@ -425,6 +521,13 @@ fn ownership_child() {
             // Windows byte-range locks intentionally reject reads through any
             // second handle; inspect lock contents only after ownership ends.
             assert_eq!(fs::read(paths.lock_file()).unwrap(), LOCK_CONTENT);
+        }
+        #[cfg(unix)]
+        "umask" => {
+            // SAFETY: umask has no preconditions; this child only runs this mode.
+            unsafe { libc::umask(0o277) };
+            let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+            drop(ProfileOwner::acquire(paths).unwrap());
         }
         other => panic!("unknown child mode: {other}"),
     }

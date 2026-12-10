@@ -164,7 +164,7 @@ def check_tasks(requirements: str, design: str, tasks: str) -> int:
     if tasks.index("## Tasks\n") > tasks.index("## Check Registry\n"):
         raise ValueError("task checklist must precede the check registry")
     fixed_path = r"(?<![\w.-])/(?:[\w.@{}$-]+/)+|[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|(?:\.agents|\.codex)/skills/impeccable"
-    if re.search(fixed_path, tasks):
+    if re.search(fixed_path, re.sub(r"https?://\S+", " ", tasks)):
         raise ValueError("task plan contains a fixed machine or skill-install path")
     fence = None
     for line in tasks.splitlines():
@@ -308,6 +308,8 @@ def self_test_tasks(requirements: str, design: str, tasks: str) -> None:
             print(f"PASS: rejects {label}")
         else:
             raise ValueError(f"checker incorrectly accepted mutant: {label}")
+    check_tasks(requirements, design, tasks + "\nSource: https://example.com/docs/page\n")
+    print("PASS: accepts a web URL")
 
 
 def main() -> None:
@@ -317,29 +319,29 @@ def main() -> None:
     parser.add_argument("--tasks", action="store_true", help="check task coverage and dependency DAG")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
-    requirements = (root / "requirements.md").read_text()
-    evaluations = (root / "evals.md").read_text()
+    requirements = (root / "requirements.md").read_text(encoding="utf-8")
+    evaluations = (root / "evals.md").read_text(encoding="utf-8")
     count, criteria = check(requirements, evaluations)
     print(f"PASS: {count} requirements, {criteria} unique EARS criteria, evaluation rows present")
     if args.self_test:
         self_test(requirements, evaluations)
     if args.design or args.tasks:
         state_file = root.parents[2] / ".workflow/ultracode/gpui-desktop/state.json"
-        approval = json.loads(state_file.read_text())["approvals"]["requirements"]
+        approval = json.loads(state_file.read_text(encoding="utf-8"))["approvals"]["requirements"]
         digest = hashlib.sha256(requirements.encode()).hexdigest()
         if approval["decision"] != "approved" or approval["sha256"] != digest:
             raise ValueError("requirements do not match their recorded approval")
-        design = (root / "design.md").read_text()
+        design = (root / "design.md").read_text(encoding="utf-8")
         traced = check_design(requirements, design)
         print(f"PASS: {traced} approved criteria mapped to existing design/test anchors")
         if args.self_test:
             self_test_design(requirements, design)
         if args.tasks:
-            state = json.loads(state_file.read_text())
+            state = json.loads(state_file.read_text(encoding="utf-8"))
             design_approval = state["approvals"]["design"]
             if design_approval["decision"] != "approved" or design_approval["sha256"] != hashlib.sha256(design.encode()).hexdigest():
                 raise ValueError("design does not match its recorded approval")
-            tasks = (root / "tasks.md").read_text()
+            tasks = (root / "tasks.md").read_text(encoding="utf-8")
             total = check_tasks(requirements, design, tasks)
             if state["implementation"] == "not_started" and re.search(r"^- \[x\]", tasks, re.M):
                 raise ValueError("planning cannot mark unimplemented tasks complete")

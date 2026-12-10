@@ -47,10 +47,11 @@ pub struct ProfilePaths {
 impl ProfilePaths {
     /// Establish only the selected private directory and canonicalize its identity.
     ///
-    /// Linux deliberately requires an absolute `XDG_DATA_HOME` when no override
-    /// is supplied. macOS/Windows use their native per-user data directories.
-    /// No missing/invalid root is replaced with HOME, a temporary directory, or
-    /// an in-memory profile. Existing directory permissions are never changed.
+    /// Without an override, Linux follows XDG: an absolute `XDG_DATA_HOME`,
+    /// otherwise `$HOME/.local/share`. macOS/Windows use their native per-user
+    /// data directories. When none can be named, discovery fails: nothing falls
+    /// back to HOME itself, a temporary directory, or an in-memory profile.
+    /// Existing directory permissions are never changed.
     /// On Windows, private ACL inheritance from the selected data root remains
     /// a platform admission requirement; this is not a general ACL auditor.
     pub fn resolve(explicit_root: Option<&Path>) -> Result<Self, ProfileError> {
@@ -110,11 +111,15 @@ pub struct ProfileOwner {
 impl ProfileOwner {
     pub fn acquire(paths: ProfilePaths) -> Result<Self, ProfileError> {
         validate_root(paths.root())?;
-        match fs::symlink_metadata(paths.lock_file()) {
-            Ok(metadata) => validate_lock(paths.lock_file(), &metadata)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        #[cfg_attr(not(unix), allow(unused_variables))]
+        let missing = match fs::symlink_metadata(paths.lock_file()) {
+            Ok(metadata) => {
+                validate_lock(paths.lock_file(), &metadata)?;
+                false
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => true,
             Err(error) => return Err(path_io("inspect profile lock", paths.lock_file(), error)),
-        }
+        };
         let mut options = OpenOptions::new();
         options.read(true).write(true).create(true).truncate(false);
         #[cfg(unix)]
@@ -129,6 +134,12 @@ impl ProfileOwner {
         let lock = options
             .open(paths.lock_file())
             .map_err(|error| path_io("open profile lock", paths.lock_file(), error))?;
+        // The umask can narrow the mode of a lock this call just created.
+        #[cfg(unix)]
+        if missing {
+            lock.set_permissions(fs::Permissions::from_mode(0o600))
+                .map_err(|error| path_io("set private lock mode", paths.lock_file(), error))?;
+        }
         validate_open_lock(paths.lock_file(), &lock)?;
         if let Err(error) = fs2::FileExt::try_lock_exclusive(&lock) {
             let contended = fs2::lock_contended_error().raw_os_error();
@@ -154,15 +165,31 @@ impl ProfileOwner {
     }
 }
 
+/// The XDG Base Directory rule: an absolute `XDG_DATA_HOME`, otherwise
+/// `$HOME/.local/share`. An empty or relative value is ignored, as the
+/// specification says. HOME must already be a directory of the effective user:
+/// it is never created, and another user's HOME (as under `sudo -E`) would get
+/// directories that user cannot remove.
 #[cfg(target_os = "linux")]
 fn native_data_root() -> Result<PathBuf, ProfileError> {
-    let root = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).ok_or(
-        ProfileError::UnavailableDataRoot("XDG_DATA_HOME is missing"),
-    )?;
-    if !root.is_absolute() {
-        return Err(ProfileError::RelativeRoot(root));
+    let absolute = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    if let Some(root) = absolute("XDG_DATA_HOME") {
+        return Ok(root);
     }
-    Ok(root)
+    absolute("HOME")
+        .filter(|home| {
+            // SAFETY: geteuid has no preconditions and does not mutate state.
+            let euid = unsafe { libc::geteuid() };
+            fs::metadata(home).is_ok_and(|metadata| metadata.is_dir() && metadata.uid() == euid)
+        })
+        .map(|home| home.join(".local").join("share"))
+        .ok_or(ProfileError::UnavailableDataRoot(
+            "no absolute XDG_DATA_HOME, and HOME is not an absolute existing directory of the effective user",
+        ))
 }
 
 #[cfg(any(target_os = "macos", windows))]
@@ -187,18 +214,38 @@ fn ensure_directory(path: &Path) -> Result<(), ProfileError> {
             reason: "expected a directory, not a symlink or non-directory",
         }),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            // A directory created here before a later `..` would sit outside
+            // the profile, so a missing one is never created.
+            if path.ends_with("..") {
+                return Err(ProfileError::InvalidRoot {
+                    path: path.to_path_buf(),
+                    reason: "a missing directory precedes `..`",
+                });
+            }
             let parent = path.parent().ok_or_else(|| ProfileError::InvalidRoot {
                 path: path.to_path_buf(),
                 reason: "missing parent directory",
             })?;
-            ensure_directory(parent)?;
+            // Only the selected root must not be a link; an existing ancestor
+            // may be a link to a directory, as canonicalize later allows.
+            if !fs::metadata(parent).is_ok_and(|metadata| metadata.is_dir()) {
+                ensure_directory(parent)?;
+            }
             #[cfg(unix)]
             let created = fs::DirBuilder::new().mode(0o700).create(path);
             #[cfg(not(unix))]
             let created = fs::create_dir(path);
             match created {
-                Ok(()) => Ok(()),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => validate_root(path),
+                Ok(()) => {
+                    // The umask can narrow the requested mode.
+                    #[cfg(unix)]
+                    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+                        .map_err(|error| path_io("set private directory mode", path, error))?;
+                    Ok(())
+                }
+                // Not ours: resolve validates the selected root itself, and a
+                // non-directory ancestor fails the next create.
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
                 Err(error) => Err(path_io("create private directory", path, error)),
             }
         }

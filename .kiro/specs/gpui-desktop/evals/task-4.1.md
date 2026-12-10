@@ -93,6 +93,16 @@ inherited and unobservable. The independent checked Rust reviewer is configured
 Sol/high with read-only defaults; serving identity is not attested. Parent owns
 all Cargo, integration and Git actions. This was the smallest disjoint route.
 
+Note (2026-12-10): superseded. Linux discovery now follows the XDG Base
+Directory default: an absolute `XDG_DATA_HOME`, otherwise `$HOME/.local/share`
+when `HOME` is the effective user's existing directory (D8, R10.6). HOME itself,
+a temporary directory or an in-memory profile still never stands in for the
+data root. This supersedes "absolute XDG discovery" in the "Native paths and private
+roots" row and the sentence above about the HOME fallback; "no HOME/tmp
+substitution" still holds. The test is
+`linux_discovery_uses_xdg_then_home_local_share_and_never_tmp` in
+`tests/profile_ownership.rs`.
+
 ### Commands and evidence
 
 ```bash

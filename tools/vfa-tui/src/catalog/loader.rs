@@ -43,13 +43,13 @@ pub(crate) fn parse_mods_snapshot(path: &Path, bytes: &[u8]) -> Result<ModSnapsh
 }
 
 /// Validate and hash exactly one bounded read; never cache failed bytes.
+/// The checked reader refuses a FIFO or other non-regular file without blocking.
 pub(crate) fn read_mods_snapshot(path: &Path) -> Result<Option<ModSnapshot>, TuiError> {
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(mod_error(path, 0, format!("could not open: {error}"))),
-    };
-    read_mods_from(file, path).map(Some)
+    match read_catalog_bytes(path) {
+        Err(TuiError::CatalogNotFound { .. }) => Ok(None),
+        Err(error) => Err(sanitized_mod_error(error)),
+        Ok(bytes) => parse_mods_snapshot(path, &bytes).map(Some),
+    }
 }
 
 fn read_mods_from(reader: impl Read, path: &Path) -> Result<ModSnapshot, TuiError> {
@@ -92,7 +92,7 @@ fn read_mods_from(reader: impl Read, path: &Path) -> Result<ModSnapshot, TuiErro
             serde_json::to_value(entry).map_err(|error| mod_error(path, 0, error.to_string()))?;
         if let Some((field, offset)) = mod_taint(&value, &format!("mods[{index}]")) {
             return Err(TuiError::TaintedEntry {
-                path: path.display().to_string(),
+                path: sanitize_catalog_string(&path.display().to_string()),
                 offset,
                 field,
             });
@@ -729,37 +729,37 @@ pub(crate) fn check_model_assignments_tainted(assignments: &ModelAssignments) ->
         .unwrap_or(true)
 }
 
-fn check_agent_tainted(agent: &Agent) -> bool {
+pub(crate) fn check_agent_tainted(agent: &Agent) -> bool {
     serde_json::to_value(agent)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_skill_tainted(skill: &Skill) -> bool {
+pub(crate) fn check_skill_tainted(skill: &Skill) -> bool {
     serde_json::to_value(skill)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_mcp_ref_tainted(mcp_ref: &McpReference) -> bool {
+pub(crate) fn check_mcp_ref_tainted(mcp_ref: &McpReference) -> bool {
     serde_json::to_value(mcp_ref)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_rule_tainted(rule: &Rule) -> bool {
+pub(crate) fn check_rule_tainted(rule: &Rule) -> bool {
     serde_json::to_value(rule)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_role_catalog_tainted(role_catalog: &RoleCatalog) -> bool {
+pub(crate) fn check_role_catalog_tainted(role_catalog: &RoleCatalog) -> bool {
     serde_json::to_value(role_catalog)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_integrity_tainted(integrity: &AssetIntegrity) -> bool {
+pub(crate) fn check_integrity_tainted(integrity: &AssetIntegrity) -> bool {
     serde_json::to_value(integrity)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
@@ -1096,6 +1096,56 @@ mod tests {
             errors.first(),
             Some(TuiError::TaintedEntry { .. })
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tainted_mods_error_sanitizes_the_path() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("ws\u{1b}]0;title\u{7}");
+        std::fs::create_dir_all(root.join("catalog")).unwrap();
+        let mut entry = mod_entry();
+        entry["name"] = "Audit\u{7}Trail".into();
+        std::fs::write(
+            root.join("catalog/mods.json"),
+            serde_json::to_vec(&serde_json::json!([entry])).unwrap(),
+        )
+        .unwrap();
+        let (entries, errors) = load_mods(&root);
+        assert!(entries.is_empty());
+        let rendered = errors[0].to_string();
+        assert!(
+            matches!(errors[0], TuiError::TaintedEntry { .. }),
+            "{rendered}"
+        );
+        assert!(
+            !rendered.chars().any(|c| c == '\u{1b}' || c == '\u{7}'),
+            "{rendered:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn load_mods_refuses_a_fifo_instead_of_blocking() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("catalog")).unwrap();
+        let path = dir.path().join("catalog/mods.json");
+        let fifo = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: a valid NUL-terminated path and a plain mode; no other state.
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        let root = dir.path().to_path_buf();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(load_mods(&root));
+        });
+        let (entries, errors) = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a FIFO at catalog/mods.json blocked load_mods");
+        assert!(entries.is_empty());
+        assert!(
+            errors[0].to_string().contains("not a regular file"),
+            "{errors:?}"
+        );
     }
 
     #[test]

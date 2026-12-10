@@ -3,14 +3,14 @@
   "branch": "feature/gpui-desktop-alpha",
   "baseline": "6dda992a3dedd845731d795aaaed20d49346f57c",
   "spec_directory": ".kiro/specs/gpui-desktop",
-  "phase": "no_install_governance_evidence_watcher_preparation_verified",
-  "status": "ready_for_review_engine_preparations_only",
+  "phase": "review_fixes_and_design_reapproval_2026_12_10",
+  "status": "in_progress_see_tasks_md_checklist",
   "requirements_approval": "approved",
   "revision_basis": "User requested revision before design, then explicitly requested Context7 MCP; no functional scope changes specified",
-  "design": "ready_for_user_review",
-  "task_breakdown": "revised_ready_for_user_review",
+  "design": "approved",
+  "task_breakdown": "revised_tasks_authorized_individually_see_task_authorizations",
   "implementation": "prior_scoped_tasks_complete_and_installation_free_engine_cases_ci_prepared",
-  "native_platform_verification": "not_run",
+  "native_platform_verification": "wslg_x11_wayland_scoped_only_native_linux_windows_macos_not_run",
   "checks": {
     "requirements_structure_and_negative_mutants": "PASS",
     "scope_local_links_and_whitespace": "PASS",
@@ -35,7 +35,7 @@
     "task_drafting_runs": 3,
     "task_revision_review_runs": 1
   },
-  "next_action": "Publish exactly the reviewed continuation wave under the subsequent explicit commit/push request; no additional implementation, installation or native completion authorized.",
+  "next_action": "Finish and push the 2026-12-10 review fixes and the design re-approval on feature/gpui-desktop-alpha (user requests: '/code-review And fix all issues' and 'Reapprove the design and verify as per the specs original business features implementation intended'). Continue unchecked tasks only on an explicit request; native Windows and macOS verification has not been run.",
   "validation_snapshot": {
     "command": "npm run validate",
     "wrapper": "rtk proxy bash",
@@ -71,6 +71,13 @@
       "scope": "design only; no design approval, task planning or implementation implied"
     },
     "design": {
+      "decision": "approved",
+      "user_answer": "Reapprove the design and verify as per the specs original business features implementation intended",
+      "sha256": "37c440bb57a96bb3fce70e38b03138eb9ab03334e73bc5a50c6c1a3b98fbe632",
+      "date": "2026-12-10",
+      "scope": "re-approval of design.md with the amendments made after the 2026-11-10 approval: D6 exporter (11927c8d, 728039dc, 23a4196b, 88ba3eb2, 69d97220 and their 2026-12-10 corrections, including the R15.4 refusal of a working directory whose spelling does not name it); and the 2026-12-10 review and conformance corrections to D2 (search matching and order), D3 (client submission never waits for queue space), D8 (Linux XDG data root and the effective-user HOME requirement) and D9 (stderr order); the scope of the 2026-11-10 approval is otherwise unchanged: task breakdown only; implementation and external side effects not authorized by this record"
+    },
+    "design_prior": {
       "decision": "approved",
       "user_answer": "Approve design; proceed to task breakdown",
       "sha256": "33a22ec84e2c376dd1e6aa627b72bf1a209a1773832c7fc3e417e2aa583699d0",
@@ -126,7 +133,7 @@
     "scope_links_json": "PASS",
     "runtime_implementation": "UNVERIFIED"
   },
-  "task_plan_approval": "awaiting_review_of_requested_revision",
+  "task_plan_approval": "no_whole_plan_approval_recorded_tasks_authorized_individually",
   "task_validation_snapshot": {
     "command": "npm run validate",
     "wrapper": "rtk proxy bash",
@@ -527,7 +534,7 @@
       "eval": "evals/task-5.1.md",
       "checks": {
         "plan_contracts": "PASS_14",
-        "C7": "PASS_17_no_failures_or_skips",
+        "C7": "PASS_17_aggregate_codex_marketplace_E2E_skipped_UNVERIFIED",
         "legacy_independent_oracle": "PASS_original_exporter_executed_eight_scenarios_and_seven_forced_overwrites",
         "syntax": "PASS",
         "integrity": "PASS_41_covered_files_only",
@@ -1349,7 +1356,7 @@
           "+stable",
           "check",
           "--manifest-path",
-          "/home/vchu@maureva.com/Documents/vscode/vanguard-frontier-agentic/tools/vfa-tui/target/consumer-build/package/vfa-tui-0.1.0/Cargo.toml",
+          "tools/vfa-tui/target/consumer-build/package/vfa-tui-0.1.0/Cargo.toml",
           "--locked",
           "--offline",
           "--no-default-features",

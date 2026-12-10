@@ -36,6 +36,7 @@ If you touched the catalog (agents/skills/roles/providers), run `npm run manifes
 - `docs/` — governance, taxonomy, compatibility, and quality guidance (Jekyll site)
 - `scripts/` — generators and the model-policy engine; `tests/` — the validation gates behind `npm run validate`
 - `tools/vfa-tui/` — Rust terminal UI over the catalog (see its section below)
+- `tools/vfa-desktop/` — GPUI desktop crate; its build and test gates are in `tools/vfa-desktop/README.md`, and CI checks its static contracts but never compiles it
 - `plugins/`, `powers/`, `templates/` — harness plugin bundles, Kiro Powers, and contribution templates (generated or scaffolding; regenerate, don't hand-edit generated output)
 - `.claude/skills/` — project skills that codify how to work here (`agentic-delegation`, `model-registry-refresh`)
 
@@ -87,7 +88,7 @@ Work is finished only when ALL of these hold — in this order, since the integr
 2. `npm run asset-integrity:write` run **last, on its own** if anything it hashes changed (agents/, scripts/, tests/, catalog/, plugins/, the named root files incl. package.json — full list in the canonical section below; workflows are not hashed).
 3. `npm run validate` — zero failures.
 4. `npm run lint:spell` and `npx --yes markdownlint-cli2 "**/*.md" "#node_modules"` — zero failures.
-5. `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in `tools/vfa-tui` — required whenever `tools/vfa-tui/**` changed.
+5. `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in `tools/vfa-tui` — required whenever `tools/vfa-tui/**` changed. Whenever `tools/vfa-desktop/**` changed, also run the build-and-test commands in `tools/vfa-desktop/README.md`; CI does not compile Desktop.
 6. `git status` clean; changes committed with a conventional-commit message and pushed to the working branch.
 
 A change that passes locally but was never pushed, or that leaves the tree dirty, is not done.

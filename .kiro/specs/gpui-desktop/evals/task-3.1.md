@@ -36,6 +36,10 @@ extension recorded below; it is not an unresolved approval boundary now.
 4. Browsing invokes no checkout helper, target write or network action. Snapshot
    hashes must describe the exact bytes parsed, not a second filesystem read.
 
+Note (2026-12-10): for journey 3, at this layer no operation observer or handle
+type exists, so "dropping an observer" cannot release anything. This is
+structural, not tested: the test only drops a snapshot value, which is inert.
+
 Parent owns all implementation/integration and exact graders. One reused
 rust_reviewer performs bounded discovery and one final review follow-up, no
 recursive delegation; maximum one parent repair. Native identity portability
@@ -158,9 +162,16 @@ operation retention. These are engine models, not actual job/journal authority.
 | Missing/malformed/tainted/empty collections have independent honest quality | Snapshot quality cases in `tests/session_contracts.rs` | PASS |
 | Duplicate IDs and decoded JSON object keys reject before map overwrite; different entity kinds can share an ID | Both duplicate cases | PASS |
 | Same-source no-op and failed switch preserve snapshot/epoch; new source invalidates old tags but retains old observations | Switch/context cases | PASS |
-| Every nonterminal operation blocks switching; observer loss cannot release it; transitions and retention are bounded | Operation guard cases | PASS |
+| Every nonterminal operation blocks switching; observer loss cannot release it (structurally inert: no operation observer or handle type exists here; not tested); transitions and retention are bounded | Operation guard cases | PASS |
 | Published domain values cannot be mutated through the snapshot | New `CatalogSnapshot::catalog` compile-fail doctest | PASS |
 | Browsing does not execute fixture helpers or change source bytes | Browse sentinel/content case and source inspection | PASS |
+
+Note (2026-12-10): compatibility exception (design D11). Only the snapshot
+path rejects duplicate entity IDs and duplicate JSON keys. The legacy
+`CatalogStore::load` (used by the TUI and headless commands) keeps duplicate
+IDs and the last duplicate role key, with no load error. The test
+`legacy_store_keeps_duplicate_ids_and_last_duplicate_role_key` in
+`tools/vfa-tui/tests/core_contracts.rs` pins it.
 
 ## Exact final commands and outcomes
 

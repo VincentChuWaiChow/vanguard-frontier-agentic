@@ -46,6 +46,19 @@ pub fn open_bootstrap(
 
 pub fn run() -> Result<(), String> {
     use std::{cell::RefCell, rc::Rc};
+    // GPUI starts headless, drawing nothing and never exiting, when neither variable names a
+    // display server (its `select_backend` test): refuse that start with a diagnostic instead.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    if !["WAYLAND_DISPLAY", "DISPLAY"]
+        .into_iter()
+        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+    {
+        return Err(
+            "Cannot open the native desktop window: neither WAYLAND_DISPLAY nor \
+                    DISPLAY names a display server. Start the Desktop in a Wayland or X11 session."
+                .into(),
+        );
+    }
     let error = Rc::new(RefCell::new(None));
     let observed = error.clone();
     gpui_kit::application()
@@ -54,7 +67,8 @@ pub fn run() -> Result<(), String> {
             gpui_kit::init(cx);
             if let Err(failure) = open_bootstrap(cx, WindowOptions::default()) {
                 *observed.borrow_mut() = Some(failure);
-                cx.quit();
+                // Linux discards a quit issued before its event loop starts; quit from the loop.
+                cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
             }
         });
     match error.take() {

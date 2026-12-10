@@ -14,6 +14,8 @@ and separate no-reply local commits. Preserve other workers' files.
   and time enabled. Existing ReportService is the only ordinary public operation;
   owned requests/results, no domain recomputation or public arbitrary closures.
 - Admission is nonblocking and bounded (including retained unacknowledged results).
+  Client submission never waits for queue space or work; it waits only briefly
+  for the engine's short registry critical sections.
   Busy is explicit; no unbounded completion map. Stable request IDs and immutable
   retained outcomes survive dropped observers and support explicit terminal release.
 - Cancellation/control bypass ordinary saturation. Prelaunch cancellation performs

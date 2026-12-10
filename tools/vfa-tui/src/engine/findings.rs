@@ -192,6 +192,10 @@ pub fn dependency_findings(snapshot: &CatalogSnapshot) -> DependencyFindings {
                 format!("{:?}", b.edge_type),
             ))
         });
+        // A repeated catalog reference is one relationship, as in `unresolved`.
+        graph
+            .edges
+            .dedup_by(|a, b| a.from == b.from && a.to == b.to && a.edge_type == b.edge_type);
         graph
     });
     let cycles = graph
@@ -208,7 +212,7 @@ pub fn dependency_findings(snapshot: &CatalogSnapshot) -> DependencyFindings {
         .all(|i| matches!(i.status, CollectionStatus::Unavailable))
     {
         FindingsQuality::Unavailable
-    } else if inputs.iter().all(complete) && collisions.is_empty() && unresolved.is_empty() {
+    } else if inputs.iter().all(complete) && collisions.is_empty() {
         FindingsQuality::Current
     } else {
         FindingsQuality::Partial
@@ -235,6 +239,9 @@ pub enum FileStatus {
     Pass,
     Fail,
     Missing,
+    /// Content was not observed. This includes a listed path that is a symlink,
+    /// directory or other non-regular file, or exceeds the read limit, even
+    /// where the manifest already proves a mismatch: Fail means observed content.
     Unavailable,
 }
 
@@ -327,6 +334,11 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
             .any(|t| !digest_valid(&t.aggregate_sha256))
         || entries.iter().any(|f| !digest_valid(&f.sha256))
         || entries.windows(2).any(|w| w[0].path == w[1].path)
+        || manifest.root_files.iter().any(|f| f.path.contains('/'))
+        || manifest.trees.iter().any(|t| {
+            let prefix = format!("{}/", t.tree);
+            t.files.iter().any(|f| !f.path.starts_with(&prefix))
+        })
         || listed_roots != scope_roots
         || listed_trees != scope_trees
         || listed_roots.len() != manifest.root_files.len()
@@ -489,20 +501,29 @@ impl<'a> SafeRoot<'a> {
         self.verify_named_identity()
             .map_err(FileReadError::Unavailable)?;
         let components = path.split('/').collect::<Vec<_>>();
+        // Path resolution needs only search permission on a parent; O_PATH
+        // asks for no more. Elsewhere a parent is still opened for reading.
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        const SEARCH: libc::c_int = libc::O_PATH;
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        const SEARCH: libc::c_int = 0;
         let mut directory = None::<std::fs::File>;
         for (index, component) in components.iter().enumerate() {
             let name = std::ffi::CString::new(*component)
                 .map_err(|_| unavailable("Manifest path contains NUL"))?;
             let parent = directory.as_ref().unwrap_or(&self.file);
             let final_component = index + 1 == components.len();
+            // O_NOCTTY: a tty at a listed path must never become the
+            // controlling terminal before the regular-file check rejects it.
             let flags = libc::O_RDONLY
                 | libc::O_NOFOLLOW
                 | libc::O_NONBLOCK
+                | libc::O_NOCTTY
                 | libc::O_CLOEXEC
                 | if final_component {
                     0
                 } else {
-                    libc::O_DIRECTORY
+                    libc::O_DIRECTORY | SEARCH
                 };
             // SAFETY: parent owns a live descriptor through the call; name owns
             // a NUL-terminated single component, no slash/parent traversal. Flags
@@ -528,7 +549,11 @@ impl<'a> SafeRoot<'a> {
                 loop {
                     let capacity =
                         (limit.saturating_sub(total) + 1).min(buffer.len() as u64) as usize;
-                    let count = file.read(&mut buffer[..capacity])?;
+                    let count = match file.read(&mut buffer[..capacity]) {
+                        Ok(count) => count,
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(e) => return Err(e.into()),
+                    };
                     if count == 0 {
                         break;
                     }

@@ -70,6 +70,12 @@ both GitHub no-reply identities. Independent TypeScript/security source review;
 only one parent-integrated repair pass in this shared wave. Stop if reliability
 requires Rust/journal/native work, altered legacy behavior or production test hooks.
 
+Note (2026-12-10): the "four Cursor/Kiro notice groups" came from
+`tests/export-cursor-kiro-skill-notice.test.mjs`, which commit 1613089f removed
+(merged through 596235c6) when Cursor and Kiro gained skill export. That notice
+no longer exists; `tests/export-skill-references.test.mjs` now pins the reverse
+(skills are installed and the exported agents name them).
+
 Initial status: contract fixed before apply implementation; full task pending.
 
 ### Parent-identity requirement resolved before implementation completes
@@ -139,6 +145,12 @@ npm run validate
 python3 tests/validate-asset-integrity.py
 ```
 
+Note (2026-12-10): the command above names the deleted notice test; run
+`tests/export-skill-references.test.mjs` in its place. The result "30 passing
+Node tests and four notice assertion groups" (and the 14 planner and 15 apply case
+counts) is historical: it was recorded at 97407ea7, and the test files have
+changed since.
+
 Raw evidence in the discovered ignored target wave directory: ancestor-red.json,
 node-findings-red.json, review-regressions-red.log, node-final.log,
 node-findings-green.json, node-actual-boundary-green.log, regenerate.log,
@@ -178,3 +190,16 @@ real slow-pipe test uses bounded timing observations of stalled writes, not a
 formal all-schedules/fairness proof. Closed-pipe/fault tests and source review are
 separate evidence. Final AST update completed; HTML exceeds visualization limits
 and is not native visual evidence.
+
+Note (2026-12-10): tests added or tightened in `tests/export-apply.test.mjs`:
+"a source or destination changed after one write stops further writes with
+partial effects recorded (R8.9)". The test "real failure after one successful
+write reports uncertain current effects without rollback or invented outcomes"
+now pins stderr exactly: the cause line, then the `WRITE_FAILED` line. The cause
+never reaches the protocol stream (D6).
+
+Note (2026-12-10): in `tools/vfa-tui/src/engine/export_protocol.rs` the unit test
+`rejected_oversized_chunk_never_grows_the_frame_buffer` shows that a rejected
+oversized chunk leaves the frame buffer at or below the record limit. It does
+not cover a legal record split across chunks, after which the buffer may keep
+more capacity than one record (still far below the 8 MiB job budget of R9.5).

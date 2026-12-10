@@ -28,7 +28,10 @@ impl Fixture {
         }
         std::fs::write(
             root.join("registry.toml"),
-            format!("[[workspace]]\npath = {:?}\nname = \"alpha\"\n", workspace),
+            format!(
+                "[[workspace]]\npath = {}\nname = \"alpha\"\n",
+                toml_path(&workspace)
+            ),
         )
         .unwrap();
         std::fs::write(root.join("policy.toml"), "").unwrap();
@@ -59,6 +62,16 @@ impl Fixture {
         }
     }
 }
+/// Encode a fixture path as a TOML string value (the `toml` crate picks a basic,
+/// literal or multi-line form as the text needs). Rust `Debug` output is not TOML:
+/// it escapes some code points as `\u{..}`, which a TOML parser rejects.
+/// A non-UTF-8 temp path cannot be written to TOML at all, so it fails loudly here.
+fn toml_path(path: &Path) -> String {
+    let text = path
+        .to_str()
+        .unwrap_or_else(|| panic!("fixture path {path:?} is not UTF-8; TOML cannot hold it"));
+    toml::Value::String(text.to_owned()).to_string()
+}
 #[test]
 fn review_regression_empty_registered_configuration_is_not_filtered_empty() {
     use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
@@ -85,6 +98,8 @@ fn review_regression_empty_registered_configuration_is_not_filtered_empty() {
     std::fs::write(&registry, configured).unwrap();
     let mut filtered = request;
     filtered.workspace_filter = Some("no-matching-registered-workspace".into());
+    // Zero evaluated rules is not current policy evidence without the waiver.
+    filtered.allow_empty_policy = true;
     let result = ReportService::generate(&filtered);
     assert_eq!(result.quality.expected_workspaces, 0);
     assert_eq!(result.quality.workspaces, ReportInputStatus::Current);
@@ -163,16 +178,23 @@ fn single_scan_observation_distinguishes_empty_missing_and_mixed_files() {
         "# VFA-EXPORT: {\"id\":\"agent\",\"version\":\"1\"}\nbody",
     )
     .unwrap();
+    // A dangling link resolves to nothing, so it is absent (the rule of
+    // catalog/loader.rs and gates/dag.rs), not a failed input. A FIFO is
+    // present but unusable, so it stays a failed input.
     #[cfg(unix)]
-    std::os::unix::fs::symlink("absent", f.workspace.join(".claude/broken.md")).unwrap();
+    {
+        std::os::unix::fs::symlink("absent", f.workspace.join(".claude/broken.md")).unwrap();
+        make_fifo(&f.workspace.join(".claude/pipe.md"));
+    }
     let mixed = scanner.observe_workspace(&ws, &index);
     assert_eq!(mixed.assets.len(), 1);
     assert!(mixed.assets[0].confirmed);
     assert_eq!(mixed.successful_files, 1);
     #[cfg(unix)]
     {
-        assert_eq!(mixed.errors.len(), 1);
-        assert!(mixed.errors[0].path.ends_with("broken.md"));
+        assert_eq!(mixed.errors.len(), 1, "{:?}", mixed.errors);
+        assert!(mixed.errors[0].path.ends_with("pipe.md"));
+        assert_eq!(mixed.errors[0].detail, "not a regular file");
         assert_eq!(mixed.expected_files, 2);
     }
     assert_eq!(scanner.scan_workspace(&ws, &index), mixed.assets);
@@ -180,6 +202,266 @@ fn single_scan_observation_distinguishes_empty_missing_and_mixed_files() {
     let missing = scanner.observe_workspace(&ws, &index);
     assert_eq!(missing.errors.len(), 1);
     assert_eq!(missing.successful_directories, 0);
+}
+
+fn scanned_workspace(path: &Path) -> vfa_tui::models::workspace::ResolvedWorkspace {
+    vfa_tui::models::workspace::ResolvedWorkspace {
+        canonical_path: path.to_path_buf(),
+        name: "alpha".into(),
+        team: None,
+        tags: vec![],
+        status: vfa_tui::models::workspace::WorkspaceStatus::Available,
+    }
+}
+
+const SCANNED_AGENT: &str = "# VFA-EXPORT: {\"id\":\"agent\",\"version\":\"1\"}\nbody";
+
+#[cfg(unix)]
+#[test]
+fn review_regression_dangling_harness_links_are_absent_not_failed_scans() {
+    use vfa_tui::federation::scanner::{CatalogIndex, WorkspaceScanner};
+    let f = Fixture::new();
+    let ws = &f.workspace;
+    let scanner = WorkspaceScanner::new(1);
+    let index = CatalogIndex::new([("agent.md".into(), "agent".into(), None)]);
+    std::fs::create_dir(ws.join(".claude")).unwrap();
+    std::fs::write(ws.join(".claude/agent.md"), SCANNED_AGENT).unwrap();
+    // Dangling links where a harness directory or its subdirectory belongs:
+    // nothing resolves there, so each is absent, as at the base's is_dir().
+    std::os::unix::fs::symlink("../shared-skills", ws.join(".claude/skills")).unwrap();
+    std::os::unix::fs::symlink("gone", ws.join(".cursor")).unwrap();
+    std::fs::create_dir(ws.join(".kiro")).unwrap();
+    std::os::unix::fs::symlink("gone", ws.join(".kiro/agents")).unwrap();
+    let scan = scanner.observe_workspace(&scanned_workspace(ws), &index);
+    assert!(scan.errors.is_empty(), "{:?}", scan.errors);
+    assert_eq!(scan.assets.len(), 1);
+    assert_eq!((scan.expected_files, scan.successful_files), (1, 1));
+    // The workspace root, .claude and .kiro.
+    assert_eq!(
+        (scan.expected_directories, scan.successful_directories),
+        (3, 3)
+    );
+    // Something that resolves but is not a directory stays a present input
+    // that failed (existing_report_must_not_call_failed_harness_a_successful_empty_scan).
+    std::fs::write(ws.join(".codex"), "not a directory").unwrap();
+    let scan = scanner.observe_workspace(&scanned_workspace(ws), &index);
+    assert_eq!(scan.errors.len(), 1, "{:?}", scan.errors);
+    assert!(scan.errors[0].path.ends_with(".codex"));
+    assert_eq!(scan.errors[0].operation, "read_directory");
+}
+
+#[test]
+fn review_regression_same_id_copies_keep_the_base_traversal_order() {
+    use sha2::Digest;
+    use std::collections::HashMap;
+    use vfa_tui::federation::coverage::CoverageEngine;
+    use vfa_tui::federation::scanner::{CatalogIndex, WorkspaceScanner};
+    let f = Fixture::new();
+    let ws = &f.workspace;
+    let header = "# VFA-EXPORT: {\"id\":\"agents/aws/foo\",\"version\":\"1.0.0\"}";
+    let current = format!("{header}\nCURRENT\n");
+    std::fs::create_dir(ws.join(".cursor")).unwrap();
+    std::fs::write(ws.join(".cursor/foo.md"), format!("{header}\nSTALE\n")).unwrap();
+    std::fs::create_dir_all(ws.join(".claude/agents")).unwrap();
+    std::fs::write(ws.join(".claude/agents/foo.md"), &current).unwrap();
+    let index = CatalogIndex::new([("agents/aws/foo".into(), "agents/aws/foo".into(), None)]);
+    let assets = WorkspaceScanner::new(1).scan_workspace(&scanned_workspace(ws), &index);
+    let order: Vec<_> = assets
+        .iter()
+        .map(|asset| asset.workspace_path.strip_prefix(ws).unwrap().to_path_buf())
+        .collect();
+    // Every top-level harness directory first, then every agents/ and
+    // skills/ subdirectory, as the base traversed them; coverage keeps the
+    // last copy, so this order decides the cell.
+    assert_eq!(
+        order,
+        [
+            PathBuf::from(".cursor/foo.md"),
+            PathBuf::from(".claude/agents/foo.md")
+        ]
+    );
+    assert!(assets.iter().all(|asset| asset.confirmed));
+    let hash: String = sha2::Sha256::digest(current.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let matrix = CoverageEngine::build_matrix(
+        &["agents/aws/foo".to_string()],
+        &[(ws.clone(), assets)],
+        &HashMap::from([("agents/aws/foo".to_string(), hash)]),
+        &HashMap::new(),
+    );
+    assert_eq!(
+        matrix
+            .workspace_scores
+            .values()
+            .copied()
+            .collect::<Vec<_>>(),
+        [100.0]
+    );
+}
+
+#[test]
+fn review_regression_same_id_copies_in_one_directory_are_ordered_by_path() {
+    use vfa_tui::federation::scanner::{CatalogIndex, WorkspaceScanner};
+    let f = Fixture::new();
+    let ws = &f.workspace;
+    std::fs::create_dir(ws.join(".claude")).unwrap();
+    // Enough same-id copies, created in a scrambled order (7 is coprime to
+    // 24), that a directory listing in creation, reverse-creation or hash
+    // order is unlikely to come back sorted by chance.
+    let names: Vec<String> = (0..24).map(|n| format!("copy-{n:02}.md")).collect();
+    for n in 0..24 {
+        let name = &names[(n * 7) % 24];
+        std::fs::write(ws.join(".claude").join(name), SCANNED_AGENT).unwrap();
+    }
+    let index = CatalogIndex::new([("agent.md".into(), "agent".into(), None)]);
+    let assets = WorkspaceScanner::new(1).scan_workspace(&scanned_workspace(ws), &index);
+    let listed: Vec<String> = assets
+        .iter()
+        .map(|asset| {
+            asset
+                .workspace_path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(listed, names);
+}
+
+#[cfg(unix)]
+#[test]
+fn review_regression_unread_kiro_text_entries_are_not_scan_inputs() {
+    use vfa_tui::federation::scanner::{CatalogIndex, WorkspaceScanner};
+    let f = Fixture::new();
+    let ws = &f.workspace;
+    std::fs::create_dir_all(ws.join(".kiro/agents")).unwrap();
+    std::fs::write(ws.join(".kiro/agents/agent.md"), SCANNED_AGENT).unwrap();
+    // `.txt` is only a Kiro layout signal and is never read, so neither a
+    // dangling one nor a special file is an expected or failed input.
+    std::os::unix::fs::symlink("gone", ws.join(".kiro/notes.txt")).unwrap();
+    make_fifo(&ws.join(".kiro/agents/steering.txt"));
+    let index = CatalogIndex::new([("agent.md".into(), "agent".into(), None)]);
+    let scan = WorkspaceScanner::new(1).observe_workspace(&scanned_workspace(ws), &index);
+    assert!(scan.errors.is_empty(), "{:?}", scan.errors);
+    assert_eq!((scan.expected_files, scan.successful_files), (1, 1));
+    assert_eq!(scan.assets.len(), 1);
+}
+
+#[test]
+fn review_regression_scanner_bounds_harness_file_reads() {
+    use vfa_tui::federation::scanner::{CatalogIndex, WorkspaceScanner};
+    let f = Fixture::new();
+    let ws = &f.workspace;
+    std::fs::create_dir_all(ws.join(".claude/agents")).unwrap();
+    std::fs::write(ws.join(".claude/agents/agent.md"), SCANNED_AGENT).unwrap();
+    // Sparse, so the fixture costs no disk; above the 20 MiB catalog-file cap
+    // the scanner reads through.
+    std::fs::File::create(ws.join(".claude/agents/huge.md"))
+        .unwrap()
+        .set_len(32 << 20)
+        .unwrap();
+    let index = CatalogIndex::new([("agent.md".into(), "agent".into(), None)]);
+    let scan = WorkspaceScanner::new(1).observe_workspace(&scanned_workspace(ws), &index);
+    assert_eq!((scan.expected_files, scan.successful_files), (2, 1));
+    assert_eq!(scan.errors.len(), 1, "{:?}", scan.errors);
+    assert!(scan.errors[0].path.ends_with("huge.md"));
+    assert_eq!(scan.errors[0].operation, "read_file");
+    assert!(
+        scan.errors[0].detail.contains("too large"),
+        "{:?}",
+        scan.errors[0]
+    );
+    assert_eq!(scan.assets.len(), 1);
+}
+
+/// A FIFO swapped in after the type check must not block the scan: the read
+/// opens without blocking and checks the type on the handle it reads. The
+/// swap timing is not controlled, so without that guard this hangs only once
+/// a swap lands between check and open (it did within a few thousand
+/// iterations in review); with it, no interleaving can block.
+#[cfg(unix)]
+#[test]
+fn review_regression_fifo_swapped_in_after_the_type_check_does_not_block_the_scan() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use vfa_tui::federation::scanner::{CatalogIndex, WorkspaceScanner};
+    let f = Fixture::new();
+    let ws = f.workspace.clone();
+    std::fs::create_dir_all(ws.join(".claude/agents")).unwrap();
+    let target = ws.join(".claude/agents/agent.md");
+    std::fs::write(&target, SCANNED_AGENT).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let swapper = {
+        let stop = Arc::clone(&stop);
+        let (regular, fifo, target) = (ws.join("regular"), ws.join("fifo"), target.clone());
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                std::fs::write(&regular, SCANNED_AGENT).unwrap();
+                std::fs::rename(&regular, &target).unwrap();
+                make_fifo(&fifo);
+                std::fs::rename(&fifo, &target).unwrap();
+            }
+        })
+    };
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let scanned = ws.clone();
+    std::thread::spawn(move || {
+        let scanner = WorkspaceScanner::new(1);
+        let index = CatalogIndex::new([("agent.md".into(), "agent".into(), None)]);
+        for _ in 0..20_000 {
+            scanner.observe_workspace(&scanned_workspace(&scanned), &index);
+        }
+        let _ = sender.send(());
+    });
+    let finished = receiver.recv_timeout(std::time::Duration::from_secs(60));
+    stop.store(true, Ordering::Relaxed);
+    assert!(
+        finished.is_ok(),
+        "the scan blocked opening a FIFO swapped in after its type check"
+    );
+    swapper.join().unwrap();
+}
+
+#[test]
+fn review_regression_unreadable_harness_directory_logs_its_cause() {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+    use vfa_tui::federation::scanner::{CatalogIndex, WorkspaceScanner};
+    use vfa_tui::workspace::harness_layout::HarnessDir;
+    #[derive(Clone)]
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+    impl Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let f = Fixture::new();
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let output = Arc::clone(&bytes);
+    let subscriber = tracing_subscriber::fmt()
+        .without_time()
+        .with_ansi(false)
+        .with_writer(move || Capture(Arc::clone(&output)))
+        .finish();
+    let absent = f.workspace.join("absent");
+    let cause = std::fs::read_dir(&absent).unwrap_err().to_string();
+    tracing::subscriber::with_default(subscriber, || {
+        WorkspaceScanner::new(1).scan_harness_dir(
+            &f.workspace,
+            &HarnessDir::Claude,
+            &absent,
+            &CatalogIndex::new([]),
+        );
+    });
+    let text = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+    assert!(text.contains(&cause), "{text}");
 }
 
 #[test]
@@ -210,7 +492,9 @@ fn report_quality_counts_and_exclusions_are_from_the_content_scan() {
 fn snapshot_stale_retains_original_provenance_but_never_crosses_request_or_source() {
     use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
     let f = Fixture::new();
-    let request = f.request();
+    let mut request = f.request();
+    // The fixture policy has zero rules; only the waiver makes it current.
+    request.allow_empty_policy = true;
     let first = GovernanceSnapshot::generate(&request, 1, 7, None);
     assert_eq!(first.status(), GovernanceStatus::Current);
     let original = first.report().provenance.observed_at.clone();
@@ -246,7 +530,7 @@ fn two_fixed_workspaces_have_exact_coverage_drift_and_suppressed_policy_results(
     let beta = f.workspace.parent().unwrap().join("beta");
     std::fs::create_dir_all(beta.join(".claude")).unwrap();
     std::fs::create_dir_all(f.workspace.join(".claude")).unwrap();
-    std::fs::write(f.root.join("registry.toml"), format!("[[workspace]]\npath = {:?}\nname = \"alpha\"\n[[workspace]]\npath = {:?}\nname = \"beta\"\n", f.workspace, beta)).unwrap();
+    std::fs::write(f.root.join("registry.toml"), format!("[[workspace]]\npath = {}\nname = \"alpha\"\n[[workspace]]\npath = {}\nname = \"beta\"\n", toml_path(&f.workspace), toml_path(&beta))).unwrap();
     let agents: serde_json::Value =
         serde_json::from_slice(&std::fs::read(f.root.join("catalog/agents.json")).unwrap())
             .unwrap();
@@ -295,23 +579,21 @@ fn two_fixed_workspaces_have_exact_coverage_drift_and_suppressed_policy_results(
         result.payload["coverage"],
         json!({"total_assets":2,"total_workspaces":2,"aggregate_coverage_score":"25.0%","workspace_scores":[{"workspace":"alpha","coverage_score":"50.0%"},{"workspace":"beta","coverage_score":"0.0%"}]})
     );
-    assert_eq!(result.payload["drift"]["total_drifted"], 1);
+    // The registry resolves workspace roots canonically; the row names the file.
+    let drifted = std::fs::canonicalize(&beta)
+        .unwrap()
+        .join(".claude")
+        .join("aws-s3-security-agent.md");
+    // actual_hash: the first 12 hex of the beta fixture bytes' SHA-256, computed
+    // independently of the scanner (as alpha_hash above).
     assert_eq!(
-        result.payload["drift"]["records"][0]["asset_id"],
-        "aws-s3-security-agent"
+        result.payload["drift"],
+        json!({"total_drifted":1,"content_drift_count":1,"version_drift_count":0,"records":[{"asset_id":"aws-s3-security-agent","workspace_path":drifted.display().to_string(),"expected_hash":"000000000000","actual_hash":"985fd2031efd","kind":"content_drift","status":"[DRIFT] content_drift"}]})
     );
+    // alpha's suppressed require-s3 is not evaluated: 1 alpha + 2 beta results.
     assert_eq!(
-        result.payload["drift"]["records"][0]["kind"],
-        "content_drift"
-    );
-    assert_eq!(result.payload["violations"]["total_violations"], 1);
-    assert_eq!(
-        result.payload["violations"]["violations"][0]["workspace"],
-        "beta"
-    );
-    assert_eq!(
-        result.payload["violations"]["violations"][0]["rule_id"],
-        "require-iam"
+        result.payload["violations"],
+        json!({"rules_evaluated":3,"total_violations":1,"critical_count":1,"warning_count":0,"violations":[{"workspace":"beta","rule_id":"require-iam","severity":"critical","status":"[FAIL] require-iam","details":"asset 'aws-iam-review-agent' is not installed"}],"ranked_workspaces":[{"workspace":"beta","compliance_score":50.0},{"workspace":"alpha","compliance_score":100.0}]})
     );
     assert_eq!(result.exit_code, 1);
 }
@@ -320,7 +602,7 @@ fn two_fixed_workspaces_have_exact_coverage_drift_and_suppressed_policy_results(
 fn mixed_workspace_failures_name_every_exclusion_and_keep_denominators() {
     let f = Fixture::new();
     let missing = f.workspace.parent().unwrap().join("missing");
-    std::fs::write(f.root.join("registry.toml"), format!("[[workspace]]\npath = {:?}\nname = \"alpha\"\n[[workspace]]\npath = {:?}\nname = \"missing\"\n", f.workspace, missing)).unwrap();
+    std::fs::write(f.root.join("registry.toml"), format!("[[workspace]]\npath = {}\nname = \"alpha\"\n[[workspace]]\npath = {}\nname = \"missing\"\n", toml_path(&f.workspace), toml_path(&missing))).unwrap();
     let result = ReportService::generate(&f.request());
     assert_eq!(result.quality.workspaces, ReportInputStatus::Partial);
     assert_eq!(result.quality.expected_workspaces, 2);
@@ -362,10 +644,46 @@ fn absent_unreadable_and_invalid_policy_and_registry_are_not_healthy_zeros() {
 }
 
 #[test]
+fn unknown_required_role_marks_an_otherwise_valid_policy_partial() {
+    let f = Fixture::new();
+    std::fs::write(
+        f.root.join("policy.toml"),
+        r#"[[rule]]
+id = "require-iam"
+type = "require_asset"
+asset_id = "aws-iam-review-agent"
+severity = "warning"
+scope = "all"
+description = "IAM review is required"
+
+[[rule]]
+id = "require-unknown-role"
+type = "require_role"
+role_id = "nonexistent-role-xyz"
+severity = "warning"
+scope = "all"
+description = "The required role is not in the catalog"
+"#,
+    )
+    .unwrap();
+    let result = ReportService::generate(&f.request());
+    assert_eq!(result.quality.policy, ReportInputStatus::Partial);
+    let expected = "[vfa-tui] policy rule 'require-unknown-role': required_role \
+                    'nonexistent-role-xyz' not found in catalog";
+    assert!(
+        result.diagnostics.iter().any(|line| line == expected),
+        "{:?}",
+        result.diagnostics
+    );
+}
+
+#[test]
 fn repeated_failed_refresh_is_bounded_and_success_replaces_stale_data() {
     use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
     let f = Fixture::new();
-    let request = f.request();
+    let mut request = f.request();
+    // The fixture policy has zero rules; only the waiver makes it current.
+    request.allow_empty_policy = true;
     let mut snapshot = GovernanceSnapshot::generate(&request, 4, 2, None);
     let original = snapshot.report().provenance.observed_at.clone();
     std::fs::write(f.workspace.join(".claude"), "bad harness").unwrap();
@@ -749,4 +1067,84 @@ fn gate_configuration_quality_is_report_specific_and_reaches_all() {
     assert_eq!(all.sections()["coverage"], ReportInputStatus::Current);
     assert_eq!(all.status(), GovernanceStatus::Partial);
     assert!(!all.report().quality.legacy_scores_complete);
+}
+
+#[test]
+fn review_regression_fixture_registry_paths_are_toml_encoded() {
+    // Temp paths follow TMPDIR, so the fixture must encode any UTF-8 path.
+    for text in [
+        "/tmp/e\u{301}/alpha",
+        "/tmp/a\u{ad}b/alpha",
+        "/tmp/quote\"back\\slash/alpha",
+        "/tmp/tab\tbell\u{7}/alpha",
+    ] {
+        let encoded = toml_path(Path::new(text));
+        let parsed: toml::Table = toml::from_str(&format!("path = {encoded}\n"))
+            .unwrap_or_else(|error| panic!("{text:?} encoded as {encoded}: {error}"));
+        assert_eq!(parsed["path"].as_str(), Some(text));
+    }
+}
+
+#[test]
+fn review_regression_policy_deletion_is_a_successful_refresh_never_stale_old_data() {
+    use vfa_tui::engine::governance::{GovernanceSnapshot, GovernanceStatus};
+    let f = Fixture::new();
+    let mut request = f.request();
+    // The fixture policy has zero rules; only the waiver makes it current.
+    request.allow_empty_policy = true;
+    let first = GovernanceSnapshot::generate(&request, 1, 7, None);
+    assert_eq!(first.status(), GovernanceStatus::Current);
+    assert_eq!(first.report().quality.policy, ReportInputStatus::Current);
+
+    // Mixed request: absent policy is NOT_CONFIGURED, a successful observation.
+    std::fs::remove_file(&request.policy_path).unwrap();
+    let mut deleted = GovernanceSnapshot::generate(&request, 1, 7, Some(&first));
+    for _ in 0..3 {
+        assert_eq!(deleted.status(), GovernanceStatus::Partial);
+        assert_eq!(
+            deleted.sections()["violations"],
+            ReportInputStatus::NotConfigured
+        );
+        assert_eq!(deleted.sections()["coverage"], ReportInputStatus::Current);
+        assert_eq!(
+            deleted.report().quality.policy,
+            ReportInputStatus::NotConfigured
+        );
+        assert!(std::ptr::eq(deleted.report(), deleted.attempt()));
+        deleted = GovernanceSnapshot::generate(&request, 1, 7, Some(&deleted));
+    }
+    // A later failure retains the post-deletion observation, never pre-deletion data.
+    std::fs::write(&request.policy_path, "invalid [").unwrap();
+    let invalid = GovernanceSnapshot::generate(&request, 1, 7, Some(&deleted));
+    assert_eq!(invalid.status(), GovernanceStatus::Stale);
+    assert_eq!(
+        invalid.attempt().quality.policy,
+        ReportInputStatus::Unavailable
+    );
+    assert_eq!(
+        invalid.report().quality.policy,
+        ReportInputStatus::NotConfigured
+    );
+
+    // Violations-only request: the same deletion, then the same failure.
+    let mut only = request.clone();
+    only.report_types = vec![ReportType::Violations];
+    std::fs::write(&request.policy_path, "").unwrap();
+    let current = GovernanceSnapshot::generate(&only, 1, 7, None);
+    assert_eq!(current.status(), GovernanceStatus::Current);
+    std::fs::remove_file(&request.policy_path).unwrap();
+    let absent = GovernanceSnapshot::generate(&only, 1, 7, Some(&current));
+    assert_eq!(absent.status(), GovernanceStatus::NotConfigured);
+    assert!(std::ptr::eq(absent.report(), absent.attempt()));
+    std::fs::write(&request.policy_path, "invalid [").unwrap();
+    let invalid = GovernanceSnapshot::generate(&only, 1, 7, Some(&absent));
+    assert_eq!(
+        invalid.attempt().quality.policy,
+        ReportInputStatus::Unavailable
+    );
+    assert_ne!(
+        invalid.report().quality.policy,
+        ReportInputStatus::Current,
+        "data from before the policy deletion must not come back"
+    );
 }

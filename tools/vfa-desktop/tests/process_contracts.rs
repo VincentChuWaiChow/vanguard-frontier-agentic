@@ -1,6 +1,9 @@
 //! Shared ProgramSpec contracts, not async executor or OS ownership acceptance.
 
-use std::{ffi::OsString, path::Path};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 
 // TUI owns this source's edition-2021 formatting; Desktop uses edition 2024.
 #[rustfmt::skip]
@@ -33,7 +36,11 @@ fn windows_batch_files_are_not_admitted_as_shell_free_executables() {
 fn finite_program_launch_preserves_literal_inputs_and_reaps_child() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let engine = manifest.join("../vfa-tui").canonicalize().unwrap();
-    let artifacts = manifest.join("target/process-contract-fixtures");
+    let artifacts = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| manifest.join("target"))
+        .join("process-contract-fixtures");
     let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
     let helper = process_cases::Helper::compile(&engine, &artifacts, &compiler);
     process_cases::finite_launch_contracts(&helper);

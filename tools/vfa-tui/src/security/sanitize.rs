@@ -18,6 +18,18 @@ pub fn has_control_bytes(input: &str) -> bool {
     input.chars().any(is_disallowed_control)
 }
 
+/// Unicode 15.1 format characters (category Cf) and Default_Ignorable_Code_Point
+/// (DerivedCoreProperties.txt): invisible, so the streaming display drops them
+/// rather than let one split a credential.
+fn is_format(c: char) -> bool {
+    matches!(c as u32,
+        0x00AD | 0x034F | 0x0600..=0x0605 | 0x061C | 0x06DD | 0x070F | 0x0890..=0x0891
+        | 0x08E2 | 0x115F..=0x1160 | 0x17B4..=0x17B5 | 0x180B..=0x180F | 0x200B..=0x200F
+        | 0x202A..=0x202E | 0x2060..=0x206F | 0x3164 | 0xFE00..=0xFE0F | 0xFEFF | 0xFFA0
+        | 0xFFF0..=0xFFFB | 0x110BD | 0x110CD | 0x13430..=0x1343F | 0x1BCA0..=0x1BCA3
+        | 0x1D173..=0x1D17A | 0xE0000..=0xE0FFF)
+}
+
 pub(crate) fn is_disallowed_control(c: char) -> bool {
     let b = c as u32;
     b <= 0x08
@@ -92,6 +104,8 @@ pub fn sanitize_subprocess_output(input: &str) -> String {
                             i += 1;
                         }
                     }
+                    // A terminal restarts the sequence at a second ESC.
+                    0x1B => i += 1,
                     _ => {
                         // Other ESC sequences (e.g., ESC( ESC) etc.) - strip 2 bytes
                         i += 2;
@@ -231,6 +245,12 @@ mod tests {
         let input = "hello world\nline 2";
         assert_eq!(sanitize_subprocess_output(input), input);
     }
+
+    #[test]
+    fn subprocess_second_esc_restarts_the_sequence() {
+        let input = "hello\x1b\x1b]8;;https://user:pw@host/\x07link";
+        assert_eq!(sanitize_subprocess_output(input), "hellolink");
+    }
 }
 
 // Fixed-state sanitizer for safe streaming display. Unlike the legacy API,
@@ -247,18 +267,25 @@ impl StreamingSanitizer {
         match self.escape {
             1 => {
                 self.escape = match byte {
+                    // A terminal restarts the sequence at a second ESC.
+                    0x1b => 1,
                     b'[' => 2,
                     b']' | b'P' | b'X' | b'^' | b'_' => 3,
                     _ => 0,
                 };
                 return;
             }
-            2 => {
-                if (0x40..=0x7e).contains(&byte) || !(0x20..=0x3f).contains(&byte) {
+            2 if (0x20..=0x7e).contains(&byte) => {
+                if byte >= 0x40 {
                     self.escape = 0;
                 }
                 return;
             }
+            // A byte that cannot continue a CSI ends it and is processed
+            // normally, so a following ESC or newline is not swallowed.
+            2 => self.escape = 0,
+            // An unterminated string sequence ends at the line.
+            3 | 4 if byte == b'\n' => self.escape = 0,
             3 => {
                 if byte == 7 {
                     self.escape = 0;
@@ -293,7 +320,9 @@ impl StreamingSanitizer {
                 self.len += 1;
                 if self.len == self.needed {
                     match std::str::from_utf8(&self.utf8[..self.len]) {
-                        Ok(s) if !s.chars().any(is_disallowed_control) => emit(s.as_bytes()),
+                        Ok(s) if !s.chars().any(|c| is_disallowed_control(c) || is_format(c)) => {
+                            emit(s.as_bytes())
+                        }
                         Ok(_) => {}
                         Err(_) => emit("�".as_bytes()),
                     }

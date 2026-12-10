@@ -381,9 +381,9 @@ fn cli_format_flags_preserve_legacy_json_and_markdown_fallback() {
 #[test]
 fn cli_registered_workspace_coverage_writes_canonical_cache_and_filter_retains_it() {
     let sandbox = Sandbox::new();
-    // CLI argv paths exercise Unicode. The legacy registry expander corrupts
-    // non-ASCII bytes, so keep this cache-side-effect baseline ASCII; that
-    // independent production defect is recorded in task 1.1's eval report.
+    // CLI argv paths exercise Unicode. This cache-side-effect baseline stays
+    // ASCII; the registry expander defect recorded in task 1.1's eval report
+    // is fixed and pinned by expand_env_with_keeps_non_ascii_literals_intact.
     let managed = sandbox._temp.path().join("managed project");
     std::fs::create_dir(&managed).unwrap();
     let canonical = managed.canonicalize().unwrap();

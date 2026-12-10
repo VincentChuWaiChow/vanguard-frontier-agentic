@@ -87,6 +87,13 @@ node --test tests/export-plan.test.mjs tests/export-apply.test.mjs tests/export-
 python3 .kiro/specs/gpui-desktop/verify.py --tasks --self-test
 ```
 
+Note (2026-12-10): the `node --test` command above names
+`tests/export-cursor-kiro-skill-notice.test.mjs`, which commit 1613089f removed
+(merged through 596235c6) when Cursor and Kiro gained skill export.
+`tests/export-skill-references.test.mjs` now pins the reverse of its notice
+cases. The "30 tests" result for the "Unchanged Node producer/planner/notices"
+row is historical (recorded at d3a45cd6).
+
 | Check | Status | Actual result |
 | --- | --- | --- |
 | Focused contracts, default/no-default | PASS | 60/59 tests, exit0 in both modes; includes15 parser tests each |

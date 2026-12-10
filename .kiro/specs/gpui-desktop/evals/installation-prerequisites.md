@@ -69,7 +69,8 @@ not the upstream all-feature package list, determine this consumer's requirement
 
 ## Verification results
 
-All Cargo commands use the unchanged locks, explicit verified `+stable` alias,
+All Cargo commands use the locks as they then stood (Desktop `e3cf2952`, since
+changed; see below), explicit verified `+stable` alias,
 and offline resolution after the authorized locked fetches. Commands below are
 prefixed with `rtk` (`rtk proxy` where raw output is needed).
 
@@ -84,14 +85,21 @@ prefixed with `rtk` (`rtk proxy` where raw output is needed).
 | Bootstrap provenance | PASS source/graph | Compiler/archive/VCS/lock identities, normal Kit features and 18 negative mutants pass; not runtime proof alone |
 | Engine boundary | PASS both locks | Actual normal engine subtrees and 31 deterministic mutants pass |
 | Native target compilation | PASS after approved repair | Explicit target initially exits 101: `rendered_scene` requires `bench-support`; existing dev-only `painted_quads` observation compiles without feature/dependency changes |
-| Native X11 bootstrap | PASS scoped | Escalated actual WSLg handle `x11`, six painted quads, frame progress and event-loop return; parent/child exit 0 |
-| Native Wayland bootstrap | PASS scoped | Escalated actual WSLg handle `wayland`, ten painted quads, frame progress and event-loop return; parent/child exit 0 |
+| WSLg X11 bootstrap (WSL, not native Linux) | PASS scoped | Escalated actual WSLg handle `x11`, six painted quads, frame progress and event-loop return; parent/child exit 0 |
+| WSLg Wayland bootstrap (WSL, not native Linux) | PASS scoped | Escalated actual WSLg handle `wayland`, ten painted quads, frame progress and event-loop return; parent/child exit 0 |
 | Native negative cases | PASS negative oracles | Unsupported scenario, wrong native host, file-as-evidence-directory and missing display each exit 1 with the expected diagnostic |
 | Native path portability | PASS scoped | Copied executable and evidence paths contain spaces/Unicode; X11 bootstrap from unrelated `/tmp` CWD exits 0 with the same binary hash; not clean-machine packaging proof |
 | Native sandbox attempt | MISS environment | X11 child could not connect to the display; retained as FAIL evidence, not reclassified as PASS |
 | Format, spelling, Markdown and diff | PASS scoped | Desktop fmt, changed-file codespell, cached Markdownlint on both changed spec documents and diff whitespace checks exit 0 |
 | Repository validation | PASS host rerun | `npm run validate` exits 0 through approved escalation; initial sandbox run exits 1 at install-coverage because spawnSync reports EPERM/empty output; no exporter changes |
 | macOS ARM64 / Windows x64 MSVC | UNVERIFIED | No such native host exercised; Linux cannot substitute |
+
+Note (2026-12-10): every native row above ran under WSLg (Weston/XWayland,
+llvmpipe): WSL results, not native Linux runtime verification. In the negative
+row, the missing display was an unreachable display (`DISPLAY=:65535`): it exits
+1 only through the parent's generic "Native bootstrap failed" message while its
+child panics (exit 101), not with the actionable display diagnostic of R12.4.
+The other three negative cases exit 1 with their own diagnostics.
 
 `test = false` excludes the explicit native target from ordinary checks; an
 all-target success did not expose its initial compiler defect. Explicit native
@@ -112,6 +120,9 @@ AT, IME, clipboard, performance, packaging or later process/runtime admission.
 Raw command logs, the expected callback failure and backend-specific observation/
 summary JSON live in the run's `results/` directory. Native summaries bind the
 actual executable, unchanged lock, bootstrap source and toolkit provenance hashes.
+They bind Desktop lock `e3cf2952` and toolkit provenance `6ecf254c`; the RustSec
+refresh `e41c81ef` and merge `d963bacb` later changed them (`799fed1a`,
+`9646aeba`), and these native runs were not repeated at the new lock.
 Repository `*.log` ignores remain unchanged: raw logs are local-only; structured
 JSON and `results/verification-transcript.md` retain versioned result identities
 and labeled verbatim excerpts of the key positive/negative assertions.
@@ -161,6 +172,6 @@ native acceptance evidence. See the run's
 Tasks 1.4 and 1.6 remain unchecked: local installation/build/parity proof does not
 waive remaining native-host obligations or task dependencies. No implementation
 of task 1.5's foreground bridge, process/runtime admission or extensive UI is
-claimed. Requirements/design and both lockfiles are unchanged. No staging,
+claimed. Requirements/design and both lockfiles were unchanged at that time. No staging,
 commit, push, publication or deployment occurred during the verification phase;
 the later explicit commit/push authorization is recorded above.

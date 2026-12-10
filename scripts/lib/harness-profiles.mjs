@@ -39,7 +39,7 @@ export function resolveHarnessProfiles(document) {
   for (const [name, own] of Object.entries(harnesses)) {
     const merged = {};
     if (own.extends !== undefined) {
-      const parent = harnesses[own.extends];
+      const parent = Object.hasOwn(harnesses, own.extends) ? harnesses[own.extends] : undefined;
       if (!parent || parent.extends !== undefined) {
         throw new Error(`${name}: extends must name a harness that extends nothing`);
       }
@@ -95,7 +95,9 @@ function compositeSkillExport(profiles, name, members) {
   if (missing.length > 0) {
     throw new Error(`catalog/harness-profiles.json: composite platform ${name} needs harness ${missing.join(", ")}`);
   }
-  const [first, ...rest] = members.map((h) => JSON.stringify(profiles[h].skill_export));
+  // Compared by content, whatever each member's key order.
+  const sorted = (value) => JSON.stringify(Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
+  const [first, ...rest] = members.map((h) => sorted(profiles[h].skill_export));
   if (rest.some((s) => s !== first)) {
     throw new Error(`catalog/harness-profiles.json: composite platform ${name} (${members.join(", ")}) needs one skill_export for every member`);
   }

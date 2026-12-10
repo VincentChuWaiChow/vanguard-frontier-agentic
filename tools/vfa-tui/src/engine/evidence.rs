@@ -5,6 +5,13 @@
 //! helper: authorization, cancellation and process-tree cleanup are not integrated.
 //! A callback panic unwinds normally; its pre-retained unknown-effects evidence
 //! blocks admission. No catch_unwind or fabricated successful receipt is used.
+//! A transient journal error (queue full, SQLite busy/locked) on a recovery read
+//! or a probe start commits nothing and leaves admission as it was; any other
+//! error there, or an exhausted recovery sequence, blocks the controller until it
+//! is closed and reopened. A failure to persist terminal or recovery evidence
+//! keeps that event pending instead, which holds admission closed; `retry_pending`
+//! resolves it once persistence recovers (disk-full and I/O errors included), or
+//! stops for operator correction on a permanent error such as a conflict.
 
 use rusqlite::ErrorCode;
 use serde_json::json;
@@ -15,7 +22,7 @@ use crate::persistence::operations::{
 };
 
 pub const MAX_PENDING_EVENTS: usize = 1;
-pub const MAX_EVIDENCE_RETRIES: usize = 3;
+const BLOCKED: &str = "evidence controller blocked by a journal failure; close and reopen required";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RetryClass {
@@ -44,6 +51,15 @@ pub fn retry_class(error: &JournalError) -> RetryClass {
 pub enum AuditStatus {
     Committed(CommitReceipt),
     Failed(RetryClass),
+}
+
+/// What an inert probe reports when it returns: its known outcome and the RFC 3339
+/// time at which it observed that outcome. The engine never reads the clock, so
+/// the caller supplies both the admission time and this observation time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbeOutcome {
+    pub succeeded: bool,
+    pub observed_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,19 +114,20 @@ impl EvidenceController {
     /// proves completion. Keyset paging includes terminals and does not skip
     /// rows as recovery changes their status. Existing evidence is never edited.
     pub fn recover_step(&mut self, at: &str) -> Result<bool, JournalError> {
-        if self.pending.is_some() || self.blocked {
+        if self.blocked {
+            return Err(rejected(BLOCKED));
+        }
+        if self.pending.is_some() {
             return Err(rejected("unresolved evidence blocks recovery"));
         }
         if self.recovered {
             return Ok(true);
         }
         let at = timestamp(at)?;
+        // A transient read failure leaves the cursor in place: retrying resumes.
         let page = match self.journal.recovery_page(self.cursor.as_deref()) {
             Ok(page) => page,
-            Err(error) => {
-                self.blocked = true;
-                return Err(error);
-            }
+            Err(error) => return Err(self.block_unless_transient(error)),
         };
         if page.is_empty() {
             self.recovered = true;
@@ -121,11 +138,15 @@ impl EvidenceController {
                 previous.status,
                 OperationStatus::Queued | OperationStatus::Running | OperationStatus::Cancelling
             ) {
-                let sequence = previous
+                let Some(sequence) = previous
                     .sequence
                     .checked_add(1)
                     .filter(|sequence| *sequence <= i64::MAX as u64)
-                    .ok_or_else(|| rejected("recovery sequence exhausted"))?;
+                else {
+                    // Corrupt or hand-edited evidence: a retry can never succeed.
+                    self.blocked = true;
+                    return Err(rejected("recovery sequence exhausted"));
+                };
                 let event = OperationEvent {
                     operation_id: previous.operation_id.clone(),
                     session_id: self.session.clone(),
@@ -152,12 +173,18 @@ impl EvidenceController {
     /// Consumes FnOnce only after a real committed start. Reusing any persisted
     /// operation identity is rejected, even when an identical start would dedup.
     /// Fixed bounded payloads avoid caller-produced terminal builders or errors.
-    pub fn run_probe<F: FnOnce() -> bool>(
+    /// `at` is the admission time on the start event. The terminal event carries
+    /// the probe's own `observed_at`; the unwind fallback keeps the admission time
+    /// because no outcome was observed.
+    pub fn run_probe<F: FnOnce() -> ProbeOutcome>(
         &mut self,
         id: &str,
         at: &str,
         probe: F,
     ) -> Result<ProbeObservation, JournalError> {
+        if self.blocked {
+            return Err(rejected(BLOCKED));
+        }
         if !self.admission_ready() {
             return Err(rejected(
                 "admission blocked by recovery or unresolved evidence",
@@ -168,10 +195,7 @@ impl EvidenceController {
         match self.journal.operation(&id) {
             Ok(None) => {}
             Ok(Some(_)) => return Err(rejected("operation identity already used; never replay")),
-            Err(error) => {
-                self.blocked = true;
-                return Err(error);
-            }
+            Err(error) => return Err(self.block_unless_transient(error)),
         }
         let start = OperationEvent {
             operation_id: id,
@@ -195,26 +219,38 @@ impl EvidenceController {
             retry_class: RetryClass::Transient,
             retries: 0,
         };
+        // A transient start failure was rolled back or never sent: no record
+        // exists, so admission stays open. Any other failure may have committed a
+        // RUNNING start without in-memory terminal evidence, so it blocks.
         let receipt = match self.journal.append(start) {
             Ok(receipt) => receipt,
-            Err(error) => {
-                self.blocked = true;
-                return Err(error);
-            }
+            Err(error) => return Err(self.block_unless_transient(error)),
         };
         self.pending = Some(pending);
-        let succeeded = probe();
+        let outcome = probe();
+        let succeeded = outcome.succeeded;
         if let Some(pending) = self.pending.as_mut() {
             pending.event.status = if succeeded {
                 OperationStatus::Succeeded
             } else {
                 OperationStatus::Failed
             };
-            pending.event.payload = json!({"effects":"inert_probe_only", "succeeded":succeeded});
+            // The known outcome is retained whatever the reported time: an
+            // invalid or pre-admission time keeps the admission time, flagged.
+            pending.event.payload =
+                match observation_time(&pending.event.observed_at, &outcome.observed_at) {
+                    Some(observed) => {
+                        pending.event.observed_at = observed;
+                        json!({"effects":"inert_probe_only", "succeeded":succeeded})
+                    }
+                    None => json!({"effects":"inert_probe_only", "succeeded":succeeded,
+                        "observation_time":"rejected_admission_time_kept"}),
+                };
         }
         let audit = match self.persist_pending() {
             Ok(receipt) => AuditStatus::Committed(receipt),
-            Err(error) => AuditStatus::Failed(retry_class(&error)),
+            // Same class as the pending event, so the report and retry agree.
+            Err(error) => AuditStatus::Failed(pending_retry_class(&error)),
         };
         Ok(ProbeObservation {
             start: receipt,
@@ -223,20 +259,34 @@ impl EvidenceController {
         })
     }
 
-    /// Exactly one evidence append, never a callback or action. Permanent errors
-    /// and exhausted retry budgets retain the original event and stop here.
+    /// Exactly one evidence append, never a callback or action. Transient errors
+    /// (including disk-full and I/O) may be retried until the store recovers;
+    /// `retries` only counts attempts. Permanent errors retain the original
+    /// event and stop here.
     pub fn retry_pending(&mut self) -> Result<CommitReceipt, JournalError> {
+        if self.blocked && self.pending.is_none() {
+            return Err(rejected(BLOCKED));
+        }
         let pending = self
             .pending
             .as_mut()
             .ok_or_else(|| rejected("no pending evidence"))?;
-        if pending.retry_class == RetryClass::Permanent || pending.retries >= MAX_EVIDENCE_RETRIES {
+        if pending.retry_class == RetryClass::Permanent {
             return Err(rejected(
                 "evidence retry stopped; operator correction required",
             ));
         }
         pending.retries += 1;
         self.persist_pending()
+    }
+
+    /// Transient errors (queue full, SQLite busy/locked) commit nothing; every
+    /// other journal error blocks admission until the controller is reopened.
+    fn block_unless_transient(&mut self, error: JournalError) -> JournalError {
+        if retry_class(&error) == RetryClass::Permanent {
+            self.blocked = true;
+        }
+        error
     }
 
     fn persist_pending(&mut self) -> Result<CommitReceipt, JournalError> {
@@ -251,7 +301,7 @@ impl EvidenceController {
             }
             Err(error) => {
                 if let Some(pending) = self.pending.as_mut() {
-                    pending.retry_class = retry_class(&error);
+                    pending.retry_class = pending_retry_class(&error);
                 }
                 Err(error)
             }
@@ -269,6 +319,29 @@ impl EvidenceController {
     }
 }
 
+/// Pending evidence also retries disk-full and I/O errors once the store
+/// recovers. Safe even if the failed append in fact committed: the retry is the
+/// identical (operation_id, sequence) event, which the journal returns as the
+/// existing receipt. The start path keeps `retry_class`, which blocks on these.
+fn pending_retry_class(error: &JournalError) -> RetryClass {
+    match error {
+        JournalError::Sqlite {
+            source: rusqlite::Error::SqliteFailure(error, _),
+            ..
+        } if matches!(
+            error.code,
+            ErrorCode::DiskFull
+                | ErrorCode::SystemIoFailure
+                | ErrorCode::CannotOpen
+                | ErrorCode::ReadOnly
+        ) =>
+        {
+            RetryClass::Transient
+        }
+        _ => retry_class(error),
+    }
+}
+
 fn rejected(message: &str) -> JournalError {
     JournalError::InvalidData(message.into())
 }
@@ -281,6 +354,47 @@ fn identity(value: &str) -> Result<String, JournalError> {
     Ok(id.to_string())
 }
 
+/// The canonical observation time, only when it is valid and not before admission.
+fn observation_time(admitted: &str, observed: &str) -> Option<String> {
+    let observed = crate::clock::canonical_rfc3339(observed)?;
+    let instant = |value: &str| {
+        time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339).ok()
+    };
+    (instant(&observed)? >= instant(admitted)?).then_some(observed)
+}
+
 fn timestamp(value: &str) -> Result<String, JournalError> {
     crate::clock::canonical_rfc3339(value).ok_or_else(|| rejected("invalid evidence timestamp"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sqlite(code: std::ffi::c_int) -> JournalError {
+        JournalError::sqlite(
+            "fixture",
+            rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None),
+        )
+    }
+
+    #[test]
+    fn pending_evidence_retries_io_errors_but_start_path_still_blocks() {
+        for code in [
+            rusqlite::ffi::SQLITE_FULL,
+            rusqlite::ffi::SQLITE_IOERR,
+            rusqlite::ffi::SQLITE_CANTOPEN,
+            rusqlite::ffi::SQLITE_READONLY,
+        ] {
+            assert_eq!(pending_retry_class(&sqlite(code)), RetryClass::Transient);
+        }
+        assert_eq!(
+            pending_retry_class(&sqlite(rusqlite::ffi::SQLITE_CONSTRAINT)),
+            RetryClass::Permanent
+        );
+        assert_eq!(
+            retry_class(&sqlite(rusqlite::ffi::SQLITE_FULL)),
+            RetryClass::Permanent
+        );
+    }
 }

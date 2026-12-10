@@ -7,6 +7,7 @@ use vfa_tui::engine::findings::{
     dependency_findings, integrity_findings, FileStatus, FindingsQuality,
 };
 use vfa_tui::engine::session::SourceSession;
+use vfa_tui::engine::snapshot::CollectionKind;
 
 const HELLO: &str = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9";
 fn copy_tree(source: &Path, target: &Path) {
@@ -38,10 +39,21 @@ fn write_json(root: &Path, name: &str, value: Value) {
     fs::write(root.join("catalog").join(name), value.to_string()).unwrap();
 }
 fn manifest(root: &Path, paths: &[&str]) {
+    // As the generator does: a root file is one component; a deeper path is
+    // listed under the tree named by its first component.
+    let entry = |p: &str| json!({"path":p,"sha256":HELLO,"bytes":11});
+    let (nested, roots): (Vec<&str>, Vec<&str>) = paths.iter().partition(|p| p.contains('/'));
+    let mut trees = std::collections::BTreeMap::<&str, Vec<Value>>::new();
+    for p in nested {
+        trees
+            .entry(p.split('/').next().unwrap())
+            .or_default()
+            .push(entry(p));
+    }
     write_json(
         root,
         "asset-integrity.json",
-        json!({"manifest_version":1,"algorithm":"sha256","scope":{"trees":[],"root_files":paths},"trees":[],"root_files":paths.iter().map(|p| json!({"path":p,"sha256":HELLO,"bytes":11})).collect::<Vec<_>>(),"aggregate_sha256":"0".repeat(64)}),
+        json!({"manifest_version":1,"algorithm":"sha256","scope":{"trees":trees.keys().collect::<Vec<_>>(),"root_files":roots},"trees":trees.iter().map(|(t, f)| json!({"tree":t,"aggregate_sha256":"0".repeat(64),"files":f})).collect::<Vec<_>>(),"root_files":roots.iter().map(|p| entry(p)).collect::<Vec<_>>(),"aggregate_sha256":"0".repeat(64)}),
     );
 }
 fn snapshot(root: &Path) -> std::sync::Arc<vfa_tui::engine::snapshot::CatalogSnapshot> {
@@ -95,9 +107,30 @@ fn exact_graph_provenance_and_traversal_are_snapshot_bound() {
         graph.blast_radius("identity-skill").dependents,
         vec!["alpha-agent", "reviewer"]
     );
-    assert!(findings.assets.windows(2).all(
-        |w| (&w[0].id, w[0].collection, &w[0].path) <= (&w[1].id, w[1].collection, &w[1].path)
-    ));
+    assert_eq!(
+        findings
+            .assets
+            .iter()
+            .map(|a| (a.id.as_str(), a.collection, a.path.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("Beta-agent", CollectionKind::Agents, "agents/beta/"),
+            ("alpha-agent", CollectionKind::Agents, "agents/alpha/"),
+            ("codex-rule", CollectionKind::Rules, "rules/codex/"),
+            (
+                "identity-mcp",
+                CollectionKind::McpReferences,
+                "mcp/identity/"
+            ),
+            ("identity-skill", CollectionKind::Skills, "skills/identity/"),
+            (
+                "reviewer",
+                CollectionKind::Roles,
+                "catalog/install-roles.json"
+            ),
+            ("zeta-agent", CollectionKind::Agents, "agents/zeta/"),
+        ]
+    );
     fs::write(root.join("catalog/agents.json"), b"[]").unwrap();
     let retained = dependency_findings(&snapshot);
     assert_eq!(retained.graph.as_ref().unwrap().edges.len(), 5);
@@ -183,7 +216,7 @@ fn matched_mismatched_missing_and_captured_manifest_hash() {
 }
 #[test]
 fn missing_malformed_unsupported_and_incomplete_manifests_are_unavailable() {
-    for mode in 0..6 {
+    for mode in 0..8 {
         let (_temp, root) = fixture();
         manifest(&root, &["file"]);
         let path = root.join("catalog/asset-integrity.json");
@@ -196,6 +229,17 @@ fn missing_malformed_unsupported_and_incomplete_manifests_are_unavailable() {
                     2 => value["algorithm"] = json!("sha512"),
                     3 => value["manifest_version"] = json!(2),
                     4 => value["root_files"] = json!([]),
+                    // A root-file entry is one component; a tree entry lies inside its tree.
+                    6 => {
+                        value["scope"]["root_files"] = json!(["catalog/agents.json"]);
+                        value["root_files"][0]["path"] = json!("catalog/agents.json");
+                    }
+                    7 => {
+                        let entry = value["root_files"][0].take();
+                        value["scope"] = json!({"trees":["agents"],"root_files":[]});
+                        value["root_files"] = json!([]);
+                        value["trees"] = json!([{"tree":"agents","aggregate_sha256":"0".repeat(64),"files":[entry]}]);
+                    }
                     _ => value["root_files"][0]["sha256"] = json!("invalid"),
                 };
                 write_json(&root, "asset-integrity.json", value);
@@ -348,4 +392,130 @@ fn replacement_by_symlink_after_snapshot_cannot_read_outside() {
         integrity_findings(&snap, 1024).files[0].status,
         FileStatus::Unavailable
     );
+}
+
+#[test]
+fn repeated_catalog_reference_yields_one_edge_and_unresolved_stays_a_finding() {
+    let (_temp, root) = fixture();
+    let mut agents: Value =
+        serde_json::from_slice(&fs::read(root.join("catalog/agents.json")).unwrap()).unwrap();
+    agents[2]["companion_skills"] = json!(["identity-skill", "identity-skill", "nope"]);
+    write_json(&root, "agents.json", agents);
+    let findings = dependency_findings(&snapshot(&root));
+    let edges = &findings.graph.as_ref().unwrap().edges;
+    let mut unique = edges
+        .iter()
+        .map(|e| (e.from.as_str(), e.to.as_str(), format!("{:?}", e.edge_type)))
+        .collect::<Vec<_>>();
+    unique.dedup();
+    assert_eq!(unique.len(), edges.len(), "{unique:?}");
+    assert_eq!(findings.unresolved.len(), 1);
+    // Every input is fully observed: an unresolved reference is a finding,
+    // not an incomplete observation.
+    assert!(findings.inputs.iter().all(|i| i.issues.is_empty()));
+    assert_eq!(findings.quality, FindingsQuality::Current);
+}
+// The search-only parent open (O_PATH) exists only on Linux and Android; other
+// Unix targets still need read permission on a parent directory.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+#[test]
+fn search_only_parent_directory_is_traversed_like_path_resolution() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_temp, root) = fixture();
+    manifest(&root, &["sub/file"]);
+    fs::create_dir(root.join("sub")).unwrap();
+    fs::write(root.join("sub/file"), b"hello world").unwrap();
+    let snap = snapshot(&root);
+    // Search without read permission. Root bypasses this check, so the test only
+    // discriminates without CAP_DAC_OVERRIDE/CAP_DAC_READ_SEARCH.
+    fs::set_permissions(root.join("sub"), fs::Permissions::from_mode(0o311)).unwrap();
+    let by_path = fs::read(root.join("sub/file")).map(|b| b.len());
+    let findings = integrity_findings(&snap, 1024);
+    fs::set_permissions(root.join("sub"), fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(by_path.unwrap(), 11);
+    assert_eq!(
+        findings.files[0].status,
+        FileStatus::Pass,
+        "{:?}",
+        findings.files[0].issue
+    );
+    assert_eq!(findings.quality, FindingsQuality::Current);
+}
+#[cfg(target_os = "linux")]
+#[test]
+fn tty_at_manifest_path_never_becomes_controlling_terminal() {
+    const CHILD: &str = "VFA_FINDINGS_CTTY_CHILD";
+    const NAME: &str = "tty_at_manifest_path_never_becomes_controlling_terminal";
+    if std::env::var_os(CHILD).is_none() {
+        // A session leader is needed, so run in a child process of this binary.
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([NAME, "--exact", "--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{text}");
+        assert!(text.contains("1 passed"), "{text}");
+        return;
+    }
+    let null = std::ptr::null::<libc::c_char>();
+    // SAFETY: plain syscalls with NUL-terminated literals or null pointers.
+    unsafe {
+        assert!(libc::setsid() > 0);
+        if libc::unshare(libc::CLONE_NEWNS) != 0 {
+            eprintln!("skipped: a private mount namespace needs CAP_SYS_ADMIN");
+            return;
+        }
+        let flags = libc::MS_REC | libc::MS_PRIVATE;
+        if libc::mount(null, c"/".as_ptr(), null, flags, std::ptr::null()) != 0 {
+            // EINVAL where "/" is not a mount point (a chroot): without private
+            // propagation the bind mount below could leak, so do not proceed.
+            eprintln!("skipped: cannot make the mount namespace private");
+            return;
+        }
+    }
+    // SAFETY: the returned descriptor stays open until process exit; the name
+    // buffer outlives the call and its length is passed.
+    let mut pts = [0 as libc::c_char; 128];
+    unsafe {
+        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+        assert!(master >= 0);
+        assert_eq!(libc::grantpt(master), 0);
+        assert_eq!(libc::unlockpt(master), 0);
+        assert_eq!(libc::ptsname_r(master, pts.as_mut_ptr(), pts.len()), 0);
+    }
+    let (_temp, root) = fixture();
+    manifest(&root, &["tty"]);
+    fs::write(root.join("tty"), b"").unwrap();
+    let node = std::ffi::CString::new(root.join("tty").as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: NUL-terminated paths; the bind mount lives in this private namespace.
+    let bind = unsafe {
+        libc::mount(
+            pts.as_ptr(),
+            node.as_ptr(),
+            null,
+            libc::MS_BIND,
+            std::ptr::null(),
+        )
+    };
+    assert_eq!(bind, 0);
+    let has_ctty = || {
+        // SAFETY: NUL-terminated literal; a returned descriptor is closed at once.
+        let fd = unsafe { libc::open(c"/dev/tty".as_ptr(), libc::O_RDONLY | libc::O_NOCTTY) };
+        if fd >= 0 {
+            unsafe { libc::close(fd) };
+        }
+        fd >= 0
+    };
+    assert!(!has_ctty());
+    let findings = integrity_findings(&snapshot(&root), 1024);
+    let acquired = has_ctty();
+    // SAFETY: NUL-terminated path of the bind mount made above.
+    unsafe { libc::umount2(node.as_ptr(), libc::MNT_DETACH) };
+    assert!(
+        !acquired,
+        "opening a listed tty made it the controlling terminal"
+    );
+    assert_eq!(findings.files[0].status, FileStatus::Unavailable);
 }

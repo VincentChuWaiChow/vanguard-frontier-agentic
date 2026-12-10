@@ -5,7 +5,8 @@
 User explicitly approved one no-install engine-output wave: real byte-chunk
 readers, shared8MiB raw budget, protocol-before-display and reliable terminal
 status with TDD. Full dependencies remain unchanged. No installs, commits or
-pushes. Prior blocked/scope audits are historical, not a denial of this new wave.
+pushes (at the time of this wave; later published in d3a45cd6). Prior
+blocked/scope audits are historical, not a denial of this new wave.
 
 Parent owns contract/integration/evidence. One Rust execution specialist owns
 subprocess/bounded.rs, additive executor.rs/mod.rs wiring, tests/output_budget.rs
@@ -45,6 +46,10 @@ pending task2.5; not safe UI/audit projections. Direct-root stop/reap is not Uni
 group/Windows Job ownership; descendant cleanup and native acceptance remain
 unverified and must be explicit in completion metadata. No full export admission.
 
+Note (2026-12-10): stop semantics changed after this wave; see the note after
+"Implemented surface and observed results" below. The text above records the
+contract as defined then.
+
 ## Team and integration
 
 Parent owns immediate critical path, API contract and all independent grading.
@@ -71,6 +76,23 @@ Cancelling handle.wait does not move/drop that handle; repeated successful waits
 return the same Arc completion. No per-pipe detached reader tasks. Reliable
 terminal delivery is separate from both lossy display channels. Direct-root stop
 is explicitly not descendant cleanup; every completion says so.
+
+Note (2026-12-10): stop semantics were strengthened after this wave. On Unix
+the bounded child now leads its own process group, and a stop or timeout
+SIGKILLs that group as well as the root. The root is reaped only after both
+pipes close or the stop is sent, so the group id is signalled only while the
+unreaped root pins it. After a stop, `STOP_DRAIN_GRACE` (2 s) bounds the
+drain, so a descendant holding the pipes cannot keep `wait()` pending. An
+abandoned pipe reports `eof: false`, and an export whose stdout ends without
+EOF is `Incomplete`. This is still not descendant ownership. A descendant that
+leaves the group survives. There is no TERM grace before KILL, although D7
+asks for TERM, a bounded grace, then KILL. Windows stops only the root (no Job
+Object). Tests in `tests/output_budget.rs`:
+`timeout_stops_a_pipe_holding_descendant_after_the_root_exits`,
+`requested_stop_reaches_a_live_root_and_its_descendant`,
+`stop_grace_bounds_wait_when_a_descendant_escapes_the_group`,
+`an_exited_root_stays_unreaped_while_an_escaped_descendant_holds_the_pipes`
+and `export_is_incomplete_when_stdout_ends_without_eof`.
 
 OutputProtocol::Export constructs the existing fresh strict parser before launch;
 invalid plans never launch. Raw stdout feeds only that parser, not display.
@@ -143,4 +165,5 @@ Status: READY FOR REVIEW for engine-output preparation after one bounded repair.
 One configured Rust writer Sol/medium plus one reused Rust reviewer Sol/high,
 parent-owned independent grading; serving identities/usage unverified. Five source
 paths were sufficient; no competing writers or speculative native abstractions.
-No installation, staging, commit, push or full-task/dependency completion.
+No installation, staging, commit, push or full-task/dependency completion
+at the time of this wave. The work was published later in d3a45cd6.

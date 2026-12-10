@@ -3,6 +3,12 @@
 Defined before requirements editing. Status: requirements phase, not feature
 acceptance. Baseline: `6dda992a3dedd845731d795aaaed20d49346f57c`.
 
+Note (2026-12-10): this is the contract as first written, and the status line
+above is historical. The design was approved on 2026-11-10 (recorded in
+`.workflow/ultracode/gpui-desktop/state.json`), and the later sections cover
+the design, task and preparation phases. `requirements.md` is frozen, and its
+status prose predates that approval.
+
 ## Specification graders
 
 | ID | Grader and pass signal | Owner |
@@ -69,7 +75,8 @@ operator repositories for automated mutation tests.
 See [requirements-analysis.md](requirements-analysis.md) for review dispositions
 and the workflow [phase report](../../../.workflow/ultracode/gpui-desktop/final-report.md)
 for commands actually executed. Feature rows R1–R16 are all `UNVERIFIED` in this
-spec-only phase.
+spec-only phase. Note (2026-12-10): later preparation slices have scoped
+evidence in the task files below. No row is accepted at the feature level.
 
 ## Design phase contract
 
@@ -166,11 +173,15 @@ a whole. Create later task contracts when their work is authorized.
 - [Task 4.1: private profile paths and exclusive ownership](evals/task-4.1.md)
 - [Task 4.2: isolated journal and actual commit receipts](evals/task-4.2.md)
 - [Task 5.1: authoritative final-artifact export planner](evals/task-5.1.md)
-- [Task 1.5: engine host preparation; native foreground pending](evals/task-1.5.md)
-- [Task 1.6: shared cases preparation; Desktop execution pending](evals/task-1.6.md)
+- [Task 1.5: engine host preparation; full task pending](evals/task-1.5.md)
+- [Task 1.5: follow-up offline scenarios](evals/task-1.5-scenarios.md)
+- [Installation prerequisite continuation](evals/installation-prerequisites.md)
+- [Task 1.5: Linux-only foreground bridge; macOS/Windows and full lifecycle pending](evals/task-1.5-linux-foreground.md)
+- [Task 1.6: shared cases preparation; Desktop execution later recorded in installation prerequisites](evals/task-1.6.md)
 - [Task 8.2: static CI preparation; native acceptance pending](evals/task-8.2.md)
 - [Task 2.1: typed process/helper preparation; native obligations pending](evals/task-2.1.md)
 - [Task 2.1: finite joined descendant fixture; no native ownership claim](evals/task-2.1-finite-tree.md)
+- [Task 2.1: shared ProgramSpec cases under both consumer locks; native ownership pending](evals/task-2.1-dual-lock.md)
 - [Task 2.4: approved additive bounded engine output; full/native acceptance pending](evals/task-2.4.md)
 - [Task 5.2: verified Node apply preparation; engine/native obligations pending](evals/task-5.2.md)
 - [Task 5.2: isolated Rust consumer preparation; integrated/native obligations pending](evals/task-5.2-consumer.md)
@@ -196,6 +207,8 @@ These leaves cover engine preparation, not full native task acceptance.
   quality and requested-report status with bounded stale provenance.
 - [Task 4.3 evidence-only admission/recovery](evals/task-4.3.md): actual commit
   receipts, bounded evidence retries and exclusive-owner unknown-effects recovery.
+  (Note, 2026-12-10: the retry cap was later removed; one pending event remains
+  the bound. See that file.)
 - [Task 3.2 owned watcher](evals/task-3.2-watcher.md): reliable overflow/rescan,
   generation-bound automatic refresh and observed async cleanup.
 

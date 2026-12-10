@@ -1,8 +1,15 @@
 //! Raw entry point is UNREDACTED; the opt-in redacted entry point prepares only
 //! a pattern-based display projection. Protocol/semantic fields remain private
-//! engine data, not automatically safe audit output. Direct-root stop is
-//! not descendant ownership. Dropping a handle does not abort its supervisor;
-//! runtime destruction is not shutdown/cleanup acceptance.
+//! engine data, not automatically safe audit output. Stop is not descendant
+//! ownership: on Unix the child leads its own process group and a stop or
+//! timeout SIGKILLs that group, which misses descendants that leave it; Windows
+//! stops only the root (no Job Object here). The root is reaped only after both
+//! pipes close or the stop is sent, so the group is signalled only while the
+//! unreaped root pins its id. Either way, once stopped, draining
+//! is bounded by STOP_DRAIN_GRACE, so a descendant holding the pipes cannot keep
+//! wait() pending; an abandoned pipe reports `eof: false`. Dropping a handle
+//! does not abort its supervisor; runtime destruction is not shutdown/cleanup
+//! acceptance.
 //!
 //! Conservative reservation, NOT RSS/allocator metering: each pipe reserves
 //! 4KiB read + 4KiB prefix + 4KiB construction. Export reserves32*64KiB for
@@ -40,6 +47,9 @@ const PARSER_RESERVATION: usize = 32 * MAX_RECORD_BYTES;
 // These reduce payload quotas, never increase RAW_BUDGET. Raw counter scratch
 // remains private and bounded; it is not emitted by the safe entry point.
 const SAFE_PIPES: usize = 2 * 4 * CHUNK;
+/// After a stop or timeout, how long the supervisor keeps draining pipes and
+/// waiting for the root before it abandons them.
+pub const STOP_DRAIN_GRACE: Duration = Duration::from_secs(2);
 
 pub enum OutputProtocol {
     Text,
@@ -62,6 +72,8 @@ pub enum IoOperation {
     StderrRead,
     RootWait,
     RootStop,
+    /// Signalling the child's own process group (Unix only).
+    GroupStop,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IoFailure {
@@ -71,13 +83,20 @@ pub struct IoFailure {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StreamStats {
     pub bytes_read: u64,
-    /// True only for an observed zero-byte read, never a read failure.
+    /// True only for an observed zero-byte read, never a read failure or a
+    /// pipe abandoned after STOP_DRAIN_GRACE.
     pub eof: bool,
     /// Whole source record loss, including LF when present.
     pub dropped_bytes: u64,
     pub dropped_records: u64,
-    /// Source content bytes omitted by fixed UTF8 prefix; excludes LF.
+    /// Content bytes a delivered record could not carry; excludes LF. Raw
+    /// entry point: source bytes beyond the fixed UTF8 prefix. Redacted entry
+    /// point: bytes of the safe projection beyond it, since that projection is
+    /// the record's whole text; a long source line whose projection fits is
+    /// not truncated. Redacted, this counts projection bytes while bytes_read
+    /// and dropped_bytes count source bytes, so do not add it to them.
     pub truncated_bytes: u64,
+    /// Delivered records whose `truncated` flag is set; always agrees with it.
     pub truncated_records: u64,
 }
 #[derive(Debug, Clone, Copy)]
@@ -174,6 +193,8 @@ pub struct OutputRecord {
     pub truncated: bool,
 }
 impl OutputRecord {
+    /// Raw entry point: a prefix of the source line. Redacted entry point: a
+    /// prefix of the line's safe projection; `truncated` refers to that text.
     pub fn text(&self) -> &str {
         // emit() exclusively writes this private payload using valid UTF8 spans.
         std::str::from_utf8(&self.payload[..self.len]).unwrap_or("")
@@ -217,7 +238,8 @@ impl BoundedOutputHandle {
     pub fn take_stderr(&mut self) -> Option<mpsc::Receiver<OutputRecord>> {
         self.stderr.take()
     }
-    /// Direct-root stop only; caller must still observe wait().
+    /// Stops the root and, on Unix, its own process group; caller must still
+    /// observe wait(), which the stop bounds by STOP_DRAIN_GRACE.
     pub fn request_root_stop(&self) {
         self.stop.send_replace(true);
     }
@@ -256,15 +278,16 @@ struct SafeDisplay {
     redactor: StreamingRedactor,
     prefix: [u8; CHUNK],
     len: usize,
-    cut: bool,
+    /// Projection bytes of the current record that did not fit the prefix.
+    cut: u64,
 }
 const _: () = assert!(std::mem::size_of::<SafeDisplay>() < 5 * 1024);
 impl SafeDisplay {
-    fn append(prefix: &mut [u8; CHUNK], len: &mut usize, cut: &mut bool, bytes: &[u8]) {
+    fn append(prefix: &mut [u8; CHUNK], len: &mut usize, cut: &mut u64, bytes: &[u8]) {
         let take = bytes.len().min(CHUNK - *len);
         prefix[*len..*len + take].copy_from_slice(&bytes[..take]);
         *len += take;
-        *cut |= take < bytes.len();
+        *cut += (bytes.len() - take) as u64;
     }
     fn feed(&mut self, bytes: &[u8]) {
         let Self {
@@ -309,7 +332,7 @@ impl Display {
                     redactor: StreamingRedactor::default(),
                     prefix: [0; CHUNK],
                     len: 0,
-                    cut: false,
+                    cut: 0,
                 })
             }),
         }
@@ -372,8 +395,9 @@ impl Display {
                 }
             }
         }
-        let omitted = self.content_bytes - consumed as u64;
-        let mut projection_cut = false;
+        // Bytes of the record's own text that it cannot carry: the raw source
+        // beyond the prefix, or (redacted) the projection beyond it.
+        let mut omitted = self.content_bytes - consumed as u64;
         if let Some(safe) = &mut self.safe {
             written = match std::str::from_utf8(&safe.prefix[..safe.len]) {
                 Ok(_) => safe.len,
@@ -383,9 +407,11 @@ impl Display {
             // inaccessible tail of a safe record's fixed payload.
             rendered.fill(0);
             rendered[..written].copy_from_slice(&safe.prefix[..written]);
-            projection_cut = safe.cut || written < safe.len;
+            // The raw prefix is private scratch here; the redactor saw every
+            // source byte, so only projection loss truncates a safe record.
+            omitted = safe.cut + (safe.len - written) as u64;
             safe.len = 0;
-            safe.cut = false;
+            safe.cut = 0;
         }
         let source_bytes = self.content_bytes + u64::from(newline);
         let sent = match self.tx.try_reserve() {
@@ -396,7 +422,7 @@ impl Display {
                         payload,
                         _permit: permit,
                         len: written,
-                        truncated: omitted > 0 || projection_cut,
+                        truncated: omitted > 0,
                     });
                     true
                 }
@@ -446,6 +472,11 @@ async fn spawn_mode(
         .kill_on_drop(true)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // As SubprocessExecutor::spawn_command: the child leads a new process group,
+    // so terminal signals to the caller's group miss it and a stop can signal
+    // the descendants that stayed in it.
+    #[cfg(unix)]
+    command.process_group(0);
     let mut child = command.spawn()?;
     let pipes = (child.stdout.take(), child.stderr.take());
     let (stdout, stderr) = match pipes {
@@ -489,6 +520,9 @@ async fn spawn_mode(
         budget,
     })
 }
+// The supervisor task owns the child, both pipes and their displays, the parser
+// and the stop channel; bundling them into a struct only to satisfy this lint
+// would add a type without making ownership any clearer.
 #[allow(clippy::too_many_arguments)]
 async fn supervise(
     mut child: Child,
@@ -508,9 +542,16 @@ async fn supervise(
     let mut stop_reason = None;
     let mut io_error = None;
     let mut protocol_error = None;
+    // Captured before any wait: tokio forgets the id once the root is reaped.
+    #[cfg(unix)]
+    let group = child.id();
     let deadline = tokio::time::sleep(timeout);
     tokio::pin!(deadline);
-    while !(out_done && err_done && wait_done) {
+    // Armed (reset) when the stop is requested; its select arm is gated on it.
+    let grace = tokio::time::sleep(STOP_DRAIN_GRACE);
+    tokio::pin!(grace);
+    let mut abandoned = false;
+    while !(out_done && err_done && wait_done) && !abandoned {
         // Unbiased select; locked Tokio read()/Child::wait() are cancel safe.
         // Separate quotas ensure a hot stdout cannot take stderr capacity.
         tokio::select! {
@@ -545,7 +586,11 @@ async fn supervise(
                     }
                 }
             }
-            status = child.wait(), if !wait_done => {
+            // The root is reaped only once both pipes are closed or the stop has
+            // been sent. Until then an exited root stays a zombie, which keeps
+            // its pid, and so its process group's id, from being reused: every
+            // signal below therefore reaches only processes this child started.
+            status = child.wait(), if !wait_done && ((out_done && err_done) || requested_stop) => {
                 wait_done = true;
                 match status {
                     Ok(status) => { root_reaped = true; exit_code = status.code(); }
@@ -560,21 +605,51 @@ async fn supervise(
                 else if *stop.borrow() { stop_reason = Some(StopReason::Requested); }
             }
             _ = &mut deadline, if stop_reason.is_none() => { stop_reason = Some(StopReason::Timeout); }
+            _ = &mut grace, if requested_stop => {
+                // A pipe still open here is held by a process no stop reached.
+                abandoned = true;
+                if !out_done && parser.is_none() { out.finish(); }
+                if !err_done { err.finish(); }
+            }
         }
         if stop_reason.is_some() && !requested_stop {
             requested_stop = true;
-            if !root_reaped {
-                if let Err(error) = child.start_kill() {
+            // Not yet awaited, so not reaped: the root (alive or a zombie) still
+            // holds its pid. A root wait that failed leaves that unknown, so
+            // nothing is signalled after it.
+            if !wait_done {
+                if let Err(error) = stop_root(&mut child) {
                     io_error.get_or_insert(IoFailure {
                         operation: IoOperation::RootStop,
                         kind: error.kind(),
                     });
                 }
+                // The group's id is the unreaped root's pid, so it still names
+                // the group this child created, even when the root has exited.
+                #[cfg(unix)]
+                if let Some(Err(error)) = group.map(kill_group) {
+                    io_error.get_or_insert(IoFailure {
+                        operation: IoOperation::GroupStop,
+                        kind: error.kind(),
+                    });
+                }
             }
+            grace
+                .as_mut()
+                .reset(tokio::time::Instant::now() + STOP_DRAIN_GRACE);
         }
     }
     if let Some(parser) = parser.as_mut() {
-        if let Err(error) = parser.finish(exit_code) {
+        // ExportProtocol::finish is valid only at stdout EOF. A read failure or
+        // an abandoned drain leaves an unseen tail, so the protocol stays
+        // Incomplete whatever was parsed; the completion keeps the parser
+        // read-only, so it can never be finished later.
+        let verdict = if out.stats.eof {
+            parser.finish(exit_code).err()
+        } else {
+            Some(ProtocolError::Incomplete)
+        };
+        if let Some(error) = verdict {
             protocol_error.get_or_insert(error);
             stop_reason.get_or_insert(StopReason::Protocol);
         }
@@ -591,5 +666,45 @@ async fn supervise(
         protocol_error,
         export: parser,
         _budget: Arc::clone(&out.budget),
+    }
+}
+/// Kill the unreaped root. It may already have exited: Linux delivers the
+/// signal to the zombie, while other Unix kernels may answer ESRCH, which here
+/// can only mean that, since the pid stays ours until the reap.
+fn stop_root(child: &mut Child) -> io::Result<()> {
+    let result = child.start_kill();
+    // Not a match with a cfg'd arm: on Windows that would leave a lone binding.
+    #[cfg(unix)]
+    if let Err(error) = &result {
+        if error.raw_os_error() == Some(libc::ESRCH) {
+            return Ok(());
+        }
+    }
+    result
+}
+/// SIGKILL the process group the bounded child leads (it was spawned with
+/// `process_group(0)`, so its group id is its pid). Call it only while that
+/// root is unreaped: its pid, alive or a zombie, cannot be reused before the
+/// reap, so the group id cannot name an unrelated group (design D7: never
+/// signal an unrelated reused PID). After the reap that guarantee is gone even
+/// when a pipe is still open, since its holder may have left the group. ESRCH
+/// means no live member remains and is not an error.
+#[cfg(unix)]
+fn kill_group(leader: u32) -> io::Result<()> {
+    let group = libc::pid_t::try_from(leader)
+        .ok()
+        .filter(|group| *group > 1)
+        // kill(-1) would address every process this user may signal.
+        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    // SAFETY: kill(2) takes plain integers and touches no Rust memory; the
+    // negative id addresses only the process group `group`, which is > 1.
+    if unsafe { libc::kill(-group, libc::SIGKILL) } == 0 {
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::ESRCH) {
+        Ok(())
+    } else {
+        Err(error)
     }
 }

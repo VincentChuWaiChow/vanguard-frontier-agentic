@@ -1,7 +1,9 @@
 //! Parser preparation only; not output-budget, journal or native integration proof.
 
+use std::io::Read;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use vfa_tui::engine::export_protocol::{
@@ -167,6 +169,17 @@ fn invalid_expected_plan_is_not_accepted_as_a_trust_anchor() {
 }
 
 #[test]
+fn backslash_separates_plan_paths_only_where_the_producer_splits_on_it() {
+    // The producer splits on "\\" only on win32; a POSIX filename may contain it.
+    for path in [".claude\\..\\..\\outside.md", "a\\..\\b", "..\\x"] {
+        let mut expected = files();
+        expected[0].path = path.into();
+        let rejected = ExportProtocol::new(digest(), expected).is_err();
+        assert_eq!(rejected, cfg!(windows), "{path:?}");
+    }
+}
+
+#[test]
 fn start_must_match_protocol_identity_count_and_order() {
     for (field, value) in [
         ("protocol", json!("vfa-export/2")),
@@ -287,12 +300,13 @@ fn summary_cannot_contradict_observed_writes_or_success() {
 
 #[test]
 fn failed_summaries_preserve_known_effects_and_uncertainty() {
-    for attempted in [false, true] {
+    // The producer exits 1 after a FAILED summary; that is a reported failure.
+    for (attempted, exit) in [(false, Some(0)), (true, Some(0)), (true, Some(1))] {
         let mut parser = parser();
         feed_prefix(&mut parser);
         parser.feed(&line(&failed_summary(attempted))).unwrap();
         assert_eq!(parser.summary().unwrap().uncertain, attempted);
-        assert_eq!(parser.finish(Some(0)), Err(ProtocolError::ApplyFailed));
+        assert_eq!(parser.finish(exit), Err(ProtocolError::ApplyFailed));
         assert_eq!(parser.outcomes().len(), 1);
         assert_eq!(parser.summary().unwrap().status, ApplyStatus::Failed);
     }
@@ -307,7 +321,7 @@ fn failed_summaries_preserve_known_effects_and_uncertainty() {
             "written":0,"failed_index":null,"unattempted":2,"uncertain":false,"code":code}),
             )))
             .unwrap();
-        assert!(parser.finish(Some(1)).is_err());
+        assert_eq!(parser.finish(Some(1)), Err(ProtocolError::ApplyFailed));
     }
 }
 
@@ -460,6 +474,56 @@ fn copy_tree(source: &Path, target: &Path) {
     }
 }
 
+const NODE_LIMIT: Duration = Duration::from_secs(30);
+
+/// Like `Command::output`, but bounded like the JS suites' spawnSync timeout.
+fn output_within(command: &mut Command, limit: Duration) -> Output {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("installed Node is required; never skip or install");
+    let drain = |mut pipe: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            pipe.read_to_end(&mut bytes).unwrap();
+            bytes
+        })
+    };
+    let stdout = drain(Box::new(child.stdout.take().unwrap()));
+    let stderr = drain(Box::new(child.stderr.take().unwrap()));
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            let stderr = stderr.join().unwrap();
+            panic!(
+                "node child exceeded {limit:?}: {}",
+                String::from_utf8_lossy(&stderr)
+            );
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    Output {
+        status,
+        stdout: stdout.join().unwrap(),
+        stderr: stderr.join().unwrap(),
+    }
+}
+
+#[test]
+#[should_panic(expected = "exceeded")]
+fn node_child_wait_is_bounded() {
+    let mut command = Command::new("node");
+    command.args(["-e", "setInterval(() => {}, 1000)"]);
+    output_within(&mut command, Duration::from_secs(1));
+}
+
 fn actual_node_apply(extra_paths: &[&str], no_skills: bool) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let temp = tempfile::tempdir().unwrap();
@@ -505,9 +569,7 @@ fn actual_node_apply(extra_paths: &[&str], no_skills: bool) {
     if no_skills {
         command.arg("--no-skills");
     }
-    let preview = command
-        .output()
-        .expect("installed Node is required; never skip or install");
+    let preview = output_within(&mut command, NODE_LIMIT);
     assert!(
         preview.status.success(),
         "{}",
@@ -535,12 +597,13 @@ fn actual_node_apply(extra_paths: &[&str], no_skills: bool) {
     assert_eq!(expected[0].path, ".codex/agents/alpha-agent.toml");
     let plan_file = temp.path().join("approved.json");
     std::fs::write(&plan_file, preview.stdout).unwrap();
-    let apply = Command::new("node")
-        .arg(script)
-        .arg("--apply-plan")
-        .arg(plan_file)
-        .output()
-        .unwrap();
+    let apply = output_within(
+        Command::new("node")
+            .arg(script)
+            .arg("--apply-plan")
+            .arg(plan_file),
+        NODE_LIMIT,
+    );
     assert!(
         apply.status.success(),
         "{}",

@@ -70,6 +70,38 @@ are inspected read-only before writable open; unrecognized/WAL-format stores
 fail closed rather than initializing sidecars. Use a bounded 32-request channel
 and finite SQLite busy timeout. No general SQL/fault-injection API is allowed.
 
+Note (2026-12-10): two cases open the store writable before the read-only
+schema inspection, so SQLite can play a hot rollback journal back. The first,
+since ebf828f5, is a store whose on-disk header identifies it as this journal.
+The second, since 2b30185b (narrowed on 2026-12-10), is a zero 100-byte header
+beside the journal of a first commit (the journal records an original size of
+zero pages). The journal must pass the same private-file rules as the store,
+and every identity and schema check runs again on the recovered bytes. Any
+other non-empty file beside a journal, including one shorter than the 100-byte
+SQLite header, is refused before playback.
+
+An empty file is initialized as a new store. So a populated store truncated to
+zero bytes outside SQLite reopens empty without an error. This conflicts with D8
+"never reset data". It is open: a code review finding, not fixed, decision
+pending.
+
+An open waits for journal requests in flight, because closing any descriptor of
+the store drops every POSIX lock this process holds on it, SQLite's included.
+The open fence is process-wide, so an open pauses the requests of every journal
+in the process while it runs. Float payloads read back exactly as written
+(serde_json `float_roundtrip`), so a stored float payload is no longer refused
+as noncanonical when it is read back.
+
+Tests in `tests/journal_commits.rs`:
+`hot_rollback_journal_of_an_owned_store_is_recovered_not_refused`,
+`zero_length_store_left_by_a_crash_before_first_commit_is_initialized`,
+`first_commit_torn_before_page_one_is_rolled_back_not_bricked`,
+`unidentified_files_beside_a_rollback_journal_are_refused_before_playback`,
+`float_payloads_read_back_as_they_were_written` and
+`an_open_waits_for_a_journal_request_in_flight`. The unit test
+`open_keeps_the_sqlite_locks_of_a_request_in_flight` in
+`src/persistence/operation_schema.rs` covers the lock case (Linux).
+
 Context7's `/rusqlite/rusqlite` documentation identifies read-only OpenFlags,
 fallible consuming `Transaction::commit` and default rollback-on-Drop behavior.
 Parent also inspected the installed 0.32.1 `src/transaction.rs`: `commit` executes
@@ -109,6 +141,26 @@ This detects logical inconsistencies; it is not a tamper-proof-history claim.
 Parent also made database/sidecar byte snapshots avoid a second read handle to
 the actively locked owner file, preserving the task 4.1 Windows lock semantics.
 Native Windows execution remains unverified, not inferred from this test repair.
+
+Note (2026-12-10): corrections to the records above.
+
+- The "Thirteen journal" tests are the count at that time. The file now holds
+  30 tests (21 at 69d97220).
+- The "legacy-v4" fixture is a v5 index after master's migration 005 (audit hash
+  version): `populated_legacy_index_and_live_wal_sidecars_are_byte_preserved`
+  asserts schema version 5.
+- R10.1 operation linkage (action, source and destination identities, redacted
+  options, authorization event) is left to the start-event payload of callers
+  that are not built yet: the only start event built today, the inert probe in
+  `engine/evidence.rs`, carries none of it (payload
+  `{"effects":"none_verified"}`). The journal schema checks only the payload
+  shape and does not enforce those fields.
+- No journal test makes a real disk write fail. That needs a tmpfs mount or a
+  seam. The generic SQL and COMMIT failure tests
+  (`real_projection_sql_failure_rolls_back_the_inserted_event`,
+  `actual_deferred_constraint_commit_failure_rolls_back_both_rows`) cover the
+  path.
+- The Display strings of journal errors are not Desktop claims under R10.8.
 
 ### Exact commands and evidence
 

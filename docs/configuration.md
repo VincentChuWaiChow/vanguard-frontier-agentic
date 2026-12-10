@@ -20,7 +20,7 @@ These <!-- count:global:gates -->44<!-- /count --> `validate:*` gates run sequen
 
 | # | Script | Command | Purpose |
 |---|--------|---------|---------|
-| 1 | `validate:catalog` | `python3 tests/validate-catalog.py` | Catalog JSON matches filesystem |
+| 1 | `validate:catalog` | `python3 tests/validate-catalog.py && python3 tests/test-rust-safety-rule.py` | Catalog JSON matches filesystem; the Rust safety rule keeps its packaging contract |
 | 2 | `validate:aws` | `python3 tests/validate-aws-skill-quality.py && python3 tests/validate-aws-progressive-disclosure.py` | AWS skill quality + progressive disclosure |
 | 3 | `manifest:check` | `python3 tests/validate-skill-manifest.py` | Skill manifest is current |
 | 4 | `validate:skill-references` | `python3 tests/validate-skill-references.py` | Relative links in skills and agents (including `references/commands/**`) resolve, external references use allowlisted official hosts, and evidence ledgers are traceable |
@@ -59,6 +59,8 @@ These <!-- count:global:gates -->44<!-- /count --> `validate:*` gates run sequen
 | 37 | `validate:workflow-catalog` | `node scripts/generate-workflow-catalog.mjs --check` | `catalog/workflows.json` matches the `meta` literal in each `.claude/workflows/*.js` |
 | 38 | `validate:release-notes` | `node tests/validate-release-notes.mjs` | semantic-release renders notes with the configured preset |
 | 39 | `validate:mods` | `python3 tests/validate-mods.py` | Cross-harness mods match their `mod.toml` contract (declared footprint, generated adapters, production-core tests) |
+| 40 | `validate:gpui-ci` | `node --test tests/gpui-ci-contracts.test.mjs && python3 .kiro/specs/gpui-desktop/verify.py --tasks --self-test` | GPUI Desktop and vfa-tui CI workflows keep their pinned contracts; the GPUI spec's task plan matches its approved inputs |
+| 41 | `validate:export-contracts` | `node --test tests/export-plan.test.mjs tests/export-apply.test.mjs` | Exporter plan and apply contracts |
 
 ### Generation Scripts
 

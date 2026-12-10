@@ -19,7 +19,8 @@
 //!
 //! This module **never** enters raw mode, uses an alternate screen, or
 //! manipulates the cursor (Req 17.1). Shared generation owns no stream output or
-//! logging setup; existing domain tracing events follow the caller's subscriber.
+//! logging setup; existing domain tracing events go to the default subscriber of
+//! the thread that runs generation (via the engine, a worker, not the submitter).
 //!
 //! # Determinism (Req 27)
 //!
@@ -96,7 +97,7 @@ pub fn compute_exit_code(findings: &[FindingSeverity]) -> u8 {
 
 /// Adapter-neutral report generation. Reads selected inputs but never opens
 /// the index, prints, executes helpers or installs global tracing state.
-/// Existing domain tracing events are dispatched to the caller's subscriber.
+/// Existing domain tracing events go to the executing thread's default subscriber.
 pub struct ReportService;
 
 impl ReportService {
@@ -143,13 +144,16 @@ impl ReportService {
         let mut findings: Vec<FindingSeverity> = Vec::new();
 
         // Catalog directory absent → exit 2 (operational error, Req 18.3 / 25.4).
-        if !request.catalog_root.join("catalog").exists() {
+        let catalog_dir_exists = request.catalog_root.join("catalog").exists();
+        if !catalog_dir_exists {
             findings.push(FindingSeverity::Operational);
         }
 
         // Files loaded with errors → partial catalog failure → exit 3 (Req 18.4).
         if !catalog.load_errors.is_empty() {
-            findings.push(FindingSeverity::PartialCatalog);
+            if catalog_dir_exists {
+                findings.push(FindingSeverity::PartialCatalog);
+            }
             {
                 for e in &catalog.load_errors {
                     diagnostics.push(format!("[vfa-tui] catalog error: {e}"));
@@ -271,16 +275,30 @@ impl ReportService {
 
         // ── 4b. Load gate configuration ─────────────────────────────────────
         // Observed once: the gates section and its quality share this read.
-        let gate_observation = crate::gates::dag::observe_gates(
-            Some(&request.catalog_root.join("gates.toml")),
-            &request.catalog_root,
-        );
-        let gates_status =
-            if gate_observation.definitions.is_ok() && gate_observation.inference_error.is_none() {
-                ReportInputStatus::Current
-            } else {
-                ReportInputStatus::Unavailable
-            };
+        // Only Gates/All read gate sources; other reports leave them unobserved.
+        let gates_requested = request
+            .report_types
+            .iter()
+            .any(|report| matches!(report, ReportType::Gates | ReportType::All));
+        let gate_observation = if gates_requested {
+            crate::gates::dag::observe_gates(
+                Some(&request.catalog_root.join("gates.toml")),
+                &request.catalog_root,
+            )
+        } else {
+            crate::gates::dag::GateObservation {
+                definitions: Ok(Vec::new()),
+                inference_error: None,
+            }
+        };
+        let gates_status = if !gates_requested {
+            ReportInputStatus::NotConfigured
+        } else if gate_observation.definitions.is_ok() && gate_observation.inference_error.is_none()
+        {
+            ReportInputStatus::Current
+        } else {
+            ReportInputStatus::Unavailable
+        };
 
         // ── 5. Collect installed assets using the existing synchronous scanner ─
         use crate::federation::scanner::{CatalogIndex, WorkspaceScanner};
@@ -448,6 +466,10 @@ impl ReportService {
         let rules_evaluated: usize = per_workspace_evals.iter().map(|e| e.results.len()).sum();
         if rules_evaluated == 0 && !request.allow_empty_policy {
             findings.push(FindingSeverity::Operational);
+            // Policy-dependent reports must not read as current over 0 rules.
+            if policy_status == ReportInputStatus::Current {
+                policy_status = ReportInputStatus::NotConfigured;
+            }
             {
                 let why = if policy_config.no_policies_file {
                     format!("no policy file found at {}", policy_path.display())
@@ -533,7 +555,10 @@ impl ReportService {
         let is_all = expanded.len() > 1 || expanded.contains(&ReportType::All);
         let _ = is_all; // may use for combined-object logic
 
-        let mut combined: HashMap<String, Value> = HashMap::new();
+        let mut combined: std::collections::BTreeMap<String, Value> =
+            std::collections::BTreeMap::new();
+        // Integrity rows the verifier could not read are not current evidence.
+        let mut integrity_status = ReportInputStatus::NotConfigured;
 
         for rt in &expanded {
             let (section_value, section_findings) = Self::build_section(
@@ -550,6 +575,7 @@ impl ReportService {
                 &gate_observation.definitions,
                 &request.catalog_root,
                 &today,
+                &mut integrity_status,
             );
             findings.extend(section_findings);
             combined.insert(rt.as_str().to_string(), section_value);
@@ -605,6 +631,7 @@ impl ReportService {
             registry: registry_status,
             policy: policy_status,
             gates: gates_status,
+            integrity: integrity_status,
             workspaces: workspace_status,
             expected_workspaces: workspaces.len(),
             available_workspaces,
@@ -653,6 +680,7 @@ impl ReportService {
         gate_definitions: &Result<Vec<crate::models::gate::GateDefinition>, crate::error::TuiError>,
         workspace_root: &Path,
         today: &str,
+        integrity_status: &mut ReportInputStatus,
     ) -> (Value, Vec<FindingSeverity>) {
         let _ = today; // used in some branches
         match rt {
@@ -673,7 +701,7 @@ impl ReportService {
             ReportType::Drift => report_drift(all_installed, canonical_hashes, canonical_versions),
             ReportType::Stale => report_stale(all_installed, canonical_versions),
             ReportType::Gates => report_gates(gate_definitions),
-            ReportType::Integrity => report_integrity(catalog, workspace_root),
+            ReportType::Integrity => report_integrity(catalog, workspace_root, integrity_status),
             ReportType::Versions => report_versions(all_installed, canonical_versions),
             ReportType::Dependencies => report_dependencies(catalog),
             ReportType::Lifecycle => report_lifecycle(catalog),
@@ -1274,10 +1302,12 @@ fn report_gates(
 fn report_integrity(
     catalog: &CatalogStore,
     workspace_root: &Path,
+    integrity_status: &mut ReportInputStatus,
 ) -> (Value, Vec<FindingSeverity>) {
     let manifest = match &catalog.integrity {
         Some(m) => m,
         None => {
+            *integrity_status = ReportInputStatus::Unavailable;
             return (
                 json!({"error": "asset-integrity.json not loaded", "status": with_status(STATUS_WARN, "missing")}),
                 vec![FindingSeverity::Operational],
@@ -1286,6 +1316,23 @@ fn report_integrity(
     };
 
     let results = verify_integrity(manifest, workspace_root);
+    // The verifier reports every failed read as missing; only an absent path is.
+    let unreadable = results
+        .iter()
+        .filter(|r| r.status == IntegrityStatus::Missing)
+        .filter(|r| {
+            !matches!(std::fs::metadata(workspace_root.join(&r.path)),
+                Err(e) if matches!(e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory))
+        })
+        .count();
+    *integrity_status = if unreadable == 0 {
+        ReportInputStatus::Current
+    } else if unreadable == results.len() {
+        ReportInputStatus::Unavailable
+    } else {
+        ReportInputStatus::Partial
+    };
 
     let has_failures = results.iter().any(|r| r.status == IntegrityStatus::Fail);
     let findings = if has_failures {
@@ -1409,11 +1456,13 @@ fn report_dependencies(catalog: &CatalogStore) -> (Value, Vec<FindingSeverity>) 
         })
         .collect();
     node_rows.sort_by(|a, b| {
-        a["id"]
-            .as_str()
-            .unwrap_or("")
-            .to_lowercase()
-            .cmp(&b["id"].as_str().unwrap_or("").to_lowercase())
+        let (a, b) = (
+            a["id"].as_str().unwrap_or(""),
+            b["id"].as_str().unwrap_or(""),
+        );
+        a.to_lowercase()
+            .cmp(&b.to_lowercase())
+            .then_with(|| a.cmp(b))
     });
 
     let value = json!({
@@ -1752,6 +1801,7 @@ mod tests {
                 &gate_definitions,
                 workspace_root,
                 "2026-01-01",
+                &mut ReportInputStatus::NotConfigured,
             );
 
             // Must produce valid JSON.

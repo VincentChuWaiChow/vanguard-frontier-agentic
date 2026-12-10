@@ -2,22 +2,27 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import test from "node:test";
+import test, { after } from "node:test";
 import { planFileLocation } from "../scripts/export-marketplace-agents.mjs";
 
 // The exporter creates a new agent file under the umask it inherits (0o666 & ~umask, as
 // develop's open() did), and the fixed mode oracles below hold under 022: pin it, so the
 // gate does not depend on the runner's umask. A test that needs another umask sets it in
 // the exporter it runs with a preload, without a shell (umaskPreload), as the umask test
-// below does.
+// below does. A skill file keeps its source's mode, and the checkout gave the fixtures modes
+// under the cloner's umask (0664 under 002), so setup() sets the copied fixtures to git's
+// 644/755.
 process.umask(0o022);
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtures = path.join(repository, "tests/fixtures/export-plan");
-const work = path.join(repository, "tools/vfa-tui/target/process-export-wave");
-fs.mkdirSync(work, { recursive: true });
+// Outside the checkout, and resolved, as export-plan's roots are: the exporter plans the
+// resolved root, so a linked scratch directory would spell every oracle path differently.
+const work = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "vfa-apply-"));
+after(() => fs.rmSync(work, { recursive: true, force: true }));
 const contracts = JSON.parse(fs.readFileSync(path.join(fixtures, "legacy-contracts.json"), "utf8"));
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 function canonical(value) {
@@ -35,6 +40,10 @@ function setup(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, "package 東京");
   fs.cpSync(path.join(fixtures, "package"), source, { recursive: true });
+  for (const entry of fs.readdirSync(source, { recursive: true })) {
+    const stat = fs.lstatSync(path.join(source, entry));
+    if (stat.isFile()) fs.chmodSync(path.join(source, entry), stat.mode & 0o111 ? 0o755 : 0o644);
+  }
   fs.mkdirSync(path.join(source, "scripts/lib"), { recursive: true });
   const script = path.join(source, "scripts/export-marketplace-agents.mjs");
   fs.copyFileSync(path.join(repository, "scripts/export-marketplace-agents.mjs"), script);
@@ -167,7 +176,9 @@ function instrument(env, mutate, markerName = "instrumentation.json") {
 function assertStarted(marker) { assert.equal(fs.readFileSync(marker + ".started", "utf8"), "instrumented apply entered"); }
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function launch(env) {
-  const child = spawn(process.execPath, [env.script, "--apply-plan", env.planFile], { cwd: env.root, stdio: ["ignore", "pipe", "pipe"], timeout: 20000 });
+  // A guard against a hung child only: the slow-stdout test writes 1800 files, which takes
+  // over 20 s on a loaded runner, and its assertions do not depend on how long it takes.
+  const child = spawn(process.execPath, [env.script, "--apply-plan", env.planFile], { cwd: env.root, stdio: ["ignore", "pipe", "pipe"], timeout: 120000 });
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += chunk; });
   const completion = new Promise((resolve, reject) => {
@@ -356,6 +367,39 @@ fs.lstatSync = function (file, ...rest) {
   assert.equal(refused.stdout, "");
   assert.equal(refused.stderr, "[vfa] PLAN_INVALID: Cannot validate the approved export plan.\n");
   assert.deepEqual(snapshot(second.target), before, "nothing written");
+  // The same swap one level higher: the directory's parent becomes a link to its moved copy.
+  const third = setup(t);
+  third.preview(contract.args);
+  const grand = path.join(third.root, "grand");
+  const nested = path.join(grand, "plans");
+  fs.mkdirSync(grand);
+  fs.renameSync(path.dirname(third.planFile), nested);
+  const grandHook = path.join(third.root, "swap-hook.mjs");
+  const grandSwaps = path.join(third.root, "swaps.log");
+  fs.writeFileSync(grandHook, `import fs from "node:fs";
+const real = fs.lstatSync;
+let swapped = false;
+fs.lstatSync = function (file, ...rest) {
+  const stat = real.call(this, file, ...rest);
+  if (!swapped && file === ${JSON.stringify(nested)} && rest[0]?.bigint) {
+    swapped = true;
+    fs.renameSync(${JSON.stringify(grand)}, ${JSON.stringify(`${grand} moved`)});
+    fs.symlinkSync(${JSON.stringify(`${grand} moved`)}, ${JSON.stringify(grand)});
+    fs.appendFileSync(${JSON.stringify(grandSwaps)}, "swapped\\n");
+  }
+  return stat;
+};
+`);
+  const grandBefore = snapshot(third.target);
+  const grandRefused = spawnSync(process.execPath, ["--import", pathToFileURL(grandHook).href, third.script, "--apply-plan", path.join(nested, "approved.json")], {
+    cwd: third.root, encoding: "utf8", timeout: 30000,
+  });
+  assert.ifError(grandRefused.error);
+  assert.equal(fs.readFileSync(grandSwaps, "utf8"), "swapped\n", "precondition: the grandparent swap happened");
+  assert.equal(grandRefused.status, 1, grandRefused.stdout);
+  assert.equal(grandRefused.stdout, "");
+  assert.equal(grandRefused.stderr, "[vfa] PLAN_INVALID: Cannot validate the approved export plan.\n");
+  assert.deepEqual(snapshot(third.target), grandBefore, "nothing written");
 });
 
 test("a plan reached through a relative link several levels above its directory is read, as under macOS /var", (t) => {
@@ -384,7 +428,10 @@ test("a plan directory link whose target is not UTF-8 is refused, even where a s
   const env = setup(t);
   env.preview(contract.args);
   const named = Buffer.concat([Buffer.from("plans-"), Buffer.from([0xff])]);
-  fs.mkdirSync(Buffer.concat([Buffer.from(env.root + path.sep), named]));
+  try { fs.mkdirSync(Buffer.concat([Buffer.from(env.root + path.sep), named])); } catch (error) {
+    if (error.code === "EILSEQ" || error.code === "EINVAL") return t.skip("this filesystem refuses a name that is not valid UTF-8");
+    throw error;
+  }
   fs.copyFileSync(env.planFile, Buffer.concat([Buffer.from(env.root + path.sep), named, Buffer.from(path.sep + "approved.json")]));
   fs.mkdirSync(path.join(env.root, "plans-�"));
   fs.copyFileSync(env.planFile, path.join(env.root, "plans-�", "approved.json"));
@@ -473,6 +520,40 @@ test("real failure after one successful write reports uncertain current effects 
   assert.equal(fs.readFileSync(plan.files[1].destination.path, "utf8"), "partial current write");
   for (const file of plan.files.slice(2)) assert.equal(fs.existsSync(file.destination.path), false);
   assert.ok(!result.stdout.includes("PRIVATE FAILURE") && !result.stdout.includes("partial current"));
+  // The cause is an unstructured diagnostic: stderr, never the protocol stream (D6).
+  assert.equal(result.stderr, "PRIVATE FAILURE CONTENT MUST NOT LEAK\n" +
+    "[vfa] WRITE_FAILED: Export apply did not finish with a flushed success summary; effects may be partial.\n");
+});
+
+test("a source or destination changed after one write stops further writes with partial effects recorded (R8.9)", (t) => {
+  for (const kind of ["source", "destination"]) {
+    const env = setup(t);
+    const change = kind === "source"
+      ? "fs.appendFileSync(path.join(repoRoot, artifacts[index].file.source.path), \"\\n# changed during apply\");"
+      : "fs.mkdirSync(path.dirname(artifacts[index].file.destination.path), { recursive: true }); fs.writeFileSync(artifacts[index].file.destination.path, \"written by another process\");";
+    const marker = instrument(env, (script, marker) => script.replace("      writeArtifact(artifacts[index], prepareParents);", `      if (index === 1) {\n        ${change}\n        fs.writeFileSync(${JSON.stringify(marker)}, "change executed");\n      }\n      writeArtifact(artifacts[index], prepareParents);`));
+    const plan = env.preview();
+    assert.ok(plan.files.length > 2, "the fault needs files after the changed one");
+    const result = env.run(["--apply-plan", env.planFile]);
+    const output = records(result, plan, false);
+    assertStarted(marker);
+    assert.equal(fs.readFileSync(marker, "utf8"), "change executed");
+    assert.equal(output.length, 3);
+    assert.equal(output[1].file_index, 0);
+    assert.equal(output[1].status, "WRITTEN");
+    assert.deepEqual(output[2], {
+      protocol: "vfa-export/1", plan_digest: plan.digest, seq: 3, type: "apply-summary", status: "FAILED",
+      planned: plan.files.length, written: 1, failed_index: 1, unattempted: plan.files.length - 2, uncertain: true, code: "WRITE_FAILED",
+    });
+    const expected = expectedFiles(contracts.find((item) => item.name === "codex"), env.target);
+    assert.deepEqual(fs.readFileSync(plan.files[0].destination.path), expected[plan.files[0].destination.relative].bytes);
+    if (kind === "destination") assert.equal(fs.readFileSync(plan.files[1].destination.path, "utf8"), "written by another process");
+    else assert.equal(fs.existsSync(plan.files[1].destination.path), false);
+    for (const file of plan.files.slice(2)) assert.equal(fs.existsSync(file.destination.path), false);
+    const changed = kind === "source" ? path.join(env.source, plan.files[1].source.path) : plan.files[1].destination.path;
+    assert.equal(result.stderr, `${kind === "source" ? "Source" : "Destination"} changed before write: ${changed}\n` +
+      "[vfa] WRITE_FAILED: Export apply did not finish with a flushed success summary; effects may be partial.\n");
+  }
 });
 
 test("per-write original and apply-created parent replacements are rejected, never adopted or recreated", (t) => {
@@ -528,18 +609,21 @@ test("slow stdout applies backpressure before further effects and resumes to one
   fs.mkdirSync(extra);
   for (let index = 0; index < 1800; index += 1) fs.writeFileSync(path.join(extra, `${index}.txt`), "fixed extra fixture bytes\n");
   const marker = instrument(env, (script, marker) => script.replace("function writeArtifact(artifact, prepareParents = null) {", `function writeArtifact(artifact, prepareParents = null) {\n  fs.appendFileSync(${JSON.stringify(marker)}, "write attempted\\n");`));
+  const writes = () => (fs.existsSync(marker) ? fs.readFileSync(marker, "utf8").split("\n").length - 1 : 0);
   const plan = env.preview();
   const { child, completion } = launch(env);
   child.stdout.pause();
   t.after(() => { if (child.exitCode === null) child.kill(); });
-  const deadline = Date.now() + 10000;
-  while (!fs.existsSync(marker) && Date.now() < deadline) await delay(25);
+  // A paused reader lets the pipe fill, and the child cannot finish until it resumes. Resume
+  // once the write count has held still a while; resuming early only weakens the test. A
+  // child that exits or is killed (launch's guard) ends the wait, and the assertions fail.
+  for (let seen = -1, still = 0; still < 8 && child.exitCode === null && child.signalCode === null; await delay(50)) {
+    const count = writes();
+    still = count > 0 && count === seen ? still + 1 : 0;
+    seen = count;
+  }
   assertStarted(marker);
-  assert.ok(fs.existsSync(marker), "instrumented actual writes must start");
-  await delay(800);
-  const stalled = fs.readFileSync(marker, "utf8").split("\n").length - 1;
-  await delay(200);
-  assert.equal(fs.readFileSync(marker, "utf8").split("\n").length - 1, stalled, "blocked output must stop target effects");
+  const stalled = writes();
   assert.ok(stalled > 0 && stalled < plan.files.length, `${stalled}/${plan.files.length} writes before drain`);
   let stdout = "";
   child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -547,7 +631,7 @@ test("slow stdout applies backpressure before further effects and resumes to one
   const result = { ...await completion, stdout };
   const output = records(result, plan);
   assert.equal(output.length, plan.files.length + 2);
-  assert.equal(fs.readFileSync(marker, "utf8").split("\n").length - 1, plan.files.length);
+  assert.equal(writes(), plan.files.length);
 });
 
 test("a terminal stdout failure retains successful file effects but cannot exit zero or imply complete acceptance", (t) => {
@@ -1005,22 +1089,27 @@ test("an overwritten agent file keeps its permission and sticky bits but never s
 
 test("an overwrite of a file the runner may write but does not own needs no chmod, as develop's write needed none", (t) => {
   if (process.platform === "win32") return t.skip("POSIX ownership and permission bits");
-  // fchmod needs the file's owner. A preloaded hook makes every fchmod fail as it fails for
-  // a non-owner, and logs the attempt; as root on Linux, setpriv (util-linux) also drops
-  // the capabilities that let root chmod or write any file, and the file really belongs to
-  // another user. Either way the exporter runs as an ordinary member of the file's group.
+  // fchmod needs the file's owner. A preloaded hook makes every chmod call fail as it fails
+  // for a non-owner, and logs the attempt; as root on Linux, setpriv (util-linux) also drops,
+  // from the bounding and inheritable sets, the capabilities that let root chmod or write
+  // any file, and the file really belongs to another user. Either way the exporter runs as
+  // an ordinary member of the file's group.
   const runners = [["fchmod refused", (env) => {
     const hook = path.join(env.root, "fchmod-hook.mjs");
     fs.writeFileSync(hook, `import fs from "node:fs";
-fs.fchmodSync = () => {
+fs.fchmodSync = fs.chmodSync = fs.lchmodSync = () => {
   fs.appendFileSync(${JSON.stringify(path.join(env.root, "fchmod.log"))}, "fchmod\\n");
   throw Object.assign(new Error("EPERM: operation not permitted, fchmod"), { code: "EPERM", syscall: "fchmod" });
 };
 `);
     return [process.execPath, "--import", pathToFileURL(hook).href];
   }]];
-  const restricted = ["setpriv", "--bounding-set=-dac_override,-dac_read_search,-fowner", "--"];
-  if (process.platform === "linux" && process.getuid() === 0 && spawnSync(restricted[0], [...restricted.slice(1), "true"]).status === 0) {
+  const drop = "-dac_override,-dac_read_search,-fowner";
+  const restricted = ["setpriv", `--bounding-set=${drop}`, `--inh-caps=${drop}`, "--"];
+  // Bits 1-3 of CapEff: the runner holds none of the three, whatever this host passes on.
+  const effective = process.platform === "linux" && process.getuid() === 0
+    ? spawnSync(restricted[0], [...restricted.slice(1), "grep", "^CapEff:", "/proc/self/status"], { encoding: "utf8" }) : null;
+  if (effective?.status === 0 && (BigInt(`0x${effective.stdout.split(/\s+/)[1]}`) & 0xen) === 0n) {
     runners.push(["another owner", () => [...restricted, process.execPath]]);
   }
   const contract = contracts.find((item) => item.name === "claude");
@@ -1060,6 +1149,21 @@ fs.fchmodSync = () => {
     assert.equal(plan.files.find((file) => file.destination.relative === relative).final.mode, 0o664);
     assertSuccess(run(["--apply-plan", env.planFile]), plan, expected);
     assertOverwritten();
+    // D6: where the write leaves setgid without group-execute, removing it is an fchmod, which
+    // a runner that does not own the file cannot make: it writes the new bytes, keeps the bit
+    // and stops with a raw EPERM, where develop wrote everything and exited 0.
+    handOver();
+    fs.chmodSync(agent, 0o2664);
+    if (Number(readOpenedFile(agent).stat.mode & 0o7777n) !== 0o2664) {
+      t.diagnostic(`${name}: chmod 2664 did not keep setgid here, so the D6 EPERM case did not run`);
+      continue;
+    }
+    const refused = run([...contract.args, "--force", "--repo", env.target]);
+    assert.equal(refused.status, 1, `${name}: ${refused.stdout}`);
+    assert.match(refused.stderr, /EPERM: operation not permitted, fchmod/, name);
+    const kept = readOpenedFile(agent);
+    assert.equal(kept.bytes.toString("base64"), expected[relative].bytes.toString("base64"), name);
+    assert.equal(Number(kept.stat.mode & 0o7777n), 0o2664, name);
   }
 });
 
@@ -1164,6 +1268,9 @@ test("re-signed plans with a malformed directory table fail shape validation bef
     // spells the start of "<target>/.codex" but is no ancestor of it, and "<root>/aside" sorts
     // before every destination parent below "<root>/consumer Ω" but is an ancestor of none.
     ["string prefix of a parent", (p) => { addBeside(p, p.destination.root, ".cod"); }],
+    // A bound parent spelled again with a trailing separator: only the normalization check
+    // refuses it as a shape error (path.join keeps the separator).
+    ["trailing separator on a parent", (p) => { addBeside(p, p.destination.root, ".codex" + path.sep); }],
     ["unrelated directory before every parent", (p, env) => { addBeside(p, env.root, "aside"); }],
     ["file identity", (p) => { p.destination.directories[middle(p)].identity.type = "file"; }],
     ["parent_chain re-added", (p) => { p.files[0].destination.parent_chain = p.destination.directories.filter((entry) => p.files[0].destination.path.startsWith(entry.path)); }],

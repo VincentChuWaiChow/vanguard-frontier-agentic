@@ -846,8 +846,11 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
     const skillFile = path.join(skillDir, "SKILL.md");
     const agentText = fs.existsSync(agentFile) ? fs.readFileSync(agentFile, "utf8") : "";
     // The exporter resolves a symlinked --repo (macOS /var/folders -> /private/var/folders),
-    // so the rewritten path names the canonical root.
-    const installedSkillDir = path.join(fs.realpathSync(tmpDir), ".codex", "skills", "aws-iam-least-privilege-review");
+    // so the rewritten path names the canonical root. Resolve it as the exporter does, where
+    // the kernel leads: fs.realpathSync applies a link's ".." to the text and can name another
+    // directory.
+    const kernelRealpath = process.platform === "win32" ? fs.realpathSync : fs.realpathSync.native;
+    const installedSkillDir = path.join(kernelRealpath(tmpDir), ".codex", "skills", "aws-iam-least-privilege-review");
     const expectedPathLine = `path = ${JSON.stringify(installedSkillDir)}`;
     if (
       r.exitCode === 0 &&

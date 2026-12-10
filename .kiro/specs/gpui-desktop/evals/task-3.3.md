@@ -86,3 +86,31 @@ cargo test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-defa
 No native/GUI/MSRV/coverage or allocator instrumentation acceptance is inferred.
 Full task stays unchecked. Task-local RED/GREEN logs are under ignored
 `tools/vfa-tui/target/no-install-three/3.3/`.
+
+Note (2026-12-10): two integrity implementations remain. Of the graph and hash
+code, only `DependencyGraph` is shared; both hash with SHA-256 through the
+`sha2` crate, but no hashing function is shared. The rest is separate. The
+"never executes content" Negative is checked by reading the source, not by a
+test.
+
+Note (2026-12-10): corrections in `engine/findings.rs`:
+
+- A manifest whose root file has more than one path component, or whose tree
+  file lies outside its tree, is unavailable.
+- Parent directories are opened with `O_PATH` on Linux and Android, so a
+  search-only parent is traversed as path resolution would. Other Unix systems
+  still open it for reading.
+- The leaf open adds `O_NOCTTY`, so a tty at a listed path cannot become the
+  controlling terminal.
+- A repeated catalog reference yields one edge. An unresolved reference stays
+  a named finding and no longer makes quality PARTIAL (tasks.md: unresolved
+  references remain findings).
+
+Tests in `tests/relationship_integrity.rs`:
+`missing_malformed_unsupported_and_incomplete_manifests_are_unavailable`,
+`search_only_parent_directory_is_traversed_like_path_resolution`,
+`tty_at_manifest_path_never_becomes_controlling_terminal` and
+`repeated_catalog_reference_yields_one_edge_and_unresolved_stays_a_finding`.
+`exact_graph_provenance_and_traversal_are_snapshot_bound` now also pins the
+exact asset provenance (id, collection and path); its exact graph and traversal
+values were already pinned.

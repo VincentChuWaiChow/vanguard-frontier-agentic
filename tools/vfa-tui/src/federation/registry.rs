@@ -219,8 +219,13 @@ impl WorkspaceRegistry {
 
         while i < bytes.len() {
             if bytes[i] != b'$' {
-                out.push(bytes[i] as char);
-                i += 1;
+                // Copy the literal run up to the next `$` as a string slice:
+                // pushing single bytes as chars re-encoded every byte of a
+                // multi-byte character as its own Latin-1 code point. `$` is
+                // ASCII, so `i` stays on a character boundary.
+                let end = path[i..].find('$').map_or(bytes.len(), |offset| i + offset);
+                out.push_str(&path[i..end]);
+                i = end;
                 continue;
             }
 
@@ -674,6 +679,23 @@ name = "b"
             _ => None,
         });
         assert_eq!(result, "/home/alice/repos");
+    }
+
+    #[test]
+    fn expand_env_with_keeps_non_ascii_literals_intact() {
+        let lookup = |name: &str| (name == "HOME").then(|| "/home/jürgen".to_string());
+        assert_eq!(
+            WorkspaceRegistry::expand_env_with("/tmp/checkout ü", lookup),
+            "/tmp/checkout ü"
+        );
+        assert_eq!(
+            WorkspaceRegistry::expand_env_with("$HOME/プロジェクト/${HOME}é$", lookup),
+            "/home/jürgen/プロジェクト//home/jürgené$"
+        );
+        assert_eq!(
+            WorkspaceRegistry::expand_env_with("ü$UNKNOWN€${NOPE}ß${open", lookup),
+            "ü$UNKNOWN€${NOPE}ß${open"
+        );
     }
 
     // -----------------------------------------------------------------------

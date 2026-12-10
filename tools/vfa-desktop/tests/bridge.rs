@@ -1,6 +1,6 @@
 //! Real engine results through GPUI's test executor, not native-renderer proof.
 
-use std::{path::Path, sync::Arc, thread};
+use std::{path::Path, sync::Arc, thread, time::Duration};
 
 use gpui_kit::{AppContext as _, TestAppContext};
 use vfa_desktop::engine_bridge::EngineBridge;
@@ -56,7 +56,14 @@ async fn owned_reports_reach_foreground_and_release_explicitly(cx: &mut TestAppC
             .update(cx, |bridge, cx| bridge.build_report(input.clone(), cx))
             .unwrap();
         let retained = client.observe(id).unwrap().wait().await.unwrap();
-        cx.run_until_parked();
+        // The engine thread wakes each subscriber in turn; bound the wait for the bridge's.
+        for _ in 0..1000 {
+            cx.run_until_parked();
+            if cx.update(|cx| bridge.read(cx).outcome(id).is_some()) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
         cx.update(|cx| {
             let delivered = bridge.read(cx).outcome(id).unwrap().as_ref().unwrap();
             assert!(Arc::ptr_eq(delivered, &retained));
@@ -124,6 +131,46 @@ async fn saturated_bridge_keeps_control_and_shutdown_available(cx: &mut TestAppC
         bridge.update(cx, |bridge, cx| bridge.build_report(request(), cx)),
         Err(EngineError::Stopped)
     ));
+    join_off_foreground(host);
+}
+
+#[gpui_kit::test]
+async fn release_after_another_holder_released_frees_the_local_slot(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (host, client) = EngineHost::start().unwrap();
+    let first = cx.new(|_| EngineBridge::new(client.clone()));
+    let second = cx.new(|_| EngineBridge::new(client.clone()));
+    let id = first
+        .update(cx, |bridge, cx| bridge.build_report(request(), cx))
+        .unwrap();
+    second
+        .update(cx, |bridge, cx| bridge.observe(id, cx))
+        .unwrap();
+    client.observe(id).unwrap().wait().await.unwrap();
+    // The engine thread wakes each subscriber in turn; bound the wait for both.
+    for _ in 0..1000 {
+        cx.run_until_parked();
+        let delivered = cx.update(|cx| {
+            first.read(cx).outcome(id).is_some() && second.read(cx).outcome(id).is_some()
+        });
+        if delivered {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    first.update(cx, |bridge, _| bridge.release(id)).unwrap();
+    // The engine already forgot the id; the second holder's entry must not stay stuck.
+    second.update(cx, |bridge, _| bridge.release(id)).unwrap();
+    assert!(cx.update(|cx| second.read(cx).outcome(id).is_none()));
+    assert!(matches!(
+        second.update(cx, |bridge, cx| bridge.observe(id, cx)),
+        Err(EngineError::UnknownRequest(found)) if found == id
+    ));
+    client
+        .request_shutdown(ShutdownChoice::Wait)
+        .wait()
+        .await
+        .unwrap();
     join_off_foreground(host);
 }
 

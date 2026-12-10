@@ -46,7 +46,8 @@ projection; retaining the raw API is not proof it is safe to render.
 **PASS (scoped):** `spawn_bounded_redacted` shares the owned supervisor but
 projects sanitized streaming text before prefix truncation/queue loss. Existing
 `spawn_bounded` stays unredacted/internal; legacy whole-string redaction and
-sanitizer source remains byte-identical. Export stdout feeds the original raw
+sanitizer source remains byte-identical (at this result; both changed on
+2026-12-10, see the note below). Export stdout feeds the original raw
 parser and is never displayed; validated protocol fields remain internal.
 
 The recognizer holds a 256-byte token carry and finite PEM/ANSI/UTF-8 state,
@@ -63,6 +64,40 @@ missing-API evidence, not a behavioral pass/fail substitute. Targeted GREEN:
 output/process/export contracts in the parent complete suites. Tests include
 every split for existing classes, bytewise ANSI/Unicode, long/unterminated PEM,
 EOF/cancel, dropped/slow queues and unchanged raw export effects.
+
+Note (2026-12-10): the recognizer was corrected after this result.
+
+- Any `-----END <label>-----` line now ends PEM suppression. A non-key block
+  no longer hides later output, and a bundled key stays hidden. Test:
+  `any_pem_end_line_ends_suppression_and_a_bundled_key_stays_hidden`.
+- EOF no longer suppresses plain words that end with part of a prefix. Test:
+  `eof_keeps_plain_last_words_and_hides_cut_secrets`.
+- A newline ends an unterminated CSI, OSC or DCS sequence. Test:
+  `malformed_or_unterminated_escapes_do_not_swallow_later_lines`.
+- Invisible format characters cannot split a credential. Test:
+  `invisible_format_characters_cannot_split_a_credential`.
+- The legacy whole-string APIs changed too. `redact_secrets` now redacts a
+  JWT run with other dots beside it (`v1.<jwt>`, a trailing `.`), and
+  `sanitize_subprocess_output` restarts a sequence at a second ESC, as a
+  terminal does. Tests: `jwt_beside_dots_is_redacted_in_both_apis` and the
+  unit test `subprocess_second_esc_restarts_the_sequence` in
+  `tools/vfa-tui/src/security/sanitize.rs`.
+- Dropping the payload of an unterminated control string is sanitization, not
+  capacity loss, so it gets no marker. This matches the legacy sanitizer.
+  `controls_invalid_utf8_and_incomplete_escape_remain_inert` pins that the
+  payload is gone.
+
+Unless named otherwise, these tests are in
+`tools/vfa-tui/tests/streaming_redaction.rs`.
+
+Note (2026-12-10): in redacted mode a record's `truncated` flag and the
+`truncated_bytes`/`truncated_records` stats describe the safe projection the
+record carries, not the raw prefix. A long source line whose projection fits
+is not truncated. Redacted, `truncated_bytes` counts projection bytes, while
+`bytes_read` and `dropped_bytes` count source bytes. Test:
+`redacted_truncation_describes_the_projection_the_record_carries` in
+`tests/output_budget.rs`. `secret_is_redacted_before_display_prefix_cut` in
+`streaming_redaction.rs` was updated to this meaning.
 
 This is documented-pattern protection, not complete DLP. Unknown secrets,
 arbitrary paths/errors, the raw API and protocol semantic fields are not

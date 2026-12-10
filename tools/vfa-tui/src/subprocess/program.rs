@@ -41,6 +41,11 @@ pub enum ProgramError {
 #[derive(Clone)]
 pub struct ProgramSpec {
     executable: PathBuf,
+    /// The caller's path, passed as argv[0] so a multi-call binary reached
+    /// through a symlink keeps its name; the canonical path is what launches.
+    /// Windows has no separate argv[0]: there the child sees the canonical path.
+    #[cfg(unix)]
+    invoked_as: PathBuf,
     arguments: Vec<OsString>,
     working_directory: PathBuf,
     environment: Vec<(OsString, OsString)>,
@@ -75,6 +80,8 @@ impl ProgramSpec {
         working_directory: &Path,
         environment: Vec<(OsString, OsString)>,
     ) -> Result<Self, ProgramError> {
+        #[cfg(unix)]
+        let invoked_as = executable.to_path_buf();
         let executable = resolve_path(executable, "executable")?;
         let working_directory = resolve_path(working_directory, "working directory")?;
         validate_paths(&executable, &working_directory)?;
@@ -107,6 +114,8 @@ impl ProgramSpec {
         }
         Ok(Self {
             executable,
+            #[cfg(unix)]
+            invoked_as,
             arguments,
             working_directory,
             environment,
@@ -132,6 +141,8 @@ impl ProgramSpec {
     pub fn command(&self) -> Result<Command, ProgramError> {
         validate_paths(&self.executable, &self.working_directory)?;
         let mut command = Command::new(&self.executable);
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::arg0(&mut command, &self.invoked_as);
         command
             .args(&self.arguments)
             .current_dir(&self.working_directory)
@@ -241,4 +252,30 @@ fn reject_nul(value: &OsStr, field: &'static str) -> Result<(), ProgramError> {
         return Err(ProgramError::Nul { field });
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::ProgramSpec;
+
+    #[test]
+    fn symlinked_executable_keeps_the_callers_name_as_argv0() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("named-shell");
+        std::os::unix::fs::symlink("/bin/sh", &link).unwrap();
+        // With no operands after the script, `sh -c` sets $0 to its argv[0].
+        let spec = ProgramSpec::resolve(
+            &link,
+            vec!["-c".into(), "echo $0".into()],
+            dir.path(),
+            vec![],
+        )
+        .unwrap();
+        assert_ne!(spec.executable(), link.as_path());
+        let output = spec.command().unwrap().output().unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            link.to_str().unwrap()
+        );
+    }
 }

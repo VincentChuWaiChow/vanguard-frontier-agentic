@@ -233,11 +233,13 @@ impl ExportProtocol {
         if !self.frame.is_empty() || self.summary.is_none() {
             return self.reject(ProtocolError::Incomplete);
         }
-        if exit_code != Some(0) {
-            return self.reject(ProtocolError::ChildExit);
-        }
+        // A validated FAILED summary is the producer's report, whatever its exit
+        // (it exits 1 after one); only a SUCCEEDED summary also needs exit 0.
         if self.summary.as_ref().map(|s| s.status) != Some(ApplyStatus::Succeeded) {
             return self.reject(ProtocolError::ApplyFailed);
+        }
+        if exit_code != Some(0) {
+            return self.reject(ProtocolError::ChildExit);
         }
         // Established above; avoid a panic even if this method is later changed.
         self.summary.as_ref().ok_or(ProtocolError::Incomplete)
@@ -392,7 +394,8 @@ fn valid_hash(value: &str) -> bool {
 
 fn valid_path(value: &str) -> bool {
     // Match the producer's slash-separated relative structure, not a display
-    // policy. Interior POSIX filenames may contain colons, backslashes or LF.
+    // policy. Interior POSIX filenames may contain colons, backslashes or LF;
+    // on Windows a backslash also separates, as in the producer's PATH_SEPARATORS.
     let drive_prefix = value
         .as_bytes()
         .first()
@@ -403,6 +406,32 @@ fn valid_path(value: &str) -> bool {
         && !drive_prefix
         && !value.contains('\0')
         && value
-            .split('/')
+            .split(|c| c == '/' || (cfg!(windows) && c == '\\'))
             .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejected_oversized_chunk_never_grows_the_frame_buffer() {
+        let file = ExpectedFile {
+            path: "a.md".into(),
+            final_artifact: FinalArtifact {
+                sha256: "b".repeat(64),
+                size: 1,
+                mode: 0o644,
+            },
+        };
+        let mut parser = ExportProtocol::new("a".repeat(64), vec![file]).unwrap();
+        assert_eq!(
+            parser.feed(&vec![b'x'; 64 * 1024 * 1024]),
+            Err(ProtocolError::RecordLimit)
+        );
+        // `reject` clears the length but keeps the allocation, so only the
+        // capacity shows whether the chunk was copied before the limit check.
+        let capacity = parser.frame.capacity();
+        assert!(capacity <= MAX_RECORD_BYTES, "frame capacity {capacity}");
+    }
 }

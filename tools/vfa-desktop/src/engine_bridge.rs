@@ -100,7 +100,11 @@ impl EngineBridge {
         if subscription.outcome.is_none() {
             return Err(EngineError::NotTerminal(id));
         }
-        self.client.release(id)?;
+        match self.client.release(id) {
+            // Another holder of this id already released the delivered outcome.
+            Ok(()) | Err(EngineError::UnknownRequest(_)) => {}
+            Err(error) => return Err(error),
+        }
         self.subscriptions.remove(&id);
         Ok(())
     }

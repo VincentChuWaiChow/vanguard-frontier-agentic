@@ -2,13 +2,21 @@
 
 Status: ENGINE PREPARATION VERIFIED; FULL NATIVE TASKS PENDING.
 
+Note (2026-12-10): this headline covers the scoped engine and Linux
+preparation slices only. Apart from the scoped completions of 1.1-1.3, 4.1, 4.2
+and 5.1 described below, it is not a claim that any full task, or the desktop
+alpha, is complete. `requirements.md` is frozen at the SHA-256 below, and its
+status prose predates the 2026-11-10 approvals of the requirements and the
+design recorded in `.workflow/ultracode/gpui-desktop/state.json`.
+
 Current installation continuation: the user authorized local prerequisites for
 the installation-blocked tasks. The four Linux development packages are now
 installed; locked Desktop checks, UI/engine tests and X11/Wayland bootstrap pass
 locally on WSLg's software renderer. macOS/Windows native evidence remains pending. Earlier
 no-install restrictions below describe the historical engine-only waves, not
 this continuation. See `evals/installation-prerequisites.md`. Full tasks remain
-unchecked until their actual criteria and native dependencies pass.
+unchecked until their actual criteria and native dependencies pass, except the
+scoped completions of 1.1-1.3, 4.1, 4.2 and 5.1 described below.
 The user subsequently authorized committing/pushing this delivered continuation;
 that authorization does not waive any incomplete native or dependency gate.
 The user subsequently approved a Linux-only task 1.5 foreground-bridge
@@ -17,9 +25,21 @@ existing report host's GPUI adapter and scoped native round-trip proof, with no
 installation, dependency upgrades, commits or pushes. See
 `evals/task-1.5-linux-foreground.md`.
 
-Tasks 1.1-1.3, 4.1, 4.2 and 5.1 retain their scoped completion evidence;
-the subsequent3.1 compatibility fix clears the known17/11 library failures and
-both full local engine suites pass. Full native gates remain pending. The user authorized preparation
+Note (2026-12-10): the WSLg results above are WSL results, not native Linux
+runtime verification, observed at Desktop lock `e3cf2952` and toolkit
+provenance `6ecf254c`; the RustSec refresh `e41c81ef` and merge `d963bacb` later
+changed both, and the WSLg bootstrap was not repeated at the new lock. The user
+later requested committing and pushing the delivered foreground slice,
+published as `75bc8a1c`
+(`.workflow/ultracode/gpui-linux-foreground-bridge/final-report.md`); that does
+not waive native or full-task gates. At the current Desktop lock `799fed1a`, a
+Linux container with toolchain 1.99.1 ran `check --all-targets`,
+`clippy --all-targets -- -D warnings` and `test --test ui`, and they pass; the
+six shared engine cases and the X11/Wayland bootstrap were not re-run there.
+
+Tasks 1.1-1.3, 4.1, 4.2 and 5.1 retain their scoped completion evidence, which
+records the state when each closed; the subsequent 3.1 compatibility fix clears the
+known 17/11 library failures those records mention, and both full local engine suites pass. Full native gates remain pending. The user authorized preparation
 that requires no installation: engine-core portions of 1.5, reusable cases for 1.6
 and static CI contracts for 8.2. These are partial slices, not dependency bypasses
 or completion of those tasks. Full dependencies below remain unchanged; task 1.4
@@ -43,7 +63,7 @@ implied. Installation and real helper execution remain unauthorized; the later
 explicit commit/push request authorizes publication of this delivered wave only.
 
 - Requirements SHA-256: `490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160`.
-- Design SHA-256: `33a22ec84e2c376dd1e6aa627b72bf1a209a1773832c7fc3e417e2aa583699d0`.
+- Design SHA-256: `37c440bb57a96bb3fce70e38b03138eb9ab03334e73bc5a50c6c1a3b98fbe632` (re-approved 2026-12-10; first approved on 2026-11-10 as `33a22ec8`).
 
 ## Completed no-install work
 
@@ -51,11 +71,38 @@ The user accepted publication of the delivered engine-only slices. These checked
 items record that completed scope; they do not certify the unchecked full native
 tasks or bypass their dependencies.
 
+Note (2026-12-10): task 2.4's engine preparation (`evals/task-2.4.md`) was also
+published, in `d3a45cd6`, but this record holds no acceptance of it, so it is
+not listed; the checked 2.5 slice rests on it.
+
 - [x] Task 2.5 engine preparation: bounded stateful streaming redaction and safe projection.
 - [x] Task 3.2 engine preparation: shared search, reload freshness and stale-result rejection.
+
+  Note (2026-12-10): refresh semantics were corrected after this record. A
+  collection that was unavailable and becomes partial is published as a cold
+  load publishes it, and an unchanged refresh keeps the published snapshot.
+  Regression pins for R3.2, R3.5 and R4.1 were added in
+  `tools/vfa-tui/tests/catalog_session.rs` (R3.5:
+  `mcp_and_rule_text_matches_id_name_and_summary_in_documented_order`).
+
 - [x] Task 3.3 engine preparation: dependency findings and confined integrity reads.
 - [x] Task 3.4 engine preparation: structured scan quality and honest governance provenance.
+
+  Note (2026-12-10): last-good data is kept for the whole report, not per
+  section. When some sections fail on a refresh that has last-good data, the
+  whole snapshot is STALE and shows the whole last-good report; without
+  last-good data, mixed sections already aggregate to `PARTIAL`. Per-section
+  staleness (STALE sections beside current ones, aggregated as `PARTIAL`) and
+  scoring over only the successful subset of inputs are pending in full 3.4
+  and 6.5.
+
 - [x] Task 4.3 evidence-only preparation: committed admission, bounded retries and owner-locked recovery.
+
+  Note (2026-12-10): the retry cap in this record (`MAX_EVIDENCE_RETRIES = 3`)
+  was removed. The bound is now one pending evidence event. A transient failure
+  can be retried until the store recovers; a permanent error still stops for
+  operator correction.
+
 - [x] Task 3.2 owned-watcher continuation: reliable rescan, source guards and observed async cleanup.
 
 ## Tasks
@@ -66,13 +113,14 @@ tasks or bypass their dependencies.
   - Depends: none
   - Paths: tools/vfa-tui/tests/core_contracts.rs; tests/integration/headless_reports.rs; tests/fixtures/compatibility/ under tools/vfa-tui
   - Design: D1, D9, D12
-  - Requirements: R11.1, R11.3-R11.6
+  - Requirements: R11.1, R11.3, R11.4, R11.6
   - Verification: V1, V2
   - Checks: C1
   - Positive: Capture reviewed public imports, actual data envelopes, caller version, stdout/stderr, exit codes and legacy data effects.
   - Negative: Missing fixtures and wrong-envelope/exit/schema mutants fail; normalize only declared volatile fields.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Evidence: evals/task-1.1.md; targeted fixtures pass. User requested completion with seventeen reproduced existing failures recorded; the full C1 gate is still not green.
+  - Note (2026-12-10): the Requirements field was narrowed from `R11.1, R11.3-R11.6` because 1.1 has no script-delegation fixture. R11.5 stays with 5.1, and within the `R11.1-R11.6` ranges of 1.3 and 8.2.
 
 - [x] 1.2 Introduce the default-terminal feature boundary
   - Depends: 1.1
@@ -109,7 +157,7 @@ tasks or bypass their dependencies.
   - Negative: Normal graph excludes Fast/WebView/shell/test-support; renderer/prerequisite absence is diagnostic, not a successful skipped native launch.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Evidence: evals/task-1.4.md; pinning/provenance and normal dependency checks pass; compilation stopped at missing host prerequisites. Native/UI checks remain unverified and this task stays unchecked.
-  - Installation continuation: evals/installation-prerequisites.md supersedes the local prerequisite/compile gap: locked checks, strict lint, actual UI callback/mutant and X11/Wayland bootstrap pass. Native smoke uses the pinned SDK's test-support painted-quad observation without enabling benchmark features. macOS/Windows and later admission remain unverified; full task unchecked.
+  - Installation continuation: evals/installation-prerequisites.md supersedes the local prerequisite/compile gap: locked checks, strict lint, actual UI callback/mutant and WSLg X11/Wayland bootstrap pass (WSL results at Desktop lock `e3cf2952`, not native Linux; the bootstrap was not repeated at the current lock). Native smoke uses the pinned SDK's test-support painted-quad observation without enabling benchmark features. macOS/Windows and later admission remain unverified; full task unchecked.
 
 - [ ] 1.5 Implement the persistent engine host and foreground bridge
   - Depends: 1.2, 1.3, 1.4
@@ -137,7 +185,7 @@ tasks or bypass their dependencies.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: Extract the existing independent core cases and add both consumer wrappers after 1.1/1.3. Execute TUI default/no-default cases locally; Desktop execution under its own lock remains unverified until 1.4. Syntax or metadata checks do not prove parity.
   - Preparation evidence: evals/task-1.6.md; five shared cases pass in both TUI modes; Desktop wrapper added but second-graph execution remains unverified. Full task unchecked.
-  - Installation continuation: all six current shared cases, including the later SAP regression, now pass under the Desktop lock and both TUI modes. See evals/installation-prerequisites.md. Full dependency/native completion is not inferred; full task unchecked.
+  - Installation continuation: all six current shared cases, including the later SAP regression, now pass under the Desktop lock and both TUI modes (observed at Desktop lock `e3cf2952`; the lock has since changed to `799fed1a`). See evals/installation-prerequisites.md. Full dependency/native completion is not inferred; full task unchecked.
 
 - [ ] 2. Native process and runtime feasibility
 
@@ -227,6 +275,7 @@ tasks or bypass their dependencies.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: User approved engine-only source/session/snapshot work and the two-file loader/store consistency extension. Exact-root native identity, immutable catalog quality/provenance and bounded source-switch guards pass targeted contracts; captured-byte hashes reuse existing parsers. Evidence: evals/task-3.1.md. Full task stays unchecked; native/full dependencies and historical parallel-profile stability remain explicit gaps.
   - Validation closure: Current canonical SAP providers are now supported without relaxing unknown-provider rejection. Both complete local Cargo suites pass; engine dependency boundaries pass under both locks. Actual Desktop engine-contract compilation still fails at missing pkg-config/fontconfig prerequisites. Evidence: evals/task-3.1-catalog-compatibility.md; no native/dependency completion or Git publication inferred.
+  - Note (2026-12-10): the compilation failure above is historical. The later installation continuation ran the six shared engine cases under the Desktop lock and they passed (evals/installation-prerequisites.md, observed at lock `e3cf2952`). The dependency-boundary result above was also recorded at Desktop lock `e3cf2952`; the lock is now `799fed1a`.
 
 - [ ] 3.2 Unify search, reload and stale-result rejection
   - Depends: 3.1
@@ -248,7 +297,7 @@ tasks or bypass their dependencies.
   - Requirements: R5.1-R5.5, R11.1
   - Verification: V4
   - Checks: C1, C3
-  - Positive: Existing graph/hash algorithms return exact edges, cycles, source paths and matched/missing/mismatched findings with provenance.
+  - Positive: Existing graph/hash algorithms return exact edges, cycles, source paths and matched/missing/mismatched findings with provenance. Only the existing `DependencyGraph` and the SHA-256 algorithm are reused; files are read and hashed through separate bounded reads, not through the legacy integrity verifier (`federation::integrity`), whose path/error handling is unchanged.
   - Negative: Missing/invalid manifest is unavailable, unresolved references remain findings and inspected content is never executed or opened automatically.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: User approved snapshot-bound graph/hash findings and confined bounded Unix file observations. Non-Unix safe file backend, aggregate digests and native/full dependencies remain unverified. Evidence: evals/task-3.3.md. No inspected content execution or full-task completion is implied.
@@ -278,6 +327,8 @@ tasks or bypass their dependencies.
   - Negative: A second instance cannot recover live jobs or write the owned profile; no temporary fallback, PID-file inference or active-lock unlink.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Evidence: evals/task-4.1.md; real Linux process exclusion, normal release and crash recovery pass; other native hosts remain unverified. Existing 17/11 full-suite failures are unchanged.
+  - Scope: engine slice; no Desktop or TUI code uses it yet. Its consumers are
+    pending in 4.3, 4.6, 5.3, 6.1 and 6.8.
 
 
 - [x] 4.2 Implement the isolated journal and real commit receipts
@@ -291,6 +342,8 @@ tasks or bypass their dependencies.
   - Negative: Injected SQL/commit failures are errors, conflicting duplicate payloads reject, foreign/newer stores stay intact and legacy v4 fixture hashes never change.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Evidence: evals/task-4.2.md; thirteen real journal tests pass per feature mode, including actual commit failure/rollback, store preservation, ownership and projection-consistency regressions. Full failures remain exactly 17/11; native/lifecycle integration remains unverified.
+  - Scope: engine slice; no Desktop or TUI code uses it yet. Its consumers are
+    pending in 4.3, 4.6, 4.7, 5.3 and 6.8.
 
 
 - [ ] 4.3 Implement evidence admission, recovery and idempotence
@@ -300,10 +353,15 @@ tasks or bypass their dependencies.
   - Requirements: R9.2, R9.8, R10.1, R10.5, R10.9-R10.11
   - Verification: V6, V7
   - Checks: C3, C6
-  - Positive: Durable start gates action; observed outcome remains separate from audit status; bounded evidence retries deduplicate without replay under profile ownership.
+  - Positive: Durable start gates action; observed outcome remains separate from audit status; pending evidence for admitted jobs stays bounded, and same-ID evidence retries deduplicate without replay under profile ownership.
   - Negative: Failed start launches nothing; terminal commit failure preserves known success plus audit FAILED; permanent errors never loop or trigger action replay.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: Evidence-only admission, bounded retries and exclusive-owner restart recovery pass real temporary-database/process contracts, with narrow journal queries/controller ownership. Evidence: evals/task-4.3.md. Only inert action probes; no schema migration, real helper wiring or full/native dependency completion.
+  - Note (2026-12-10): the retry cap these contracts tested
+    (`MAX_EVIDENCE_RETRIES = 3`, `retries_are_bounded_and_never_clear_uncommitted_evidence`)
+    was removed. One pending evidence event is still the bound; transient retry
+    attempts are no longer capped
+    (`transient_retries_are_unbounded_and_commit_identical_evidence_after_recovery`).
 
 - [ ] 4.4 Resolve native helpers and validated launch specifications
   - Depends: 1.2, 2.6
@@ -361,7 +419,7 @@ tasks or bypass their dependencies.
   - Positive: One Node planner/renderer serves legacy and plan-json modes with identities, collisions, companions, transforms and final-content digests.
   - Negative: Preview creates no target file/directory/lock; unknown effects fail; Codex destination-dependent bytes and existing export modes match fixed expectations.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
-  - Evidence: evals/task-5.1.md; actual canonical plans, no-write preview, fixed legacy bytes/modes, hard-link refusal and all seventeen C7 CLI tests pass; no apply-mode/native proof claimed.
+  - Evidence: evals/task-5.1.md; actual canonical plans, no-write preview, fixed legacy bytes/modes, hard-link refusal and all seventeen C7 CLI tests pass (an aggregate process tally: the opt-in Codex marketplace E2E file exits zero with SKIP unless `RUN_CODEX_PLUGIN_MARKETPLACE_E2E=1`, and no log shows it ran, so that E2E is UNVERIFIED; see evals/task-5.1.md); no apply-mode/native proof claimed.
 
 
 - [ ] 5.2 Implement verified apply and reliable protocol outcomes
@@ -765,6 +823,13 @@ those tests exist, plus existing `tests/test-vfa-export-coverage.test.mjs`,
 legacy output, Codex final bytes/transforms and per-path effects, not Rust copies.
 Task 5.1 runs planner plus existing legacy tests; task 5.2 adds apply tests. Later
 export integration and final closure run the complete set.
+
+Note (2026-12-10): that notice test was removed in `1613089f` (merged via
+`596235c6`) when Cursor and Kiro gained skill export;
+`tests/export-skill-references.test.mjs` replaced it and pins the reverse
+(skills are installed and the exported agents name them). Task 5.1's
+seventeen-pass C7 tally was recorded at `1c933119`, when the notice test still
+ran.
 
 ### C8: Complete native workflows and assistive technology
 

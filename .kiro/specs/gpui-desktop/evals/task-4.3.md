@@ -44,3 +44,17 @@ interrupted/unknown effects. Raw logs: `evidence-red.log`,
 `evidence-green-{default,engine}.log` and parent `postreview-*.log` under ignored
 `tools/vfa-tui/target/no-install-continuation/`.
 Status: READY FOR REVIEW for evidence-only preparation, not the full task.
+
+Note (2026-12-10): when this was recorded, the "fixed bounds" included a cap of
+three evidence retries (`MAX_EVIDENCE_RETRIES`, pinned by
+`retries_are_bounded_and_never_clear_uncommitted_evidence`) beside the
+one-event pending bound (`MAX_PENDING_EVENTS`); "Bounded nonterminal recovery
+queries" refers to recovery pages. The 2026-12-10 changes remove the retry cap:
+the pending-event bound remains, and retry attempts are not capped. A
+pending terminal or recovery event whose append failed with a transient error
+(queue full, busy or locked, and for a pending event also disk-full, I/O,
+cannot-open or read-only errors) can be retried with `retry_pending` until
+persistence recovers. Nothing retries on its own, and a permanent error such
+as a conflict stops the retry for operator correction (`engine/evidence.rs`:
+`retry_class`, `pending_retry_class`, `retry_pending`; test
+`transient_retries_are_unbounded_and_commit_identical_evidence_after_recovery`).

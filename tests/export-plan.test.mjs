@@ -11,6 +11,8 @@ import test from "node:test";
 // develop's open() did), and the fixed mode oracles below hold under 022: pin it, so the
 // gate does not depend on the runner's umask. A test that needs another umask sets it in
 // the exporter it runs with a preload, without a shell (umaskPreload, exportTo's mask).
+// A skill file keeps its source's mode, and the checkout gave the fixtures modes under the
+// cloner's umask (0664 under 002), so setup() sets the copied fixtures to git's 644/755.
 process.umask(0o022);
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,6 +35,10 @@ function setup(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, "package 東京");
   fs.cpSync(path.join(fixtures, "package"), source, { recursive: true });
+  for (const entry of fs.readdirSync(source, { recursive: true })) {
+    const stat = fs.lstatSync(path.join(source, entry));
+    if (stat.isFile()) fs.chmodSync(path.join(source, entry), stat.mode & 0o111 ? 0o755 : 0o644);
+  }
   fs.mkdirSync(path.join(source, "scripts/lib"), { recursive: true });
   const script = path.join(source, "scripts/export-marketplace-agents.mjs");
   fs.copyFileSync(path.join(repository, "scripts/export-marketplace-agents.mjs"), script);
@@ -330,15 +336,16 @@ test("a source under a file lease is retried until the holder releases it, on a 
   // EAGAIN, as Linux reports a conflicting lease to an O_NONBLOCK open
   // (fcntl(2), "Leases"), until `releaseAfter` attempts. The exporter's sleeps
   // are recorded instead of slept, so the bound is checked without waiting it out.
-  function hook(releaseAfter) {
-    const file = path.join(env.root, `lease-hook-${releaseAfter}.mjs`);
+  // With `phase`, only opens made inside that exporter function are refused.
+  function hook(releaseAfter, phase = null) {
+    const file = path.join(env.root, `lease-hook-${releaseAfter}-${phase}.mjs`);
     fs.writeFileSync(file, `import fs from "node:fs";
 const target = ${JSON.stringify(source)};
 const log = ${JSON.stringify(log)};
 const open = fs.openSync;
 let refused = 0;
 fs.openSync = function (file, ...rest) {
-  if (file === target && refused < ${releaseAfter}) {
+  if (file === target && refused < ${releaseAfter}${phase ? ` && new Error().stack.includes(${JSON.stringify(`at ${phase} `)})` : ""}) {
     refused += 1;
     fs.appendFileSync(log, "refused\\n");
     throw Object.assign(new Error("EAGAIN: resource temporarily unavailable, open '" + file + "'"), { code: "EAGAIN", errno: -11, syscall: "open", path: file });
@@ -349,9 +356,9 @@ Atomics.wait = (_array, _index, _value, delay) => { fs.appendFileSync(log, "wait
 `);
     return pathToFileURL(file).href;
   }
-  function exportWith(releaseAfter, mode) {
+  function exportWith(releaseAfter, mode, phase = null) {
     fs.rmSync(log, { force: true });
-    const result = spawnSync(process.execPath, ["--import", hook(releaseAfter), env.script,
+    const result = spawnSync(process.execPath, ["--import", hook(releaseAfter, phase), env.script,
       "--platform", "claude", "--agents", "alpha-agent", ...mode, "--repo", env.target], {
       cwd: env.root, encoding: "utf8", timeout: 30000,
     });
@@ -372,9 +379,12 @@ Atomics.wait = (_array, _index, _value, delay) => { fs.appendFileSync(log, "wait
   assert.equal(record.source.sha256, hash(fs.readFileSync(source)));
   assert.equal(fs.existsSync(path.dirname(env.target)), false, "a preview writes nothing");
 
-  // A real install reads every source again before writing; it retries too.
-  const installed = exportWith(2, []);
+  // A real install reads every source again before writing; it retries too. Only that
+  // pre-write read is refused, so the planning reads cannot use up the refusals.
+  const installed = exportWith(2, [], "writeArtifact");
   assert.equal(installed.result.status, 0, installed.result.stderr);
+  assert.equal(installed.refused, 2, "precondition: the pre-write read met the lease");
+  assert.deepEqual(installed.waits, [10, 20]);
   assert.equal(fs.readFileSync(path.join(env.target, ".claude/agents/alpha-agent.md"), "utf8").includes("VFA-EXPORT"), true);
   fs.rmSync(path.dirname(env.target), { recursive: true, force: true });
 
@@ -417,12 +427,15 @@ time.sleep(20)
   let output = "";
   holder.stdout.setEncoding("utf8");
   const first = await new Promise((resolve, reject) => {
-    holder.once("error", reject);
+    holder.once("error", (error) => (error.code === "ENOENT" ? resolve("no python3") : reject(error)));
+    // "close" follows the last stdout data, so a report the holder printed is never lost.
+    holder.once("close", (code, signal) => reject(new Error(`the lease holder exited (${code ?? signal}) before it reported`)));
     holder.stdout.on("data", (chunk) => {
       output += chunk;
       if (output.includes("\n")) resolve(output.split("\n")[0]);
     });
   });
+  if (first === "no python3") return t.skip("python3 is unavailable here");
   if (first.startsWith("unsupported")) return t.skip(`this kernel or filesystem refused F_SETLEASE: ${first}`);
   assert.equal(first, "ready");
   const result = env.run(["--platform", "claude", "--agents", "alpha-agent", "--plan-json"]);
@@ -807,6 +820,50 @@ test("unsafe source metadata, traversal and duplicate destination definitions fa
   const env = setup(t);
   mutateJson(path.join(env.source, "catalog/install-roles.json"), (m) => { m.roles.reviewers.agents.push("missing-agent"); });
   assert.notEqual(env.run(["--platform", "codex", "--role", "reviewers", "--provider", "aws", "--plan-json"]).status, 0);
+});
+
+test("an adapter path that climbs with backslashes is refused on every platform, and a missing adapter is named", (t) => {
+  const modes = [["--plan-json"], ["--dry-run"], []];
+  for (const variant of ["x\\..\\codex.toml", "..\\codex.toml"]) {
+    const env = setup(t);
+    // On POSIX a backslash is part of a name: give that name a file, so only the traversal
+    // check can refuse it.
+    if (process.platform !== "win32") fs.copyFileSync(path.join(env.source, "agents/aws/alpha-agent/codex.toml"), path.join(env.source, variant));
+    mutateJson(path.join(env.source, "agents/aws/alpha-agent/metadata.json"), (m) => { m.harness_variants.codex = variant; });
+    for (const mode of modes) {
+      const result = env.run(["--platform", "codex", "--agents", "alpha-agent", ...mode]);
+      assert.equal(result.status, 1, `${variant} ${mode}: ${result.stdout}`);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, `Agent alpha-agent codex harness path '${variant}' is invalid: must be a relative path within ` +
+        "the repository, no '..' traversal, no absolute paths.\n");
+      assert.equal(fs.existsSync(path.dirname(env.target)), false);
+    }
+  }
+  // D6: a missing harness source is refused as `Missing source file: <path>`, not a raw ENOENT.
+  const env = setup(t);
+  const missing = path.join(env.source, "agents/aws/alpha-agent/codex.toml");
+  fs.rmSync(missing);
+  for (const mode of modes) {
+    const result = env.run(["--platform", "codex", "--agents", "alpha-agent", ...mode]);
+    assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, `Missing source file: ${missing}\n`, String(mode));
+  }
+  assert.equal(fs.existsSync(path.dirname(env.target)), false);
+});
+
+test("a link anywhere in the agents tree is refused in every mode, even under an agent that is not selected", (t) => {
+  const env = setup(t);
+  const link = path.join(env.source, "agents/azure/beta-agent/linked.md");
+  fs.symlinkSync(path.join(env.source, "agents/aws/alpha-agent/codex.toml"), link);
+  for (const args of [["--list"], ["--list-roles"], ["--platform", "codex", "--agents", "alpha-agent", "--dry-run"],
+    ["--platform", "codex", "--agents", "alpha-agent"]]) {
+    const result = env.run(args);
+    assert.equal(result.status, 1, `${args}: ${result.stdout}`);
+    assert.equal(result.stdout, "", String(args));
+    assert.equal(result.stderr, `Refusing symbolic link in source tree: ${link}\n`, String(args));
+    assert.equal(fs.existsSync(path.dirname(env.target)), false);
+  }
 });
 
 // A link at or above the target root is resolved (see the resolved-root test below);
@@ -1202,8 +1259,9 @@ test("run from a directory whose name is not valid UTF-8, the exporter lists and
   // Starting the exporter in the link puts its working directory in the real directory.
   const run = (args, cwd = lossy) => {
     const result = spawnSync(process.execPath, [env.script, ...args], { cwd, encoding: "utf8", timeout: 30000 });
-    assert.ifError(result.error);
+    // A timeout sets both error and signal: test the signal first, so a hang names its run.
     assert.equal(result.signal, null, `${args.join(" ")}: did not exit`);
+    assert.ifError(result.error);
     return result;
   };
   const listed = run(["--list"]);
@@ -1218,6 +1276,120 @@ test("run from a directory whose name is not valid UTF-8, the exporter lists and
     assert.equal(result.stdout, "", `${mode}`);
     assert.equal(result.stderr, refusal, `${mode}`);
     assert.deepEqual(fs.readdirSync(real), [], `${mode}: nothing written`);
+  }
+});
+
+test("a working directory or --repo whose name is not valid UTF-8 is refused instead of naming another directory", (t) => {
+  if (process.platform !== "linux") return t.skip("only Linux filesystems here hold a name that is not valid UTF-8");
+  const env = setup(t);
+  // "caf" and 0xe9 reads back as "caf�" (U+FFFD): a spelling that names nothing, or another
+  // directory. Develop created that spelling beside the directory the user was in or named.
+  const name = Buffer.from([0x63, 0x61, 0x66, 0xe9]);
+  const real = Buffer.concat([Buffer.from(env.root + path.sep), name]);
+  try { fs.mkdirSync(real); } catch (error) {
+    if (error.code === "EILSEQ" || error.code === "EINVAL") return t.skip("this filesystem refuses a name that is not valid UTF-8");
+    throw error;
+  }
+  const lossy = path.join(env.root, "caf\uFFFD");
+  // Start the exporter inside the directory by its bytes: no link names it.
+  const runInside = (args) => {
+    const result = spawnSync("/bin/sh", ["-c", 'cd "$(printf "%s/caf\\351" "$1")" && shift && exec "$@"', "sh",
+      env.root, process.execPath, env.script, ...args], { encoding: "utf8", timeout: 30000 });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null, result.stderr);
+    return result;
+  };
+  const cwdRefusal = `Refusing to use destination root: '${lossy}' leads to a directory whose path cannot be spelled as UTF-8 text, ` +
+    "or it changed while it was resolved. Rename that directory or retry.\n";
+  const listed = runInside(["--list"]);
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.equal(listed.stderr, "");
+  const args = ["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"];
+  for (const withOther of [false, true]) {
+    if (withOther) fs.mkdirSync(lossy);
+    for (const repo of [[], ["--repo", "sub"]]) {
+      for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+        const label = `${withOther ? "with" : "without"} a directory at the U+FFFD spelling, ${repo.join(" ") || "default root"} ${mode}`;
+        const result = runInside([...args, ...mode, ...repo]);
+        assert.equal(result.status, 1, `${label}: ${result.stdout}`);
+        assert.equal(result.stdout, "", label);
+        assert.equal(result.stderr, cwdRefusal, label);
+        assert.deepEqual(fs.readdirSync(real), [], `${label}: nothing written in the working directory`);
+        if (withOther) assert.deepEqual(fs.readdirSync(lossy), [], `${label}: nothing written in the other directory`);
+        else assert.equal(fs.existsSync(lossy), false, `${label}: no directory of that spelling created`);
+      }
+    }
+  }
+  fs.rmdirSync(lossy);
+  // A --repo whose name is not valid UTF-8 arrives with the same spelling.
+  const missingRefusal = `Refusing to use destination root: '${lossy}' does not exist and holds U+FFFD, ` +
+    "which stands for a name that is not valid UTF-8. Rename that directory or retry.\n";
+  for (const mode of [["--plan-json"], ["--dry-run"], []]) {
+    const result = exportTo(env, [...args, ...mode], lossy);
+    assert.equal(result.status, 1, `--repo ${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "", `--repo ${mode}`);
+    assert.equal(result.stderr, missingRefusal, `--repo ${mode}`);
+    assert.equal(fs.existsSync(lossy), false, `--repo ${mode}: no directory of that spelling created`);
+    assert.deepEqual(fs.readdirSync(real), [], `--repo ${mode}: nothing written`);
+  }
+  // From inside, an absolute --repo elsewhere still plans, and is warned about as develop
+  // warned: the working directory is compared as reported.
+  const elsewhere = path.join(env.root, "elsewhere");
+  const planned = runInside([...args, "--dry-run", "--repo", elsewhere]);
+  assert.equal(planned.status, 0, planned.stderr);
+  assert.match(planned.stderr, /is outside the current working directory/);
+  // Even where that spelling is a link to the --repo's directory: following it would hide
+  // the warning for a root outside the directory the user is in.
+  fs.mkdirSync(elsewhere);
+  fs.symlinkSync(elsewhere, lossy);
+  const linked = runInside([...args, "--dry-run", "--repo", path.join(elsewhere, "sub")]);
+  assert.equal(linked.status, 0, linked.stderr);
+  assert.match(linked.stderr, /is outside the current working directory/);
+  fs.unlinkSync(lossy);
+  // A relative --apply-plan path is spelled through the working directory too, so the plan
+  // that spelling names (here another directory's, for another target) is not applied.
+  fs.mkdirSync(lossy);
+  const other = path.join(env.root, "other");
+  const plan = exportTo(env, [...args, "--plan-json"], other);
+  assert.equal(plan.status, 0, plan.stderr);
+  fs.writeFileSync(path.join(lossy, "plan.json"), plan.stdout);
+  const applied = runInside(["--apply-plan", "plan.json"]);
+  assert.equal(applied.status, 1, applied.stdout);
+  assert.equal(applied.stdout, "");
+  assert.equal(applied.stderr, `[vfa] PLAN_INVALID: Refusing to read approved plan: '${lossy}' leads to a directory whose path ` +
+    "cannot be spelled as UTF-8 text, or it changed while it was resolved. Give the plan's absolute path or rename that directory.\n");
+  assert.equal(fs.existsSync(other), false, "nothing written where the other plan points");
+  assert.deepEqual(fs.readdirSync(real), [], "nothing written in the working directory");
+});
+
+test("below a directory the runner cannot search, the exporter fails with the raw permission error", (t) => {
+  if (process.platform !== "linux") return t.skip("the layout needs POSIX permissions and setpriv as root");
+  // Root searches any directory unless setpriv drops that override.
+  const restricted = process.getuid() === 0 ? ["setpriv", "--bounding-set=-dac_override,-dac_read_search", "--"] : [];
+  if (restricted.length > 0 && spawnSync(restricted[0], [...restricted.slice(1), "true"]).status !== 0) {
+    return t.skip("setpriv cannot drop root's permission override here");
+  }
+  const env = setup(t);
+  const locked = path.join(env.root, "locked");
+  const inner = path.join(locked, "inner");
+  fs.mkdirSync(inner, { recursive: true });
+  // Enter the working directory first, then take search permission off its parent.
+  const runInside = (args) => {
+    const result = spawnSync("/bin/sh", ["-c", 'cd "$1" && chmod 0 "$2" && shift 2 && exec "$@"', "sh", inner, locked,
+      ...restricted, process.execPath, env.script, ...args], { encoding: "utf8", timeout: 30000 });
+    fs.chmodSync(locked, 0o755);
+    assert.ifError(result.error);
+    assert.equal(result.signal, null, result.stderr);
+    return result;
+  };
+  const listed = runInside(["--list"]);
+  assert.equal(listed.status, 0, listed.stderr);
+  for (const mode of [["--dry-run"], []]) {
+    const result = runInside(["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills", ...mode]);
+    assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "", `${mode}`);
+    assert.equal(result.stderr, `EACCES: permission denied, lstat '${inner}'\n`, `${mode}`);
+    assert.deepEqual(fs.readdirSync(inner), [], `${mode}: nothing written`);
   }
 });
 

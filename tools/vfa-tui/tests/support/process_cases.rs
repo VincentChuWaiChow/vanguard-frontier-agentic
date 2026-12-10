@@ -358,6 +358,11 @@ pub fn finite_launch_contracts(helper: &Helper) {
         helper.cwd
     );
     assert_eq!(actual["environment"]["VFA_VISIBLE"], "selected-value");
+    // Without an ambient PATH the null check below would pass vacuously.
+    assert!(
+        std::env::var_os("PATH").is_some(),
+        "shared launch oracle needs a genuine ambient PATH to reject"
+    );
     assert!(actual["environment"]["PATH"].is_null());
     assert!(actual["environment"]["AWS_SECRET_ACCESS_KEY"].is_null());
     assert!(

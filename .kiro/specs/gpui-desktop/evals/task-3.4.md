@@ -39,3 +39,47 @@ Raw logs are under ignored `tools/vfa-tui/target/no-install-continuation/`, nota
 `governance-runtime-red.log`, `review-runtime-red.log`,
 `review-repair-green-engine.log` and `postreview-{default,engine}.log`.
 Status: READY FOR REVIEW for this engine-preparation slice, not the full task.
+
+Note (2026-12-10): per-section last-good composition is not implemented. A
+mixed refresh makes the whole snapshot STALE, not each section separately.
+That is pending in the full 3.4/6.5. The single-scan claim above is checked by
+reading the source: no test counts directory scans (the test
+`legacy_layout_warning_is_preserved_without_a_second_directory_scan` pins the
+warning only).
+
+Addendum (2026-12-10, 379bc537): gate configuration is now a quality input of
+the gates report, and so of All. A `gates.toml` or `package.json` fallback that
+is present but cannot be read or parsed is Unavailable, and the snapshot keeps
+its last-good gates as Stale. Tests in `tests/governance_contracts.rs`:
+`review_regression_failed_gates_toml_read_keeps_last_good_gates_as_stale`,
+`review_regression_failed_package_json_gate_inference_keeps_last_good_gates_as_stale`
+and `gate_configuration_quality_is_report_specific_and_reaches_all`.
+
+Note (2026-12-10): report quality corrections in `headless/reporter.rs` (D9):
+
+- Zero evaluated rules without the empty-policy waiver makes policy
+  `NOT_CONFIGURED`, so no zero-violation claim is made. With the waiver it
+  stays CURRENT.
+- An absent `catalog/` makes `ReportService::generate` exit 2 (operational),
+  not 3. The CLI already stops earlier, at workspace detection.
+- Gate sources are read only for Gates or All reports. For other reports gates
+  quality is NOT_CONFIGURED.
+- Report quality gains an integrity input. A listed file that exists but
+  cannot be read is not CURRENT.
+
+Tests in `tests/report_service_contracts.rs`:
+`review_regression_zero_evaluated_rules_is_not_current_policy_evidence`,
+`review_regression_absent_catalog_directory_is_operational_not_partial`,
+`review_regression_reports_without_gates_do_not_observe_gate_sources` and
+`review_regression_present_but_unreadable_integrity_file_is_not_current`.
+
+Note (2026-12-10): new test
+`unknown_required_role_marks_an_otherwise_valid_policy_partial`;
+`two_fixed_workspaces_have_exact_coverage_drift_and_suppressed_policy_results`
+now compares whole drift and violation objects. The report rows keep the legacy
+JSON shape that D9 preserves, so R6.3 and R6.6 fields are absent from them.
+Violation rows carry no rule scope and no structured asset id (the asset is
+named only in the details text). Drift rows carry `asset_id` but name the
+workspace only by the installed file's path. No row carries a source
+generation, and suppressed results are left out of the payload. A Desktop
+projection would carry them; that is open.

@@ -10,7 +10,7 @@
 //! fallback block until the host exits, and never detach started work.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{mpsc as std_mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
@@ -35,6 +35,10 @@ const HOST_FAILED: u8 = 2;
 type RetainedOutcome = Option<Arc<ReportOutcome>>;
 type StoppedResult = Option<Result<(), EngineError>>;
 
+/// Process-wide, so an ID issued by one host never names a request of another
+/// (for example a host started to replace one that failed).
+static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
+
 struct RequestCell {
     phase: AtomicU8,
     outcome: watch::Sender<RetainedOutcome>,
@@ -49,7 +53,16 @@ impl RequestCell {
                 RUNNING => (CANCELLED_RUNNING, Cancellation::RequestedForStartedWork),
                 CANCELLED_QUEUED => return Cancellation::PreventedLaunch,
                 CANCELLED_RUNNING => return Cancellation::RequestedForStartedWork,
-                _ => return Cancellation::AlreadyTerminal,
+                _ => {
+                    // publish() swaps TERMINAL before it stores the outcome.
+                    // Answer once the outcome is readable, so outcome() and
+                    // release() agree with this answer. The wait spans only
+                    // publish's own non-blocking steps.
+                    while self.outcome.borrow().is_none() {
+                        thread::yield_now();
+                    }
+                    return Cancellation::AlreadyTerminal;
+                }
             };
             if self
                 .phase
@@ -76,12 +89,26 @@ impl RequestCell {
                 cancellation_requested,
             },
             WorkResult::Cancelled => ReportCompletion::CancelledBeforeStart,
+            // Never launched and already answered PreventedLaunch: a
+            // fail-closed path must not report it as failed work.
+            WorkResult::Failed(_) if previous == CANCELLED_QUEUED => {
+                ReportCompletion::CancelledBeforeStart
+            }
             WorkResult::Failed(error) => ReportCompletion::Failed(error),
             #[cfg(test)]
             WorkResult::Probe(kind) => ReportCompletion::Probe {
                 kind,
                 cancellation_requested,
             },
+            #[cfg(test)]
+            WorkResult::PausedPublish { reached, gate } => {
+                reached.send(()).unwrap();
+                gate.wait();
+                ReportCompletion::Probe {
+                    kind: "paused-publish",
+                    cancellation_requested,
+                }
+            }
         };
         // send_replace retains the value even when every observer was dropped.
         self.outcome.send_replace(Some(Arc::new(ReportOutcome {
@@ -92,7 +119,6 @@ impl RequestCell {
 }
 
 struct Registry {
-    next_id: u64,
     requests: BTreeMap<RequestId, Arc<RequestCell>>,
 }
 
@@ -162,6 +188,12 @@ enum WorkResult {
     Failed(EngineError),
     #[cfg(test)]
     Probe(&'static str),
+    /// Pauses `publish` after the terminal phase swap, before the outcome.
+    #[cfg(test)]
+    PausedPublish {
+        reached: std_mpsc::Sender<()>,
+        gate: Arc<TestGate>,
+    },
 }
 
 #[derive(Clone)]
@@ -171,7 +203,10 @@ pub struct EngineClient {
 }
 
 impl EngineClient {
-    /// Nonblocking ordinary admission; retained terminal results consume slots.
+    /// Admission never waits for queue space or work; it may wait only for the
+    /// registry's short, non-blocking critical sections. Busy means the
+    /// retained budget or the queue is full. Retained terminal results consume
+    /// slots.
     pub fn build_report(&self, request: ReportRequest) -> Result<ReportTicket, EngineError> {
         self.submit(Work::Report(request))
     }
@@ -186,11 +221,8 @@ impl EngineClient {
         let mut registry = self
             .shared
             .registry
-            .try_lock()
-            .map_err(|error| match error {
-                std::sync::TryLockError::WouldBlock => EngineError::Busy,
-                std::sync::TryLockError::Poisoned(_) => EngineError::StatePoisoned,
-            })?;
+            .lock()
+            .map_err(|_| EngineError::StatePoisoned)?;
         // Synchronize reservation with the global Cancel sweep: an admission
         // that passed the outer checks cannot enter after the sweep returned.
         if self.shared.status.load(Ordering::Acquire) != HOST_RUNNING {
@@ -202,28 +234,40 @@ impl EngineClient {
         if registry.requests.len() >= MAX_RETAINED_REQUESTS {
             return Err(EngineError::Busy);
         }
-        let id = RequestId(registry.next_id);
-        registry.next_id = registry
-            .next_id
-            .checked_add(1)
-            .ok_or(EngineError::IdExhausted)?;
+        let id = NEXT_REQUEST_ID
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+                next.checked_add(1)
+            })
+            .map(RequestId)
+            .map_err(|_| EngineError::IdExhausted)?;
         let (outcome, receiver) = watch::channel(None);
         let cell = Arc::new(RequestCell {
             phase: AtomicU8::new(QUEUED),
             outcome,
         });
         registry.requests.insert(id, cell.clone());
-        if let Err(error) = self.sender.try_send(Request {
+        // Same as try_send (reserve, then push), split only so a test can hold
+        // open the window where a permit is taken but nothing is queued yet.
+        let permit = match self.sender.try_reserve() {
+            Ok(permit) => permit,
+            Err(error) => {
+                registry.requests.remove(&id);
+                return Err(match error {
+                    mpsc::error::TrySendError::Full(()) => EngineError::Busy,
+                    mpsc::error::TrySendError::Closed(()) => EngineError::Stopped,
+                });
+            }
+        };
+        #[cfg(test)]
+        if let Work::Probe(Probe::PausedAdmission { reached, gate }) = &work {
+            reached.send(()).unwrap();
+            gate.wait();
+        }
+        permit.send(Request {
             id,
             cell: cell.clone(),
             work,
-        }) {
-            registry.requests.remove(&id);
-            return Err(match error {
-                mpsc::error::TrySendError::Full(_) => EngineError::Busy,
-                mpsc::error::TrySendError::Closed(_) => EngineError::Stopped,
-            });
-        }
+        });
         Ok(ReportTicket {
             id,
             cell,
@@ -347,7 +391,6 @@ impl EngineHost {
         let (stopped_sender, stopped) = watch::channel(None);
         let shared = Arc::new(Shared {
             registry: Mutex::new(Registry {
-                next_id: 1,
                 requests: BTreeMap::new(),
             }),
             shutdown: AtomicU8::new(0),
@@ -373,9 +416,21 @@ impl EngineHost {
                     }
                 };
                 let _ = ready_sender.send(Ok(()));
-                let mut result = runtime.block_on(run_host(worker_shared.clone(), receiver));
-                drop(runtime); // All started work was joined before runtime destruction.
-                if result.is_ok() && worker_shared.status.load(Ordering::Acquire) == HOST_FAILED {
+                // A panic on this thread (for example spawn_blocking refused a
+                // thread) must fail closed like a work panic, not strand cells.
+                let hosted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    runtime.block_on(run_host(worker_shared.clone(), receiver))
+                }));
+                // Runtime drop blocks until started blocking work returns.
+                drop(runtime);
+                let mut result = hosted.unwrap_or_else(|_| {
+                    fail_closed(&worker_shared, EngineError::HostPanicked);
+                    Err(EngineError::HostPanicked)
+                });
+                if result.is_ok()
+                    && (worker_shared.status.load(Ordering::Acquire) == HOST_FAILED
+                        || worker_shared.registry.is_poisoned())
+                {
                     result = Err(EngineError::StatePoisoned);
                 }
                 worker_shared.status.store(
@@ -441,6 +496,24 @@ impl Drop for EngineHost {
     }
 }
 
+/// After the host loop is gone: close admission and give every retained
+/// request that has no outcome a terminal one. Runs after runtime drop, so no
+/// other publisher remains.
+fn fail_closed(shared: &Shared, failure: EngineError) {
+    shared.status.store(HOST_FAILED, Ordering::Release);
+    shared.shutdown.fetch_max(2, Ordering::AcqRel);
+    // Cleanup only; poison is kept and reported, never cleared.
+    let registry = shared
+        .registry
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for (id, cell) in &registry.requests {
+        if cell.phase.load(Ordering::Acquire) != TERMINAL {
+            cell.publish(*id, WorkResult::Failed(failure.clone()));
+        }
+    }
+}
+
 struct Active {
     id: RequestId,
     cell: Arc<RequestCell>,
@@ -466,9 +539,9 @@ async fn run_host(
                 request.cell.publish(request.id, WorkResult::Cancelled);
             }
         }
-        if active.is_none() && shutdown != 0 && receiver.is_empty() {
-            return Ok(());
-        }
+        // No early exit on an empty buffer: an admission can hold a permit it
+        // has not pushed yet. recv() yields None only once the channel is
+        // closed, empty and no permit is outstanding.
         let has_active = active.is_some();
         tokio::select! {
             biased;
@@ -547,6 +620,18 @@ enum Probe {
         effects: Arc<std::sync::atomic::AtomicUsize>,
     },
     Panic,
+    /// Pauses admission while it holds a queue permit, before the push.
+    PausedAdmission {
+        reached: std_mpsc::Sender<()>,
+        gate: Arc<TestGate>,
+    },
+    /// Pauses the host's publish after the terminal phase swap.
+    PausedPublish {
+        reached: std_mpsc::Sender<()>,
+        gate: Arc<TestGate>,
+    },
+    /// Panics on the host thread itself, as a refused spawn_blocking does.
+    HostPanic,
 }
 
 #[cfg(test)]
@@ -630,6 +715,19 @@ fn start_probe(probe: Probe, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<
             }
             panic!("controlled engine work panic");
         }),
+        Probe::PausedAdmission { .. } => tokio::spawn(async move {
+            if !cell.begin() {
+                return WorkResult::Cancelled;
+            }
+            WorkResult::Probe("paused-admission")
+        }),
+        Probe::PausedPublish { reached, gate } => tokio::task::spawn_blocking(move || {
+            if !cell.begin() {
+                return WorkResult::Cancelled;
+            }
+            WorkResult::PausedPublish { reached, gate }
+        }),
+        Probe::HostPanic => panic!("controlled engine host-thread panic"),
     }
 }
 
@@ -905,6 +1003,8 @@ mod tests {
         let (first, gate) = held(&client);
         let panicking = client.submit(Work::Probe(Probe::Panic)).unwrap();
         let queued = client.submit(Work::Probe(Probe::Timer)).unwrap();
+        let cancelled = client.submit(Work::Probe(Probe::Timer)).unwrap();
+        assert_eq!(cancelled.cancel(), Cancellation::PreventedLaunch);
         gate.0.release();
         block_on(first.wait()).unwrap();
         assert!(matches!(
@@ -915,6 +1015,13 @@ mod tests {
             &block_on(queued.wait()).unwrap().completion,
             ReportCompletion::Failed(EngineError::WorkFailed(_))
         ));
+        // The caller was told PreventedLaunch; the fail-closed drain must not
+        // contradict that answer.
+        let cancelled_completion = &block_on(cancelled.wait()).unwrap().completion;
+        assert!(
+            matches!(cancelled_completion, ReportCompletion::CancelledBeforeStart),
+            "cancelled queued request drained as {cancelled_completion:?}"
+        );
         assert!(matches!(
             client.submit(Work::Probe(Probe::Timer)),
             Err(EngineError::Stopped)
@@ -930,27 +1037,46 @@ mod tests {
     fn non_ui_host_drop_waits_instead_of_detaching_started_blocking_work() {
         let (host, client) = EngineHost::start().unwrap();
         let (ticket, gate) = held(&client);
+        let id = ticket.id();
         drop(ticket);
         let (entered, observed_entry) = std_mpsc::channel();
         let (finished, observed_finish) = std_mpsc::channel();
+        let outcome_client = client.clone();
         let dropping_thread = thread::spawn(move || {
             entered.send(()).unwrap();
             drop(host);
-            finished.send(()).unwrap();
+            // Read on the dropping thread at once: a detaching drop returns
+            // before the host could publish the started work's outcome.
+            let published = outcome_client.outcome(id).unwrap().is_some();
+            finished.send(published).unwrap();
         });
         observed_entry
             .recv_timeout(Duration::from_secs(10))
             .unwrap();
+        // A bounded wait, not a single poll: drop must still be blocked on the
+        // started work after this interval, while its gate is held.
         assert_eq!(
-            observed_finish.try_recv(),
-            Err(std_mpsc::TryRecvError::Empty)
+            observed_finish.recv_timeout(Duration::from_millis(200)),
+            Err(std_mpsc::RecvTimeoutError::Timeout),
+            "drop returned while started blocking work was still held"
         );
         gate.0.release();
-        observed_finish
+        let published = observed_finish
             .recv_timeout(Duration::from_secs(10))
             .unwrap();
+        assert!(
+            published,
+            "drop returned before the started work's outcome was published"
+        );
         dropping_thread.join().unwrap();
         block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        assert!(matches!(
+            &client.outcome(id).unwrap().unwrap().completion,
+            ReportCompletion::Probe {
+                kind: "blocking",
+                cancellation_requested: true
+            }
+        ));
     }
 
     #[test]
@@ -1115,6 +1241,214 @@ mod tests {
                 &outcome,
                 &client.outcome(outcome.request_id).unwrap().unwrap()
             ));
+        }
+    }
+
+    #[test]
+    fn shutdown_never_strands_an_admission_that_holds_a_queue_permit() {
+        let (host, client) = EngineHost::start().unwrap();
+        let gate = GateOwner(TestGate::new());
+        let (reached, observed) = std_mpsc::channel();
+        let submitter_client = client.clone();
+        let submit_gate = gate.0.clone();
+        let submitter = thread::spawn(move || {
+            submitter_client.submit(Work::Probe(Probe::PausedAdmission {
+                reached,
+                gate: submit_gate,
+            }))
+        });
+        observed
+            .recv_timeout(Duration::from_secs(10))
+            .expect("admission paused while holding its queue permit");
+        let stopped = client.request_shutdown(ShutdownChoice::Wait);
+        // Bounded observation window: the host must still be running while an
+        // admission that passed every check holds a permit.
+        let deadline = std::time::Instant::now() + Duration::from_millis(300);
+        while std::time::Instant::now() < deadline && client.shared.stopped.borrow().is_none() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            client.shared.stopped.borrow().is_none(),
+            "host stopped while an admitted request still held a queue permit"
+        );
+        gate.0.release();
+        let ticket = submitter
+            .join()
+            .unwrap()
+            .unwrap_or_else(|error| panic!("admission passed its checks: {error}"));
+        let id = ticket.id();
+        let outcome = block_on(ticket.wait());
+        assert!(
+            matches!(
+                outcome.as_deref().map(|outcome| &outcome.completion),
+                Ok(ReportCompletion::Probe {
+                    kind: "paused-admission",
+                    cancellation_requested: false
+                })
+            ),
+            "accepted request got {:?}",
+            outcome.as_ref().map(|outcome| &outcome.completion)
+        );
+        block_on(stopped.wait()).unwrap();
+        host.join().unwrap();
+        client.release(id).unwrap();
+    }
+
+    #[test]
+    fn registry_contention_alone_is_never_reported_as_busy() {
+        let (host, client) = EngineHost::start().unwrap();
+        let (held_sender, held_observed) = std_mpsc::channel();
+        let (unlock, unlock_observed) = std_mpsc::channel::<()>();
+        let shared = client.shared.clone();
+        let holder = thread::spawn(move || {
+            let registry = shared.registry.lock().unwrap();
+            held_sender.send(()).unwrap();
+            unlock_observed.recv().unwrap();
+            drop(registry);
+        });
+        held_observed
+            .recv_timeout(Duration::from_secs(10))
+            .expect("registry briefly held by a concurrent operation");
+        let (answered, answer) = std_mpsc::channel();
+        let submitter_client = client.clone();
+        let submitter = thread::spawn(move || {
+            answered
+                .send(submitter_client.submit(Work::Probe(Probe::Timer)))
+                .unwrap();
+        });
+        // 0 of MAX_RETAINED_REQUESTS slots are used; only the lock is contended.
+        if let Ok(early) = answer.recv_timeout(Duration::from_millis(200)) {
+            panic!(
+                "admission answered during a short critical section: {:?}",
+                early.map(|ticket| ticket.id())
+            );
+        }
+        unlock.send(()).unwrap();
+        holder.join().unwrap();
+        let ticket = answer
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap()
+            .unwrap_or_else(|error| panic!("admission below budget: {error}"));
+        submitter.join().unwrap();
+        block_on(ticket.wait()).unwrap();
+        block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        host.join().unwrap();
+    }
+
+    #[test]
+    fn already_terminal_cancellation_implies_a_readable_releasable_outcome() {
+        let (host, client) = EngineHost::start().unwrap();
+        let gate = GateOwner(TestGate::new());
+        let (reached, observed) = std_mpsc::channel();
+        let ticket = client
+            .submit(Work::Probe(Probe::PausedPublish {
+                reached,
+                gate: gate.0.clone(),
+            }))
+            .unwrap();
+        let id = ticket.id();
+        observed
+            .recv_timeout(Duration::from_secs(10))
+            .expect("host paused between the terminal phase and its outcome");
+        let (answered, answer) = std_mpsc::channel();
+        let cancelling_client = client.clone();
+        let canceller = thread::spawn(move || {
+            let cancellation = cancelling_client.cancel(id).unwrap();
+            let readable = cancelling_client.outcome(id).unwrap().is_some();
+            answered.send((cancellation, readable)).unwrap();
+            cancelling_client.release(id)
+        });
+        let early = answer.recv_timeout(Duration::from_millis(200)).ok();
+        gate.0.release();
+        let (cancellation, readable) =
+            early.unwrap_or_else(|| answer.recv_timeout(Duration::from_secs(10)).unwrap());
+        assert_eq!(cancellation, Cancellation::AlreadyTerminal);
+        assert!(
+            readable,
+            "cancel answered AlreadyTerminal while outcome() was still None"
+        );
+        assert_eq!(canceller.join().unwrap(), Ok(()));
+        assert!(matches!(
+            &block_on(ticket.wait()).unwrap().completion,
+            ReportCompletion::Probe {
+                kind: "paused-publish",
+                cancellation_requested: false
+            }
+        ));
+        block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        host.join().unwrap();
+    }
+
+    #[test]
+    fn wait_shutdown_of_a_poisoned_registry_reports_state_poisoned() {
+        let (host, client) = EngineHost::start().unwrap();
+        let shared = client.shared.clone();
+        let poisoner = thread::spawn(move || {
+            let _registry = shared.registry.lock().unwrap();
+            panic!("controlled registry mutex poisoning");
+        });
+        assert!(poisoner.join().is_err());
+        assert!(client.shared.registry.is_poisoned());
+        // Wait only: no Cancel sweep runs before the stop result is published.
+        let stopped = host.request_shutdown(ShutdownChoice::Wait);
+        assert_eq!(block_on(stopped.wait()), Err(EngineError::StatePoisoned));
+        assert_eq!(host.join(), Err(EngineError::StatePoisoned));
+        assert!(matches!(
+            client.submit(Work::Probe(Probe::Timer)),
+            Err(EngineError::Stopped)
+        ));
+    }
+
+    #[test]
+    fn host_thread_panic_fails_closed_for_every_retained_request() {
+        let (host, client) = EngineHost::start().unwrap();
+        let (first, gate) = held(&client);
+        let first_id = first.id();
+        let panicking = client.submit(Work::Probe(Probe::HostPanic)).unwrap();
+        let queued = client.submit(Work::Probe(Probe::Timer)).unwrap();
+        let cancelled = client.submit(Work::Probe(Probe::Timer)).unwrap();
+        assert_eq!(cancelled.cancel(), Cancellation::PreventedLaunch);
+        let ids = [panicking.id(), queued.id(), cancelled.id()];
+        let stopped = client.request_shutdown(ShutdownChoice::Wait);
+        gate.0.release();
+        block_on(first.wait()).unwrap();
+        for (name, ticket) in [("panicking", panicking), ("queued", queued)] {
+            let outcome = block_on(ticket.wait());
+            assert!(
+                matches!(
+                    outcome.as_deref().map(|outcome| &outcome.completion),
+                    Ok(ReportCompletion::Failed(EngineError::HostPanicked))
+                ),
+                "{name} request got {:?}",
+                outcome.as_ref().map(|outcome| &outcome.completion)
+            );
+        }
+        let cancelled_outcome = block_on(cancelled.wait());
+        assert!(
+            matches!(
+                cancelled_outcome
+                    .as_deref()
+                    .map(|outcome| &outcome.completion),
+                Ok(ReportCompletion::CancelledBeforeStart)
+            ),
+            "cancelled request got {:?}",
+            cancelled_outcome
+                .as_ref()
+                .map(|outcome| &outcome.completion)
+        );
+        assert_eq!(block_on(stopped.wait()), Err(EngineError::HostPanicked));
+        assert_eq!(
+            client.shared.status.load(Ordering::Acquire),
+            HOST_FAILED,
+            "a host-thread panic must not leave the host marked running"
+        );
+        assert!(matches!(
+            client.submit(Work::Probe(Probe::Timer)),
+            Err(EngineError::Stopped)
+        ));
+        assert_eq!(host.join(), Err(EngineError::HostPanicked));
+        for id in std::iter::once(first_id).chain(ids) {
+            assert_eq!(client.release(id), Ok(()), "request {id} is releasable");
         }
     }
 }

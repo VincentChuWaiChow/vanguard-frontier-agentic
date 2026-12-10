@@ -59,7 +59,7 @@ def validate_manifest(manifest):
 
 def run_cargo(arguments):
     result = subprocess.run(
-        ["cargo", *arguments], capture_output=True, text=True, check=False
+        ["cargo", *arguments], capture_output=True, encoding="utf-8", check=False
     )
     if result.returncode:
         raise BoundaryError(
@@ -165,6 +165,8 @@ def check_live(engine_manifest, consumer_manifest):
         root = package_identity(selected_path)
     arguments = [
         "tree", "--manifest-path", str(selected_path), "--locked", "--edges", "normal",
+        # Every platform's dependencies, not only the host's.
+        "--target", "all",
         "--prefix", "depth", "--format", "{p}", "--no-dedupe",
     ]
     if consumer_manifest is None:

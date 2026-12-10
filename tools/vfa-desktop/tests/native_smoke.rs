@@ -185,7 +185,7 @@ fn bridge_child(backend: String, output: PathBuf) -> Result<(), String> {
             })();
             if let Err(error) = setup {
                 *captured.borrow_mut() = Some(Err(error));
-                cx.quit();
+                cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
             }
         });
     let mut value = observation
@@ -216,7 +216,7 @@ fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
                 Ok(opened) => opened,
                 Err(error) => {
                     *captured.borrow_mut() = Some(Err(error));
-                    cx.quit();
+                    cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
                     return;
                 }
             };
@@ -233,7 +233,7 @@ fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
                     *captured.borrow_mut() = Some(Err(format!(
                         "Requested {backend}, actual native handle is {observed}"
                     )));
-                    cx.quit();
+                    cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
                     return;
                 }
                 // In this snapshot callbacks run BEFORE draw/present, despite
@@ -271,7 +271,7 @@ fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
                 });
             }) {
                 *failed.borrow_mut() = Some(Err(format!("Native window update failed: {error}")));
-                cx.quit();
+                cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
             }
         });
     let mut value = observation

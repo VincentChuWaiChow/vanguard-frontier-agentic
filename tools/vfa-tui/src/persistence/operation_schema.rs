@@ -7,6 +7,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::Read;
 use std::path::Path;
+use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
@@ -55,8 +56,24 @@ const OPERATIONS_TABLE: &str = "CREATE TABLE operations (
 const SESSION_INDEX: &str =
     "CREATE INDEX operation_events_session ON operation_events(session_id, id)";
 
+// ProfileOwner excludes other processes only. Two handles opened at once in
+// this process would race the reservation, preflight and migration in `open`,
+// so opens hold this exclusively. Header inspection also closes descriptors of
+// the database file, and close(2) drops every POSIX lock this process holds on
+// it, SQLite's included, so each journal request holds this shared: an open
+// never lands mid-transaction. Between requests SQLite holds no lock (DELETE
+// journal, autocommit), so nothing is dropped then. The fence is process-wide:
+// an open pauses the requests of every journal in this process while it runs.
+static OPENING: RwLock<()> = RwLock::new(());
+
+/// Held by a journal worker for each request it serves; see `OPENING`.
+pub(crate) fn request_guard() -> RwLockReadGuard<'static, ()> {
+    OPENING.read().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The worker already owns the profile guard when this function is called.
 pub(crate) fn open(path: &Path) -> Result<Connection, JournalError> {
+    let _opening = OPENING.write().unwrap_or_else(PoisonError::into_inner);
     let existing = match fs::symlink_metadata(path) {
         Ok(_) => Some(preflight(path)?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -209,26 +226,23 @@ fn inspect(path: &Path) -> Result<Inspection, JournalError> {
         return Ok(Inspection::Verified(0));
     }
     let mut header = [0u8; 100];
-    let torn = if length < header.len() as u64 {
-        Some("missing SQLite header")
-    } else {
-        file.read_exact(&mut header)
-            .map_err(|_| JournalError::InvalidStore("missing SQLite header".into()))?;
-        header[..16]
-            .iter()
-            .all(|byte| *byte == 0)
-            .then_some("invalid SQLite header")
-    };
-    if let Some(reason) = torn {
+    if length < header.len() as u64 {
+        return Err(JournalError::InvalidStore("missing SQLite header".into()));
+    }
+    file.read_exact(&mut header)
+        .map_err(|_| JournalError::InvalidStore("missing SQLite header".into()))?;
+    if header.iter().all(|byte| *byte == 0) {
         // A crash during the first commit can leave later pages on disk before
-        // page 1 (the btree pins page 1 until commit), so the header is short
-        // or zero. With a vetted rollback journal beside it, SQLite's playback
-        // restores the committed state (an empty file); without one it is not
-        // a store this journal can recover.
-        if vet_sidecars(path)?.is_some() {
-            return Ok(Inspection::HotJournal);
+        // page 1 (the btree pins page 1 until commit), so the header is zero.
+        // Only a vetted rollback journal of that first commit, which records an
+        // empty original database, is played back: playback then restores the
+        // empty file. Any other file is refused before SQLite can rewrite it.
+        if let Some(journal) = vet_sidecars(path)? {
+            if first_commit_journal(journal)? {
+                return Ok(Inspection::HotJournal);
+            }
         }
-        return Err(JournalError::InvalidStore(reason.into()));
+        return Err(JournalError::InvalidStore("invalid SQLite header".into()));
     }
     if &header[..16] != b"SQLite format 3\0" {
         return Err(JournalError::InvalidStore("invalid SQLite header".into()));
@@ -284,11 +298,25 @@ fn needs_rollback(error: &rusqlite::Error) -> bool {
     )
 }
 
+/// Whether a rollback journal belongs to a first commit: its header (SQLite's
+/// documented rollback-journal layout) carries the journal magic and an
+/// original database size of zero pages, so playback can only empty the file.
+fn first_commit_journal(mut journal: File) -> Result<bool, JournalError> {
+    const MAGIC: [u8; 8] = [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
+    let mut header = [0u8; 20];
+    match journal.read_exact(&mut header) {
+        Ok(()) => Ok(header[..8] == MAGIC && header[16..] == [0; 4]),
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(error) => Err(JournalError::Io(error)),
+    }
+}
+
 /// Lets SQLite replay a hot rollback journal left by a crash mid-commit.
 ///
 /// Reached after the on-disk header identified this store as ours, or showed a
-/// first commit torn before page 1 reached the file (no header to identify), so
-/// a store whose on-disk header is foreign, newer or WAL is refused byte-for-byte.
+/// first commit torn before page 1 reached the file (a zero header beside the
+/// journal of an empty original database), so a store whose on-disk header is
+/// foreign, newer, WAL or otherwise unidentified is refused byte-for-byte.
 /// That header may be torn: playback restores the committed page 1, which can
 /// itself be foreign, newer or WAL. The caller re-inspects after playback and
 /// refuses such a store then, but only after SQLite's standard crash recovery
@@ -399,13 +427,20 @@ fn validate_schema(connection: &Connection, version: i32) -> Result<(), JournalE
     let count: i64 = connection
         .query_row("SELECT COUNT(*) FROM journal_meta", [], |row| row.get(0))
         .map_err(|error| JournalError::sqlite("count journal identity", error))?;
-    let (application, stored_version, producer): (String, i32, String) = connection
+    // A missing identity row is an unrecognized store, not a SQLite failure.
+    let identity: Option<(String, i32, String)> = connection
         .query_row(
             "SELECT application, schema_version, producer FROM journal_meta WHERE singleton = 1",
             [],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
+        .optional()
         .map_err(|error| JournalError::sqlite("read journal identity", error))?;
+    let Some((application, stored_version, producer)) = identity else {
+        return Err(JournalError::InvalidStore(
+            "journal identity mismatch".into(),
+        ));
+    };
     if count != 1 || application != APPLICATION || stored_version != version || producer.is_empty()
     {
         return Err(JournalError::InvalidStore(
@@ -465,5 +500,60 @@ mod tests {
             .pragma_query_value(None, "synchronous", |row| row.get(0))
             .unwrap();
         assert_eq!(level, 2, "SQLITE_DEFAULT_SYNCHRONOUS must stay FULL");
+    }
+
+    /// Pins the writer's finite busy wait without a clock; rusqlite's own
+    /// default would otherwise be 5000 ms.
+    #[test]
+    fn writer_busy_timeout_is_250_ms() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection = super::open(&dir.path().join("operations.sqlite")).unwrap();
+        let timeout: i64 = connection
+            .pragma_query_value(None, "busy_timeout", |row| row.get(0))
+            .unwrap();
+        assert_eq!(timeout, 250);
+    }
+
+    /// Header inspection closes descriptors of the database, and close(2)
+    /// drops every POSIX lock this process holds on it, SQLite's included. An
+    /// open waits for a request in flight instead of releasing its locks.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn open_keeps_the_sqlite_locks_of_a_request_in_flight() {
+        use std::os::fd::AsRawFd;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("operations.sqlite");
+        let writer = super::open(&path).unwrap();
+        // Open to the end: closing it would drop the locks too.
+        let probe = std::fs::File::open(&path).unwrap();
+        // An open file description lock conflicts with this process's own
+        // classic locks, so it sees SQLite's RESERVED byte (PENDING_BYTE + 1).
+        let reserved = || {
+            // SAFETY: all-zero is a valid `flock`; the fields are set below.
+            let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+            lock.l_type = libc::F_WRLCK as libc::c_short;
+            lock.l_whence = libc::SEEK_SET as libc::c_short;
+            lock.l_start = 0x4000_0001;
+            lock.l_len = 1;
+            // SAFETY: the descriptor is open and `lock` outlives the call.
+            let result = unsafe { libc::fcntl(probe.as_raw_fd(), libc::F_OFD_GETLK, &mut lock) };
+            assert_eq!(result, 0);
+            lock.l_type != libc::F_UNLCK as libc::c_short
+        };
+        let request = super::request_guard();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        assert!(reserved());
+        let opener = std::thread::spawn({
+            let path = path.clone();
+            move || super::open(&path).map(drop)
+        });
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(
+            reserved(),
+            "an open released the locks of a request in flight"
+        );
+        writer.execute_batch("ROLLBACK").unwrap();
+        drop(request);
+        opener.join().unwrap().unwrap();
     }
 }

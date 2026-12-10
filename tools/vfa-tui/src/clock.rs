@@ -1,9 +1,9 @@
 //! Wall-clock timestamps for audit records, gate results and reports.
 //!
-//! Backed by the `time` crate (already in the dependency tree through ratatui and
-//! tracing-subscriber) instead of `chrono`, which is flagged unmaintained by
-//! RUSTSEC-2026-0543. Formatting is done by hand from the date/time components, so no
-//! optional `time` features are needed and the output is identical on every platform.
+//! Backed by the `time` crate, a direct dependency, instead of `chrono`, which is
+//! flagged unmaintained by RUSTSEC-2026-0543. Formatting is done by hand from the
+//! date/time components, so the output is identical on every platform; only the
+//! `parsing` feature is enabled, to read RFC 3339 input.
 //!
 //! Only UTC is produced. The formatting functions take an explicit instant so tests are
 //! deterministic; the `now_*` wrappers are the only places that read the clock.

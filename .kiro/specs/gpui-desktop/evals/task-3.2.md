@@ -73,3 +73,28 @@ cargo test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-defa
 No native/GUI/MSRV/coverage or allocator instrumentation acceptance is inferred.
 Full task stays unchecked. Task-local RED/GREEN logs are under ignored
 `tools/vfa-tui/target/no-install-three/3.2/`.
+
+Note (2026-12-10): refresh semantics were corrected. A collection that was
+unavailable and then becomes partial is now published as a cold load would
+publish it, and an unchanged refresh keeps the published snapshot. Tests in
+`tests/catalog_session.rs`:
+`refresh_publishes_partial_data_for_a_previously_unavailable_collection` and
+`unchanged_refresh_keeps_the_published_snapshot_and_its_results`. Pins for R3.2
+and R4.1 were added there as well, and R3.5 is pinned by
+`mcp_and_rule_text_matches_id_name_and_summary_in_documented_order`.
+
+Note (2026-12-10): the watcher nits found in the fix session are disclosed, not
+fixed:
+
+- A `catalog/` directory that is deleted and recreated is watched again only on
+  the 30 s re-establish tick (`REESTABLISH_INTERVAL`).
+- After a cancelled `select`, the previous watcher has already been told to
+  stop but stays installed, because the watcher swap comes after the session
+  switch. `next_change` drops its now-stale events and returns `Ok(None)` once
+  that stream closes; the new source is unwatched until it is selected again
+  (read from the code, not reproduced).
+- The lease retry (`EWOULDBLOCK`) blocks about 46 s per leased file (its
+  sleeps stop once they reach 46 s; 46.13 s in all).
+- `select` commits the source switch before the watcher swap, so a failure in
+  between leaves the new source selected but unwatched (selecting it again
+  re-arms the watch).

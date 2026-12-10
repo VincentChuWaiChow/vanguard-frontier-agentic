@@ -2,16 +2,20 @@
 
 ## Overview
 
-Status: REVIEW FINDINGS ADDRESSED; AWAITING USER DESIGN APPROVAL. This document is
-a technical proposal, not an implementation or proof of native compatibility.
+Status: APPROVED for task breakdown on 2026-11-10. The amendments made since (D6
+exporter; D2 search matching and order; D3 client submission; D8 Linux XDG data
+root; D9 stderr order) were re-approved on 2026-12-10 (record: workflow state and
+tasks.md). This document is a technical proposal, not an implementation or proof
+of native compatibility.
 
 The user explicitly approved the revised requirements and authorized design.
 Approved requirements SHA-256:
 `490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160`.
 Those bytes are frozen; their earlier review-status prose predates the approval
-record in the workflow state. Design approval and task breakdown are separate
-future gates. All requirements, including native Windows and populated governance
-workflows, remain in scope. No application files are changed in this phase.
+record in the workflow state. Design approval and task breakdown were separate
+later gates (see the status above). All requirements, including native Windows
+and populated governance workflows, remain in scope. No application files were
+changed in the design phase.
 
 Use the existing `vfa-tui` library as the shared engine in a presentation-free
 build, and add `tools/vfa-desktop/` as a native GPUI application. Existing scripts
@@ -121,10 +125,14 @@ events use one reload path; deletion/read failure marks last-good data stale.
 
 Search results carry checkout/source epoch, content revision and query request
 sequence. Only a matching latest result can update the visible collection.
-Selection is `(entity_kind, stable_id)`, never list index. Agent search delegates
-to existing matching/filter intersection. Other entity searches share search
-module implementations over ID/name/summary; ties use stable case-insensitive ID
-then exact ID. Empty/no-match/Unicode behavior follows the approved requirements.
+Selection is `(entity_kind, stable_id)`, never list index. Agent and skill
+searches delegate to the existing search module and its provider/harness filter
+intersection. Roles, MCP references, rules and integrity entries use one unranked
+case-insensitive substring match over ID, name and summary (roles: label and
+description; integrity: path and file name), ordered by case-insensitive ID then
+exact ID. Roles and integrity entries carry no provider or harness, so an active
+provider/harness filter excludes them. Empty/no-match/Unicode behavior follows
+the approved requirements.
 
 Source switching is rejected while any operation is queued, running or cancelling.
 Otherwise it clears selections, previews and trust before loading a new context.
@@ -155,12 +163,14 @@ enum EngineCommand {
 struct RequestTag { context: ContextId, data_revision: u64, request_seq: u64 }
 ```
 
-Client submission is nonblocking and reports `BUSY` for a full normal-command
-queue. Cancellation/shutdown has an independent control path so output/search
-traffic cannot starve it. Run at most one target-mutating job per session; scans
-and searches use bounded workers. Coalesce obsolete searches, never confirmations
-or terminal events. Completed state lives in the engine/journal; a UI subscription
-can resynchronize after a dropped frame rather than require an unbounded event log.
+Client submission never waits for queue space or for work (only, briefly, for
+the engine's short registry critical sections) and reports `BUSY` for a full
+normal-command queue. Cancellation/shutdown has an independent control path so
+output/search traffic cannot starve it. Run at most one target-mutating job per
+session; scans and searches use bounded workers. Coalesce obsolete searches,
+never confirmations or terminal events. Completed state lives in the
+engine/journal; a UI subscription can resynchronize after a dropped frame rather
+than require an unbounded event log.
 
 GPUI foreground tasks await runtime-neutral result/channel futures and apply
 owned results to a weak view handle on the foreground. Keep subscription/task
@@ -325,9 +335,17 @@ redacted stderr. The engine verifies paths/counts/terminal summary against the
 approved plan and child exit status. Exit zero without a complete valid summary
 is protocol failure, not verified full success. Oversized plan/result payloads
 produce an explicit `PLAN_LIMIT`/`PROTOCOL_LIMIT` error, never truncation-as-success.
-A plan binds each existing destination directory once, in one table, rather than
-once per file, so a full-install refresh plan fits the bound; each file and table
-entry still carries the absolute destination root, so a long root reaches it sooner.
+A plan binds each existing destination directory once, in one table
+(`destination.directories`), rather than once per file. The root still appears in each
+file's destination path, in each table entry at or below the root, in three header fields
+(`root`, `requested`, `anchor.path`) and, for a Codex agent file, again in
+`transformation.options.targetRoot`; without `--force` each conflict message carries it
+once more, so a long root reaches the bound sooner. A full-install refresh with `--force`
+fits at ordinary roots; the largest, Kiro with skills, is refused with
+`PLAN_LIMIT: export plan exceeds 8 MiB.` from a root of about 199 characters. A full
+refresh with skills but without `--force` lists one conflict per existing file. It exceeds
+the bound from a root of about 86 to 90 characters on every platform, and on Kiro at any
+ordinary root.
 Before each file write, apply re-checks every bound directory and every directory it
 has created, so its time grows with files times directories.
 
@@ -353,95 +371,194 @@ inputs/targets concurrently under the approved concurrency boundary.
 
 Legacy-mode differences from develop: textual dry-run and normal export keep
 develop's flags, output lines, refusal texts and file modes, except as follows.
-Selection is stricter: `--agents` needs non-empty, unique ids, and only one
-selector form (`--agents`, `--role [--provider]`, `--provider [--all]` or `--all`)
-is accepted, because develop installs the first copy of a duplicate id before
-refusing the second, silently drops a selector given beside another (`--agents`
-beside `--role`, `--provider` or `--all`, and `--all` beside `--role --provider`),
-and given `--role` with `--all` exports the role's agents with every skill in the
-catalog, which no accepted form selects; an empty `--role` counts as given (an
-unknown role, or ambiguous beside `--agents` or `--all`) where develop ignored
-it. Every check runs while planning, before the first write, and `--dry-run`
-runs the same checks, so a refused export writes
-nothing where develop could install an agent before refusing its skill tree;
-checks develop lacks refuse the same way: malformed or duplicate metadata,
-non-regular source files (a FIFO as a harness source, which develop waited on
-forever, or in a skill tree, which develop skipped), hard-linked destinations,
-and size and count limits. Develop refused a symlinked harness source and a
-symlink in a skill tree; the skill-tree refusal keeps develop's text, but a
-symlink anywhere under `agents/` is refused as the catalog loads (`Refusing
-symbolic link in source tree: <path>`), so one in an agent that was not selected
-also fails `--list`, `--list-roles`, `--dry-run` and every export, where develop
-exited 0. A missing harness source is refused as `Missing source file: <path>`
-instead of a raw `ENOENT`. A symlinked `--repo` is resolved once, so plan paths,
-refusals, the Codex `[[skills.config]]` path and the outside-the-working-directory warning
-(tested against the physical working directory) name the real root; that path
-keeps the root as it is where develop's skill-reference rewrite also changed a
-segment of it spelling a bundled skill's catalog path after a space or other
-punctuation (`Team skills/rust/rust-maestro/repo` became
-`Team .codex/skills/rust-maestro/repo`). On Linux
-and macOS the root is resolved by the C library's realpath, in the kernel's
-order, so a link whose target climbs with `..` out of another link names the
-directory develop wrote into; Windows keeps Node's own resolution (not run
-here). A dangling link is refused in one line instead of a raw `ENOENT`; a
-`--repo` that is a file, a link to a file, a link through a file or a link loop
-is refused in one line naming the resolved path (for a link through a file or a
-loop, the link), at the root or above it, instead of a raw `ENOTDIR` or `ELOOP`;
-develop's `--dry-run`, which never looked at the root, exited 0 for each of them.
-A link whose target's name is not valid UTF-8 (Linux allows one), or that leads
-to a directory whose full path is longer than the system allows, is refused in
-one line, because the exporter cannot spell that path, where develop wrote
-through it. The working directory, which is the default root and which the
-outside-root warning compares with, is resolved the same way. Started in a
-directory whose name is not valid UTF-8, the exporter lists, and exports to
-another `--repo`, as develop did; as the default root that directory reads
-back with U+FFFD in its name, so it is refused in that line where a link of
-that spelling leads to it (develop wrote through the link), and otherwise names
-a new sibling directory, as it did for develop. A directory or FIFO at a file
-destination is refused as a non-regular file, where develop, given `--force`, failed with a raw `EISDIR` or
-waited forever on the FIFO. Planning
-reads every existing destination to bind its content, so one the runner cannot
-read fails with a raw `EACCES` where develop listed it among the collisions
-without `--force` and overwrote a write-only file with `--force`. A skill file
-that cannot be opened for writing fails with an `EACCES` that names `open` where
-develop's named `copyfile`. A destination that changes after planning is refused
-before it is written: a link with develop's link refusal, a directory or FIFO as a
-non-regular file, a hard link as an aliased hard-link collision, and a regular
-file that appears, changes or goes as changed (or, in the instant before its open,
-with a raw `ELOOP` or `EEXIST`). Develop, given the same file from the start,
-listed any existing destination among the collisions without `--force`, and with
-`--force` refused only a link, failed on a directory with a raw `EISDIR`, waited
-forever on a FIFO and wrote through a hard link to both names.
-A `--role` value outside the role-id pattern is shown
-JSON-quoted, with every character outside printable ASCII escaped, and stderr
-shows every other control character except tab and newline, and every
-bidirectional formatting character, as `\uXXXX`, so a path reached through a
-link cannot put terminal escapes on screen; develop printed them raw. A newline
-in a name still ends the line, so a name can imitate a message line, and a
-backslash is shown as it is, so an escape cannot be told from the same six
-characters in a name. When an
-existing destination meets another conflict, that conflict's text replaces the
-collision list. The usage text adds the `--apply-plan` and `--plan-json` lines,
-and a near miss of either flag gets develop's `Did you mean` line naming it.
-An overwritten agent file keeps its mode without setuid/setgid bits; where the
-write leaves one (a runner with `CAP_FSETID`, or setgid without group-execute
-written by a member of the file's group), removing it is an fchmod, which needs
-the file's owner: a runner that does not own the file writes the new bytes, keeps
-the bit and stops with a raw `EPERM` from fchmod before any later file, where
-develop wrote everything and exited 0. A skill file is chmodded
-only when its mode differs from its source's, so one the runner may write but
-does not own is overwritten when the modes match and otherwise gets the new
-bytes, then fails with `EPERM`; develop's `copyFileSync` failed with `EPERM`
-either way and removed the file. A new agent file is created as develop created
-it: opened with mode 0o666, which the umask or the directory's default ACL
-narrows, and never chmodded. An approved plan records 0o666 less the previewing
-umask, and `--apply-plan` sets that mode with fchmod even under a default ACL,
-because the planner cannot read ACLs and the outcome record reports the
-recorded mode. Under an extended ACL that fchmod also sets the ACL mask to the
-mode's group bits and the other entry to its other bits, so named users and
-groups are limited to the group bits and others can get more than the default
-ACL gave. No file gets its source's setuid or setgid bit, since a plan mode
-is at most 0o1777.
+
+- **Selection**
+  - `--agents` needs non-empty, unique ids. An empty, blank or duplicate id is refused as `--agents requires non-empty, unique comma-separated agent
+    ids.` in every mode, after the ids are trimmed (`"A, A"` is refused too), and nothing is written. Develop dropped empty ids and refused an empty
+    list as `No agents selected. Use --agents, --role, --provider, or --all.`. It exported a duplicate id twice: without `--force` it installed the
+    first copy and refused the second, with `--force` it wrote the file twice and exited 0, and `--dry-run` listed it twice.
+  - Only one selector form (`--agents`, `--role [--provider]`, `--provider [--all]` or `--all`) is accepted. Any other mix is refused as `Ambiguous
+    selection: use --agents, --role [--provider], --provider [--all], or --all.`. Develop silently dropped a selector given beside another (`--agents`
+    beside `--role`, `--provider` or `--all`, and `--all` beside `--role --provider`), and given `--role` with `--all` exported the role's agents with
+    every skill in the catalog, which no accepted form selects. `--provider` with `--all` is accepted, as in develop.
+  - An empty `--role` counts as given. Alone or with `--provider` it is refused as `Unknown role: "". Valid roles: ...`, and beside `--agents` or
+    `--all` it is ambiguous. Develop ignored it.
+  - The selector checks run while arguments are parsed, before the listing modes and the platform check. They also fail `--list`, `--list-roles` and
+    `--list-providers` and replace develop's usage text and platform refusal, where develop exited 0 for the listing modes.
+  - A role whose agent list repeats an id is refused as `Malformed role metadata: <role>` in an export, with `--force` and with `--dry-run`;
+    `--list-roles` still exits 0. Develop exported the agent twice.
+- **Checks before writing**
+  - Every check runs while planning, before the first write, and `--dry-run` runs the same checks as an export, so an export refused while planning
+    writes nothing. Develop, given `--force`, installed the agent and any earlier skill trees before refusing a link in a later one, and its
+    `--dry-run --force` exited 0. A failure while writing, such as a raw `EACCES` creating a directory, still leaves the files written before it, as
+    in develop.
+  - `--plan-json` and `--apply-plan` check more: a role that names an agent id missing from the catalog is refused (`Role '<role>' references unknown
+    agent id: <id>. Run npm run validate to check catalog integrity.`) even when `--provider` filters that id out, where an export and `--dry-run` go
+    on as develop did. Without `--provider` every mode refuses it with that text, as develop did.
+  - Agent metadata is checked as the catalog loads, so malformed or duplicate metadata (`Malformed agent metadata: <path>`, `Duplicate agent id in
+    metadata.`) in an agent that was not selected also fails `--list`, `--list-roles`, `--list-providers`, `--dry-run` and every export. Develop
+    exited 0, crashed only in `--list` (metadata that is an array, a number or has no id), or crashed in every mode with `Cannot read properties of
+    null (reading 'id')` (metadata that is `null`). Agent metadata without `harness_variants` is still listed and skipped in a bulk export with
+    develop's notice; `null`, an array or a scalar there is malformed. Agent metadata that is not valid JSON fails with the raw JSON error, as in develop.
+  - Skill metadata is checked for every skill in the catalog whenever skills are bundled, so a skill `metadata.json` that is not a JSON object with a
+    valid provider is refused as `Malformed skill metadata: <path>`, and two skills with one name as `Duplicate skill name: <name>`, even when neither
+    skill is selected. Develop silently took the provider from the directory name and kept one of the two. `--no-skills` skips these checks, as it
+    skipped the skill catalog in develop.
+  - An unreadable `metadata.json`, or a skill directory the runner cannot search, fails `--dry-run` and every export that bundles skills with a raw
+    `EACCES`, even when that skill is not selected. Develop exited 0. `--no-skills` and the listing modes are not affected.
+  - A skill source file the runner cannot read fails while planning with a raw `EACCES` that names `open` and the file, `--dry-run` included, and
+    nothing is written. Develop's `copyFileSync` failed with an `EACCES` that named `copyfile`, after it had written the agent and any earlier skills,
+    and its `--dry-run` exited 0. A directory in a selected skill's tree that the runner cannot search, such as its `references/`, fails with a raw
+    `EACCES` naming `scandir`, as develop's did, `--dry-run` included, but nothing is written where develop's export first wrote the agent and any
+    earlier skills.
+  - Develop's `--dry-run` checked only for existing destinations, so it exited 0 for a target the export then refused: a file or link in place of a
+    destination directory (`Refusing to write file destination: path ancestor '<path>' is not a directory.`, `Refusing to write file destination:
+    symbolic link ancestor '<path>' would redirect writes outside '<root>'. Remove the symlink and retry.`, and the same with `Refusing to write skill
+    tree destination` for a skill tree), an unreadable skill source file, or a `--repo` below a directory the runner cannot search. The integrated
+    `--dry-run` refuses these with the export's text. Below an unsearchable directory the raw `EACCES` names the `--repo` itself (`lstat '<repo>'`)
+    where develop named `<repo>/.claude`.
+  - Develop's `--dry-run --force` skipped develop's pre-write walk of skill trees and destinations, so it exited 0 for a link in a skill tree, a
+    hard-linked destination, a directory, a FIFO, or an unreadable or write-only destination, which a real run refused or failed on. The integrated
+    `--dry-run --force` refuses each of them.
+- **Links and non-regular sources**
+  - A link below a selected skill's directory keeps develop's text, `Refusing to copy symbolic link in skill tree: <path>`, in an export, `--dry-run`
+    and `--plan-json`. Develop refused such a link at the skill's own `SKILL.md` or `metadata.json` or below them, in an export and in `--dry-run`;
+    given `--force` it first wrote the agent and the skill's other files.
+  - A link at a skill's own `SKILL.md` or `metadata.json` is refused as the skill catalog loads (`Refusing to read skill source: symbolic link
+    <path>`, `Refusing to read skill metadata: symbolic link <path>`), and a FIFO there as `Refusing to read skill source: non-regular file <path>` or
+    `Refusing to read skill metadata: non-regular file <path>`. This holds for every skill, selected or not, so it fails `--dry-run` and every export
+    that bundles skills, where develop exited 0 for a skill it did not bundle and waited forever on a FIFO at any skill's `metadata.json`. For a
+    selected skill's `SKILL.md` develop skipped a FIFO and wrote the other files. `--no-skills`, `--list` and `--list-roles` do not read skills.
+  - A FIFO below the skill directory is refused as `Refusing non-regular file in skill tree: <path>`, where develop skipped it.
+  - A linked `skills/<provider>` or `skills/<provider>/<skill>` directory is still skipped, as develop skipped it; `--plan-json` refuses it (`Refusing
+    symbolic link in skill source: <path>`). A linked `skills` directory is refused by every export that bundles skills (`Refusing to read skill
+    directory: symbolic link <path>`), where develop followed it.
+  - A symlinked `agents/` is refused by every mode, the listing modes included (`Refusing to read source directory: symbolic link <path>`). A
+    symlinked `catalog/` is refused by an export, `--dry-run`, `--no-skills`, a `--role` export and `--plan-json` (`Refusing to read source: symbolic
+    link ancestor <path>`), and by `--list-roles` (`Refusing to read roles metadata: symbolic link ancestor <path>`); `--list` still exits 0. Develop
+    followed each link.
+  - A symlink anywhere under `agents/` is refused as the catalog loads (`Refusing symbolic link in source tree: <path>`), so one in an agent that was
+    not selected also fails `--list`, `--list-roles`, `--list-providers`, `--dry-run` and every export, where develop exited 0 (a linked agent or
+    provider directory silently dropped out of develop's `--list`).
+  - A symlinked harness source of a selected agent is refused the same way, in `--dry-run` too (`Refusing to read source: symbolic link <path>` for a
+    harness path outside `agents/`). Develop refused it only when it wrote (`Refusing to copy symbolic link as harness source: <path>`), after
+    installing any agent before it; its `--dry-run` read through the link and exited 0.
+  - A missing harness source is refused as `Missing source file: <path>` instead of a raw `ENOENT`; a dangling link as harness source gets the
+    source-tree link refusal.
+  - A harness source that is a FIFO or a directory is refused as `Refusing to read source: non-regular file <path>`, in `--dry-run` and `--no-skills`
+    too. Develop waited forever on a FIFO, in `--dry-run` and `--no-skills` too, and failed on a directory with a raw `EISDIR`.
+  - A link, FIFO or directory at `catalog/harness-profiles.json` is refused by every export (`Refusing to read source: symbolic link <path>` or
+    `Refusing to read source: non-regular file <path>`); `--list` and `--list-roles` still exit 0. Develop followed a link, waited forever on a FIFO
+    and crashed on a directory with an uncaught `EISDIR`, in the listing modes too.
+  - A link, FIFO or directory at `catalog/install-roles.json` fails `--list-roles` and `--role` with `Refusing to read roles metadata: symbolic link
+    <path>` or `Refusing to read roles metadata: non-regular file <path>`; `--agents` exports, `--dry-run`, `--no-skills` and `--list` are not
+    affected. Develop followed a link, waited forever on a FIFO and failed on a directory with a raw `EISDIR`.
+  - Under `--no-skills`, develop wrapped an error reading a harness source as `<agent> (<harness>): <error>. Nothing was written.`. The integrated
+    exporter prints the error alone, as develop did without `--no-skills`; the wrapper stays only on the Kiro resource refusals.
+- **Destination root**
+  - A symlinked `--repo` is resolved once, so plan paths, refusals, the Codex `[[skills.config]]` path and the outside-the-working-directory warning
+    (tested against the physical working directory) name the real root. Develop named the link as given.
+  - The warning now appears or disappears for linked paths, not only changes its spelling: a `--repo` link inside the working directory that leads
+    outside it warns, and a link spelling of a directory inside the working directory no longer warns.
+  - The Codex path keeps the root as it is where develop's skill-reference rewrite also changed a segment of it spelling a bundled skill's catalog
+    path after a space or other punctuation (`Team skills/rust/rust-maestro/repo` became `Team .codex/skills/rust-maestro/repo`).
+  - On Linux and macOS the root is resolved by the C library's realpath, in the kernel's order, so a link whose target climbs with `..` out of another
+    link names the directory develop wrote into; Windows keeps Node's own resolution (not run here).
+  - A dangling link, at the root or above it, is refused as `Refusing to use destination root: '<link>' is a dangling symbolic link (its target does
+    not exist). Remove or fix the symlink and retry.` instead of a raw `ENOENT`, `--dry-run` included, where develop's `--dry-run` exited 0.
+  - A `--repo` that is a file, or a link to a file, or that has one above it, is refused as `Refusing to use destination root: non-directory path
+    <file>`, naming the file (the link's target for a link). A link through a file or a link loop, at the root or above it, is refused as `Refusing to
+    use destination root: '<link>' is a symbolic link through a non-directory. Remove or fix the symlink and retry.` or `Refusing to use destination
+    root: '<link>' is a symbolic link loop. Remove or fix the symlink and retry.`. Develop failed with a raw `ENOTDIR` or `ELOOP`. Develop's
+    `--dry-run` only checked whether each destination existed, so it exited 0 for each of them.
+  - A link whose target's name is not valid UTF-8 (Linux allows one) is refused as `Refusing to use destination root: '<link>' leads to a directory
+    whose path cannot be spelled as UTF-8 text, or it changed while it was resolved. Rename that directory or retry.`. A link to a directory whose
+    full path is longer than the system allows is refused as `Refusing to use destination root: '<link>' leads to a directory whose full path is
+    longer than this system allows. Use a shorter path and retry.`. Both refusals come in `--dry-run` too. Develop wrote through the link, and its
+    `--dry-run` exited 0.
+  - When the root cannot be resolved and lies outside the working directory, the two outside-root warning lines naming `--repo` as given come before
+    the refusal, as they came before develop's plan lines.
+  - The working directory, which is the default root and which the outside-root warning compares with, is resolved the same way when its spelling
+    names it. For an ordinary working directory reached through a link this changes nothing: develop also used its physical path. A working directory
+    whose full path is longer than the system allows fails with a raw `ERANGE`, as in develop, before any option is read, `--list` included.
+  - Started in a directory whose name is not valid UTF-8, the exporter lists, and exports to another absolute `--repo`, as develop did, and the
+    outside-root warning compares with the working directory as reported, as develop's did. That directory reads back with U+FFFD in its name, a
+    spelling that names nothing, another directory or a link, so the default root and a relative `--repo` are refused with the UTF-8 refusal above
+    (`Refusing to use destination root: '<path>' leads to a directory whose path cannot be spelled as UTF-8 text, ...`); develop wrote to whatever the
+    spelling named, often a new directory beside the working directory. A relative `--apply-plan` path is spelled through the working directory too,
+    so it is refused there with `PLAN_INVALID` (`Refusing to read approved plan: '<path>' leads to a directory whose path cannot be spelled as UTF-8
+    text, ...`). A missing directory whose name holds U+FFFD, which is how a `--repo` whose name is not valid UTF-8 arrives, is refused in one line
+    for the same reason; an existing file, directory or link of that spelling is resolved as any `--repo` is, because the exporter does not compare
+    it with the raw bytes the user typed.
+  - A working directory below a directory the runner cannot search fails `--dry-run` and every export with the raw `EACCES` that names it (`lstat
+    '<path>'`), as a `--repo` there does, and `--list` still runs.
+  - A `--repo` with a component longer than the longest file name the system allows fails with a raw `ENAMETOOLONG`, `--dry-run` included, where
+    develop's `--dry-run` exited 0. The message names the over-long path itself (`lstat '<repo>'`), where develop's export named `<repo>/.claude` below it.
+- **Destinations**
+  - A directory or FIFO at a file destination is refused as a non-regular file (`Refusing to write file destination: non-regular file <path>` for an
+    agent, `Refusing to write skill tree destination: non-regular file <path>` for a skill file) in every mode, with nothing written. Develop listed
+    it among the collisions without `--force`; with `--force` it failed on a directory with a raw `EISDIR` (naming `open` for an agent and `copyfile`
+    for a skill file) or waited forever on the FIFO, after the agent had been written when the file was a skill file.
+  - A link at a destination from the start is refused with `Refusing to write to symbolic link destination: <path>. Remove the symlink and retry.`
+    (`... destination in skill tree: <path>. ...` for a skill file), instead of the collision list without `--force`. Develop, given the same file from the
+    start, listed any existing destination among the collisions without `--force` (`Refusing to install: <N> destination(s) already exist and --force was not given.
+    Nothing was written.`), and with `--force` refused only a link, failed on a directory with a raw `EISDIR`, waited forever on a FIFO and wrote
+    through a hard link to both names; its skill-file failures came after the agent file had been written.
+  - A hard-linked destination is refused as `Destination collision: aliased hard-link file <path>` with and without `--force` and with `--dry-run
+    --force`. Develop without `--force` listed it among the collisions; with `--force` it wrote through the link to both names, and its `--dry-run
+    --force` exited 0.
+  - A regular file at a destination gives the same collision list as develop without `--force` and is overwritten with `--force`.
+  - Planning reads every existing destination to bind its content, so one the runner cannot read fails with a raw `EACCES` where develop listed it
+    among the collisions without `--force`; with `--force` develop overwrote a write-only file, giving a skill file its source mode, and failed on an
+    unreadable, unwritable one with a raw `EACCES` that names `open` for an agent and `copyfile` for a skill file. The integrated exporter fails with
+    `EACCES: permission denied, open '<path>'` in every mode, `--dry-run` included, writes nothing and leaves the file unchanged.
+  - A skill file that cannot be opened for writing fails with an `EACCES` that names `open` where develop's named `copyfile`; the agent is written
+    first on both sides.
+  - When an existing destination meets another conflict, that conflict's text replaces the collision list; only the first problem in plan order is
+    reported. Develop listed the odd file among the collisions.
+  - A destination that changes between planning and its write-time check is refused before it is written: a link with develop's link refusal, a
+    directory or FIFO as a non-regular file, a hard link as an aliased hard-link collision, and a regular file that appears, changes or goes as
+    changed. After that check, the re-check before the open still refuses a link, directory or FIFO. Nothing after the check catches a new hard link,
+    a change or a removal under `--force`: the file is written through the link to both names, overwritten or recreated, and the run exits 0. In the
+    instant before the open, a link fails with a raw `ELOOP`, a directory with a raw `EISDIR`, and a FIFO is waited on forever. A file planned as new
+    fails with a raw `EEXIST` whatever appears there.
+- **Escaping**
+  - A `--role` value outside the role-id pattern is shown JSON-quoted, with every character outside printable ASCII escaped, and stderr shows every
+    other control character except tab and newline, and every bidirectional formatting character, as `\uXXXX`, so a path reached through a link cannot
+    put terminal escapes on screen; develop printed them raw.
+  - A newline in a name still ends the line, so a name can imitate a message line, and a backslash is shown as it is, so an escape cannot be told from
+    the same six characters in a name. Develop printed both raw.
+- **Usage**
+  - The usage text adds the `--apply-plan` and `--plan-json` lines, and a near miss of either flag gets develop's `Did you mean` line naming it.
+    Develop gave `Unknown option '<flag>'` and the usage text, with no suggestion.
+- **Modes**
+  - An overwritten agent file keeps its mode without setuid/setgid bits. Where the write leaves one (a runner with `CAP_FSETID`, or setgid without
+    group-execute written by a member of the file's group), develop kept the bit. Removing it is an fchmod, which needs the file's owner or
+    `CAP_FOWNER`. A runner with neither, such as a group member writing a setgid file or root with `CAP_FOWNER` dropped, writes the new bytes, keeps
+    the bit and stops with a raw `EPERM: operation not permitted, fchmod` before any later file, where develop wrote everything and exited 0. A runner
+    that owns the file or holds `CAP_FOWNER`, root included, gets the bit removed and exits 0 where develop kept it.
+  - A skill file is chmodded only when its mode differs from its source's. One the runner may write but neither owns nor holds `CAP_FOWNER` for is
+    overwritten when the modes match. Otherwise it gets the new bytes, then fails with `EPERM: operation not permitted, fchmod` before any later file.
+    Develop's `copyFileSync` failed with `EPERM: operation not permitted, copyfile` either way, when it copied the source's timestamps, and removed
+    the truncated file. A runner that owns the file or holds `CAP_FOWNER`, root included, gets the source's mode and exits 0 on both sides.
+  - Develop also gave a created or overwritten skill file the source's owner and group (as root); the integrated
+    exporter leaves a created file owned by the runner and keeps an overwritten file's own owner and group.
+  - A new agent file is created as develop created it: opened with mode 0o666, which the umask or the directory's default ACL narrows, and never
+    chmodded.
+  - An approved plan records 0o666 less the previewing umask, and `--apply-plan` sets that mode with fchmod even under a default ACL, because the
+    planner cannot read ACLs and the outcome record reports the recorded mode. Under an extended ACL that fchmod also sets the ACL mask to the mode's
+    group bits and the other entry to its other bits, so named users and groups are limited to the group bits and others can get more than the default
+    ACL gave.
+  - No file gets its source's setuid or setgid bit, since a plan mode is at most 0o1777. Develop's `copyFileSync` gave a skill file its source's
+    setuid and setgid bits.
+- **Limits**
+  - Size and count limits refuse before any write, in an export and in `--dry-run`: a source file over 64 MiB (`PLAN_LIMIT: source file exceeds 64
+    MiB: <path>`), an existing destination over 256 MiB (`PLAN_LIMIT: destination file exceeds 256 MiB: <path>`, even with `--force`, and in place of
+    the collision list without it), rendered output over 256 MiB in all (`PLAN_LIMIT: rendered artifacts exceed 256 MiB.`) and more than 10000 files
+    (`PLAN_LIMIT: export exceeds 10000 files.`). Develop wrote or overwrote each of them. A catalog of more than 10000 source inputs, such as agent
+    metadata files, fails every mode, `--list` included, with `PLAN_LIMIT: source manifest exceeds 10000 inputs.`, where develop listed and exported
+    it. The real catalog fits.
+- Probed on Linux only; Windows and macOS were not run.
 
 ### D7: Native jobs, process ownership and output bounds
 
@@ -495,10 +612,14 @@ use a separate Desktop-local legacy-format index. Both are shared engine service
 not GUI calculations. An explicit user-supplied legacy path is not permission to
 replace it with the new journal schema.
 
-Use OS per-user configuration/data APIs (XDG on Linux, Application Support on
-macOS, appropriate AppData locations on Windows). No `HOME`/`/tmp` fallback when a
-private data root cannot be established. Browse remains available without the
-journal; helper execution/writes are disabled until required audit access works.
+Use OS per-user configuration/data APIs (XDG on Linux: an absolute
+`XDG_DATA_HOME`, otherwise `$HOME/.local/share` as the XDG Base Directory
+specification defines, when `HOME` is the effective user's existing directory;
+Application Support on macOS; appropriate AppData locations on Windows). No
+`HOME`/`/tmp` fallback when a private data root cannot be established: `HOME`
+itself, a temporary directory or an in-memory profile never stands in for it.
+Browse remains available without the journal; helper execution/writes are
+disabled until required audit access works.
 
 Before recovery, opening a writer or updating profile/preferences, acquire an
 OS-backed exclusive owner lock for the canonical Desktop profile. Keep its handle
@@ -566,10 +687,13 @@ workspace selection and caller producer identity. `ReportService` returns owned
 report data and quality/provenance, without printing, reading Cli or installing a
 global tracing subscriber. The legacy wrapper preserves actual executable JSON
 `data` envelopes, stdout/stderr, flags, producer version, exit codes and documented
-persistence side effects. Desktop renders the same report calculations with
-quality annotations. Its new export envelope is explicitly versioned and distinct
-from existing CLI output; it wraps the existing report payload plus status and
-provenance, never silently changes the legacy machine-readable schema.
+persistence side effects. One stderr difference is known: the wrapper prints its
+`[vfa-tui]` diagnostics after `ReportService` returns, in their original relative
+order, so tracing warnings emitted during the scan now come before them. Desktop
+renders the same report calculations with quality annotations. Its new export
+envelope is explicitly versioned and distinct from existing CLI output; it wraps
+the existing report payload plus status and provenance, never silently changes
+the legacy machine-readable schema.
 
 ## Data Models
 

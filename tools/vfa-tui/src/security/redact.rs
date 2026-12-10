@@ -266,20 +266,20 @@ fn find_jwt_spans(input: &str, spans: &mut Vec<(usize, usize)>) {
             i += 1;
         }
         let start = i;
-        let mut dots = Vec::new();
+        // Any three adjacent segments of 10+ bytes, so "v1.<jwt>" or a
+        // trailing '.' cannot hide a JWT; the whole run is redacted.
+        let (mut first, mut second, mut segment, mut jwt) = (0, 0, 0, false);
         while i < bytes.len() && (is_base64url_byte(bytes[i]) || bytes[i] == b'.') {
             if bytes[i] == b'.' {
-                dots.push(i);
+                (first, second, segment) = (second, segment, 0);
+            } else {
+                segment += 1;
             }
+            jwt |= first >= 10 && second >= 10 && segment >= 10;
             i += 1;
         }
-        if dots.len() == 2 {
-            let first = dots[0] - start;
-            let second = dots[1] - dots[0] - 1;
-            let third = i - dots[1] - 1;
-            if first >= 10 && second >= 10 && third >= 10 {
-                spans.push((start, i));
-            }
+        if jwt {
+            spans.push((start, i));
         }
     }
 }
@@ -634,15 +634,20 @@ impl Recognizer {
     fn feed(&mut self, bytes: &[u8], emit: &mut impl FnMut(&[u8])) {
         for &b in bytes {
             if self.pem {
-                if advance(b"-----END ", &mut self.end_match, b) {
-                    self.pem_end = true;
-                }
-                if self.pem_end && advance(b"PRIVATE KEY-----", &mut self.suffix_match, b) {
-                    self.pem = false;
-                    self.pem_end = false;
+                // Any `-----END <label>-----` line ends the block; the END
+                // line must not span a newline, so a later BEGIN can't end it.
+                if b == b'\n' {
                     self.end_match = 0;
-                } else if b == b'\n' {
+                    self.pem_end = false;
+                    self.suffix_match = 0;
                     emit(b"\n");
+                } else if self.pem_end {
+                    self.suffix_match = if b == b'-' { self.suffix_match + 1 } else { 0 };
+                    if self.suffix_match == 5 {
+                        *self = Self::default();
+                    }
+                } else if advance(b"-----END ", &mut self.end_match, b) {
+                    self.pem_end = true;
                 }
                 continue;
             }
@@ -706,22 +711,25 @@ fn advance(pattern: &[u8], matched: &mut usize, byte: u8) -> bool {
     *matched = next;
     next == pattern.len()
 }
+/// A token cut by EOF that may hold part of a secret: a full prefix, a JWT
+/// start (header, maybe payload) or a long base64 tail not yet showing '+',
+/// '/' or '='. A token that merely ends with part of a prefix holds no secret.
 fn unresolved(bytes: &[u8]) -> bool {
-    [
-        b"ghp_".as_slice(),
-        b"github_pat_",
-        b"npm_",
-        b"sk-",
-        b"xoxb-",
-        b"xoxp-",
-        b"AKIA",
-        b"-----BEGIN",
-    ]
-    .iter()
-    .any(|prefix| {
-        bytes.windows(prefix.len()).any(|w| w == *prefix)
-            || (1..prefix.len()).any(|n| bytes.ends_with(&prefix[..n]))
-    })
+    let base64_tail = bytes.iter().rev().take_while(|b| is_base64_byte(**b));
+    base64_tail.count() > 40
+        || [
+            b"ghp_".as_slice(),
+            b"github_pat_",
+            b"npm_",
+            b"sk-",
+            b"xoxb-",
+            b"xoxp-",
+            b"AKIA",
+            b"-----BEGIN",
+            b"eyJ",
+        ]
+        .iter()
+        .any(|prefix| bytes.windows(prefix.len()).any(|w| w == *prefix))
 }
 fn streaming_secret(bytes: &[u8]) -> bool {
     type Pattern = (&'static [u8], usize, fn(u8) -> bool);
@@ -752,19 +760,18 @@ fn streaming_secret(bytes: &[u8]) -> bool {
     let mut i = 0;
     while i < bytes.len() {
         if is_base64url_byte(bytes[i]) {
-            let (mut dots, mut segment, mut valid) = (0, 0, true);
+            // Any three adjacent segments of 10+ bytes, as find_jwt_spans.
+            let (mut first, mut second, mut segment) = (0, 0, 0);
             while i < bytes.len() && (is_base64url_byte(bytes[i]) || bytes[i] == b'.') {
                 if bytes[i] == b'.' {
-                    valid &= segment >= 10;
-                    dots += 1;
-                    segment = 0;
+                    (first, second, segment) = (second, segment, 0);
                 } else {
                     segment += 1;
                 }
+                if first >= 10 && second >= 10 && segment >= 10 {
+                    return true;
+                }
                 i += 1;
-            }
-            if dots == 2 && valid && segment >= 10 {
-                return true;
             }
         } else {
             i += 1;

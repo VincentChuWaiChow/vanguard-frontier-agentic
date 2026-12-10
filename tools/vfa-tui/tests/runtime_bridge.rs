@@ -149,6 +149,41 @@ fn real_report_service_owned_results_survive_observer_loss_without_runtime_on_ca
 }
 
 #[test]
+fn request_id_from_a_replaced_host_never_resolves_on_its_successor() {
+    let fixture = Fixture::new();
+    let (host_a, client_a) = EngineHost::start().unwrap();
+    let ticket_a = client_a.build_report(fixture.request()).unwrap();
+    let id_a = ticket_a.id();
+    block_on(ticket_a.wait()).unwrap();
+    block_on(client_a.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+    host_a.join().unwrap();
+
+    let (host_b, client_b) = EngineHost::start().unwrap();
+    let ticket_b = client_b.build_report(fixture.request()).unwrap();
+    let id_b = ticket_b.id();
+    block_on(ticket_b.wait()).unwrap();
+    assert_ne!(id_a, id_b, "IDs from different hosts must not collide");
+    for (operation, result) in [
+        ("observe", client_b.observe(id_a).map(|_| ())),
+        ("outcome", client_b.outcome(id_a).map(|_| ())),
+        ("cancel", client_b.cancel(id_a).map(|_| ())),
+        ("release", client_b.release(id_a)),
+    ] {
+        assert_eq!(
+            result,
+            Err(EngineError::UnknownRequest(id_a)),
+            "{operation} with another host's ID"
+        );
+    }
+    assert!(client_b.outcome(id_b).unwrap().is_some());
+    assert!(client_a.outcome(id_a).unwrap().is_some());
+    block_on(client_b.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+    host_b.join().unwrap();
+    client_a.release(id_a).unwrap();
+    client_b.release(id_b).unwrap();
+}
+
+#[test]
 fn actual_terminal_report_retention_is_bounded_until_explicit_release() {
     let fixture = Fixture::new();
     let (host, client) = EngineHost::start().unwrap();

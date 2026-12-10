@@ -55,6 +55,13 @@ tests/export-cursor-kiro-skill-notice.test.mjs` runs planner and legacy contract
 Parent validates actual emitted plans/target bytes and reviews all changed code.
 Task 5.2 later adds apply-plan/outcome protocol tests; no premature apply claim.
 
+Note (2026-12-10): `tests/export-cursor-kiro-skill-notice.test.mjs` no longer
+exists. Commit 1613089f removed it (merged through 596235c6) when Cursor and
+Kiro gained skill export, so the skip notice it pinned is gone.
+`tests/export-skill-references.test.mjs` now pins the reverse: skills are
+installed and the exported agents name them. The seventeen-pass tally was
+recorded at 1c933119, when the old file still ran.
+
 ## Results and bounded review
 
 | Criterion | Result | Evidence |
@@ -102,6 +109,10 @@ passing), `vfa-task-5-1-legacy-parent.log` (original exporter compatibility),
 execution because this sandbox otherwise returns EPERM/empty pipes; no network,
 installation, Git or system mutation is part of those test commands.
 
+Note (2026-12-10): the command list above names the deleted notice test; see the
+note after the Graders paragraph. Run `tests/export-skill-references.test.mjs`
+in its place.
+
 Original exporter SHA-256 from the tracked pre-change source:
 `c79e3e7decbb3b9ba77f33e05145a22892bcfbf6a15231a74191a1d60e47cbac`.
 Parent independently checked that hash and executed that source against the fixed
@@ -133,3 +144,35 @@ Node process tally alone cannot prove that E2E ran. Actual marketplace-add/insta
 acceptance is UNVERIFIED without a log of enabled execution; no installation or
 network attempt is authorized in this follow-up. Export-plan's fourteen actual
 fixture tests and the four Cursor/Kiro notice assertions were freshly executed.
+
+Note (2026-12-10): this task's own deviations from develop are listed in D6
+"Legacy-mode differences from develop" (`design.md`), re-approved with the
+amended design on 2026-12-10. The legacy oracle was
+recaptured from master's exporter in d963bacb and re-baselined to develop in
+596235c6, so the fixed oracle recorded above is historical.
+
+Note (2026-12-10): a plan omits agents that were skipped because they lack the
+harness variant the platform needs. They are reported on stderr only, by
+ID when ten or fewer and otherwise by count
+(`scripts/export-marketplace-agents.mjs`, the `skipped ... harness variant(s)`
+notice). This is a known gap for 5.3.
+
+Note (2026-12-10): exporter tests added or tightened in `tests/export-plan.test.mjs`:
+
+- "a link anywhere in the agents tree is refused in every mode, even under an
+  agent that is not selected".
+- "a working directory or --repo whose name is not valid UTF-8 is refused
+  instead of naming another directory". It also pins that a relative
+  `--apply-plan` path from such a directory is refused, and that the
+  outside-root warning still appears through a look-alike link.
+- "below a directory the runner cannot search, the exporter fails with the raw
+  permission error" (Linux only; as root it runs under `setpriv` without
+  `CAP_DAC_OVERRIDE` and `CAP_DAC_READ_SEARCH`).
+
+Not pinned by tests, probed by hand on Linux on 2026-12-10: the D6 `EACCES`
+cases (an unreadable `metadata.json`, skill source file or destination, an
+unsearchable skill directory) and the `Did you mean` line for a near miss of
+`--apply-plan` or `--plan-json`. Windows (a drive-relative `--repo` such as
+`C:foo`, a UNC working directory) and macOS were not run. The working-directory
+check compares device and inode numbers, which some FUSE or ReFS volumes may not
+keep stable.

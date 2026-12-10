@@ -182,7 +182,41 @@ function resolveDestinationRoot(requested, label = "use destination root") {
     throw new Error(`Refusing to ${label}: '${prefix}' leads to a directory whose path cannot be ` +
       "spelled as UTF-8 text, or it changed while it was resolved. Rename that directory or retry.");
   }
-  return path.join(resolved, ...parts.slice(existing));
+  // A name that is not valid UTF-8 reaches the exporter with U+FFFD in its place (Node
+  // decodes the arguments and the working directory as UTF-8), so a missing component
+  // that holds U+FFFD most likely stands for a directory that exists under other bytes,
+  // and creating that spelling would write beside it.
+  const missing = parts.slice(existing);
+  if (missing.some((part) => part.includes("\uFFFD"))) {
+    throw new Error(`Refusing to ${label}: '${path.join(resolved, ...missing)}' does not exist and holds U+FFFD, ` +
+      "which stands for a name that is not valid UTF-8. Rename that directory or retry.");
+  }
+  return path.join(resolved, ...missing);
+}
+
+// process.cwd() decodes the kernel's bytes as UTF-8, so a working directory whose name is
+// not valid UTF-8 reads back with U+FFFD in its place: a spelling that names nothing, or
+// another directory. Use that spelling only when it names the directory the process is in.
+// A directory on the spelling the runner cannot search (EACCES) fails every use of it
+// alike, so that error is left to the caller, which reports it raw as develop did.
+function workingDirectorySpelled() {
+  let here;
+  try { here = fs.statSync(".", { bigint: true }); } catch { return false; }
+  try {
+    const named = fs.statSync(process.cwd(), { bigint: true });
+    return named.dev === here.dev && named.ino === here.ino;
+  } catch (error) {
+    return error.code === "EACCES";
+  }
+}
+
+// The default root and a relative --repo are spelled through the working directory.
+function resolveRequestedRoot(args) {
+  if (args.repoFromCwd && !workingDirectorySpelled()) {
+    throw new Error(`Refusing to use destination root: '${process.cwd()}' leads to a directory whose path cannot be ` +
+      "spelled as UTF-8 text, or it changed while it was resolved. Rename that directory or retry.");
+  }
+  return resolveDestinationRoot(args.repo);
 }
 
 // O_NOFOLLOW on a symbolic link fails with ELOOP on Linux and macOS, EMLINK on
@@ -678,6 +712,11 @@ function parseArgs(argv) {
     if (!file || file.startsWith("--") || !(inline || separate)) {
       throw applyError("PLAN_INVALID", "--apply-plan must be the sole option with one file value.");
     }
+    // A relative plan path is spelled through the working directory, as a relative --repo is.
+    if (!path.isAbsolute(file) && !workingDirectorySpelled()) {
+      throw applyError("PLAN_INVALID", `Refusing to read approved plan: '${process.cwd()}' leads to a directory whose path ` +
+        "cannot be spelled as UTF-8 text, or it changed while it was resolved. Give the plan's absolute path or rename that directory.");
+    }
     return { applyPlan: path.resolve(file) };
   }
   // Use Node.js built-in util.parseArgs (stable since v18.3, available in v22):
@@ -736,6 +775,7 @@ function parseArgs(argv) {
 
   return {
     repo:          v.repo ? path.resolve(v.repo) : process.cwd(),
+    repoFromCwd:   !v.repo || !path.isAbsolute(v.repo),
     force:         v.force ?? false,
     list:          v.list ?? false,
     listRoles:     v["list-roles"] ?? false,
@@ -796,7 +836,7 @@ function loadAgents() {
   const agents = metadataPaths.map((metadataPath) => {
     const metadata = JSON.parse(readSource(metadataPath, true).bytes.toString("utf8"));
     if (!metadata || !validId(metadata.id) || !validId(metadata.provider) ||
-        !metadata.harness_variants || typeof metadata.harness_variants !== "object" || Array.isArray(metadata.harness_variants) ||
+        (metadata.harness_variants !== undefined && (metadata.harness_variants === null || typeof metadata.harness_variants !== "object" || Array.isArray(metadata.harness_variants))) ||
         (metadata.companion_skills !== undefined && (!Array.isArray(metadata.companion_skills) || metadata.companion_skills.some((id) => !validId(id))))) {
       throw new Error(`Malformed agent metadata: ${metadataPath}`);
     }
@@ -827,7 +867,7 @@ export function normalizePlatform(platform) {
 function ensurePlatform(platform) {
   if (!platform) usage(1);
   const normalized = normalizePlatform(platform);
-  if (!harness().platforms[normalized]) {
+  if (!Object.hasOwn(harness().platforms, normalized)) {
     writeStderr(`Unsupported platform: ${platform}\n`);
     usage(1);
   }
@@ -901,26 +941,30 @@ export function assertWithin(parent, child, label) {
   }
 }
 
-function loadSkills() {
+// A legacy run skips a linked provider or skill directory, as develop's isDirectory() test
+// did (D6 records develop's refusal only for a link inside a skill tree); a plan refuses it.
+function loadSkills(refuseLinks) {
   const skillsRoot = path.join(repoRoot, "skills");
   const rootState = checkPath(skillsRoot, "directory", "read skill directory");
   if (!rootState.exists) return new Map();
   const byName = new Map();
   for (const provider of fs.readdirSync(skillsRoot, { withFileTypes: true })) {
-    if (provider.isSymbolicLink()) throw new Error(`Refusing symbolic link in skill source: ${provider.name}`);
-    if (!provider.isDirectory()) continue;
     const providerDir = path.join(skillsRoot, provider.name);
+    if (provider.isSymbolicLink() && refuseLinks) throw new Error(`Refusing symbolic link in skill source: ${providerDir}`);
+    if (!provider.isDirectory()) continue;
     for (const skill of fs.readdirSync(providerDir, { withFileTypes: true })) {
-      if (skill.isSymbolicLink()) throw new Error(`Refusing symbolic link in skill source: ${skill.name}`);
-      if (!skill.isDirectory()) continue;
       const skillDir = path.join(providerDir, skill.name);
+      if (skill.isSymbolicLink() && refuseLinks) throw new Error(`Refusing symbolic link in skill source: ${skillDir}`);
+      if (!skill.isDirectory()) continue;
       const skillFile = path.join(skillDir, "SKILL.md");
       if (!checkPath(skillFile, "file", "read skill source").exists) continue;
       if (!validId(skill.name)) throw new Error(`Malformed skill directory name: ${skill.name}`);
       const metaFile = path.join(skillDir, "metadata.json");
       let skillProvider = provider.name;
       if (checkPath(metaFile, "file", "read skill metadata").exists) {
-        const meta = JSON.parse(readSource(metaFile, true).bytes.toString("utf8"));
+        const text = readSource(metaFile, true).bytes.toString("utf8");
+        let meta = null;
+        try { meta = JSON.parse(text); } catch { /* refused below, naming the file */ }
         if (!meta || typeof meta !== "object" || Array.isArray(meta) || (meta.provider !== undefined && !validId(meta.provider))) throw new Error(`Malformed skill metadata: ${metaFile}`);
         skillProvider = meta.provider || provider.name;
       }
@@ -1189,8 +1233,12 @@ function buildPlan(args, agents, byId, platform, notices) {
         (role.skills !== undefined && (!Array.isArray(role.skills) || role.skills.some((id) => !validId(id))))) {
       throw new Error(`Malformed role metadata: ${args.role}`);
     }
-    for (const id of role.agents) {
-      if (!byId.has(id)) throw new Error(`Role '${args.role}' references unknown agent id: ${id}. Run npm run validate to check catalog integrity.`);
+    // A plan refuses a role naming an agent missing from the catalog; a legacy run, as
+    // develop did, refuses only an id that survives the --provider filter (below).
+    if (args.planJson || args.applying === true) {
+      for (const id of role.agents) {
+        if (!byId.has(id)) throw new Error(`Role '${args.role}' references unknown agent id: ${id}. Run npm run validate to check catalog integrity.`);
+      }
     }
     let roleAgentIds = role.agents;
     if (args.provider) {
@@ -1236,7 +1284,7 @@ function buildPlan(args, agents, byId, platform, notices) {
 
   // A legacy run resolved --repo once, in main(), for its warning too; --apply-plan
   // resolves the recorded request again here.
-  const targetRoot = args.root ?? resolveDestinationRoot(args.repo);
+  const targetRoot = args.root ?? resolveRequestedRoot(args);
   const rootState = checkPath(targetRoot, "directory", "use destination root");
   // Every adapter path is validated here, before referencedSkills reads any adapter.
   const operations = selectedAgents.flatMap((agent) =>
@@ -1247,7 +1295,7 @@ function buildPlan(args, agents, byId, platform, notices) {
   let orphans = [];
   let crossProvider = [];
   if (!args.noSkills && skillsDestRoot) {
-    skillsByName = loadSkills();
+    skillsByName = loadSkills(args.planJson || args.applying === true);
     ({ skillNames, orphans, crossProvider } = resolveCompanionSkills(
       selectedAgents, skillsByName, selectedRole, args.all && !args.provider, args.provider ?? null,
       referencedSkills(selectedAgents, platform, skillsByName)
@@ -1362,10 +1410,17 @@ function buildPlan(args, agents, byId, platform, notices) {
   const catalogs = [];
   for (const name of ["agents.json", "skills.json", "install-roles.json", "skill-manifest.json"]) {
     const file = path.join(repoRoot, "catalog", name);
-    if (checkPath(file, "file", "read catalog").exists) {
-      const record = readSource(file, true).record;
-      catalogs.push({ ...record, exists: true });
-    } else catalogs.push({ path: `catalog/${name}`, exists: false });
+    try {
+      if (checkPath(file, "file", "read catalog").exists) {
+        const record = readSource(file, true).record;
+        catalogs.push({ ...record, exists: true });
+        continue;
+      }
+    } catch (error) {
+      // Develop never opened these files, and a legacy run emits no plan to bind them in.
+      if (args.planJson || args.applying === true) throw error;
+    }
+    catalogs.push({ path: `catalog/${name}`, exists: false });
   }
   const inputs = [...sourceInputs.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   const selection = {
@@ -1834,7 +1889,10 @@ async function applyPlan(file) {
     if (canonicalJson(result.plan) !== canonicalJson(approved)) throw applyError("PLAN_STALE", "Current export plan differs from the approved plan.");
     protocolPreflight(approved);
   } catch (error) {
-    throw ["PLAN_INVALID", "PLAN_STALE", "PLAN_LIMIT", "PROTOCOL_LIMIT"].includes(error.code) ? error : applyError("PLAN_INVALID", "Cannot validate the approved export plan.");
+    if (["PLAN_INVALID", "PLAN_STALE", "PLAN_LIMIT", "PROTOCOL_LIMIT"].includes(error.code)) throw error;
+    // The planner's size and count refusals carry their code as a message prefix.
+    if (error.code === undefined && error.message?.startsWith("PLAN_LIMIT: ")) throw applyError("PLAN_LIMIT", error.message.slice("PLAN_LIMIT: ".length));
+    throw applyError("PLAN_INVALID", "Cannot validate the approved export plan.");
   }
   const output = protocolOutput();
   const artifacts = result.groups.flatMap((group) => group.artifacts);
@@ -1856,6 +1914,8 @@ async function applyPlan(file) {
     }
   } catch (error) {
     failure = ["OUTPUT_FAILED", "PROTOCOL_LIMIT"].includes(error.code) ? error.code : "WRITE_FAILED";
+    // The cause is an unstructured diagnostic: redacted stderr, never protocol stdout (D6).
+    if (failure === "WRITE_FAILED") writeStderr(`${error.message}\n`);
   }
   if (output.usable()) {
     const summary = applyRecord(approved.digest, written + 2, "apply-summary", {
@@ -1890,10 +1950,14 @@ async function main() {
   // working directory that leads outside it is reported and a link spelling of a
   // directory inside it is not. A root that does not resolve is left to the planner,
   // which refuses it in its own words; until then the warning tests --repo as given.
-  try { args.root = resolveDestinationRoot(args.repo); } catch { args.root = null; }
+  // A working directory whose spelling does not name it (a name that is not valid
+  // UTF-8 reads back with U+FFFD) is compared as reported, as develop compared it.
+  try { args.root = resolveRequestedRoot(args); } catch { args.root = null; }
   const root = args.root ?? args.repo;
   let cwd = process.cwd();
-  try { cwd = kernelRealpath(cwd); } catch { /* compare with the working directory as reported */ }
+  if (workingDirectorySpelled()) {
+    try { cwd = kernelRealpath(cwd); } catch { /* compare with the working directory as reported */ }
+  }
   const cwdWithSep = cwd.endsWith(path.sep) ? cwd : cwd + path.sep;
   if (root !== cwd && !root.startsWith(cwdWithSep)) {
     writeStderr(

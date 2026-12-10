@@ -1,7 +1,6 @@
 //! Safe display projection tests; raw protocol validation is a separate boundary.
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
 use std::time::Duration;
 use vfa_tui::subprocess::bounded::{OutputProtocol, RAW_BUDGET};
 use vfa_tui::subprocess::program::ProgramSpec;
@@ -11,15 +10,22 @@ struct Helper {
     _temp: tempfile::TempDir,
     exe: PathBuf,
 }
-fn helper() -> &'static Helper {
-    static H: OnceLock<Helper> = OnceLock::new();
-    H.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/no-install-three/2.5");
-        std::fs::create_dir_all(&root).unwrap();
-        let temp = tempfile::tempdir_in(root).unwrap();
-        let src = temp.path().join("helper.rs");
-        let exe = temp.path().join(format!("helper{}", std::env::consts::EXE_SUFFIX));
-        std::fs::write(&src, r#"
+/// Each test owns its Helper, so its directory under the target dir (resolved
+/// as process_contracts.rs does) is removed when the test ends.
+fn helper() -> Helper {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| manifest.join("target"))
+        .join("streaming-redaction-fixtures");
+    std::fs::create_dir_all(&root).unwrap();
+    let temp = tempfile::tempdir_in(root).unwrap();
+    let src = temp.path().join("helper.rs");
+    let exe = temp
+        .path()
+        .join(format!("helper{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&src, r#"
 use std::io::{self,Write};
 fn main() {
  let mode=std::env::args().nth(1).unwrap();
@@ -38,22 +44,34 @@ fn main() {
  else { for _ in 0..5000 { writeln!(out,"{token}").unwrap(); writeln!(err,"{token}").unwrap(); } }
 }
 "#).unwrap();
-        assert!(Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+    assert!(
+        Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
             .args(["--edition=2021", "--crate-name=stream_redact_helper"])
-            .arg(src).arg("-o").arg(&exe).status().unwrap().success());
-        Helper { _temp: temp, exe }
-    })
+            .arg(src)
+            .arg("-o")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    Helper { _temp: temp, exe }
 }
-async fn launch(mode: &str) -> vfa_tui::subprocess::bounded::BoundedOutputHandle {
+/// The returned Helper must outlive the handle: it owns the executable.
+async fn launch(mode: &str) -> (Helper, vfa_tui::subprocess::bounded::BoundedOutputHandle) {
     let h = helper();
     let p = ProgramSpec::resolve(&h.exe, vec![mode.into()], h._temp.path(), vec![]).unwrap();
-    SubprocessExecutor::spawn_bounded_redacted(&p, Duration::from_secs(10), OutputProtocol::Text)
-        .await
-        .unwrap()
+    let handle = SubprocessExecutor::spawn_bounded_redacted(
+        &p,
+        Duration::from_secs(10),
+        OutputProtocol::Text,
+    )
+    .await
+    .unwrap();
+    (h, handle)
 }
 #[tokio::test]
 async fn secret_is_redacted_before_display_prefix_cut() {
-    let mut h = launch("truncate").await;
+    let (_helper, mut h) = launch("truncate").await;
     let mut rx = h.take_stdout().unwrap();
     let c = h.wait().await.unwrap();
     let record = rx.recv().await.unwrap();
@@ -64,8 +82,11 @@ async fn secret_is_redacted_before_display_prefix_cut() {
     );
     assert!(record.text().contains("[REDACTED]"));
     assert_eq!(c.stdout.bytes_read, 4125);
-    assert_eq!(c.stdout.truncated_bytes, 28);
-    assert!(record.truncated);
+    // The raw line exceeds the 4 KiB prefix by 28 bytes, but the safe
+    // projection (4080 spaces + [REDACTED]) fits, so nothing it carries is cut.
+    assert_eq!(c.stdout.truncated_bytes, 0);
+    assert_eq!(c.stdout.truncated_records, 0);
+    assert!(!record.truncated);
     assert!(h.budget().peak <= RAW_BUDGET);
 }
 
@@ -77,6 +98,10 @@ use vfa_tui::security::redact::StreamingRedactor;
 const GHP: &str = concat!("gh", "p_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn");
 const XOXB: &str = concat!("xo", "xb-abcdefghijklmnopqrstuvwxyz");
 const XOXP: &str = concat!("xo", "xp-abcdefghijklmnopqrstuvwxyz");
+const GITHUB_PAT: &str = concat!("github", "_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456");
+const NPM: &str = concat!("np", "m_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn");
+const SK: &str = concat!("s", "k-abcdefghijklmnopqrstuvwxyz");
+const AKIA: &str = concat!("AK", "IAIOSFODNN7EXAMPLE1");
 const PEM_HEADER: &str = concat!("-----BEGIN PRIVATE", " KEY-----\n");
 const RSA_PEM: &str = concat!(
     "-----BEGIN RSA PRIVATE",
@@ -98,12 +123,12 @@ fn project(input: &[u8], split: usize) -> String {
 fn every_byte_split_suppresses_all_documented_classes() {
     for token in [
         GHP,
-        "github_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456",
-        "npm_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn",
-        "sk-abcdefghijklmnopqrstuvwxyz",
+        GITHUB_PAT,
+        NPM,
+        SK,
         XOXB,
         XOXP,
-        "AKIAIOSFODNN7EXAMPLE1",
+        AKIA,
         "abcdefghijk.abcdefghijk.abcdefghijk",
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk+mnopqrs=",
         RSA_PEM,
@@ -145,7 +170,7 @@ fn huge_ambiguous_and_unterminated_pem_are_bounded_loss() {
 }
 #[tokio::test]
 async fn long_pem_and_slow_or_dropped_receivers_keep_terminal_reliable() {
-    let mut h = launch("pem").await;
+    let (_helper, mut h) = launch("pem").await;
     let mut rx = h.take_stdout().unwrap();
     let c = tokio::time::timeout(Duration::from_secs(15), h.wait())
         .await
@@ -157,7 +182,7 @@ async fn long_pem_and_slow_or_dropped_receivers_keep_terminal_reliable() {
         assert!(!r.text().contains("body"));
     }
     assert!(h.budget().peak <= RAW_BUDGET);
-    let mut h = launch("pressure").await;
+    let (_helper, mut h) = launch("pressure").await;
     drop(h.take_stdout());
     drop(h.take_stderr());
     let c = tokio::time::timeout(Duration::from_secs(15), h.wait())
@@ -170,7 +195,7 @@ async fn long_pem_and_slow_or_dropped_receivers_keep_terminal_reliable() {
 }
 #[tokio::test]
 async fn cancel_flushes_pending_safe_state_without_secret_disclosure() {
-    let mut h = launch("cancel").await;
+    let (_helper, mut h) = launch("cancel").await;
     let mut rx = h.take_stdout().unwrap();
     // Wait for a completed header record: this is pipe progress, not a sleep race.
     let first = tokio::time::timeout(Duration::from_secs(5), rx.recv())
@@ -184,9 +209,16 @@ async fn cancel_flushes_pending_safe_state_without_secret_disclosure() {
         .unwrap()
         .unwrap();
     assert!(c.root_reaped);
+    let mut after_cancel = Vec::new();
     while let Some(r) = rx.recv().await {
         assert!(!r.text().contains("body"));
+        after_cancel.push(r.text().to_string());
     }
+    assert_eq!(
+        after_cancel.last().map(String::as_str),
+        Some(vfa_tui::security::redact::INCOMPLETE_OUTPUT_MARKER),
+        "{after_cancel:?}"
+    );
 }
 
 #[tokio::test]
@@ -243,12 +275,12 @@ fn controls_invalid_utf8_and_incomplete_escape_remain_inert() {
 fn ansi_insertions_inside_each_class_are_recognized_bytewise() {
     for token in [
         GHP,
-        "github_pat_ABCDEFGHIJKLMNOPQRSTUVWXYZ_123456",
-        "npm_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn",
-        "sk-abcdefghijklmnopqrstuvwxyz",
+        GITHUB_PAT,
+        NPM,
+        SK,
         XOXB,
         XOXP,
-        "AKIAIOSFODNN7EXAMPLE1",
+        AKIA,
         "abcdefghijk.abcdefghijk.abcdefghijk",
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk+mnopqrs=",
         PKCS8_PEM,
@@ -275,7 +307,7 @@ fn ansi_insertions_inside_each_class_are_recognized_bytewise() {
 }
 #[tokio::test]
 async fn safe_queues_consume_reduced_quotas_without_blocking_drain() {
-    let mut h = launch("pressure").await;
+    let (_helper, mut h) = launch("pressure").await;
     let c = tokio::time::timeout(Duration::from_secs(15), h.wait())
         .await
         .unwrap()
@@ -296,4 +328,144 @@ async fn safe_queues_consume_reduced_quotas_without_blocking_drain() {
         assert_eq!(record.text(), "[REDACTED]");
     }
     assert_eq!(h.budget().current, budget.fixed_reservation);
+}
+
+#[test]
+fn any_pem_end_line_ends_suppression_and_a_bundled_key_stays_hidden() {
+    for label in ["CERTIFICATE", "PUBLIC KEY", "PGP PRIVATE KEY BLOCK"] {
+        let input = format!("-----BEGIN {label}-----\nMIIBbody\n-----END {label}-----\nbuild ok\n");
+        for split in 0..=input.len() {
+            let got = project(input.as_bytes(), split);
+            assert!(got.ends_with("\nbuild ok\n"), "{label} {split}: {got}");
+            assert!(
+                !got.contains("MIIBbody") && !got.contains("incomplete"),
+                "{label} {split}: {got}"
+            );
+        }
+    }
+    // A certificate, then a key whose body has no '+', '/' or '='. An END line
+    // cut short of its dashes is forgotten at its newline, so the key's BEGIN
+    // line cannot end suppression.
+    for cert_end in ["-----END CERTIFICATE-----", "-----END CERTIFICATE"] {
+        let bundle = format!(
+            "-----BEGIN CERTIFICATE-----\nMIIBcert\n{cert_end}\n{PEM_HEADER}keybodyline\n-----END PRIVATE KEY-----\nok\n"
+        );
+        for split in 0..=bundle.len() {
+            let got = project(bundle.as_bytes(), split);
+            assert!(
+                !got.contains("keybodyline") && got.ends_with("\nok\n"),
+                "{cert_end} {split}: {got}"
+            );
+        }
+    }
+}
+
+#[test]
+fn eof_keeps_plain_last_words_and_hides_cut_secrets() {
+    for text in [
+        "Done in 3s",
+        "Exported 3 agents",
+        "Error: unsupported version",
+        "DATA",
+        "ok-",
+    ] {
+        assert_eq!(project(text.as_bytes(), 0), text);
+    }
+    let cut_jwt = concat!(
+        "ey",
+        "JhbGciOiJIUzI1NiJ9.",
+        "ey",
+        "JzdWIiOiIxMjM0NTY3ODkwIn0"
+    );
+    let dotted = format!("{cut_jwt}.");
+    let long_tail = "Q".repeat(45);
+    for cut in ["sk-abc", "key=sk-abcdef", cut_jwt, &dotted, &long_tail] {
+        assert_eq!(
+            project(cut.as_bytes(), 0),
+            "[REDACTED: incomplete output suppressed]",
+            "{cut}"
+        );
+    }
+}
+
+#[test]
+fn jwt_beside_dots_is_redacted_in_both_apis() {
+    let jwt = "abcdefghijk.abcdefghijk.abcdefghijk";
+    for input in [
+        format!("{jwt}."),
+        format!("{jwt}... next"),
+        format!("v1.{jwt}\n"),
+    ] {
+        for split in 0..=input.len() {
+            let got = project(input.as_bytes(), split);
+            assert!(
+                got.contains("[REDACTED]") && !got.contains("abcdefghijk"),
+                "{split}: {got}"
+            );
+        }
+        let legacy = vfa_tui::security::redact::redact_secrets(&input);
+        assert!(!legacy.contains("abcdefghijk"), "{legacy}");
+    }
+}
+
+#[test]
+fn malformed_or_unterminated_escapes_do_not_swallow_later_lines() {
+    for (input, want) in [
+        (b"a\x1b]x\nb\n".as_slice(), "a\nb\n"),
+        (b"a\x1bPx\nb\n", "a\nb\n"),
+        (b"a\x1b[\nb\n", "a\nb\n"),
+        (b"hello\x1b[\x1b]hidden\x07!\n", "hello!\n"),
+        // A second ESC restarts the sequence, as in a terminal.
+        (
+            b"hello\x1b\x1b]8;;https://user:pw@host/\x07link\n",
+            "hellolink\n",
+        ),
+    ] {
+        for split in 0..=input.len() {
+            assert_eq!(project(input, split), want, "{split}");
+        }
+    }
+}
+
+#[test]
+fn invisible_format_characters_cannot_split_a_credential() {
+    for cf in [
+        "\u{AD}",
+        "\u{200B}",
+        "\u{200D}",
+        "\u{202E}",
+        "\u{2060}",
+        "\u{2066}",
+        "\u{FEFF}",
+        "\u{E0041}",
+        // Default_Ignorable_Code_Point outside Cf, assigned and unassigned.
+        "\u{34F}",
+        "\u{FE0F}",
+        "\u{3164}",
+        "\u{E0100}",
+        "\u{2065}",
+    ] {
+        for token in [
+            GHP,
+            SK,
+            AKIA,
+            "abcdefghijk.abcdefghijk.abcdefghijk",
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk+mnopqrs=",
+            PKCS8_PEM,
+        ] {
+            for at in 1..token.len() {
+                let input = format!("{}{cf}{} ", &token[..at], &token[at..]);
+                let got = project(input.as_bytes(), at);
+                assert!(
+                    got.contains("[REDACTED]") && !got.contains(cf),
+                    "{cf:?} {at}: {got}"
+                );
+                let plain = got.replace("[REDACTED]", "");
+                assert!(
+                    !plain.chars().any(|c| c.is_ascii_alphanumeric()),
+                    "{cf:?} {at}: {got}"
+                );
+            }
+        }
+    }
 }

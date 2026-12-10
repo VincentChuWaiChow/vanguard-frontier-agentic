@@ -6,6 +6,8 @@ name: vfa-tui CI
 # no upload). Real stable releases happen only on master via vfa-tui-release.yml
 # (release-plz). This is the "no publishing when not needed" guarantee on the
 # integration side: develop never touches crates.io.
+# No workflow compiles tools/vfa-desktop, so a change to the engine API that only
+# Desktop uses can still pass here. Build it locally per tools/vfa-desktop/README.md.
 
 on:
   pull_request:
@@ -76,6 +78,12 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Clippy without the terminal feature
+        run: cargo clippy --no-default-features --all-targets --locked -- -D warnings
+
+      - name: Feature boundary (live)
+        run: python3 tests/check_feature_boundary.py --manifest-path Cargo.toml
 
       - name: Test
         run: cargo test --locked

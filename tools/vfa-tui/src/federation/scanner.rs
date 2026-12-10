@@ -30,6 +30,8 @@ use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 use tracing::warn;
 
+use crate::catalog::loader::read_catalog_bytes;
+use crate::error::TuiError;
 use crate::models::workspace::ResolvedWorkspace;
 use crate::workspace::harness_layout::HarnessDir;
 
@@ -338,11 +340,14 @@ impl WorkspaceScanner {
                 entries
             }
             Err(error) => {
-                warn!(harness = harness.dir_name(), path = %dir.display(), "harness directory does not match expected layout — skipping");
+                // The legacy wording is kept for log consumers; the cause says
+                // why the directory could not be listed.
+                warn!(harness = harness.dir_name(), path = %dir.display(), error = %error, "harness directory does not match expected layout — skipping");
                 observation.error(dir, "read_directory", error);
                 return;
             }
         };
+        let first_asset = observation.assets.len();
         let mut layout_matched = false;
         for entry in entries {
             let entry = match entry {
@@ -353,14 +358,22 @@ impl WorkspaceScanner {
                 }
             };
             let file_path = entry.path();
-            let matches_file = self.file_matches_harness(&file_path, harness);
-            let kiro_text = *harness == HarnessDir::Kiro
-                && file_path.extension().is_some_and(|ext| ext == "txt");
-            if !matches_file && !kiro_text {
+            if !self.file_matches_harness(&file_path, harness) {
+                // A Kiro `.txt` file is a layout signal only. It is never read,
+                // so it is neither an expected nor a failed input.
+                if *harness == HarnessDir::Kiro
+                    && file_path.extension().is_some_and(|ext| ext == "txt")
+                    && std::fs::metadata(&file_path).is_ok_and(|metadata| metadata.is_file())
+                {
+                    layout_matched = true;
+                }
                 continue;
             }
             match std::fs::metadata(&file_path) {
                 Ok(metadata) if metadata.is_dir() => continue,
+                // Nothing resolves here (a dangling link): absent, as in
+                // catalog/loader.rs and gates/dag.rs, not a failed input.
+                Err(error) if resolves_to_nothing(&error) => continue,
                 Ok(metadata) if !metadata.is_file() => {
                     observation.expected_files += 1;
                     observation.error(&file_path, "read_file", "not a regular file");
@@ -374,18 +387,27 @@ impl WorkspaceScanner {
                 }
             }
             layout_matched = true;
-            if !matches_file {
+            // One bounded open whose own handle is type-checked and read: a
+            // FIFO swapped in after the check above cannot block the scan, and
+            // an oversized file is a failed input, not an unbounded read.
+            let read = read_catalog_bytes(&file_path);
+            if matches!(read, Err(TuiError::CatalogNotFound { .. })) {
+                // Removed since it was listed: absent, like a dangling link.
                 continue;
             }
             observation.expected_files += 1;
-            let bytes = match std::fs::read(&file_path) {
+            let bytes = match read {
                 Ok(bytes) => {
                     observation.successful_files += 1;
                     bytes
                 }
                 Err(error) => {
-                    warn!(path = %file_path.display(), error = %error, "could not read file");
-                    observation.error(&file_path, "read_file", error);
+                    let detail = match error {
+                        TuiError::CatalogParse { detail, .. } => detail,
+                        other => other.to_string(),
+                    };
+                    warn!(path = %file_path.display(), error = %detail, "could not read file");
+                    observation.error(&file_path, "read_file", detail);
                     continue;
                 }
             };
@@ -466,8 +488,36 @@ impl WorkspaceScanner {
                 });
             }
         }
+        // read_dir order is unspecified; copies that share an id keep a
+        // deterministic order through the stable sort in observe_workspace.
+        observation.assets[first_asset..].sort_by(|a, b| a.workspace_path.cmp(&b.workspace_path));
         if !layout_matched {
             warn!(harness = harness.dir_name(), path = %dir.display(), "harness directory does not match expected layout — skipping");
+        }
+    }
+
+    /// Observes `dir` unless nothing resolves at it (nothing there, or a
+    /// dangling link), and returns whether it is a directory. Something that
+    /// resolves but is not a directory is a present input that failed; its
+    /// `read_directory` error says why.
+    fn observe_if_present(
+        &self,
+        harness: &HarnessDir,
+        dir: &Path,
+        operation: &str,
+        index: &CatalogIndex,
+        observation: &mut WorkspaceScan,
+    ) -> bool {
+        match std::fs::metadata(dir) {
+            Err(error) if resolves_to_nothing(&error) => false,
+            Err(error) => {
+                observation.error(dir, operation, error);
+                false
+            }
+            Ok(metadata) => {
+                self.observe_harness_dir(harness, dir, index, observation);
+                metadata.is_dir()
+            }
         }
     }
 
@@ -509,27 +559,28 @@ impl WorkspaceScanner {
                 // readable, while retaining this incomplete-input observation.
             }
         }
+        // Every top-level harness directory first, then every agents/ and
+        // skills/ subdirectory, as the base traversed them. Copies that share
+        // an id keep this order through the stable sort below, and coverage
+        // keeps the last copy, so the order decides a coverage cell.
+        let mut present = Vec::new();
         for harness in HarnessDir::all() {
             let dir = root.join(harness.dir_name());
-            match std::fs::symlink_metadata(&dir) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => {
-                    observation.error(&dir, "harness_metadata", error);
-                    continue;
-                }
-                Ok(_) => self.observe_harness_dir(&harness, &dir, index, &mut observation),
+            if self.observe_if_present(&harness, &dir, "harness_metadata", index, &mut observation)
+            {
+                present.push((harness, dir));
             }
+        }
+        for (harness, dir) in &present {
             for name in ["agents", "skills"] {
                 let subdir = dir.join(name);
-                match std::fs::symlink_metadata(&subdir) {
-                    Ok(_) => self.observe_harness_dir(&harness, &subdir, index, &mut observation),
-                    Err(error)
-                        if matches!(
-                            error.kind(),
-                            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-                        ) => {}
-                    Err(error) => observation.error(&subdir, "directory_metadata", error),
-                }
+                self.observe_if_present(
+                    harness,
+                    &subdir,
+                    "directory_metadata",
+                    index,
+                    &mut observation,
+                );
             }
         }
         observation
@@ -628,6 +679,15 @@ impl WorkspaceScanner {
 // ---------------------------------------------------------------------------
 // Private free functions
 // ---------------------------------------------------------------------------
+
+/// Nothing resolves at the path: it is missing, a dangling link, or reached
+/// through a non-directory. Such an input is absent, not failed.
+fn resolves_to_nothing(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+    )
+}
 
 /// Compute the SHA-256 hex digest of a byte slice.
 fn sha256_hex(bytes: &[u8]) -> String {

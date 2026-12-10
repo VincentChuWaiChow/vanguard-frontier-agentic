@@ -45,6 +45,24 @@ license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
 [bans]
 multiple-versions = "warn"
 wildcards = "allow"
+# R12.6: the TUI keeps no GPU or windowing requirement. GPUI and its graphics
+# and window-system crates belong only to tools/vfa-desktop.
+deny = [
+    { crate = "gpui", reason = "R12.6: GPUI is Desktop-only" },
+    { crate = "gpui-kit", reason = "R12.6: GPUI is Desktop-only" },
+    { crate = "gpui-pre", reason = "R12.6: GPUI is Desktop-only" },
+    { crate = "gpui-fast", reason = "R12.6: GPUI is Desktop-only" },
+    { crate = "gpui-component", reason = "R12.6: GPUI is Desktop-only" },
+    { crate = "wgpu", reason = "R12.6: no GPU requirement in the TUI" },
+    { crate = "ash", reason = "R12.6: no GPU requirement in the TUI" },
+    { crate = "glow", reason = "R12.6: no GPU requirement in the TUI" },
+    { crate = "metal", reason = "R12.6: no GPU requirement in the TUI" },
+    { crate = "blade-graphics", reason = "R12.6: no GPU requirement in the TUI" },
+    { crate = "winit", reason = "R12.6: no windowing requirement in the TUI" },
+    { crate = "x11rb", reason = "R12.6: no windowing requirement in the TUI" },
+    { crate = "wayland-client", reason = "R12.6: no windowing requirement in the TUI" },
+    { crate = "xkbcommon", reason = "R12.6: no windowing requirement in the TUI" },
+]
 
 [advisories]
 version = 2

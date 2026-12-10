@@ -124,6 +124,99 @@ fn invalid_directory_and_oversized_or_linked_markers_are_named_failures() {
     assert!(SourceIdentity::open(&root.join("missing")).is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn missing_regular_file_or_symlinked_catalog_marker_is_source_unavailable() {
+    use std::os::unix::fs::symlink;
+    use vfa_tui::engine::session::SourceSession;
+    let (temp, root) = fixture();
+    let catalog = root.join("catalog");
+    let moved = temp.path().join("moved catalog");
+    std::fs::rename(&catalog, &moved).unwrap();
+    // (a) catalog/ missing.
+    assert!(matches!(
+        SourceIdentity::open(&root),
+        Err(SessionError::SourceUnavailable { .. })
+    ));
+    assert!(matches!(
+        SourceSession::new().select(&root),
+        Err(SessionError::SourceUnavailable { .. })
+    ));
+    // (b) a regular file named catalog.
+    std::fs::write(&catalog, b"[]").unwrap();
+    assert!(matches!(
+        SourceIdentity::open(&root),
+        Err(SessionError::SourceUnavailable { .. })
+    ));
+    assert!(matches!(
+        SourceSession::new().select(&root),
+        Err(SessionError::SourceUnavailable { .. })
+    ));
+    // (c) catalog is a symlink to the real (moved) catalog directory.
+    std::fs::remove_file(&catalog).unwrap();
+    symlink(&moved, &catalog).unwrap();
+    assert!(matches!(
+        SourceIdentity::open(&root),
+        Err(SessionError::SourceUnavailable { .. })
+    ));
+    assert!(matches!(
+        SourceSession::new().select(&root),
+        Err(SessionError::SourceUnavailable { .. })
+    ));
+    // Positive control: the same tree with a real catalog directory opens.
+    std::fs::remove_file(&catalog).unwrap();
+    std::fs::rename(&moved, &catalog).unwrap();
+    SourceIdentity::open(&root).unwrap();
+}
+
+/// R15.1 static guard: the select/browse path names no process spawning or
+/// network client. A listed file that needs one must be reported, not dropped.
+#[test]
+fn browse_path_sources_name_no_process_or_network_api() {
+    let sources = [
+        (
+            "src/engine/session.rs",
+            include_str!("../src/engine/session.rs"),
+        ),
+        (
+            "src/engine/snapshot.rs",
+            include_str!("../src/engine/snapshot.rs"),
+        ),
+        (
+            "src/engine/catalog.rs",
+            include_str!("../src/engine/catalog.rs"),
+        ),
+        (
+            "src/catalog/loader.rs",
+            include_str!("../src/catalog/loader.rs"),
+        ),
+        (
+            "src/catalog/store.rs",
+            include_str!("../src/catalog/store.rs"),
+        ),
+        ("src/search/mod.rs", include_str!("../src/search/mod.rs")),
+        (
+            "src/search/fuzzy.rs",
+            include_str!("../src/search/fuzzy.rs"),
+        ),
+    ];
+    let forbidden = [
+        "std::process",
+        "tokio::process",
+        "Command::new",
+        "std::net",
+        "tokio::net",
+        "reqwest",
+        "ureq",
+        "hyper::",
+    ];
+    for (name, text) in sources {
+        for needle in forbidden {
+            assert!(!text.contains(needle), "{name} contains {needle:?}");
+        }
+    }
+}
+
 #[cfg(not(unix))]
 #[test]
 fn unsupported_native_identity_backend_is_explicit() {
@@ -270,6 +363,21 @@ mod snapshots_and_switching {
             };
             assert_eq!(ids, expected_ids);
             assert_eq!(sap, expected_sap);
+        }
+        for kind in [
+            CollectionKind::Roles,
+            CollectionKind::McpReferences,
+            CollectionKind::Rules,
+            CollectionKind::Integrity,
+        ] {
+            let state = snapshot.collection(kind);
+            assert_eq!(
+                state.status,
+                CollectionStatus::Current,
+                "{kind:?}: {:?}",
+                state.issues
+            );
+            assert!(state.issues.is_empty(), "{kind:?}: {:?}", state.issues);
         }
     }
 
@@ -462,6 +570,69 @@ mod snapshots_and_switching {
             assert!(Arc::ptr_eq(&first, &session.snapshot().unwrap()));
             assert_eq!(session.epoch(), 1);
         }
+    }
+
+    #[test]
+    fn reselecting_the_current_source_is_a_no_op_even_while_operations_run() {
+        use std::os::unix::fs::symlink;
+        for stage in [
+            OperationStatus::Queued,
+            OperationStatus::Running,
+            OperationStatus::Cancelling,
+        ] {
+            let (temp, root) = fixture();
+            let (_temp2, root2) = fixture();
+            let alias = temp.path().join("alias");
+            symlink(&root, &alias).unwrap();
+            let mut session = SourceSession::new();
+            let first = session.select(&root).unwrap();
+            let id = session.register_operation().unwrap();
+            if stage != OperationStatus::Queued {
+                session
+                    .transition_operation(id, OperationStatus::Running)
+                    .unwrap();
+            }
+            if stage == OperationStatus::Cancelling {
+                session.transition_operation(id, stage).unwrap();
+            }
+            for same in [&root, &alias] {
+                let again = session
+                    .select(same)
+                    .unwrap_or_else(|e| panic!("{stage:?} {}: {e}", same.display()));
+                assert!(Arc::ptr_eq(&first, &again), "{stage:?}");
+            }
+            assert_eq!(session.epoch(), 1);
+            assert!(
+                matches!(session.select(&root2), Err(SessionError::Busy)),
+                "{stage:?}"
+            );
+        }
+    }
+
+    /// A conflicting write lease makes an O_NONBLOCK open fail with
+    /// EWOULDBLOCK until the holder releases it (fcntl(2), "Leases").
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_briefly_leased_marker_is_waited_for_not_reported_unavailable() {
+        use std::os::unix::io::AsRawFd;
+        let (_temp, root) = fixture();
+        // SAFETY: ignoring SIGIO only stops the lease-break notice from ending
+        // this test process; no handler runs and no other state is touched.
+        unsafe { libc::signal(libc::SIGIO, libc::SIG_IGN) };
+        let holder = std::fs::File::open(root.join("package.json")).unwrap();
+        let fd = holder.as_raw_fd();
+        // SAFETY: fd is a valid open descriptor owned by `holder`.
+        let leased = unsafe { libc::fcntl(fd, libc::F_SETLEASE, libc::F_WRLCK) };
+        assert_eq!(leased, 0, "{}", std::io::Error::last_os_error());
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            // SAFETY: `holder` keeps fd open until after this call.
+            unsafe { libc::fcntl(fd, libc::F_SETLEASE, libc::F_UNLCK) };
+            drop(holder);
+        });
+        let selected = SourceSession::new().select(&root);
+        release.join().unwrap();
+        selected.expect("a lease released within the bound is waited for");
     }
 
     #[test]

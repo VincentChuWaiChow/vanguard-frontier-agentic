@@ -65,7 +65,7 @@ def validate(manifest, lock_bytes, provenance, pin, files):
             "GPUI upstream commit differs from the acquired snapshot")
     require(provenance["normal_kit_features"] == sorted(FEATURES), "Normal feature provenance drift")
     require(provenance["dev_only_kit_features"] == ["test-support"], "Dev feature provenance drift")
-    require(provenance["lockfile_sha256"] == hashlib.sha256(lock_bytes).hexdigest(), "Lock hash drift")
+    require(provenance["lockfile_sha256"] == hashlib.sha256(lock_bytes.replace(b"\r\n", b"\n")).hexdigest(), "Lock hash drift")
     lock = tomllib.loads(lock_bytes.decode())
     require(provenance["packages"] == toolkit_packages(lock), "Locked toolkit identities/checksums drift")
     for package in provenance["packages"]:
@@ -75,7 +75,8 @@ def validate(manifest, lock_bytes, provenance, pin, files):
         require(package["version"] == expected, f"Mixed snapshot/layer: {package['name']}")
         require(package["source"] == "registry+https://github.com/rust-lang/crates.io-index",
                 "Unexpected registry/source")
-    kit = next(p for p in provenance["packages"] if p["name"] == "gpui-kit")
+    kit = next((p for p in provenance["packages"] if p["name"] == "gpui-kit"), None)
+    require(kit is not None, "Provenance lacks gpui-kit")
     require(provenance["kit"]["archive_sha256"] == kit["checksum"], "Kit archive checksum differs")
     require(pin["toolchain"]["channel"] == provenance["compiler"]["release"], "Compiler pin drift")
 
@@ -110,6 +111,9 @@ def self_test(context):
         except ValueError:
             continue
         raise ValueError(f"Accepted negative mutation: {name}")
+    crlf = list(context)
+    crlf[1] = context[1].replace(b"\n", b"\r\n")
+    validate(*crlf)  # A CRLF (autocrlf) checkout of the same lock still matches.
     print(f"PASS: {len(changes)} deterministic pin/feature/target mutants rejected")
 
 
@@ -136,7 +140,8 @@ def main():
         print("UNVERIFIED: live compiler/archive/graph checks not selected")
         return
     command = lambda name: [name] + (["+" + args.toolchain] if args.toolchain else [])
-    run = lambda argv: subprocess.check_output(argv, text=True)
+    # cwd=root, so rustup honours tools/vfa-desktop/rust-toolchain.toml from any caller.
+    run = lambda argv: subprocess.check_output(argv, text=True, cwd=root)
     compiler = dict(line.split(": ", 1) for line in run(command("rustc") + ["-Vv"]).splitlines()[1:] if ": " in line)
     for key, value in provenance["compiler"].items():
         require(compiler.get(key) == value, f"Actual compiler differs: {key}")
@@ -162,7 +167,7 @@ def main():
     require(snapshot["package"]["metadata"]["gpui-pre"]["zed-rev"] == provenance["gpui_snapshot"]["upstream_commit"],
             "Snapshot source metadata differs")
     tree = run(command("cargo") + ["tree", "--manifest-path", str(args.manifest_path.resolve()),
-        "--locked", "--offline", "--target", compiler["host"], "--edges", "normal,build",
+        "--locked", "--offline", "--target", "all", "--edges", "normal,build",
         "--prefix", "none", "--format", "{p}|{f}"])
     observed_features = None
     for line in tree.splitlines():

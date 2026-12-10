@@ -438,8 +438,8 @@ fn existing_index_and_sidecars_are_untouched_by_read_only_generation() {
 #[test]
 fn format_and_workspace_filter_do_not_change_shared_calculation_semantics() {
     let fixture = Fixture::new();
-    // Keep registered path ASCII because the separately documented legacy
-    // registry expander does not yet preserve non-ASCII bytes.
+    // The registered path stays ASCII; the registry expander now preserves
+    // non-ASCII bytes (expand_env_with_keeps_non_ascii_literals_intact).
     let managed = fixture.temp.path().join("managed project");
     std::fs::create_dir(&managed).unwrap();
     let config = json!({"workspace": [{"path": managed.canonicalize().unwrap(), "name": "managed project"}]});
@@ -589,4 +589,211 @@ fn service_has_no_stdio_or_global_subscriber_side_effects() {
         assert_eq!(between, "", "service wrote to a process stream");
     }
     assert!(!fixture.index.exists());
+}
+
+/// Request over the fixture with a present, empty registry and the explicit
+/// empty-policy waiver: the one clean exploratory path.
+fn clean_request(fixture: &Fixture, types: Vec<ReportType>) -> ReportRequest {
+    std::fs::write(&fixture.registry, "").unwrap();
+    let mut request = fixture.request(types);
+    request.allow_empty_policy = true;
+    request
+}
+
+#[test]
+fn review_regression_clean_coverage_and_combined_reports_exit_zero() {
+    let fixture = Fixture::new();
+    for (types, expected) in [
+        (vec![ReportType::Coverage], {
+            let mut coverage = golden()["coverage"].clone();
+            coverage["exit_code"] = json!(0);
+            coverage
+        }),
+        (
+            vec![ReportType::Coverage, ReportType::Summary],
+            json!({
+                "report_type": "all", "timestamp": "<timestamp>",
+                "console_version": "<producer-version>", "exit_code": 0,
+                "coverage": golden()["coverage"]["data"],
+                "summary": golden()["summary"]["data"]
+            }),
+        ),
+    ] {
+        let request = clean_request(&fixture, types);
+        let result = ReportService::generate(&request);
+        assert_eq!(result.exit_code, 0, "{:?}", result.diagnostics);
+        assert_eq!(
+            normalized(result.payload, &request.producer.version),
+            expected
+        );
+    }
+}
+
+#[test]
+fn review_regression_absent_catalog_directory_is_operational_not_partial() {
+    let fixture = Fixture::new();
+    std::fs::remove_dir_all(fixture.root.join("catalog")).unwrap();
+    let request = clean_request(&fixture, vec![ReportType::Summary]);
+    let result = ReportService::generate(&request);
+    assert_eq!(result.quality.catalog, ReportInputStatus::Unavailable);
+    assert_eq!(result.exit_code, 2, "{:?}", result.diagnostics);
+    assert_eq!(result.payload["exit_code"], 2);
+    // An existing but empty catalog directory remains a partial catalog.
+    std::fs::create_dir(fixture.root.join("catalog")).unwrap();
+    assert_eq!(ReportService::generate(&request).exit_code, 3);
+}
+
+#[test]
+fn review_regression_reports_without_gates_do_not_observe_gate_sources() {
+    let fixture = Fixture::new();
+    std::fs::write(fixture.root.join("gates.toml"), "[[gate]\nname = \"oops\"").unwrap();
+    let coverage = ReportService::generate(&clean_request(&fixture, vec![ReportType::Coverage]));
+    assert_eq!(coverage.quality.gates, ReportInputStatus::NotConfigured);
+    assert_eq!(coverage.exit_code, 0);
+    let gates = ReportService::generate(&clean_request(&fixture, vec![ReportType::Gates]));
+    assert_eq!(gates.quality.gates, ReportInputStatus::Unavailable);
+    assert_eq!(gates.exit_code, 2);
+}
+
+#[test]
+fn review_regression_zero_evaluated_rules_is_not_current_policy_evidence() {
+    let fixture = Fixture::new();
+    let workspace = fixture.temp.path().join("alpha");
+    std::fs::create_dir(&workspace).unwrap();
+    let config =
+        json!({"workspace": [{"path": workspace.canonicalize().unwrap(), "name": "alpha"}]});
+    std::fs::write(&fixture.registry, toml::to_string(&config).unwrap()).unwrap();
+    // A present policy file with zero rules, and a valid rule over a filter
+    // that selects no workspace: both refuse compliance with exit 2.
+    let empty_policy = fixture.request(vec![ReportType::Summary, ReportType::Coverage]);
+    std::fs::write(&fixture.policy, "").unwrap();
+    let mut no_match = empty_policy.clone();
+    no_match.policy_path = fixture.root.join("rules.toml");
+    no_match.workspace_filter = Some("no-match".into());
+    std::fs::write(
+        &no_match.policy_path,
+        r#"
+[[rule]]
+id = "valid-rule"
+description = "Valid rule"
+type = "require_asset"
+asset_id = "aws-iam-review-agent"
+severity = "warning"
+scope = "all"
+"#,
+    )
+    .unwrap();
+    for request in [empty_policy, no_match] {
+        let result = ReportService::generate(&request);
+        assert_eq!(result.exit_code, 2, "{:?}", result.diagnostics);
+        assert_ne!(
+            result.quality.for_report(&ReportType::Summary),
+            ReportInputStatus::Current
+        );
+        assert!(!result.quality.legacy_scores_complete);
+        // Coverage does not depend on policy and stays current (D9).
+        assert_eq!(
+            result.quality.for_report(&ReportType::Coverage),
+            ReportInputStatus::Current
+        );
+    }
+}
+
+#[test]
+fn review_regression_present_but_unreadable_integrity_file_is_not_current() {
+    let fixture = Fixture::new();
+    let request = fixture.request(vec![ReportType::Integrity]);
+    // The fixture manifest lists README.md, which is genuinely absent here.
+    let absent = ReportService::generate(&request);
+    assert_eq!(
+        absent.quality.for_report(&ReportType::Integrity),
+        ReportInputStatus::Current
+    );
+    // A directory in its place is present but cannot be read (EISDIR).
+    std::fs::create_dir(fixture.root.join("README.md")).unwrap();
+    let unreadable = ReportService::generate(&request);
+    assert_ne!(
+        unreadable.quality.for_report(&ReportType::Integrity),
+        ReportInputStatus::Current
+    );
+    assert!(!unreadable.quality.legacy_scores_complete);
+    // The legacy payload is unchanged: the row still reads missing.
+    assert_eq!(unreadable.payload["data"], absent.payload["data"]);
+}
+
+#[test]
+fn review_regression_dependency_nodes_break_case_ties_on_exact_id() {
+    let fixture = Fixture::new();
+    let agents_path = fixture.root.join("catalog/agents.json");
+    let mut agents: Value = serde_json::from_slice(&std::fs::read(&agents_path).unwrap()).unwrap();
+    // Collides case-insensitively with the fixture skill `aws-iam-review`.
+    agents[0]["id"] = json!("Aws-iam-review");
+    std::fs::write(&agents_path, serde_json::to_vec(&agents).unwrap()).unwrap();
+    let request = fixture.request(vec![ReportType::Dependencies]);
+    for _ in 0..32 {
+        let result = ReportService::generate(&request);
+        let ids: Vec<_> = result.payload["data"]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|node| node["id"].as_str().unwrap().to_owned())
+            .collect();
+        let upper = ids.iter().position(|id| id == "Aws-iam-review").unwrap();
+        let lower = ids.iter().position(|id| id == "aws-iam-review").unwrap();
+        assert_eq!(lower, upper + 1, "{ids:?}");
+    }
+}
+
+#[test]
+fn review_regression_combined_sections_serialize_in_sorted_order() {
+    let fixture = Fixture::new();
+    let request = fixture.request(vec![ReportType::All]);
+    let sections = [
+        "coverage",
+        "dependencies",
+        "drift",
+        "gates",
+        "integrity",
+        "lifecycle",
+        "stale",
+        "summary",
+        "versions",
+        "violations",
+    ];
+    for _ in 0..8 {
+        let payload = ReportService::generate(&request).payload;
+        // Iteration order is serialization order, whatever the Map backend.
+        let order: Vec<_> = payload
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|key| sections.contains(&key.as_str()))
+            .cloned()
+            .collect();
+        assert_eq!(order, sections);
+    }
+}
+
+#[test]
+fn review_regression_native_path_provenance_is_not_advertised_as_serializable() {
+    // An inherent const shadows the trait fallback only when the bound holds.
+    struct Probe<T>(std::marker::PhantomData<T>);
+    trait Fallback {
+        const SERIALIZE: bool = false;
+    }
+    impl<T> Fallback for Probe<T> {}
+    #[allow(dead_code)]
+    impl<T: serde::Serialize> Probe<T> {
+        const SERIALIZE: bool = true;
+    }
+    // The probe detects a Serialize type (quality); serde rejects non-UTF-8
+    // paths, which provenance preserves on purpose, so provenance is not one.
+    assert_eq!(
+        [
+            Probe::<vfa_tui::headless::ReportQuality>::SERIALIZE,
+            Probe::<vfa_tui::headless::ReportProvenance>::SERIALIZE,
+            Probe::<vfa_tui::headless::ReportWorkspaceProvenance>::SERIALIZE,
+        ],
+        [true, false, false]
+    );
 }

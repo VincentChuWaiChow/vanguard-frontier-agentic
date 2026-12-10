@@ -1,0 +1,3 @@
+# Byte-exact exporter oracles: check every file out as committed (LF, CRLF or mixed),
+# whatever core.autocrlf says, or the exported bytes stop matching legacy-contracts.json.
+* -text

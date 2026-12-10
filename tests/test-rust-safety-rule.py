@@ -63,10 +63,14 @@ class RustSafetyRuleTests(unittest.TestCase):
             self.check(body=self.body.replace("## RUST-2:", "## RUST-1:"))
 
     def test_rejects_metadata_drift(self) -> None:
-        for key, value in [("provider", "aws"), ("harnesses", ["other"]),
+        for key, value in [("provider", "aws"), ("type", "skill"), ("harnesses", ["other"]),
                            ("author", "unverified"), ("summary", "drift")]:
+            drifted = {**self.metadata, key: value}
             with self.subTest(key=key), self.assertRaises(AssertionError):
-                self.check(metadata={**self.metadata, key: value})
+                self.check(metadata=drifted)
+            if key != "summary":  # Drift in both files must still fail on the field itself.
+                with self.subTest(key=key, mirrored=True), self.assertRaises(AssertionError):
+                    check_contract(self.body, drifted, drifted, self.guidance)
 
     def test_rejects_unquoted_author_frontmatter(self) -> None:
         body = self.body.replace('  author: "github: VincentChuWaiChow"', '  author: github: VincentChuWaiChow')

@@ -49,7 +49,7 @@ pub enum CollectionStatus {
     Stale,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct CollectionState {
     pub status: CollectionStatus,
     pub count: usize,
@@ -78,7 +78,7 @@ impl CatalogSnapshot {
     pub(crate) fn load(context: ContextTag) -> Result<Self, SessionError> {
         let root = context.source().root();
         context.source().verify_current()?;
-        let catalog = CatalogStore::load_with_reader(root, |path| {
+        let mut catalog = CatalogStore::load_with_reader(root, |path| {
             let bytes = read_regular_file(path, loader::MAX_CATALOG_FILE_SIZE as usize)
                 .map_err(|error| parse_error(path, error.to_string()))?;
             validate_input(path, &bytes)?;
@@ -119,6 +119,12 @@ impl CatalogSnapshot {
                 (false, true) => CollectionStatus::Unavailable,
                 (false, false) => CollectionStatus::Partial,
             };
+            if status == CollectionStatus::Unavailable {
+                // Never publish provenance for bytes that were not accepted.
+                catalog
+                    .content_hashes
+                    .remove(&root.join("catalog").join(kind.filename()));
+            }
             collections.insert(
                 kind,
                 CollectionState {
@@ -127,6 +133,12 @@ impl CatalogSnapshot {
                     issues,
                 },
             );
+        }
+        for name in OPTIONAL_FILES {
+            let path = root.join("catalog").join(name);
+            if reports(&catalog.load_errors, &path) {
+                catalog.content_hashes.remove(&path);
+            }
         }
         Ok(Self {
             context,
@@ -156,6 +168,17 @@ impl CatalogSnapshot {
                 CollectionStatus::Partial | CollectionStatus::Unavailable
             ) {
                 let old = previous.collection(kind);
+                // A partial or unavailable observation is not last-good data:
+                // publish the newer partial observation with its own hash, as
+                // a fresh load of the same bytes would.
+                if candidate.collection(kind).status == CollectionStatus::Partial
+                    && matches!(
+                        old.status,
+                        CollectionStatus::Partial | CollectionStatus::Unavailable
+                    )
+                {
+                    continue;
+                }
                 // Do not promote an originally unavailable collection to stale
                 // last-good data: there was no successful observation to retain.
                 if matches!(
@@ -206,8 +229,8 @@ impl CatalogSnapshot {
                         candidate.catalog.content_hashes.insert(path, hash.clone());
                     }
                 } else {
-                    // No accepted data existed. Keep it unavailable, do not
-                    // publish partial new records or failing-byte provenance.
+                    // Unavailable -> Unavailable: no accepted data existed and
+                    // none was accepted now; publish no records or provenance.
                     let state = candidate
                         .collections
                         .get_mut(&kind)
@@ -233,11 +256,28 @@ impl CatalogSnapshot {
                         .join("catalog")
                         .join(kind.filename());
                     candidate.catalog.content_hashes.remove(&path);
-                    if let Some(hash) = previous.catalog.content_hashes.get(&path) {
-                        candidate.catalog.content_hashes.insert(path, hash.clone());
-                    }
                 }
             }
+        }
+        // Optional files keep their last accepted value and hash when new bytes
+        // fail; the failure stays in load_errors, so the data is not current.
+        let catalog_dir = previous.context.source().root().join("catalog");
+        for name in OPTIONAL_FILES {
+            let path = catalog_dir.join(name);
+            if !reports(&candidate.catalog.load_errors, &path) {
+                continue;
+            }
+            let Some(hash) = previous.catalog.content_hashes.get(&path) else {
+                continue;
+            };
+            let (next, last) = (&mut candidate.catalog, &previous.catalog);
+            match name {
+                "model-assignments.json" => next.model_assignments = last.model_assignments.clone(),
+                "model-registry.json" => next.model_registry = last.model_registry.clone(),
+                "workflows.json" => next.workflows = last.workflows.clone(),
+                _ => next.mods = last.mods.clone(),
+            }
+            next.content_hashes.insert(path, hash.clone());
         }
         candidate.revision = if candidate.catalog.content_hashes == previous.catalog.content_hashes
         {
@@ -305,7 +345,19 @@ impl CatalogSnapshot {
         self.revision
     }
 
-    /// Time of this load/refresh attempt, NOT the original acquisition time of
+    /// True when `other` observed nothing different: same context, revision
+    /// (content hashes), collection states and load errors. `observed_at` is
+    /// deliberately ignored so an unchanged refresh keeps the published value.
+    pub(crate) fn same_observation(&self, other: &Self) -> bool {
+        self.context == other.context
+            && self.revision == other.revision
+            && self.collections == other.collections
+            && format!("{:?}", self.catalog.load_errors)
+                == format!("{:?}", other.catalog.load_errors)
+    }
+
+    /// Time of the load/refresh attempt that published this observation (an
+    /// unchanged refresh keeps it), NOT the original acquisition time of
     /// retained stale collections. Their retained content hashes are provenance.
     pub fn observed_at(&self) -> std::time::SystemTime {
         self.observed_at
@@ -313,12 +365,14 @@ impl CatalogSnapshot {
 
     /// Conservative freshness guard, not an execution/trust permit.
     pub fn is_current_data(&self) -> bool {
-        self.collections.values().all(|s| {
-            matches!(
-                s.status,
-                CollectionStatus::Current | CollectionStatus::Empty
-            )
-        })
+        // Optional files have no collection state; any load error counts.
+        self.catalog.load_errors.is_empty()
+            && self.collections.values().all(|s| {
+                matches!(
+                    s.status,
+                    CollectionStatus::Current | CollectionStatus::Empty
+                )
+            })
     }
 
     pub fn context(&self) -> &ContextTag {
@@ -341,6 +395,25 @@ impl CatalogSnapshot {
         // caller-provided string or exposing the map for external mutation.
         &self.collections[&kind]
     }
+}
+
+const OPTIONAL_FILES: [&str; 4] = [
+    "model-assignments.json",
+    "model-registry.json",
+    "workflows.json",
+    "mods.json",
+];
+
+/// True when a load error names exactly this catalog file, as collection
+/// issues are matched in `load`.
+fn reports(errors: &[TuiError], path: &Path) -> bool {
+    let path = path.display().to_string();
+    errors.iter().any(|error| match error {
+        TuiError::CatalogNotFound { path: p }
+        | TuiError::CatalogParse { path: p, .. }
+        | TuiError::TaintedEntry { path: p, .. } => *p == path,
+        _ => false,
+    })
 }
 
 fn parse_error(path: &Path, detail: String) -> TuiError {

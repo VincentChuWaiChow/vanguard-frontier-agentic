@@ -75,6 +75,18 @@ pub struct CatalogStore {
     pub catalog_root: PathBuf,
 }
 
+/// Refuse a reload that carries entries a startup load would drop.
+fn tainted_reload(path: &Path) -> ReloadOutcome {
+    ReloadOutcome::RetainedPrevious {
+        error: TuiError::TaintedEntry {
+            path: path.display().to_string(),
+            offset: 0,
+            field: "control bytes detected".to_string(),
+        }
+        .to_string(),
+    }
+}
+
 /// Compute SHA-256 hex digest of a byte slice.
 fn sha256_hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
@@ -164,30 +176,38 @@ impl CatalogStore {
         let (model_assignments, errs) = if absent("model-assignments.json") {
             (None, Vec::new())
         } else {
-            loader::parse_model_assignments(
-                &catalog_dir.join("model-assignments.json"),
-                capture("model-assignments.json"),
-            )
+            match capture("model-assignments.json") {
+                // Removed after the probe: absent, as if the probe had seen it.
+                Err(TuiError::CatalogNotFound { .. }) => (None, Vec::new()),
+                data => loader::parse_model_assignments(
+                    &catalog_dir.join("model-assignments.json"),
+                    data,
+                ),
+            }
         };
         load_errors.extend(errs);
 
         let (model_registry, errs) = if absent("model-registry.json") {
             (None, Vec::new())
         } else {
-            loader::parse_model_registry(
-                &catalog_dir.join("model-registry.json"),
-                capture("model-registry.json"),
-            )
+            match capture("model-registry.json") {
+                // Removed after the probe: absent, as if the probe had seen it.
+                Err(TuiError::CatalogNotFound { .. }) => (None, Vec::new()),
+                data => {
+                    loader::parse_model_registry(&catalog_dir.join("model-registry.json"), data)
+                }
+            }
         };
         load_errors.extend(errs);
 
         let (workflows, errs) = if absent("workflows.json") {
             (None, Vec::new())
         } else {
-            loader::parse_workflows(
-                &catalog_dir.join("workflows.json"),
-                capture("workflows.json"),
-            )
+            match capture("workflows.json") {
+                // Removed after the probe: absent, as if the probe had seen it.
+                Err(TuiError::CatalogNotFound { .. }) => (None, Vec::new()),
+                data => loader::parse_workflows(&catalog_dir.join("workflows.json"), data),
+            }
         };
         load_errors.extend(errs);
 
@@ -210,6 +230,7 @@ impl CatalogStore {
                         mods = snapshot.entries;
                         mods_hash = Some((path, snapshot.content_hash));
                     }
+                    Err(TuiError::CatalogNotFound { .. }) => {}
                     Err(error) => load_errors.push(error),
                 },
                 Err(error) => load_errors.push(TuiError::CatalogParse {
@@ -231,7 +252,27 @@ impl CatalogStore {
             None => (HashMap::new(), String::new(), String::new()),
         };
 
-        // Every other catalog file was hashed by `capture` from the parsed bytes.
+        // Every other catalog file was hashed by `capture` from the parsed
+        // bytes. A file with a load error advertises no hash, as mods.json.
+        // A list file drops tainted entries one by one and keeps the rest, so
+        // a tainted entry there leaves a partial collection, not a rejected one.
+        let lists = [
+            "agents.json",
+            "skills.json",
+            "mcp-references.json",
+            "rules.json",
+        ]
+        .map(|name| catalog_dir.join(name).display().to_string());
+        content_hashes.retain(|path, _| {
+            let path = path.display().to_string();
+            !load_errors.iter().any(|error| match error {
+                TuiError::CatalogNotFound { path: p } | TuiError::CatalogParse { path: p, .. } => {
+                    *p == path
+                }
+                TuiError::TaintedEntry { path: p, .. } => *p == path && !lists.contains(p),
+                _ => false,
+            })
+        });
         if let Some((path, hash)) = mods_hash {
             content_hashes.insert(path, hash);
         }
@@ -266,6 +307,17 @@ impl CatalogStore {
     ///   state and returns `ReloadOutcome::RetainedPrevious` with error detail
     ///   (including byte offset when available from serde_json).
     pub fn reload_file(&mut self, path: &Path) -> ReloadOutcome {
+        // Only files directly in catalog/ are live; a copy such as
+        // catalog/old/agents.json must never replace a collection.
+        match std::path::absolute(path) {
+            Ok(absolute) if absolute.parent() == Some(&self.catalog_root.join("catalog")) => {}
+            Ok(_) => return ReloadOutcome::Unchanged,
+            Err(error) => {
+                return ReloadOutcome::RetainedPrevious {
+                    error: error.to_string(),
+                }
+            }
+        }
         if path.file_name().and_then(|name| name.to_str()) == Some("mods.json") {
             return self.reload_mods(path);
         }
@@ -304,6 +356,9 @@ impl CatalogStore {
 
         match filename {
             "agents.json" => match serde_json::from_str::<Vec<Agent>>(&content) {
+                Ok(entries) if entries.iter().any(loader::check_agent_tainted) => {
+                    tainted_reload(path)
+                }
                 Ok(mut new_agents) => {
                     new_agents.sort_by_key(|a| a.id.to_lowercase());
                     self.agents = new_agents;
@@ -322,6 +377,9 @@ impl CatalogStore {
                 },
             },
             "skills.json" => match serde_json::from_str::<Vec<Skill>>(&content) {
+                Ok(entries) if entries.iter().any(loader::check_skill_tainted) => {
+                    tainted_reload(path)
+                }
                 Ok(mut new_skills) => {
                     new_skills.sort_by_key(|s| s.id.to_lowercase());
                     self.skills = new_skills;
@@ -340,6 +398,9 @@ impl CatalogStore {
                 },
             },
             "mcp-references.json" => match serde_json::from_str::<Vec<McpReference>>(&content) {
+                Ok(entries) if entries.iter().any(loader::check_mcp_ref_tainted) => {
+                    tainted_reload(path)
+                }
                 Ok(mut new_refs) => {
                     new_refs.sort_by_key(|r| r.id.to_lowercase());
                     self.mcp_refs = new_refs;
@@ -358,6 +419,9 @@ impl CatalogStore {
                 },
             },
             "rules.json" => match serde_json::from_str::<Vec<Rule>>(&content) {
+                Ok(entries) if entries.iter().any(loader::check_rule_tainted) => {
+                    tainted_reload(path)
+                }
                 Ok(mut new_rules) => {
                     new_rules.sort_by_key(|r| r.id.to_lowercase());
                     self.rules = new_rules;
@@ -377,6 +441,7 @@ impl CatalogStore {
             },
             "install-roles.json" => {
                 match serde_json::from_str::<crate::models::RoleCatalog>(&content) {
+                    Ok(rc) if loader::check_role_catalog_tainted(&rc) => tainted_reload(path),
                     Ok(rc) => {
                         self.roles = rc.roles;
                         self.role_catalog_version = rc.version;
@@ -397,6 +462,7 @@ impl CatalogStore {
                 }
             }
             "asset-integrity.json" => match serde_json::from_str::<AssetIntegrity>(&content) {
+                Ok(new) if loader::check_integrity_tainted(&new) => tainted_reload(path),
                 Ok(new_integrity) => {
                     self.integrity = Some(new_integrity);
                     self.content_hashes.insert(abs_path, new_hash);
@@ -475,9 +541,27 @@ impl CatalogStore {
                     ),
                 },
             },
-            other => ReloadOutcome::RetainedPrevious {
-                error: format!("unknown catalog file: {other}"),
+            "workflows.json" => match serde_json::from_str::<WorkflowCatalog>(&content) {
+                Ok(new) if loader::check_workflows_tainted(&new) => tainted_reload(path),
+                Ok(new_workflows) => {
+                    self.workflows = Some(new_workflows);
+                    self.content_hashes.insert(abs_path, new_hash);
+                    ReloadOutcome::Reloaded {
+                        catalog: "workflows".to_string(),
+                    }
+                }
+                Err(e) => ReloadOutcome::RetainedPrevious {
+                    error: format!(
+                        "parse error in {} at offset {}: {}",
+                        path.display(),
+                        e.column(),
+                        e
+                    ),
+                },
             },
+            // Files the store does not load (model-policy.json and others)
+            // are not a reload failure.
+            _ => ReloadOutcome::Unchanged,
         }
     }
 
@@ -1120,6 +1204,156 @@ mod tests {
                 "{name}: {outcome:?}"
             );
         }
+    }
+
+    fn core_workspace() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = dir.path().join("catalog");
+        std::fs::create_dir(&catalog).unwrap();
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/compatibility/core/catalog");
+        for entry in std::fs::read_dir(fixture).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), catalog.join(entry.file_name())).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn hot_reload_refuses_entries_a_startup_load_would_drop() {
+        let dir = core_workspace();
+        let mut store = CatalogStore::load(dir.path());
+        assert!(store.load_errors.is_empty(), "{:?}", store.load_errors);
+        for (name, pointer) in [
+            ("agents.json", "/0/summary"),
+            ("skills.json", "/0/summary"),
+            ("mcp-references.json", "/0/summary"),
+            ("rules.json", "/0/summary"),
+            ("install-roles.json", "/description"),
+            ("asset-integrity.json", "/aggregate_sha256"),
+        ] {
+            let path = dir.path().join("catalog").join(name);
+            let mut value: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            *value.pointer_mut(pointer).unwrap() = "x\u{1b}]0;pwned\u{7}y".into();
+            std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+            let outcome = store.reload_file(&path);
+            assert!(
+                matches!(&outcome, ReloadOutcome::RetainedPrevious { error } if error.contains("control bytes")),
+                "{name}: {outcome:?}"
+            );
+        }
+        assert_eq!(store.agents.len(), 3);
+        assert!(!store.agents.iter().any(|a| a.summary.contains('\u{1b}')));
+        assert_eq!(store.role_catalog_description, "Compatibility role catalog");
+    }
+
+    #[test]
+    fn hot_reload_adopts_workflows_and_ignores_files_the_store_does_not_own() {
+        let dir = core_workspace();
+        let workflows = dir.path().join("catalog/workflows.json");
+        let mut value: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(workspace_root().join("catalog/workflows.json")).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(&workflows, serde_json::to_vec(&value).unwrap()).unwrap();
+        let mut store = CatalogStore::load(dir.path());
+        assert!(store.load_errors.is_empty(), "{:?}", store.load_errors);
+        value["description"] = "edited".into();
+        std::fs::write(&workflows, serde_json::to_vec(&value).unwrap()).unwrap();
+        let outcome = store.reload_file(&workflows);
+        assert!(
+            matches!(&outcome, ReloadOutcome::Reloaded { catalog } if catalog == "workflows"),
+            "{outcome:?}"
+        );
+        assert_eq!(store.workflows.as_ref().unwrap().description, "edited");
+        let policy = dir.path().join("catalog/model-policy.json");
+        std::fs::write(&policy, b"{}").unwrap();
+        let outcome = store.reload_file(&policy);
+        assert!(matches!(outcome, ReloadOutcome::Unchanged), "{outcome:?}");
+    }
+
+    #[test]
+    fn hot_reload_ignores_catalog_names_in_subdirectories() {
+        let dir = core_workspace();
+        let mut store = CatalogStore::load(dir.path());
+        let old = dir.path().join("catalog/old");
+        std::fs::create_dir(&old).unwrap();
+        for name in ["agents.json", "mods.json"] {
+            std::fs::write(old.join(name), b"[]").unwrap();
+            let outcome = store.reload_file(&old.join(name));
+            assert!(
+                matches!(outcome, ReloadOutcome::Unchanged),
+                "{name}: {outcome:?}"
+            );
+        }
+        assert_eq!(store.agents.len(), 3);
+        assert!(store.content_hash_for(&old.join("mods.json")).is_none());
+    }
+
+    #[test]
+    fn rejected_catalog_files_advertise_no_content_hash() {
+        let dir = core_workspace();
+        let registry = dir.path().join("catalog/model-registry.json");
+        std::fs::write(&registry, br#"{"schema":1}"#).unwrap();
+        let store = CatalogStore::load(dir.path());
+        assert!(store.model_registry.is_none());
+        assert!(!store.load_errors.is_empty());
+        assert_eq!(store.content_hash_for(&registry), None);
+        let agents = dir.path().join("catalog/agents.json");
+        assert!(store.content_hash_for(&agents).is_some());
+    }
+
+    #[test]
+    fn partly_tainted_list_files_keep_their_content_hash() {
+        let dir = core_workspace();
+        let catalog = dir.path().join("catalog");
+        for (name, pointer) in [
+            ("agents.json", "/0/summary"),
+            ("install-roles.json", "/description"),
+        ] {
+            let path = catalog.join(name);
+            let mut value: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            *value.pointer_mut(pointer).unwrap() = "x\u{1b}]0;pwned\u{7}y".into();
+            std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        }
+        let store = CatalogStore::load(dir.path());
+        // The other agents were published, so the bytes they came from keep a hash.
+        assert_eq!(store.agents.len(), 2);
+        let agents = catalog.join("agents.json");
+        assert_eq!(
+            store.content_hash_for(&agents),
+            Some(sha256_hex(&std::fs::read(&agents).unwrap()).as_str())
+        );
+        // A tainted object catalog is rejected whole and advertises no hash.
+        assert!(store.roles.is_empty());
+        assert_eq!(
+            store.content_hash_for(&catalog.join("install-roles.json")),
+            None
+        );
+    }
+
+    #[test]
+    fn optional_file_removed_before_its_read_is_absent_not_an_error() {
+        let dir = mods_workspace();
+        for name in OPTIONAL {
+            let source = workspace_root().join("catalog").join(name);
+            std::fs::copy(source, dir.path().join("catalog").join(name)).unwrap();
+        }
+        let store = CatalogStore::load_with_reader(dir.path(), |path| {
+            if path
+                .file_name()
+                .is_some_and(|name| OPTIONAL.iter().any(|optional| name == *optional))
+            {
+                // Unlinked after the presence probe and before the open.
+                std::fs::remove_file(path).unwrap();
+            }
+            loader::read_catalog_bytes(path)
+        });
+        assert!(store.load_errors.is_empty(), "{:?}", store.load_errors);
+        assert!(store.workflows.is_none() && store.model_registry.is_none());
+        assert!(store.model_assignments.is_none() && store.mods.is_empty());
     }
 
     #[cfg(unix)]

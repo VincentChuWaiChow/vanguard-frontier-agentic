@@ -17,6 +17,8 @@ pub enum GovernanceStatus {
 
 /// Retains at most the current attempt and one last-good report. No predecessor
 /// snapshot is held, so repeated failed refreshes cannot grow a history chain.
+/// Last-good is the latest successful refresh, including one that observed a
+/// `NotConfigured` section; only a failed refresh can surface it as `Stale`.
 #[derive(Debug)]
 pub struct GovernanceSnapshot {
     request: ReportRequest,
@@ -79,7 +81,17 @@ impl GovernanceSnapshot {
         } else {
             GovernanceStatus::Partial
         };
-        let last_good = if status == GovernanceStatus::Current {
+        // NOT_CONFIGURED is an observed absence (R6.4/R6.8), not a failed input:
+        // a refresh whose sections are all current or not configured succeeded.
+        // It replaces last-good data and is never promoted to `Stale`, so data
+        // from before a deleted input cannot come back on this or a later refresh.
+        let refreshed = inputs.iter().all(|status| {
+            matches!(
+                status,
+                ReportInputStatus::Current | ReportInputStatus::NotConfigured
+            )
+        });
+        let last_good = if refreshed {
             Some(Arc::clone(&attempt))
         } else {
             previous
@@ -90,10 +102,12 @@ impl GovernanceSnapshot {
                 })
                 .and_then(|old| old.last_good.clone())
         };
-        if matches!(
-            status,
-            GovernanceStatus::Unavailable | GovernanceStatus::Partial
-        ) && last_good.is_some()
+        if !refreshed
+            && matches!(
+                status,
+                GovernanceStatus::Unavailable | GovernanceStatus::Partial
+            )
+            && last_good.is_some()
         {
             status = GovernanceStatus::Stale;
         }

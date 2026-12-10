@@ -44,8 +44,15 @@ pub struct ReportQuality {
     pub policy: ReportInputStatus,
     /// Gate configuration read: `gates.toml`, else inferred `package.json`
     /// scripts. A present source that cannot be read or parsed is unavailable.
+    /// Not configured when no gates report was requested (nothing is read).
     pub gates: ReportInputStatus,
-    /// Combined registry resolution and actual scan completeness.
+    /// Files listed by the integrity manifest. A listed file that is present but
+    /// unreadable is not evidence of a missing file. Not configured when no
+    /// integrity report was requested.
+    pub integrity: ReportInputStatus,
+    /// Combined registry resolution and actual scan completeness. A filter that
+    /// selects zero workspaces of a configured registry is vacuously current,
+    /// not scan proof: check `expected_workspaces`.
     pub workspaces: ReportInputStatus,
     pub expected_workspaces: usize,
     pub available_workspaces: usize,
@@ -83,6 +90,9 @@ impl ReportQuality {
         if matches!(report, ReportType::Gates | ReportType::All) {
             inputs.push(self.gates);
         }
+        if matches!(report, ReportType::Integrity | ReportType::All) {
+            inputs.push(self.integrity);
+        }
         if inputs.contains(&ReportInputStatus::Unavailable) {
             ReportInputStatus::Unavailable
         } else if inputs.contains(&ReportInputStatus::Partial) {
@@ -96,7 +106,8 @@ impl ReportQuality {
 }
 
 /// Combined resolution and scan quality for this workspace observation.
-#[derive(Debug, Clone, Serialize)]
+/// Not `Serialize`: native paths need not be UTF-8, which serde rejects.
+#[derive(Debug, Clone)]
 pub struct ReportWorkspaceProvenance {
     pub path: PathBuf,
     pub name: String,
@@ -104,7 +115,8 @@ pub struct ReportWorkspaceProvenance {
     pub diagnostic: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// Not `Serialize`: native paths need not be UTF-8, which serde rejects.
+#[derive(Debug, Clone)]
 pub struct ReportProvenance {
     /// Selected paths are preserved as supplied, not claimed to be canonical.
     pub catalog_root: PathBuf,
@@ -160,9 +172,9 @@ pub enum OutputFormat {
 
 /// Top-level envelope for a single headless report section.
 ///
-/// `data` is flattened into the JSON output so that consumers receive a single
-/// object with `report_type`, `timestamp`, `console_version`, `exit_code`, and
-/// all report-specific keys at the top level.
+/// Matches the CLI envelope: `report_type`, `timestamp`, `console_version` and
+/// `exit_code` at the top level, with the report-specific payload nested under
+/// `data`.
 #[derive(Debug, Serialize)]
 pub struct HeadlessOutput {
     /// String representation of the [`ReportType`] that produced this output.
@@ -173,8 +185,7 @@ pub struct HeadlessOutput {
     pub console_version: String,
     /// Proposed exit code for this report section.
     pub exit_code: i32,
-    /// Arbitrary report payload — flattened into the enclosing JSON object.
-    #[serde(flatten)]
+    /// Arbitrary report payload, nested under the `data` key.
     pub data: serde_json::Value,
 }
 
@@ -212,13 +223,14 @@ mod tests {
         assert_eq!(parsed["timestamp"], "2025-01-01T00:00:00.000Z");
         assert_eq!(parsed["console_version"], "1.0.0");
         assert_eq!(parsed["exit_code"], 0);
-        // flattened key from `data`:
-        assert_eq!(parsed["aggregate_score"], 95.0);
+        // report-specific keys stay nested under `data`, as in the CLI envelope:
+        assert_eq!(parsed["data"]["aggregate_score"], 95.0);
+        assert!(parsed.get("aggregate_score").is_none());
     }
 
     #[test]
-    fn headless_output_flatten_merges_data() {
-        // Confirm that `#[serde(flatten)]` on `data` merges keys at the top level.
+    fn headless_output_nests_data_like_the_cli_envelope() {
+        // The CLI envelope nests the payload; a flattened shape is not the contract.
         let output = HeadlessOutput {
             report_type: "gates".to_string(),
             timestamp: "2025-06-01T00:00:00.000Z".to_string(),
@@ -230,10 +242,20 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
 
         assert_eq!(parsed["exit_code"], 1);
-        assert_eq!(parsed["gates_passed"], 3);
-        assert_eq!(parsed["gates_failed"], 1);
-        // ensure no nested "data" key leaks through
-        assert!(parsed.get("data").is_none());
+        assert_eq!(parsed["data"]["gates_passed"], 3);
+        assert_eq!(parsed["data"]["gates_failed"], 1);
+        let mut keys: Vec<_> = parsed.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "console_version",
+                "data",
+                "exit_code",
+                "report_type",
+                "timestamp"
+            ]
+        );
     }
 
     #[test]

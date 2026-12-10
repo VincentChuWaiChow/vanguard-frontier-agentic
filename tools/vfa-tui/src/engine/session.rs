@@ -117,14 +117,15 @@ impl SourceSession {
     /// Load a candidate completely before replacing the current owned context.
     /// Selecting an alias of the same identity is a no-op, not manual refresh.
     pub fn select(&mut self, selected: &Path) -> Result<Arc<CatalogSnapshot>, SessionError> {
-        if self.operations.values().any(|op| !is_terminal(op.status)) {
-            return Err(SessionError::Busy);
-        }
         let source = SourceIdentity::open(selected)?;
         if let Some(current) = &self.snapshot {
             if current.context().source == source {
                 return Ok(Arc::clone(current));
             }
+        }
+        // Busy guards replacement only; re-selecting the current source is not one.
+        if self.operations.values().any(|op| !is_terminal(op.status)) {
+            return Err(SessionError::Busy);
         }
         let epoch = self
             .epoch
@@ -150,6 +151,9 @@ impl SourceSession {
     ) -> Result<Arc<CatalogSnapshot>, SessionError> {
         let previous = self.snapshot.as_ref().ok_or(SessionError::NoSource)?;
         match CatalogSnapshot::refresh(previous) {
+            // Unchanged observation: keep the published value (and its
+            // pending/visible results) instead of a new generation.
+            Ok(snapshot) if snapshot.same_observation(previous) => Ok(Arc::clone(previous)),
             Ok(snapshot) => {
                 let refreshed = Arc::new(snapshot);
                 self.snapshot = Some(Arc::clone(&refreshed));
@@ -261,6 +265,10 @@ impl SourceSession {
 /// An explicitly owned notification adapter around the shared source session.
 /// No refresh task mutates shared state: the adapter polls `next_change` on its
 /// own event loop. A source replacement drains/stops the old notification owner.
+///
+/// `select` and `next_change` load the catalog synchronously (bounded reads and
+/// parses of every catalog file) inside the future. Drive this owner from a
+/// dedicated thread or runtime, never from a shared UI executor.
 #[derive(Default)]
 pub struct WatchedSourceSession {
     session: SourceSession,
@@ -273,7 +281,7 @@ pub struct WatchedSourceSession {
 pub enum WatchedSessionError {
     #[error(transparent)]
     Session(#[from] SessionError),
-    #[error(transparent)]
+    #[error("catalog watcher unavailable: {}", watcher_detail(.0))]
     Watcher(#[from] crate::error::TuiError),
     #[error("watcher cleanup failed: {0}")]
     Shutdown(String),
@@ -288,6 +296,30 @@ impl WatchedSourceSession {
         &self.session
     }
 
+    // Operation lifecycle goes through the owner so its Busy guard applies to
+    // `select`; there is deliberately no `&mut SourceSession` accessor.
+    pub fn register_operation(&mut self) -> Result<OperationId, SessionError> {
+        self.session.register_operation()
+    }
+
+    pub fn operation(&self, id: OperationId) -> Option<&SessionOperation> {
+        self.session.operation(id)
+    }
+
+    pub fn transition_operation(
+        &mut self,
+        id: OperationId,
+        next: OperationStatus,
+    ) -> Result<(), SessionError> {
+        self.session.transition_operation(id, next)
+    }
+
+    pub fn release_operation(&mut self, id: OperationId) -> Result<(), SessionError> {
+        self.session.release_operation(id)
+    }
+
+    /// On a `Watcher` or `Shutdown` error the source may already be selected
+    /// but unwatched; selecting it again re-arms the watch.
     pub async fn select(
         &mut self,
         selected: &Path,
@@ -299,8 +331,14 @@ impl WatchedSourceSession {
             return Ok(snapshot);
         }
         self.shutdown().await?;
-        let (watcher, events) =
-            crate::catalog::watcher::spawn_watcher(snapshot.context().source().root(), None, &[])?;
+        // Watch catalog/ recursively and the root only for its package marker
+        // (non-recursive), never the whole checkout (.git, node_modules, target).
+        let root = snapshot.context().source().root();
+        let (watcher, events) = crate::catalog::watcher::spawn_watcher(
+            &root.join("catalog"),
+            Some(&root.join("package.json")),
+            &[],
+        )?;
         self.watcher = Some(watcher);
         self.events = Some(events);
         self.watch_context = Some(snapshot.context().clone());
@@ -314,31 +352,50 @@ impl WatchedSourceSession {
         self.session.refresh(RefreshTrigger::Manual)
     }
 
+    /// Waits for the next change and refreshes once for everything queued.
+    /// With nothing watched this stays pending until a `select` arms a watch;
+    /// `Ok(None)` means the notification stream closed.
     pub async fn next_change(&mut self) -> Result<Option<Arc<CatalogSnapshot>>, SessionError> {
-        let Some(events) = self.events.as_mut() else {
-            return Ok(None);
-        };
-        if events.recv().await.is_none() {
-            return Ok(None);
+        loop {
+            let Some(events) = self.events.as_mut() else {
+                return std::future::pending().await;
+            };
+            if events.recv().await.is_none() {
+                return Ok(None);
+            }
+            // Every event means "re-observe the source": one burst, one reload.
+            while events.try_recv().is_ok() {}
+            let Some(context) = self.watch_context.as_ref() else {
+                return std::future::pending().await;
+            };
+            // A stale-generation event is dropped; keep waiting for a real one.
+            if let Some(snapshot) = self.session.refresh_external(context)? {
+                return Ok(Some(snapshot));
+            }
         }
-        let Some(context) = self.watch_context.as_ref() else {
-            return Ok(None);
-        };
-        self.session.refresh_external(context)
     }
 
     /// Cancellation-safe: do not remove the owned handle until its join returns.
+    /// Once the join has returned the handle is released even on error, so a
+    /// cleanup failure is reported once instead of replayed by every later call.
     pub async fn shutdown(&mut self) -> Result<(), WatchedSessionError> {
-        if let Some(watcher) = self.watcher.as_mut() {
-            watcher
-                .shutdown_async()
-                .await
-                .map_err(WatchedSessionError::Shutdown)?;
-        }
+        let result = match self.watcher.as_mut() {
+            Some(watcher) => watcher.shutdown_async().await,
+            None => Ok(()),
+        };
         self.watcher = None;
         self.events = None;
         self.watch_context = None;
-        Ok(())
+        result.map_err(WatchedSessionError::Shutdown)
+    }
+}
+
+// The shared watcher labels every notify failure `LogDestination`; name the
+// watched path and the OS reason without that misleading prefix.
+fn watcher_detail(error: &crate::error::TuiError) -> String {
+    match error {
+        crate::error::TuiError::LogDestination { path, reason } => format!("{path}: {reason}"),
+        other => other.to_string(),
     }
 }
 
@@ -473,9 +530,24 @@ pub(crate) fn read_regular_file(path: &Path, max: usize) -> Result<Vec<u8>, Sess
         // A substituted FIFO must not block before its handle can be inspected.
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
-    let file = options
-        .open(path)
-        .map_err(|_| unavailable(path, "cannot open file"))?;
+    // A conflicting file lease makes the O_NONBLOCK open fail with EWOULDBLOCK
+    // while the lease breaks (fcntl(2), "Leases"). Retry on the same bounded
+    // schedule as the legacy catalog loader: past the default 45 s break time.
+    let mut waited = std::time::Duration::ZERO;
+    let mut delay = std::time::Duration::from_millis(10);
+    let file = loop {
+        match options.open(path) {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::WouldBlock
+                    && waited < std::time::Duration::from_secs(46) =>
+            {
+                std::thread::sleep(delay);
+                waited += delay;
+                delay = (delay * 2).min(std::time::Duration::from_millis(500));
+            }
+            result => break result.map_err(|_| unavailable(path, "cannot open file"))?,
+        }
+    };
     let metadata = file
         .metadata()
         .map_err(|_| unavailable(path, "cannot inspect file"))?;

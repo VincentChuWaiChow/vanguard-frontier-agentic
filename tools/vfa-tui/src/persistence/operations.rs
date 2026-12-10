@@ -454,9 +454,18 @@ fn run_worker(
     };
     if ready.send(Ok(())).is_ok() {
         while let Ok(request) = receiver.recv() {
+            // An open in this process waits for this request to end.
+            let _request = operation_schema::request_guard();
+            // Multi-statement reads run in one deferred read transaction, so a
+            // commit by another handle on this profile cannot land between them.
             match request {
                 Request::RecoveryPage(after, reply) => {
-                    let _ = reply.send(read_recovery_page(&connection, after.as_deref()));
+                    let _ = reply.send(
+                        connection
+                            .transaction()
+                            .map_err(|error| JournalError::sqlite("begin read", error))
+                            .and_then(|read| read_recovery_page(&read, after.as_deref())),
+                    );
                 }
                 Request::Append(event, reply) => {
                     let _ = reply.send(commit_event(&mut connection, &event));
@@ -465,7 +474,12 @@ fn run_worker(
                     let _ = reply.send(read_event(&connection, &id, sequence));
                 }
                 Request::Operation(id, reply) => {
-                    let _ = reply.send(read_operation(&connection, &id));
+                    let _ = reply.send(
+                        connection
+                            .transaction()
+                            .map_err(|error| JournalError::sqlite("begin read", error))
+                            .and_then(|read| read_operation(&read, &id)),
+                    );
                 }
             }
         }
@@ -507,7 +521,11 @@ fn commit_event(
     // A consistent newer projection is valid and is never rewound by a retry.
     let current = read_operation(&transaction, &event.operation_id)?;
     if let Some(existing) = read_event(&transaction, &event.operation_id, event.sequence)? {
-        if existing.event != *event {
+        // Payload text, not Value equality: -0.0 == 0.0 as Values, not as evidence.
+        if existing.event != *event
+            || serde_json::to_string(&existing.event.payload).ok().as_ref()
+                != Some(&canonical.payload)
+        {
             return Err(JournalError::Conflict {
                 operation_id: event.operation_id.clone(),
                 sequence: event.sequence,
@@ -596,6 +614,7 @@ fn read_event(
             "invalid persisted event identity".into(),
         ));
     }
+    let stored = (session_id.clone(), observed_at.clone());
     let canonical = CanonicalEvent::new(OperationEvent {
         operation_id,
         session_id,
@@ -610,6 +629,17 @@ fn read_event(
     if canonical.payload != payload {
         return Err(JournalError::InvalidData(
             "noncanonical persisted payload".into(),
+        ));
+    }
+    // Stored text is refused, not cleaned up, when it is not already canonical.
+    if stored
+        != (
+            canonical.event.session_id.clone(),
+            canonical.event.observed_at.clone(),
+        )
+    {
+        return Err(JournalError::InvalidData(
+            "noncanonical persisted event".into(),
         ));
     }
     Ok(Some(PersistedEvent {
@@ -662,6 +692,7 @@ fn read_operation(
             "invalid persisted projection identity".into(),
         ));
     }
+    let stored = (session_id.clone(), observed_at.clone());
     let canonical = CanonicalEvent::new(OperationEvent {
         operation_id,
         session_id,
@@ -678,11 +709,23 @@ fn read_operation(
             "noncanonical persisted projection payload".into(),
         ));
     }
+    if stored
+        != (
+            canonical.event.session_id.clone(),
+            canonical.event.observed_at.clone(),
+        )
+    {
+        return Err(JournalError::InvalidData(
+            "noncanonical persisted projection".into(),
+        ));
+    }
     let current = projection(&canonical.event, id);
     let linked = read_event(connection, &canonical.event.operation_id, sequence as u64)?
         .ok_or_else(|| JournalError::InvalidStore("projection event is missing".into()))?;
+    // Payload text, not Value equality: -0.0 == 0.0 as Values, not as evidence.
     if latest_sequence != Some(sequence)
         || current != projection(&linked.event, linked.receipt.event_id)
+        || serde_json::to_string(&linked.event.payload).ok().as_ref() != Some(&canonical.payload)
     {
         return Err(JournalError::InvalidStore(
             "projection does not match the latest operation event".into(),
@@ -691,14 +734,26 @@ fn read_operation(
     Ok(Some(current))
 }
 
+// The cursor sits inside each arm so both covering indexes seek to it; outside
+// the union every page rescanned all earlier identities.
+const RECOVERY_PAGE_AFTER_SQL: &str =
+    "SELECT operation_id FROM (SELECT operation_id FROM operations WHERE operation_id > ?1
+     UNION SELECT operation_id FROM operation_events WHERE operation_id > ?1) ORDER BY operation_id LIMIT ?2";
+const RECOVERY_FIRST_PAGE_SQL: &str =
+    "SELECT operation_id FROM (SELECT operation_id FROM operations UNION SELECT operation_id FROM operation_events)
+     WHERE ?1 IS NULL ORDER BY operation_id LIMIT ?2";
+
 fn read_recovery_page(
     connection: &Connection,
     after: Option<&str>,
 ) -> Result<Vec<OperationProjection>, JournalError> {
-    let mut statement = connection.prepare(
-        "SELECT operation_id FROM (SELECT operation_id FROM operations UNION SELECT operation_id FROM operation_events)
-         WHERE (?1 IS NULL OR operation_id > ?1) ORDER BY operation_id LIMIT ?2",
-    ).map_err(|error| JournalError::sqlite("prepare recovery page", error))?;
+    let mut statement = connection
+        .prepare(if after.is_some() {
+            RECOVERY_PAGE_AFTER_SQL
+        } else {
+            RECOVERY_FIRST_PAGE_SQL
+        })
+        .map_err(|error| JournalError::sqlite("prepare recovery page", error))?;
     let ids = statement
         .query_map(params![after, RECOVERY_PAGE_SIZE as i64], |row| {
             row.get::<_, String>(0)
@@ -718,4 +773,37 @@ fn read_recovery_page(
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    /// A later recovery page must seek both indexes past the cursor, not
+    /// rescan every identity before it (quadratic over a full recovery pass).
+    #[test]
+    fn later_recovery_pages_seek_both_indexes() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection =
+            super::operation_schema::open(&dir.path().join("operations.sqlite")).unwrap();
+        let mut statement = connection
+            .prepare(&format!(
+                "EXPLAIN QUERY PLAN {}",
+                super::RECOVERY_PAGE_AFTER_SQL
+            ))
+            .unwrap();
+        let plan: Vec<String> = statement
+            .query_map(
+                rusqlite::params!["834e9be9-a269-4e7c-a2f8-b613326d36ee", 32],
+                |row| row.get(3),
+            )
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        for table in ["operations", "operation_events"] {
+            assert!(
+                plan.iter()
+                    .any(|step| step.starts_with(&format!("SEARCH {table} "))),
+                "{table}: {plan:?}"
+            );
+        }
+    }
 }

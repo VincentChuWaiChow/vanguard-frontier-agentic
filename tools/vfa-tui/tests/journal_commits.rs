@@ -340,7 +340,9 @@ fn finite_sqlite_busy_errors_do_not_acknowledge_or_fallback() {
             ..
         })
     ));
-    assert!(start.elapsed() < Duration::from_secs(3));
+    // A hang guard, not a latency bound: the 250 ms value is pinned without a
+    // clock by operation_schema's unit tests, so CPU load cannot turn this red.
+    assert!(start.elapsed() < Duration::from_secs(60));
     assert_eq!(count(&database, "operation_events"), 0);
     assert_eq!(count(&database, "operations"), 0);
     database.execute_batch("ROLLBACK;").unwrap();
@@ -348,9 +350,40 @@ fn finite_sqlite_busy_errors_do_not_acknowledge_or_fallback() {
     journal.close().unwrap();
     database.execute_batch("BEGIN EXCLUSIVE;").unwrap();
     let before = hashes(&paths);
+    // The preflight's own 250 ms wait, pinned by order rather than by a clock
+    // bound: a reader on the same lock with ten times that timeout, started
+    // first under the same load, must still be waiting when the open gives up.
+    // With rusqlite's 5000 ms default the reader would give up first.
+    let reference = Connection::open(paths.journal()).unwrap();
+    reference.busy_timeout(Duration::from_millis(2500)).unwrap();
+    let (reference_done, reference_result) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let read = reference.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |row| {
+            row.get::<_, i64>(0)
+        });
+        let _ = reference_done.send(read.is_ok());
+    });
     let start = Instant::now();
-    assert!(OperationJournal::open(owner.clone()).is_err());
-    assert!(start.elapsed() < Duration::from_secs(3));
+    let refused = OperationJournal::open(owner.clone());
+    assert!(
+        matches!(
+            reference_result.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ),
+        "the open's busy wait outlasted a 2500 ms reference wait"
+    );
+    assert!(
+        matches!(
+            &refused,
+            Err(JournalError::Sqlite {
+                stage: "check journal integrity",
+                source: rusqlite::Error::SqliteFailure(failure, _),
+            }) if failure.code == rusqlite::ErrorCode::DatabaseBusy
+        ),
+        "{:?}",
+        refused.err()
+    );
+    assert!(start.elapsed() < Duration::from_secs(60));
     assert_eq!(hashes(&paths), before);
     assert_eq!(
         Arc::strong_count(&owner),
@@ -358,6 +391,7 @@ fn finite_sqlite_busy_errors_do_not_acknowledge_or_fallback() {
         "failed startup joins/drops its worker owner"
     );
     database.execute_batch("ROLLBACK;").unwrap();
+    reader.join().unwrap();
     OperationJournal::open(owner).unwrap().close().unwrap();
 }
 
@@ -502,6 +536,7 @@ fn recognized_but_wrong_schema_or_metadata_is_refused_read_only() {
     for mutation in [
         "UPDATE journal_meta SET application='foreign.application';",
         "DROP TABLE operations;",
+        "DELETE FROM journal_meta;",
     ] {
         let (_fixture, paths, owner) = fixture();
         OperationJournal::open(owner.clone())
@@ -516,10 +551,12 @@ fn recognized_but_wrong_schema_or_metadata_is_refused_read_only() {
         database.execute_batch(mutation).unwrap();
         drop(database);
         let before = hashes(&paths);
-        assert!(matches!(
-            OperationJournal::open(owner),
-            Err(JournalError::InvalidStore(_))
-        ));
+        let refused = OperationJournal::open(owner);
+        assert!(
+            matches!(&refused, Err(JournalError::InvalidStore(_))),
+            "{mutation}: {:?}",
+            refused.err()
+        );
         assert_eq!(hashes(&paths), before);
     }
 }
@@ -938,6 +975,66 @@ fn first_commit_torn_before_page_one_is_rolled_back_not_bricked() {
 }
 
 #[test]
+fn unidentified_files_beside_a_rollback_journal_are_refused_before_playback() {
+    // Only a zero header beside the journal of a first commit (an empty original
+    // database) is a torn first commit. Playback rewrites the file before its
+    // identity can be checked, so anything else is refused byte-for-byte.
+    let scratch = tempfile::tempdir().unwrap();
+    let empty = scratch.path().join("reserved.sqlite");
+    fs::write(&empty, b"").unwrap();
+    let foreign = scratch.path().join("foreign.sqlite");
+    Connection::open(&foreign)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA application_id = 123; CREATE TABLE foreign_data (value TEXT);
+             INSERT INTO foreign_data VALUES ('keep');",
+        )
+        .unwrap();
+    let short_foreign = fs::read(&foreign).unwrap()[..99].to_vec();
+    let zero_magic = [vec![0; 16], vec![b'A'; 184]].concat();
+    for (case, journal_of, store) in [
+        ("short foreign header", &empty, Some(short_foreign)),
+        ("zero magic, nonzero header", &empty, Some(zero_magic)),
+        ("zero header, populated journal", &foreign, None),
+    ] {
+        let (_fixture, paths, owner) = fixture();
+        crash_copy_with_hot_journal(journal_of, paths.journal(), "SELECT 1;");
+        match store {
+            Some(bytes) => fs::write(paths.journal(), bytes).unwrap(),
+            None => {
+                use std::io::Write;
+                let mut torn = fs::OpenOptions::new()
+                    .write(true)
+                    .open(paths.journal())
+                    .unwrap();
+                torn.write_all(&[0; 100]).unwrap();
+            }
+        }
+        let before = hashes(&paths);
+        let refused = OperationJournal::open(owner).map(drop);
+        assert!(
+            matches!(refused, Err(JournalError::InvalidStore(_))),
+            "{case}: {refused:?}"
+        );
+        assert_eq!(hashes(&paths), before, "{case}");
+    }
+}
+
+#[test]
+fn float_payloads_read_back_as_they_were_written() {
+    // The canonical readback re-parses stored payload text; a parse one ULP
+    // off would refuse an ordinary float payload as noncanonical.
+    let (_fixture, _paths, owner) = fixture();
+    let journal = OperationJournal::open(owner).unwrap();
+    let mut written = event(1, OperationStatus::Running);
+    written.payload = json!({"ratio": 0.49649365599282835});
+    journal.append(written.clone()).unwrap();
+    let current = journal.operation(OPERATION).unwrap().unwrap();
+    assert_eq!(current.payload, written.payload);
+    journal.close().unwrap();
+}
+
+#[test]
 fn stray_wal_and_shm_sidecars_are_refused_before_sqlite_can_adopt_them() {
     let (_source_fixture, source, source_owner) = fixture();
     OperationJournal::open(source_owner)
@@ -1020,4 +1117,276 @@ fn unvetted_journal_sidecars_cannot_be_played_back_dropped_or_block() {
         opened.as_ref().err()
     );
     drop(fixture_dir);
+}
+
+#[test]
+fn reads_see_one_snapshot_while_another_handle_commits() {
+    // Two handles on one profile: without one read transaction, a commit can
+    // land between the reader's separate SELECTs and read as corruption. Busy
+    // errors under a live writer are finite and transient; corruption is not.
+    let (_fixture, _paths, owner) = fixture();
+    let reader = OperationJournal::open(owner.clone()).unwrap();
+    let writer = OperationJournal::open(owner).unwrap();
+    writer.append(event(1, OperationStatus::Running)).unwrap();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for sequence in 2..=1000 {
+                writer
+                    .append(event(sequence, OperationStatus::Running))
+                    .unwrap();
+            }
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        while !done.load(std::sync::atomic::Ordering::SeqCst) {
+            for result in [
+                reader.operation(OPERATION).map(drop),
+                reader.recovery_page(None).map(drop),
+            ] {
+                match &result {
+                    Ok(()) => {}
+                    Err(JournalError::Sqlite {
+                        source: rusqlite::Error::SqliteFailure(failure, _),
+                        ..
+                    }) if matches!(
+                        failure.code,
+                        rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+                    ) => {}
+                    other => panic!("{other:?}"),
+                }
+            }
+        }
+    });
+    reader.close().unwrap();
+    writer.close().unwrap();
+}
+
+#[test]
+fn an_open_waits_for_a_journal_request_in_flight() {
+    // An open closes descriptors of the store while it inspects it, and
+    // close(2) drops every POSIX lock this process holds on it, SQLite's
+    // included, so it must not run while a handle's request is in flight.
+    let (_fixture, paths, owner) = fixture();
+    let journal = OperationJournal::open(owner.clone()).unwrap();
+    journal.append(event(1, OperationStatus::Running)).unwrap();
+    // Another connection holds the write lock, so the next append stays in its
+    // request until SQLite's busy timeout ends it.
+    let editor = Connection::open(paths.journal()).unwrap();
+    editor.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let (appended, opened) = std::thread::scope(|scope| {
+        let append = scope.spawn(|| {
+            let busy = journal.append(event(2, OperationStatus::Running)).is_err();
+            (Instant::now(), busy)
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        let open = scope.spawn(|| {
+            let ok = OperationJournal::open(owner.clone())
+                .and_then(OperationJournal::close)
+                .is_ok();
+            (Instant::now(), ok)
+        });
+        (append.join().unwrap(), open.join().unwrap())
+    });
+    editor.execute_batch("ROLLBACK").unwrap();
+    assert!(
+        appended.1,
+        "the append did not meet the other connection's lock"
+    );
+    assert!(opened.1, "the open failed");
+    assert!(
+        opened.0 >= appended.0,
+        "an open ran while a request was in flight"
+    );
+    journal.close().unwrap();
+}
+
+#[test]
+fn concurrent_opens_of_one_profile_do_not_fail_a_healthy_store() {
+    for legacy_v1 in [false, true] {
+        for _ in 0..20 {
+            let (_fixture, paths, owner) = fixture();
+            if legacy_v1 {
+                OperationJournal::open(owner.clone())
+                    .unwrap()
+                    .close()
+                    .unwrap();
+                Connection::open(paths.journal())
+                    .unwrap()
+                    .execute_batch(
+                        "DROP INDEX operation_events_session;
+                         UPDATE journal_meta SET schema_version=1; PRAGMA user_version=1;",
+                    )
+                    .unwrap();
+            }
+            let barrier = std::sync::Barrier::new(2);
+            std::thread::scope(|scope| {
+                let opens: Vec<_> = (0..2)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            barrier.wait();
+                            OperationJournal::open(owner.clone()).map(OperationJournal::close)
+                        })
+                    })
+                    .collect();
+                for open in opens {
+                    let result = open.join().unwrap();
+                    assert!(
+                        matches!(result, Ok(Ok(()))),
+                        "legacy_v1={legacy_v1}: {result:?}"
+                    );
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn noncanonical_persisted_time_or_session_text_is_refused_not_cleaned_up() {
+    for mutation in [
+        "UPDATE operation_events SET observed_at='2026-11-12T12:11:12+02:00' WHERE operation_id=?1",
+        "UPDATE operation_events SET session_id=upper(session_id) WHERE operation_id=?1",
+        "UPDATE operations SET observed_at='2026-11-12T12:11:12+02:00' WHERE operation_id=?1",
+        "UPDATE operations SET session_id=upper(session_id) WHERE operation_id=?1",
+    ] {
+        let (_fixture, paths, owner) = fixture();
+        let journal = OperationJournal::open(owner).unwrap();
+        let first = event(1, OperationStatus::Running);
+        journal.append(first.clone()).unwrap();
+        let database = Connection::open(paths.journal()).unwrap();
+        database.execute(mutation, [OPERATION]).unwrap();
+        let before = hashes(&paths);
+        let read = journal.operation(OPERATION);
+        assert!(
+            matches!(read, Err(JournalError::InvalidData(_))),
+            "{mutation}: {read:?}"
+        );
+        let retry = journal.append(first);
+        assert!(
+            matches!(retry, Err(JournalError::InvalidData(_))),
+            "retry: {mutation}: {retry:?}"
+        );
+        let advance = journal.append(event(2, OperationStatus::Succeeded));
+        assert!(
+            matches!(advance, Err(JournalError::InvalidData(_))),
+            "advance: {mutation}: {advance:?}"
+        );
+        assert_eq!(hashes(&paths), before, "never silently repair: {mutation}");
+        journal.close().unwrap();
+    }
+}
+
+#[test]
+fn negative_zero_payload_is_not_a_duplicate_of_zero() {
+    let (_fixture, paths, owner) = fixture();
+    let journal = OperationJournal::open(owner).unwrap();
+    let mut first = event(1, OperationStatus::Running);
+    first.payload = json!({"v": -0.0});
+    journal.append(first.clone()).unwrap();
+    let mut zero = first.clone();
+    zero.payload = json!({"v": 0.0});
+    let retry = journal.append(zero);
+    assert!(
+        matches!(retry, Err(JournalError::Conflict { sequence: 1, .. })),
+        "{retry:?}"
+    );
+    // A projection whose text differs from its event only by the zero's sign.
+    let database = Connection::open(paths.journal()).unwrap();
+    database
+        .execute(
+            "UPDATE operations SET payload='{\"v\":0.0}' WHERE operation_id=?1",
+            [OPERATION],
+        )
+        .unwrap();
+    let read = journal.operation(OPERATION);
+    assert!(
+        matches!(read, Err(JournalError::InvalidStore(_))),
+        "{read:?}"
+    );
+    journal.close().unwrap();
+}
+
+#[test]
+fn full_request_queue_is_refused_without_blocking() {
+    // The writer stalls in its finite busy wait behind an external lock, so
+    // more callers than the 32-request queue holds must see QueueFull at once.
+    let (_fixture, paths, owner) = fixture();
+    let journal = OperationJournal::open(owner).unwrap();
+    let database = Connection::open(paths.journal()).unwrap();
+    database.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+    let barrier = std::sync::Barrier::new(64);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let results: Vec<_> = std::thread::scope(|scope| {
+        for _ in 0..64 {
+            let (sender, barrier, journal) = (sender.clone(), &barrier, &journal);
+            scope.spawn(move || {
+                barrier.wait();
+                let _ = sender.send(journal.append(event(1, OperationStatus::Queued)));
+            });
+        }
+        drop(sender);
+        let mut locked = true;
+        receiver
+            .iter()
+            .inspect(|result| {
+                if locked && matches!(result, Err(JournalError::QueueFull)) {
+                    database.execute_batch("ROLLBACK;").unwrap();
+                    locked = false;
+                }
+            })
+            .collect()
+    });
+    assert!(results
+        .iter()
+        .any(|result| matches!(result, Err(JournalError::QueueFull))));
+    assert!(results.iter().all(|result| matches!(
+        result,
+        Ok(_)
+            | Err(JournalError::QueueFull)
+            | Err(JournalError::Sqlite {
+                stage: "begin event",
+                ..
+            })
+    )));
+    assert_eq!(count(&database, "operation_events"), 1);
+    journal.close().unwrap();
+}
+
+#[test]
+fn structurally_corrupt_store_with_an_intact_header_is_refused_byte_for_byte() {
+    let (_fixture, paths, owner) = fixture();
+    let journal = OperationJournal::open(owner.clone()).unwrap();
+    journal.append(event(1, OperationStatus::Running)).unwrap();
+    journal.close().unwrap();
+    let database = Connection::open(paths.journal()).unwrap();
+    let root: i64 = database
+        .query_row(
+            "SELECT rootpage FROM sqlite_schema WHERE name = 'operation_events'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let page_size: i64 = database
+        .pragma_query_value(None, "page_size", |row| row.get(0))
+        .unwrap();
+    drop(database);
+    {
+        // Overwrite the b-tree page's cell count; the 100-byte header is untouched.
+        use std::io::{Seek, SeekFrom, Write};
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .open(paths.journal())
+            .unwrap();
+        file.seek(SeekFrom::Start(((root - 1) * page_size + 3) as u64))
+            .unwrap();
+        file.write_all(&[0xff, 0xf0]).unwrap();
+    }
+    private_file(paths.journal());
+    let before = hashes(&paths);
+    let refused = OperationJournal::open(owner);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.starts_with("integrity check")),
+        "{:?}",
+        refused.err()
+    );
+    assert_eq!(hashes(&paths), before, "nothing repaired or re-initialized");
 }

@@ -101,6 +101,10 @@ catalog filenames. Missing/invalid registry quality also propagates to workspace
 resolution quality, rather than labeling zero resolved workspaces current. This
 does not fix the separately recorded legacy registry Unicode expansion defect.
 
+Note (2026-12-10): that defect is now fixed. `expand_env_with` copies UTF-8
+slices, pinned by `expand_env_with_keeps_non_ascii_literals_intact` in
+`tools/vfa-tui/src/federation/registry.rs`.
+
 Context7 MCP was used to verify the one-global-subscriber contract against
 [the primary tracing documentation](https://docs.rs/tracing/latest/tracing/subscriber/fn.set_global_default.html).
 The process probe reserves its subscriber only after both successful and invalid
@@ -149,6 +153,18 @@ completion neither waives new failures nor establishes release readiness.
 | AST graph maintenance | PASS AST only | `graphify update .` succeeds; HTML visualization exceeds the existing size limit, not native/visual acceptance evidence; generated files stay uncommitted |
 | Desktop/native/full scan evidence | UNVERIFIED | No real Desktop lock graph, GPUI/runtime/native host or complete scan-read integration exists in this task; one existing ignored doctest remains ignored |
 | Git delivery | UNVERIFIED pending delivery | Subsequently authorized by the user; pre-delivery HEAD is `58cca6f28c6aaa40168ea3c4c01b09565c63aa45`; actual commit and remote SHA are reported after execution |
+
+Note (2026-12-10): rebaseline (merge d963bacb). The report goldens were rebased
+onto master's PR #194 (682edec4, d29bb22a): fail-closed summary and coverage
+exit codes went from 0 to 2, and migration 005 raised the index schema version
+from 4 to 5 by adding the audit `hash_version` column. The rows above record the
+earlier state. Task 1.1 holds the details.
+
+Note (2026-12-10): R11.5 (delegation to authoritative scripts) is N/A for this
+unit. The report service holds no script logic, and `observe_gates` only
+reads gate sources. The `[vfa-tui]` diagnostics keep their relative order, but
+the CLI wrapper prints them after report generation, so scanner `warn!` events
+precede them on stderr. That interleaving is not pinned by a test.
 
 ### Reproducing the executed graders
 

@@ -2,6 +2,9 @@
 name: verify
 description: "Runtime-verification recipe for this repo: drive the vfa-tui headless CLI, the exporter CLI and the vfa_tui public library API against the change and against a pre-change build, then report. Use when asked to verify a change works at its surface (not to rerun tests)."
 allowed-tools: ["Bash", "Read", "Write"]
+metadata:
+  author: "github: VincentChuWaiChow"
+  version: "1.0.0"
 ---
 
 # Verify (project recipe)
@@ -19,6 +22,8 @@ git worktree add --detach "$S/old" <pre-change-sha>
 git worktree add --detach "$S/new" HEAD        # exporter probes mutate files; never the checkout
 CARGO_TARGET_DIR="$S/ptarget" cargo build --manifest-path "$S/old/tools/vfa-tui/Cargo.toml" --bin vfa-tui
 cp "$S/ptarget/debug/vfa-tui" "$S/vfa-tui-old"
+CARGO_TARGET_DIR="$S/ptarget" cargo build --manifest-path "$S/new/tools/vfa-tui/Cargo.toml" --bin vfa-tui
+cp "$S/ptarget/debug/vfa-tui" "$S/vfa-tui-new"
 ```
 
 Remove the worktrees (`git worktree remove`) when finished.
@@ -26,8 +31,8 @@ Remove the worktrees (`git worktree remove`) when finished.
 ## vfa-tui headless CLI (catalog loader, reports, exit codes)
 
 ```bash
-mkdir -p "$S/ws" && cp -r catalog package.json "$S/ws/" && : > "$S/registry.toml"
-HOME="$S/home" timeout -s KILL 10 tools/vfa-tui/target/debug/vfa-tui --workspace "$S/ws" \
+mkdir -p "$S/ws" && cp -r "$S/new/catalog" "$S/new/package.json" "$S/ws/" && : > "$S/registry.toml"
+HOME="$S/home" timeout -s KILL 10 "$S/vfa-tui-new" --workspace "$S/ws" \
   --registry "$S/registry.toml" --index-path "$S/i.db" --allow-empty-policy --report summary --format json
 ```
 
@@ -46,8 +51,6 @@ HOME="$S/home" timeout -s KILL 10 tools/vfa-tui/target/debug/vfa-tui --workspace
   reading a planted FIFO hangs the driver.
 - Old/new parity: compare `--plan-json` content fields (`files[].source.sha256`, `final.{sha256,size,mode}`,
   `destination.path`, `action`). Inode and mtime identities differ between worktrees.
-- `--all --plan-json` exceeds the 8 MiB plan cap for claude-code (with skills) and codex. Use
-  `--no-skills`, or kiro/cursor.
 
 ## Library surface (OperationJournal, clock)
 

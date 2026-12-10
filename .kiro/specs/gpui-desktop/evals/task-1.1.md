@@ -73,6 +73,13 @@ on a developer's machine path, global environment mutation or real database.
 | Final scope/lint | PASS | Approved bytes and production/manifest/lock/catalog unchanged; local links/JSON/lazy index verified; spelling passes and Markdown lint reports zero issues |
 | Native macOS/Windows or GPUI | UNVERIFIED | Not run or claimed by this Linux fixture-only task |
 
+Note (2026-12-10): rebaseline (merge d963bacb). `reports/golden.json` was
+rebased onto master's PR #194 (682edec4, d29bb22a). Under its fail-closed
+contract the summary and coverage `exit_code` fields went from 0 to 2. Its
+migration 005 raised the index `schema_version` from "4" to "5" and added the
+`hash_version` column to the audit table. The rows above record what was true
+when they were written, before that merge.
+
 ### Known limits, not concealed fixes
 
 - The clean control extracts only tracked `HEAD` Rust/package/catalog inputs into
@@ -91,6 +98,12 @@ on a developer's machine path, global environment mutation or real database.
 - The schema review found column names alone insufficient. The repaired oracle
   checks types/nullability/defaults/primary-key positions and exact audit triggers;
   real UPDATE/DELETE rejection and dropped-trigger mutants exercise enforcement.
+
+Note (2026-12-10): the legacy registry expansion defect above is fixed.
+`expand_env_with` now copies literal runs as UTF-8 slices, so `β` stays `β`.
+The regression test is `expand_env_with_keeps_non_ascii_literals_intact` in
+`tools/vfa-tui/src/federation/registry.rs`. The ASCII-only fixture above is
+kept as recorded.
 
 ### Review and route
 
