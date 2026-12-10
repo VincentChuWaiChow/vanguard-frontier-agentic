@@ -280,6 +280,7 @@ fn a_narrow_umask_still_creates_a_usable_private_profile() {
     assert_eq!(mode(root.parent().unwrap()), 0o700);
     assert_eq!(mode(&root), 0o700);
     assert_eq!(mode(&root.join(".owner.lock")), 0o600);
+    assert_eq!(mode(&root.join("operations.sqlite")), 0o600);
 }
 
 #[test]
@@ -527,7 +528,11 @@ fn ownership_child() {
             // SAFETY: umask has no preconditions; this child only runs this mode.
             unsafe { libc::umask(0o277) };
             let paths = ProfilePaths::resolve(Some(&root)).unwrap();
-            drop(ProfileOwner::acquire(paths).unwrap());
+            let owner = std::sync::Arc::new(ProfileOwner::acquire(paths).unwrap());
+            vfa_tui::persistence::operations::OperationJournal::open(owner)
+                .unwrap()
+                .close()
+                .unwrap();
         }
         other => panic!("unknown child mode: {other}"),
     }

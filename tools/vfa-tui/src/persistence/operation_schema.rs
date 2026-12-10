@@ -88,7 +88,11 @@ pub(crate) fn open(path: &Path) -> Result<Connection, JournalError> {
         options.read(true).write(true).create_new(true);
         #[cfg(unix)]
         options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
-        drop(options.open(path)?);
+        let reserved = options.open(path)?;
+        // The umask can narrow the mode of the file this call just created.
+        #[cfg(unix)]
+        reserved.set_permissions(fs::Permissions::from_mode(0o600))?;
+        drop(reserved);
     }
     let mut connection = Connection::open_with_flags(
         path,
