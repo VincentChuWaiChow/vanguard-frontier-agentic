@@ -183,7 +183,11 @@ Note (2026-12-10): corrections to the records above.
   `creation_that_fails_mid_commit_leaves_the_journal_path_absent` re-runs itself
   as a child process limited to 512-byte files (RLIMIT_FSIZE, SIGXFSZ ignored),
   so the new store's first commit fails. It fails when the store is built at
-  the journal path instead of under the staging name. The generic SQL and
+  the journal path instead of under the staging name: on `42c3bcd3`, which
+  builds it there, the failed creation leaves `operations.sqlite` behind. On
+  `42c3bcd3` the file's 36 tests give 30 passed and 6 failed (zero-length,
+  truncated, interrupted creation, failed creation, torn first commit and
+  rollback journal without its store). The generic SQL and
   COMMIT failure tests
   (`real_projection_sql_failure_rolls_back_the_inserted_event`,
   `actual_deferred_constraint_commit_failure_rolls_back_both_rows`) cover the

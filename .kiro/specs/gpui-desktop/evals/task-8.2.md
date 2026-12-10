@@ -127,8 +127,8 @@ its hash.
 | Unmaintained and unsound scope | Disclosed; heapless fixed | Scratch policy with `unmaintained = "all"`: Desktop exits 1 with the eight advisories above; the TUI exits 0. With `unsound = "all"`: Desktop exits 1 with the nine heapless advisories at the intermediate lock `edddef41` and 0 at `ec550290`; the TUI exits 1 on RUSTSEC-2026-0486 (on `develop` already) |
 | Bootstrap provenance | PASS | `check_bootstrap.py --toolchain 1.99.1 --self-test`: 18 mutants reject; the actual compiler, cached archives and normal feature graph match the provenance |
 | cargo-deny, both graphs | PASS (local 0.22.3) | Same argument order as the action: `advisories ok, bans ok, licenses ok, sources ok` for Desktop and for the TUI; only `multiple-versions = "warn"` duplicates are printed |
-| Toolchain inside the cargo-deny action | NOT RUN (source reading only) | The action's `entrypoint.sh` at the pinned SHA runs `rustup show \|\| rustup toolchain install` in the manifest's directory, and cargo-deny 0.22.2 (krates 0.22.1) runs `cargo metadata` with that directory as its working directory, so the source says the pinned toolchain is used, not the image's Rust 1.85. Unverified until the first CI run |
-| The job in GitHub Actions | UNVERIFIED | Not yet run in CI: header-package sufficiency on a fresh runner, the action's toolchain install and the cache are unproven until the first run |
+| Toolchain inside the cargo-deny action | PASS (first CI run) | Source: the action's `entrypoint.sh` at the pinned SHA runs `rustup show \|\| rustup toolchain install` in the manifest's directory, and cargo-deny 0.22.2 (krates 0.22.1) runs `cargo metadata` with that directory as its working directory. Run: at `49671f8a` (Actions run 48635213485, job 149469595348) rustup in the action's `rust:1.85.0-alpine3.20` image reported the override toolchain not installed, then installed `1.99.1-x86_64-unknown-linux-musl`, active because "overridden by '/github/workspace/tools/vfa-desktop/rust-toolchain.toml'" |
+| The job in GitHub Actions | PASS (first run, Linux x64 only) | Same run: every step succeeded and none was skipped. Header packages installed on a fresh `ubuntu-latest` runner; fmt, both clippy steps and the tests used 1.99.1 (`x86_64-unknown-linux-gnu`); tests: 20 passed (bridge 4, engine_contracts 10, process_contracts 4, startup 1, ui 1); cargo-deny 0.22.2, the action's pinned release: `advisories ok, bans ok, licenses ok, sources ok`, with 63 `warning[duplicate]` and no error. The cache was empty (`No cache found.`) and was saved; a run that restores it is not yet observed |
 | Native jobs, other targets, supply-chain acceptance | UNVERIFIED | No macOS, Windows, X11 or Wayland job; compile-only and headless-only evidence for Linux x64 (R12.5) |
 
 An independent refuter of this continuation found the `native_smoke` gap and the
@@ -141,4 +141,5 @@ refuter found the cargo-deny action's toolchain row marked PASS from source
 reading alone, now NOT RUN, and wording errors in the version and lock history,
 all corrected.
 
-Status: compile gate prepared and locally verified; full task 8.2 unchecked.
+Status: compile gate prepared, verified locally and by its first CI run (Linux x64
+only); full task 8.2 unchecked.
