@@ -1,0 +1,3 @@
+# skill-content-regression run history
+# date | base | head | result | negative probes
+2026-12-10 | c8c6f97da667 | b4787c927f13 | pass^1 315/315, pass^3 identical | E2 E3 E4 E5 E7 each caught a planted regression
