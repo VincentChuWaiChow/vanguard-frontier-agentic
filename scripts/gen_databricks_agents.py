@@ -467,7 +467,9 @@ STANDARD_REFS = ("official-sources.md", "workflow-and-output.md", "safety-checkl
 STANDARD_REF_LOAD = {
     "official-sources.md": "when citing or checking a source",
     "workflow-and-output.md": "when drafting the answer",
-    "safety-checklist.md": "before acting on any finding",
+    # The safety checklist gates every step, so it loads always; a load tied to "any
+    # finding" never fires on a review that finds nothing. The others load on demand.
+    "safety-checklist.md": "always, before any workflow step runs",
 }
 
 

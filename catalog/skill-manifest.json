@@ -8389,12 +8389,12 @@
     {
       "id": "databricks-ai-bi-genie",
       "path": "skills/databricks/databricks-ai-bi-genie",
-      "aggregate_sha256": "434d09127b44e6d62b0f8ccbb1d7b02fda848bfffed2ce2a0464553319dac5c6",
+      "aggregate_sha256": "b931c7b258078df7f63f7cff4d5b400edf1be4a8cc1a91114927005a26a00962",
       "files": [
         {
           "path": "skills/databricks/databricks-ai-bi-genie/SKILL.md",
-          "sha256": "b32671c5f42a111a6784f64f059b344589b30fd7cc5cbb5b190f7b2233d5ccf9",
-          "bytes": 6314
+          "sha256": "b69fa7ff2c90be02a5ec4f02984b862b9b98bfc3fa4ec7b5a5d49c287437371c",
+          "bytes": 6323
         },
         {
           "path": "skills/databricks/databricks-ai-bi-genie/metadata.json",
@@ -8441,12 +8441,12 @@
     {
       "id": "databricks-data-protection-privacy",
       "path": "skills/databricks/databricks-data-protection-privacy",
-      "aggregate_sha256": "4e2a2660d44e14443a9ea6f1d0b880dc8e84115b4455acd4349e3ac54d2726de",
+      "aggregate_sha256": "ffa042bdd9b579c702c5a3e71d7e0406f552df208e06e01ceedc141349a9299a",
       "files": [
         {
           "path": "skills/databricks/databricks-data-protection-privacy/SKILL.md",
-          "sha256": "6c01e6e91a0bb335d0b63c506ffa44c47c55cbf6bff655af6d97bcc861cce78e",
-          "bytes": 6447
+          "sha256": "c95f05160766da5f106b43e309ded0261570a1f1703f324cb019da52972518f6",
+          "bytes": 6456
         },
         {
           "path": "skills/databricks/databricks-data-protection-privacy/metadata.json",
@@ -8493,12 +8493,12 @@
     {
       "id": "databricks-data-quality-observability",
       "path": "skills/databricks/databricks-data-quality-observability",
-      "aggregate_sha256": "5b7f6262f62b01c9fcd88a52a4a306bb186023cd8c701c517c5fca8e84953f37",
+      "aggregate_sha256": "0391d018cc9eb6d7b89914b47c7907b49deefae17c4f935f9527c6e1885fb87f",
       "files": [
         {
           "path": "skills/databricks/databricks-data-quality-observability/SKILL.md",
-          "sha256": "66c491f8a41f1371b8c86f912b56ad8d0c8daab379be7e109e7f1aec35a770b9",
-          "bytes": 6339
+          "sha256": "986b69fe40aa3f53be029a7255177f617d513e896ccadf3108d9ccb20b03ae21",
+          "bytes": 6348
         },
         {
           "path": "skills/databricks/databricks-data-quality-observability/metadata.json",
@@ -8545,12 +8545,12 @@
     {
       "id": "databricks-developer-platform",
       "path": "skills/databricks/databricks-developer-platform",
-      "aggregate_sha256": "386acfbec091a62beb9564db8952f4c59a305d5960f3952f93b5ea9770d32bca",
+      "aggregate_sha256": "e1060ee1448e679ad9dd5e9fcc0680bcddf3a4bfefa9277cc78a9da0fb31889f",
       "files": [
         {
           "path": "skills/databricks/databricks-developer-platform/SKILL.md",
-          "sha256": "11c6a650e03ec24151f4dbdff16ea719d1a8ad3018c8a92d6abd35e010dbcc8c",
-          "bytes": 6686
+          "sha256": "e49c5300dd0b33c111ec2c5fae086ad07491b3ad605270366ce7d69e1342a387",
+          "bytes": 6695
         },
         {
           "path": "skills/databricks/databricks-developer-platform/metadata.json",
@@ -8597,12 +8597,12 @@
     {
       "id": "databricks-finops-cost",
       "path": "skills/databricks/databricks-finops-cost",
-      "aggregate_sha256": "8b427eee33aa0fe7d9cf4ebdc7f921413a15771170aaf617bc5647274eaae6d1",
+      "aggregate_sha256": "d0747a5af4097721fb81d215ebfe12696f088c6922c5a69ced729e6cf31fd571",
       "files": [
         {
           "path": "skills/databricks/databricks-finops-cost/SKILL.md",
-          "sha256": "73765e353344040e94086bdf8ad3a2ebd8c764a07278220cd95d806c4916da1e",
-          "bytes": 6372
+          "sha256": "a11cc40777abcc3152234d429dea1ec4b28686e1868c45d0a2a58ad629b4b416",
+          "bytes": 6381
         },
         {
           "path": "skills/databricks/databricks-finops-cost/metadata.json",
@@ -8649,12 +8649,12 @@
     {
       "id": "databricks-genai-agent-engineering",
       "path": "skills/databricks/databricks-genai-agent-engineering",
-      "aggregate_sha256": "0aaf91aaa1f6cf88e113d2e6f2f3f8d2cc24023a62a585598ffc2763ff660864",
+      "aggregate_sha256": "3dddcc8c42a2789ef2aa05e4bf1437be21ad5136f7b30017faccbf030ccdb075",
       "files": [
         {
           "path": "skills/databricks/databricks-genai-agent-engineering/SKILL.md",
-          "sha256": "e4fb01701969c3668e5a28a854cac2fa06ec3b4b7090214f48ddd399e827a4f6",
-          "bytes": 6171
+          "sha256": "f2cad4964bed45a5775b34ab3c52878ef747d21209acb6bb6a89ef201364ddc5",
+          "bytes": 6180
         },
         {
           "path": "skills/databricks/databricks-genai-agent-engineering/metadata.json",
@@ -8701,12 +8701,12 @@
     {
       "id": "databricks-genai-evaluation-observability",
       "path": "skills/databricks/databricks-genai-evaluation-observability",
-      "aggregate_sha256": "5e27973fd8493dc31f1e87c54ada89deef386cb3d274d59a86c4009223de4db1",
+      "aggregate_sha256": "2e8613552d6c5e98070f13865a69b80460c7b9eabbbdf136741c952f58d8c0d7",
       "files": [
         {
           "path": "skills/databricks/databricks-genai-evaluation-observability/SKILL.md",
-          "sha256": "d372e6a510d9a86d7ce6d246e79df4ce7b931e8eb80e3d018895a1a75df29271",
-          "bytes": 6302
+          "sha256": "6f9cdbfa699eb8257fbbdf2f1e8fb98455ea0979d0978c5223818a51ec47df48",
+          "bytes": 6311
         },
         {
           "path": "skills/databricks/databricks-genai-evaluation-observability/metadata.json",
@@ -8753,12 +8753,12 @@
     {
       "id": "databricks-identity-network-security",
       "path": "skills/databricks/databricks-identity-network-security",
-      "aggregate_sha256": "517ced41f1011ff2669fbcdc8988d399043683516e409c10fad8825fd1289ba7",
+      "aggregate_sha256": "12f1c05c25be8f44dc9c4414516e46daee0ba9b957e397a3743ba219f3e9c9b0",
       "files": [
         {
           "path": "skills/databricks/databricks-identity-network-security/SKILL.md",
-          "sha256": "6a5f67d7e7d227fb6d4f30d1dd0881424c944f474c2f8efdce668c1809ebc231",
-          "bytes": 6172
+          "sha256": "a8bacecaf46a75dea0e4b8c5858358bbc44edd91a528177847ffa192cb68165c",
+          "bytes": 6181
         },
         {
           "path": "skills/databricks/databricks-identity-network-security/metadata.json",
@@ -8805,12 +8805,12 @@
     {
       "id": "databricks-lakeflow-pipeline-engineering",
       "path": "skills/databricks/databricks-lakeflow-pipeline-engineering",
-      "aggregate_sha256": "9622a563e03a567e3090b9d0d2c718bbf3152e5bdf915a003bca706537079d86",
+      "aggregate_sha256": "4e30ba46998c9040fd427aeadcef7305a60e95a7ff2d7f2cf15a02560b14080e",
       "files": [
         {
           "path": "skills/databricks/databricks-lakeflow-pipeline-engineering/SKILL.md",
-          "sha256": "c3e7cb50b11eaec27fdc5a948744cb76610cee2c819c10f658e848b28fc6b8e8",
-          "bytes": 6228
+          "sha256": "e811c2b3e30dea8ae2535510093796ca8dc82cd11b07d24fca84ee8aed74676b",
+          "bytes": 6237
         },
         {
           "path": "skills/databricks/databricks-lakeflow-pipeline-engineering/metadata.json",
@@ -8916,12 +8916,12 @@
     {
       "id": "databricks-maestro",
       "path": "skills/databricks/databricks-maestro",
-      "aggregate_sha256": "0723f27def06a76a53df62fdf307795bffa719db9980965e527a4d77f54e686a",
+      "aggregate_sha256": "e57db6c72888b26cf6cd2509289c7d9270c25ee31eaa0405b23731da6c00eb79",
       "files": [
         {
           "path": "skills/databricks/databricks-maestro/SKILL.md",
-          "sha256": "fc81bd135ddb1f677558fe8fea063fc78bab93d01e1aeb5337a2731528be6101",
-          "bytes": 6722
+          "sha256": "bf6ba20ac62173bf9f08cc7970af13ee81358f0102012367529e8819abf1926e",
+          "bytes": 6731
         },
         {
           "path": "skills/databricks/databricks-maestro/metadata.json",
@@ -8963,12 +8963,12 @@
     {
       "id": "databricks-mlops",
       "path": "skills/databricks/databricks-mlops",
-      "aggregate_sha256": "0286a295d17cb1ea8af61d82b691004ae80336beb1c581d21a80947148664323",
+      "aggregate_sha256": "a280ad0416af7f654891c4a5137a419e6992733e903c86cbff728aeb015b5335",
       "files": [
         {
           "path": "skills/databricks/databricks-mlops/SKILL.md",
-          "sha256": "04ad521d036a8dabfc49284728420bf2230cc5120d74786b800ec80d2034fd11",
-          "bytes": 5974
+          "sha256": "2c88a0cad5a2c90b79495d6431fdbc1045cded53dbb2802db0bfb7cd342b1165",
+          "bytes": 5983
         },
         {
           "path": "skills/databricks/databricks-mlops/metadata.json",
@@ -9015,12 +9015,12 @@
     {
       "id": "databricks-platform-architecture",
       "path": "skills/databricks/databricks-platform-architecture",
-      "aggregate_sha256": "01fef9c4d79733269bbc04c9dfb24bbea74263f9510496a6d04e5417346b76ea",
+      "aggregate_sha256": "f82b4fcbcac1a14060b5f7691ee38e16c7cbe5d4aefdafc6169fdfdee6e3af0c",
       "files": [
         {
           "path": "skills/databricks/databricks-platform-architecture/SKILL.md",
-          "sha256": "706b2d986ffb89cdfebd6db6183737b57fa879a28abc2f1faac5c056c2d2428b",
-          "bytes": 5783
+          "sha256": "eb4247a0f6cd247618225bac7c642b7b9b628b685bc0c4615827c6a5b39342ab",
+          "bytes": 5792
         },
         {
           "path": "skills/databricks/databricks-platform-architecture/metadata.json",
@@ -9067,12 +9067,12 @@
     {
       "id": "databricks-platform-reliability",
       "path": "skills/databricks/databricks-platform-reliability",
-      "aggregate_sha256": "4fca6293f285c52f08b35308da2d02bacf2f1527ddd21795b41611559b1c6ee0",
+      "aggregate_sha256": "3f4de2e58fb480ef0126b6b93c62ecd245cd80c83178ce3046b8d2789c651cf0",
       "files": [
         {
           "path": "skills/databricks/databricks-platform-reliability/SKILL.md",
-          "sha256": "c3341e09f3d8c02a8d037b73976f5739e92b660fa9c11d3ee596db684f96aaaf",
-          "bytes": 6562
+          "sha256": "b2f54ba609a79340c35af85c220acc294495c6bb3e3222899a87650f8f236f81",
+          "bytes": 6571
         },
         {
           "path": "skills/databricks/databricks-platform-reliability/metadata.json",
@@ -9119,12 +9119,12 @@
     {
       "id": "databricks-sql-performance",
       "path": "skills/databricks/databricks-sql-performance",
-      "aggregate_sha256": "cbfa2627a8504e4de4702797ee0cbf0a214ea4a56a89b1a004d4d6a67b464b61",
+      "aggregate_sha256": "2ef9e4ed8c923ce41be697f9b04046be8d1f6a7929f39e33e6bfefa1670bdbbe",
       "files": [
         {
           "path": "skills/databricks/databricks-sql-performance/SKILL.md",
-          "sha256": "40a7c76b1766565d290279688584fab10917d7a6cd9e4e084656f29df4a68d2c",
-          "bytes": 5854
+          "sha256": "343c64a0a91c62c38edbefe7da0d8eb907f4af3ab213da09dd9bae571c6d789e",
+          "bytes": 5863
         },
         {
           "path": "skills/databricks/databricks-sql-performance/metadata.json",
@@ -9171,12 +9171,12 @@
     {
       "id": "databricks-streaming-reliability",
       "path": "skills/databricks/databricks-streaming-reliability",
-      "aggregate_sha256": "6b5704ceeb01008446460faee5dcb808f66e07ed0388bfdb7286a95a116d115c",
+      "aggregate_sha256": "ed27b5d91d1fcdb789c54c879f06cab9198baafe749e6bd46e6a2cd5d43d463e",
       "files": [
         {
           "path": "skills/databricks/databricks-streaming-reliability/SKILL.md",
-          "sha256": "e80f3365f63a676740edacecf33fabb4f46d94761d2b466551ed0ef3b3fe468b",
-          "bytes": 6162
+          "sha256": "c623a3dfa80c71843133f7b20fc6d61c56e8ef3b45cc7b73eaf4b3e9311c2f06",
+          "bytes": 6171
         },
         {
           "path": "skills/databricks/databricks-streaming-reliability/metadata.json",
@@ -9223,12 +9223,12 @@
     {
       "id": "databricks-unity-catalog-governance",
       "path": "skills/databricks/databricks-unity-catalog-governance",
-      "aggregate_sha256": "b9c3f3cef8d2e335fa58fe5bbae8b4388ccbaa444177a5bcdcbbe20fb5b11e85",
+      "aggregate_sha256": "3640b43c4f63627a9bf59e8ed11beb0b0f89b9ec467c79d27473cb3fb7babab9",
       "files": [
         {
           "path": "skills/databricks/databricks-unity-catalog-governance/SKILL.md",
-          "sha256": "8f759d8759277cc779e396100a3d85d95695c3587072330fbb3c6d5944c30b18",
-          "bytes": 5897
+          "sha256": "e79a3294c8f6c6f4a3cfb1ab937bebda9845aea29989ecc40e083254788eb7df",
+          "bytes": 5906
         },
         {
           "path": "skills/databricks/databricks-unity-catalog-governance/metadata.json",
@@ -9307,12 +9307,12 @@
     {
       "id": "databricks-value-realization",
       "path": "skills/databricks/databricks-value-realization",
-      "aggregate_sha256": "c24b41dd5fcbd6b80c27626a791e0aea677950b0d32f1e9a805c08c0779ac931",
+      "aggregate_sha256": "bea4366f16c86ea21c873bea8ce97e0dee07b2ef6cf585dd8cab05f7cd2488ae",
       "files": [
         {
           "path": "skills/databricks/databricks-value-realization/SKILL.md",
-          "sha256": "85fdc33580e72dcf319eff67731fd7dfe1cce5ef21bdacb6db2a6efa2cd53231",
-          "bytes": 6538
+          "sha256": "930202bb6718b0d85a9adcb39e1a7699b76f5572399cf7d8ff5aa949c35a32c2",
+          "bytes": 6547
         },
         {
           "path": "skills/databricks/databricks-value-realization/metadata.json",

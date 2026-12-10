@@ -63,4 +63,4 @@ Progressive disclosure — load only the one the task needs:
 - [Workflow And Output](references/workflow-and-output.md)
 - [Safety Checklist](references/safety-checklist.md)
 
-Load a topic reference when the task touches its subject, Official Sources when citing or checking a source, Workflow And Output when drafting the answer, and Safety Checklist before acting on any finding.
+Load a topic reference when the task touches its subject, Official Sources when citing or checking a source, Workflow And Output when drafting the answer, and Safety Checklist always, before any workflow step runs.

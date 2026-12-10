@@ -398,6 +398,28 @@ HARD_STOP_RULES = [
 ]
 
 
+def declared_refs(s: dict) -> list[dict]:
+    """The skill's data-declared references, failing closed on a generator-owned name.
+
+    build() writes the declared references and then CONTRACT_FILE into the same
+    directory, so a declared operating-contract.md would be silently overwritten
+    (and listed twice in the SKILL.md index). Exit instead, like the Databricks and
+    Snowflake generators, before any file of the skill is written.
+    """
+    refs = s.get("references") or []
+    for r in refs:
+        f = r.get("file")
+        # A bare file name only: a path such as ./operating-contract.md or ../SKILL.md
+        # would reach the same file, or leave references/, while dodging the name check.
+        if not isinstance(f, str) or not f or f != f.strip() or os.path.basename(f) != f \
+                or f in (".", ".."):
+            sys.exit(f"ERROR {s['id']}: reference file {f!r} must be a bare file name.")
+        # casefold: on a case-insensitive filesystem Operating-Contract.md is the same file.
+        if f.casefold() == CONTRACT_FILE.casefold():
+            sys.exit(f"ERROR {s['id']}: data declares generator-owned reference {CONTRACT_FILE}.")
+    return refs
+
+
 def skill_md(a: dict) -> str:
     """SKILL.md: routing, safety and navigation only (HR-SIZE / HR-SAFE).
 
@@ -407,7 +429,7 @@ def skill_md(a: dict) -> str:
     verbatim to references/operating-contract.md.
     """
     s = a["companion_skill"]
-    refs = s.get("references", [])
+    refs = declared_refs(s)
     ref_lines = "\n".join(
         [f"- [{CONTRACT_FILE}](references/{CONTRACT_FILE}) — Load when: planning the review "
          "steps, ranking evidence, or confirming the T0 contract."]
@@ -552,10 +574,11 @@ def build() -> None:
         # companion skill
         s = a.get("companion_skill")
         if s:
+            refs = declared_refs(s)  # fail closed before any file of this skill is written
             sdir = os.path.join(ROOT, "skills", "netsuite", s["id"])
             write(os.path.join(sdir, "SKILL.md"), skill_md(a))
             write(os.path.join(sdir, "metadata.json"), skill_metadata(a))
-            for r in s.get("references", []):
+            for r in refs:
                 write(os.path.join(sdir, "references", r["file"]), reference_file(a, r))
             write(os.path.join(sdir, "references", CONTRACT_FILE), operating_contract_md(a))
     print("\nNetSuite agents + skills generated.")

@@ -38,6 +38,7 @@ Notes:
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -929,6 +930,66 @@ GUARD_SAFETY_DIGEST = [
     ),
 ]
 
+# HR-SAFE: the digest is a hand-written paraphrase, so nothing else ties it to
+# FIXED_GUARD_RULES — a rule added there or tightened would reach guard-contract.md but
+# silently never reach SKILL.md. Each pair is (the rule's exact opening words, phrases that
+# carry its prohibition or obligation and must appear in the digest, case-insensitive).
+# check_guard_digest_coverage fails the build on a new rule, a reworded opener, or a
+# deleted digest clause.
+GUARD_DIGEST_COVERAGE = (
+    ("NEVER auto-dispatched", ("never auto-dispatched", "written human approval")),
+    ("Exactly one mutation per invocation",
+     ("exactly one mutation per invocation", "never batched")),
+    ("Capture prior state", ("capture prior state", "none captured means refuse")),
+    ("Preflight is deterministic",
+     ("deterministic preflight", "dry run", "idempotency key")),
+    ("Produce a signed attestation", ("signed attestation", "negative check")),
+    ("Never request, accept, echo, or store a credential value",
+     ("never request, accept, echo, or store a credential value", "names only",
+      "never a password on a non-human identity")),
+    ("Run as a narrowly scoped custom role",
+     ("narrowly scoped custom role", "forbidden without exception")),
+    ("If rollback is impossible",
+     ("impossible, limited, or time-boxed rollback", "before approval is requested",
+      "additional named sign-off")),
+)
+
+
+# Phrase checks cannot see a guard rule tightened in its body. This fingerprint of the
+# whole FIXED_GUARD_RULES text makes any change to it fail the build until someone re-reads
+# GUARD_SAFETY_DIGEST and GUARD_DIGEST_COVERAGE against the new text and updates the value
+# (sha256 of the rules joined by "\n"). Residual risk: an edit to the digest itself that
+# keeps every key phrase but moves or negates a clause passes; it is a visible SKILL.md diff.
+GUARD_RULES_SHA256 = "a6911f000f91120c5fcca7f86ac831d789630b42b5502930c14b9d3ac5ee7ef8"
+
+
+def check_guard_digest_coverage() -> None:
+    """Fail closed unless every FIXED_GUARD_RULES entry has exactly one coverage opener and
+    every key phrase of it appears in GUARD_SAFETY_DIGEST (HR-SAFE)."""
+    label = "GUARD_SAFETY_DIGEST"
+    digest = " ".join(GUARD_SAFETY_DIGEST).lower()
+    covered = set()
+    for opener, phrases in GUARD_DIGEST_COVERAGE:
+        hits = [r for r in FIXED_GUARD_RULES if r.startswith(opener)]
+        if len(hits) != 1:
+            sys.exit(f"ERROR {label}: coverage opener {opener!r} must match exactly one "
+                     f"FIXED_GUARD_RULES entry, found {len(hits)}.")
+        covered.add(hits[0])
+        for phrase in phrases:
+            if phrase.lower() not in digest:
+                sys.exit(f"ERROR {label}: guard rule {opener!r} is not covered — key "
+                         f"phrase {phrase!r} is missing from the digest.")
+    for rule in FIXED_GUARD_RULES:
+        if rule not in covered:
+            sys.exit(f"ERROR {label}: FIXED_GUARD_RULES entry {rule[:60]!r}... has no "
+                     f"GUARD_DIGEST_COVERAGE entry, so SKILL.md would omit it.")
+    got = hashlib.sha256("\n".join(FIXED_GUARD_RULES).encode("utf-8")).hexdigest()
+    if got != GUARD_RULES_SHA256:
+        sys.exit(f"ERROR {label}: FIXED_GUARD_RULES text changed (sha256 {got}). Re-check "
+                 "GUARD_SAFETY_DIGEST and GUARD_DIGEST_COVERAGE against it, then update "
+                 "GUARD_RULES_SHA256.")
+
+
 EVIDENCE_TABLE = (
     "Every material claim carries one label. The labels are ordered by strength and are "
     "not interchangeable:\n\n"
@@ -1302,6 +1363,7 @@ def maestro_readme(a: dict, agents: list[dict]) -> str:
 
 
 def build() -> None:
+    check_guard_digest_coverage()  # static data; fail before any file is written
     agents = load_agents()
     if not agents:
         print("No agent data files in scripts/snowflake_data/agents/. Nothing to do.")

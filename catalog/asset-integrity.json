@@ -37489,7 +37489,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "ba1fd1feeb6df40ab579b1f966ebcf328a917757595b6f58336f6eb068d48202",
+      "aggregate_sha256": "383dffca7e8bf4badd5e22a6e57972243effe988e519e7788f8f4c11343c31cf",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37548,7 +37548,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "ca1ab5f4b529e089d476d19f059aba1cda4104ef9557a0900aa107d041bea9f2",
+          "sha256": "2e081d8097fba2bcffbe0cb43056ad79f804116139bc7364d21186868aef796d",
           "bytes": 1436934
         },
         {
@@ -37565,7 +37565,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "5e820abc32c2db3429f9d012a4b201d366f9fcd153ac2af94f59279df4fa0420",
+      "aggregate_sha256": "7053060f7357c73526df336fe4cf0442ac5ec15e8cf9438e2d73e6151297c9db",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37714,8 +37714,8 @@
         },
         {
           "path": "scripts/gen_databricks_agents.py",
-          "sha256": "612e7235d3a8639c6545a5adf1fc5980973a9abeb091782dfe482dcf72022eb9",
-          "bytes": 35322
+          "sha256": "ff8482378b4b0fd20de54a490159d23e9b18fccc5258936605f79db930c682eb",
+          "bytes": 35502
         },
         {
           "path": "scripts/gen_kotlin_agents.py",
@@ -37729,8 +37729,8 @@
         },
         {
           "path": "scripts/gen_netsuite_agents.py",
-          "sha256": "09df388b898215c3223df044c82c5aec51f59f9c123bc5ed9e3b0f827a6f6af5",
-          "bytes": 25800
+          "sha256": "4e476bc2d3d0f6c09e01682e9c83bcc6d485c225fb51d0f0352b9926b0291c26",
+          "bytes": 27054
         },
         {
           "path": "scripts/gen_oci_live_guards.py",
@@ -37769,8 +37769,8 @@
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
-          "sha256": "4793f27c38c3086f6550ee1129b2d86c435b6e695aa8565dc24b688f965e1521",
-          "bytes": 55212
+          "sha256": "3cbc78273275eb34a1123a81369e04274e1f980e781b018c22f108abcbf5e015",
+          "bytes": 58729
         },
         {
           "path": "scripts/gen_terraform_agents.py",
@@ -54099,5 +54099,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "4cb7acdffc69bd9b4dc93f3bf1f3bbe9dc8b1d2ef38cdab0d2e6eb41100d7ac1"
+  "aggregate_sha256": "3b145391eec2802ad7748684f47d85c7bf396db8b59cf70625c9f27b25498fa8"
 }
