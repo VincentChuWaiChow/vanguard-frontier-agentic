@@ -125,50 +125,68 @@ opened handle. A regular file is hashed as before. On Unix, a FIFO or device
 that opens is `Fail` with no hash and is never read. A path that cannot be
 opened or read (absent, unreadable, a socket, a regular file whose read fails,
 `/dev/tty` with no controlling terminal) or a directory stays `Missing`, as when
-the whole file was read. This reverses the continuation's choice for a FIFO,
-which was `Missing`. A FIFO or device is never the regular file the manifest
-lists, and `Fail` keeps the exit 1 that `42c3bcd3` gave a device it read to its
-end when the listed file is not empty.
+the whole file was read. The one exception, since the lease fix below, is a
+file that a lease still holds off when the open's retries end: it is `Fail`.
+This reverses the continuation's choice for a FIFO, which was `Missing`. A FIFO
+or device is never the regular file the manifest lists, and `Fail` keeps the
+exit 1 that `42c3bcd3` gave one whose bytes, read to their end, differ from the
+listed ones.
 
 The fix is not exact parity. Against `42c3bcd3`, these shapes change from exit 0
 to exit 1, in the fail-closed direction, and need owner approval under R11.3:
 
-- A device or FIFO in place of a listed file whose recorded content is empty: a
-  symlink to `/dev/null`, a character node `1,3`, a block node of an unattached
-  loop device, or a FIFO whose writer closes without writing. `42c3bcd3` read
-  empty input and reported `pass`. No entry of this repository's
-  `catalog/asset-integrity.json` records empty content (0 of 10,844), so these
-  need another workspace's manifest or a future empty listed file.
-- A FIFO whose writer streams exactly the listed bytes. `42c3bcd3` reported
-  `pass`; it hung only on a FIFO with no writer.
+- A FIFO or device whose bytes, read to their end, are exactly the listed ones.
+  `42c3bcd3` hashed them and reported `pass`. Probed: a symlink to `/dev/null`,
+  a character node `1,3`, a block node of an unattached loop device, or a FIFO
+  whose writer closes without writing, each where the listed content is empty;
+  a FIFO whose writer streams the listed bytes and closes; a pty fed the listed
+  bytes; and a read-only loop device over a copy of a listed file. No entry of
+  this repository's `catalog/asset-integrity.json` records empty content (0 of
+  10,844). A loop device's size is a whole number of 512-byte sectors, and 13
+  non-empty entries have such a size.
 - A device that opens but fails on read: `/dev/loop-control` (EINVAL),
   `/dev/fuse` (EPERM) or `/dev/net/tun` (EBADFD). `42c3bcd3` reported `missing`.
 - A device that streams without end: `/dev/zero`, `/dev/urandom` or `/dev/full`
   under a 3 GiB address-space limit. `42c3bcd3` reported `missing` once memory
   ran out.
+- An untampered listed file whose write lease another process keeps taking
+  again. `42c3bcd3`'s blocking open waited for the lease to be given up, then
+  read the file and reported `pass`. See the lease fix below.
 
-No probed shape goes the other way, from exit 1 on `42c3bcd3` to exit 0. A
-device row's `actual_hash` is now null, where `42c3bcd3` gave the hash of what
-it read. Report quality, which the CLI JSON does not show, is `Current` for a
-FIFO or device row, as for any `Fail` row. It was `Partial` on `49bb9d2c`, and
-on `42c3bcd3` for a device that fails on read.
+These shapes hung `42c3bcd3` until it was killed at 15 s, and now exit 1: a FIFO
+with no writer, a FIFO whose writer holds it open without closing or streams
+without end, a symlink to `/dev/ptmx`, and a symlink to `/dev/tty` run with a
+controlling terminal.
+
+From `49bb9d2c` to `ba72fede` one shape went the other way, from exit 1 on
+`42c3bcd3` to exit 0: a tampered listed file under such a lease reported
+`missing`. It was not among the shapes probed when `ba72fede` said that no probed
+shape went that way. The lease fix restores exit 1; with it, no probed shape
+goes from exit 1 on `42c3bcd3` to exit 0. A device row's `actual_hash` is now
+null, where `42c3bcd3` gave the hash of what it read. Report quality, which the
+CLI JSON does not show, is `Current` for a FIFO, device or leased-file row, as
+for any `Fail` row. It was `Partial` on `49bb9d2c`, and on `42c3bcd3` for a
+device that fails on read or runs it out of memory. No test pins that quality
+value.
 
 Two related points are recorded, not changed. The engine's separate findings
 classifier (`engine::findings::integrity_findings`, so far called only by
 `tests/relationship_integrity.rs`) reports a FIFO, device or symlink as
-`Unavailable`; task 3.3 keeps it separate by design, and how the Desktop shows
-these rows is a task 3.3 (R5.3) question. Task 3.3's Positive in `tasks.md` says
-the legacy verifier's path and error handling is unchanged; task 1.6's
-continuation changed it (`49bb9d2c`, `22dac7d9`), so that approved sentence no
-longer holds as a statement of fact. It is left as approved, for the owner to
-reword with the R11.3 decision.
+`Unavailable`; its non-blocking open does not retry a lease, and any open error
+other than `NotFound` is `Unavailable` there too. Task 3.3 keeps it separate by
+design, and how the Desktop shows these rows is a task 3.3 (R5.3) question.
+Task 3.3's Positive in `tasks.md` says the legacy verifier's path and error
+handling is unchanged. Task 1.6's continuation changed it (`49bb9d2c`,
+`22dac7d9` and the lease fix), so that Positive is not met. It is left as
+approved, with a dated note under task 3.3, for the owner to reword with the
+R11.3 decision or to have the change reverted.
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
 | RED on the previous code | FAIL as expected | The changed shared case `integrity_classifies_special_files_without_blocking` expects `Fail` for a FIFO and for a symlink to `/dev/null`, and `Missing` for a new socket row. On the code of `dee91414` it saw `Missing` for the FIFO and the device. That log came from a draft of the test before `cargo fmt`, with the same expectations; a refuter re-ran the committed test on that code: 11 passed, 1 failed, with `c-fifo` and `g-device` `Missing` |
 | TUI, both feature modes | PASS | With `CAP_DAC_OVERRIDE` and `CAP_DAC_READ_SEARCH` dropped, `cargo test --locked`: 1453 passed in 20 binaries, 0 failed, 1 ignored doctest. `core_contracts`: 12 passed, and 12 again with `--no-default-features`. `fmt --check` and `clippy -D warnings` in both modes exit 0 |
 | Desktop lock graph | PASS | Toolchain 1.99.1, lock `ec550290`: `test --locked`: 20 passed (`engine_contracts` 10), 0 failed, 0 ignored. `check --locked --all-targets` and `clippy --locked --all-targets -- -D warnings` exit 0 |
-| CLI parity with `42c3bcd3` | Changed, fail-closed; needs owner approval (R11.3) | The list above and the table below. No probed shape goes from exit 1 to exit 0. A device row's `actual_hash` is now null |
+| CLI parity with `42c3bcd3` | Changed, fail-closed; needs owner approval (R11.3) | The list above and the table below. With the lease fix no probed shape goes from exit 1 to exit 0; before it, a tampered file under a lease taken again did. A device row's `actual_hash` is now null |
 
 CLI probe of the headless integrity report with `README.md` replaced. Each cell
 gives the exit code and the `README.md` row; capabilities are dropped as in the
@@ -187,11 +205,18 @@ other probes, and each run is killed at 15 s:
 | A directory, an unreadable file, a socket, or nothing | 0, `missing` | 0, `missing` | 0, `missing` |
 | A tampered regular file | 1, `fail`, with its hash | 1, `fail`, with its hash | 1, `fail`, with its hash |
 | An empty regular file, with the listed content empty | 0, `pass` | not run | 0, `pass` |
+| A FIFO whose writer streams bytes that differ from the listed ones, or closes without writing, with the listed content not empty | 1, `fail`, hash of what it read | 0, `missing` | 1, `fail`, no hash |
+| A FIFO whose writer holds it open, after writing the listed bytes or nothing, or streams them without end | killed at 15 s | 0, `missing` | 1, `fail`, no hash |
+| A pty fed the listed bytes in raw mode, whose read ends a second after the last byte, or a read-only loop device over a copy of a listed 2,048-byte file | 0, `pass`, hash of those bytes | 0, `missing` | 1, `fail`, no hash |
+| A symlink to `/dev/ptmx`, or to `/dev/tty` run with a controlling terminal | killed at 15 s | 0, `missing` | 1, `fail`, no hash |
 
-Rows 3, 5, 6 and 8, the `/dev/urandom` and `/dev/full` cases of row 7, and the
-last row come from the next refuter round and were reproduced here. The last
-column was run on a build of the current tree, whose code sections are identical
-to a build of `22dac7d9`'s engine (see the pins below).
+Rows 3, 5, 6 and 8, the `/dev/urandom` and `/dev/full` cases of row 7, and row
+11 come from the next refuter round and were reproduced here. Rows 12 to 15 come
+from the round after it (round 6) and were reproduced here on all three builds.
+The last column of rows 1 to 11 was run on a build of the tree at `ba72fede`,
+whose code sections are identical to a build of `22dac7d9`'s engine (see the
+pins below). Rows 12 to 15, and rows 1, 2, 4, 9, 10 and the `/dev/zero` case of
+row 7, were also run on a build with the lease fix below, with the same results.
 
 A listed device is still opened, as by `42c3bcd3` and by every catalog read, but
 it is no longer read.
@@ -208,11 +233,82 @@ without a qualifier.
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
-| CLI pin of the exit 1 | RED and GREEN | `cli_operational_partial_and_compliance_exit_codes_are_exact` now also links `README.md` to `/dev/null` (Unix) and expects exit 1, `fail_count` 1 and a null hash. In a separate worktree it fails with exit 0 when a FIFO or device is `Missing`, as on `49bb9d2c`, and when the reporter counts only hashed `Fail` rows; it passes on the committed code |
-| Read-error row | RED and GREEN | On Linux the shared case adds `i-readerr`, a symlink to `/proc/self/mem`, whose read fails with EIO at offset 0: `Missing`, no hash. It fails when a failed read is `Fail`; the CLI pin, which does not cover it, still passes there. It passes on the committed code under both consumers |
+| CLI pin of the exit 1 | RED and GREEN | `cli_operational_partial_and_compliance_exit_codes_are_exact` now also links `README.md` to `/dev/null` (Unix) and expects exit 1, `fail_count` 1 and a null hash. In a separate worktree it fails with exit 0 when a device is `Missing`, as on `49bb9d2c`, and when the reporter counts only hashed `Fail` rows; it passes on the committed code. It has no FIFO row; the shared case covers a FIFO. It is a headless CLI test, so it pins the report's exit in the TUI graph only; the Desktop runs the shared case, which checks rows, not the exit |
+| Read-error row | RED and GREEN | On Linux the shared case adds `i-readerr`, a symlink to `/proc/self/mem`, whose read fails with EIO at offset 0: `Missing`, no hash. It fails when a failed read is `Fail`; the CLI pin, which does not cover it, still passes there. It passes on the committed code under both consumers. It tells the two apart only where `/proc/self/mem` opens: with no `/proc`, or in a process that is not dumpable, the row is `Missing` through the open, and that mutant passes |
 | Engine edit is comments only | PASS | Built twice in one worktree with the same command and incremental compilation off, before and after the edit: `.text`, `.rodata` and `.data.rel.ro` hashes are identical |
 | Re-run for the pins | PASS | DAC capabilities dropped. TUI: `fmt --check` and `clippy -D warnings` in both feature modes exit 0; `core_contracts` 12 passed in both modes; `integration_tests headless_reports` 15 passed; `federation::integrity` unit tests 10 passed. Desktop, toolchain 1.99.1, lock `ec550290`: `fmt --check` and `clippy --locked --all-targets -- -D warnings` exit 0; `engine_contracts` 10 passed. The shared file passes `rustfmt --check` under editions 2021 and 2024. The full suites were not re-run |
 
 A block device is covered only by the CLI probe above: creating a device node
 needs privileges a test cannot assume. This is shared-engine evidence on Linux
 x86_64 only; the full task stays unchecked.
+
+### Lease fix and corrections (round 6)
+
+The round-6 refuters found that integrity failed open under a file lease from
+`49bb9d2c` to `ba72fede`. On Unix the shared open (`open_catalog_file`) is
+non-blocking. A non-blocking open that conflicts with a lease fails at once with
+`EWOULDBLOCK` and starts the lease break, where a blocking open waits for the
+holder (F_GETLEASE(2const), Linux man-pages 6.19). The shared open retries on a
+fixed schedule for 46 s, past the kernel's default `lease-break-time` of 45 s,
+and then returns `WouldBlock`. Integrity mapped every open error to `Missing`,
+so a tampered file whose lease another process keeps taking again reported
+`missing`, exit 0. Per the same page, only a regular file can be leased, and
+only by a process whose filesystem UID owns it or that has `CAP_LEASE`.
+
+The probe holds a write lease on the listed `README.md` from a second process.
+Whenever a break starts, that process gives the lease up and takes a fresh one,
+checking every 20 ms. Each run is killed at 100 s, with capabilities dropped as
+in the other probes:
+
+| `README.md` holds | `42c3bcd3` | `49bb9d2c` and `ba72fede` | The lease fix |
+| --- | --- | --- | --- |
+| A tampered regular file, its lease taken again | 1, `fail`, with its hash, within 2 s | 0, `missing`, after 47 s | 1, `fail`, no hash, after 47 s |
+| The untampered file, its lease taken again | 0, `pass`, within 2 s | 0, `missing`, after 47 s | 1, `fail`, no hash, after 47 s |
+
+The fix is one function in `federation/integrity.rs`: an open error of kind
+`WouldBlock`, which the shared open returns only once its retries end, is `Fail`
+with no hash; every other open error stays `Missing`. The first row restores
+`42c3bcd3`'s exit 1. The second is a fail-closed change that needs owner
+approval under R11.3, with the list above. A holder that gives the lease up for
+good, or one that ignores the break until the kernel removes the lease, was not
+probed: by the code, the retries then open the file within 46 s and hash it as
+before. Registry and policy loads already failed closed: with the registry or
+the policies file under such a lease, a build of the fix exits 2 after 47 s with
+`could not open: Resource temporarily unavailable (os error 11)`, by the same
+code as before the fix.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| RED on the previous rule | FAIL as expected | New unit test `an_open_still_held_off_by_a_lease_fails_closed` in `federation::integrity`: with the new function returning `Missing` for every error, it failed with left `Missing`, right `Fail`. It passes on the committed code: `federation::integrity` 11 passed |
+| A listed device is never read | RED and GREEN | The shared case adds `g-endless`, a symlink to `/dev/zero`: `Fail`, no hash. A mutant that reads a FIFO or device to its end before refusing it makes the shared case fail under the TUI at its 10 s bound, with a message that says "blocked on a FIFO" for this device too; without the new row, the shared case passes on that mutant, and so does the CLI test. Both pass on the committed code |
+| The `actual_hash` key is present | RED and GREEN | The CLI pin now asserts that the `README.md` row has the key `actual_hash` with a null value; `is_null()` also passed for a row without the key. A mutant that omits the key from a `Fail` row with no hash makes it fail at `tests/integration/headless_reports.rs:499`; the previous assertion and the shared case pass on that mutant. It passes on the committed code |
+| CLI parity of the other shapes | Unchanged by the fix | Eleven shapes (the baseline, a tampered file, `/dev/null`, a character node, a block node, a FIFO, `/dev/zero`, a directory, an unreadable file, a socket, nothing) give the same exits and rows on builds of `ba72fede` and of the fix; rows 12 to 15 above were also run on the fix |
+| R11.6 for the lease rule | Not met: TUI graph only | The lease rule is pinned by a unit test, which runs in the TUI crate's own tests and not under the Desktop lock. A shared case would need a real lease held from a second thread or process, `fcntl(F_SETLEASE)` through a crate such as `libc` that the Desktop test crate does not depend on, which changes its lock entry, and about 47 s per run. Recorded for the owner, not added |
+| Targeted gates for the fix and pins | PASS | DAC capabilities dropped. TUI: `fmt --check`; `clippy --all-targets -D warnings` in both feature modes, 0 warnings; `core_contracts` 12 passed in both modes; `integration_tests headless_reports` 15 passed; `federation::integrity` 11 passed. Desktop, toolchain 1.99.1, lock `ec550290`: `fmt --check` and `clippy --locked --all-targets -- -D warnings` exit 0; `engine_contracts` 10 passed. The shared file passes `rustfmt --check` under editions 2021 and 2024 |
+
+Corrections to the record. These earlier claims were wrong or too broad:
+
+- The messages of `e80b0a39` and `ba72fede`, and this file before this round,
+  said `Fail` restores `42c3bcd3`'s exit 1 for a device read to its end in place
+  of a non-empty listed file. That holds only where the bytes read differ from
+  the listed ones: a pty or loop device that yields exactly the listed bytes
+  reported `pass` on `42c3bcd3` (row 14).
+- The message of `ba72fede` and this file said `42c3bcd3` hung only on a FIFO
+  with no writer. It also hung on a FIFO whose writer holds it open or streams
+  without end, on `/dev/ptmx`, and on `/dev/tty` with a controlling terminal
+  (rows 13 and 15).
+- This file said no probed shape goes from exit 1 on `42c3bcd3` to exit 0. That
+  held only for the shapes probed then: a tampered file under a lease taken again
+  did, until the lease fix.
+- This file said the shapes with empty listed content need another workspace's
+  manifest. A loop device needs only a listed size that is a whole number of
+  512-byte sectors, which 13 entries have.
+- The pins table said the CLI pin fails when a FIFO is `Missing`. It has only a
+  device row.
+- `tasks.md` listed "a FIFO with a writer" among the shapes that go from exit 0
+  to exit 1. A FIFO whose writer sends other bytes, or closes without writing,
+  kept exit 1 (row 12), and one whose writer holds it open hung `42c3bcd3`
+  (row 13).
+
+This is shared-engine evidence on Linux x86_64 only; the full task stays
+unchecked.

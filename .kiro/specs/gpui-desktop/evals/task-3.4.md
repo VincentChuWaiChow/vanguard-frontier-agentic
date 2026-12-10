@@ -65,7 +65,10 @@ Note (2026-12-10): report quality corrections in `headless/reporter.rs` (D9):
 - Gate sources are read only for Gates or All reports. For other reports gates
   quality is NOT_CONFIGURED.
 - Report quality gains an integrity input. A listed file that exists but
-  cannot be read is not CURRENT.
+  cannot be read is not CURRENT. Since task 1.6's integrity follow-up, a FIFO
+  or device that opens on Unix, or a file that a lease still holds off, is a
+  `Fail` row instead, which exits 1 and leaves quality CURRENT
+  (evals/task-1.6.md).
 
 Tests in `tests/report_service_contracts.rs`:
 `review_regression_zero_evaluated_rules_is_not_current_policy_evidence`,
