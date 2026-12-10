@@ -202,52 +202,52 @@ async fn main() -> anyhow::Result<()> {
 fn run_validate_config(cli: &Cli, workspace_root: &std::path::Path) {
     let mut errors: Vec<String> = Vec::new();
 
-    // Validate registry TOML.
+    // Validate registry TOML. Only a path the loader reports absent is skipped;
+    // one that exists but cannot be read is an error, as in a headless report.
     let registry_path = PathBuf::from(&cli.registry);
-    if registry_path.exists() {
-        match federation::registry::WorkspaceRegistry::load(&registry_path) {
-            Ok(federation::registry::LoadResult::Loaded(reg)) => {
-                let validation_errors = reg.validate();
-                if !validation_errors.is_empty() {
-                    for err in validation_errors {
-                        errors.push(format!(
-                            "registry {}: semantic validation error: {err}",
-                            registry_path.display()
-                        ));
-                    }
+    match federation::registry::WorkspaceRegistry::load(&registry_path) {
+        Ok(federation::registry::LoadResult::Loaded(reg)) => {
+            let validation_errors = reg.validate();
+            if !validation_errors.is_empty() {
+                for err in validation_errors {
+                    errors.push(format!(
+                        "registry {}: semantic validation error: {err}",
+                        registry_path.display()
+                    ));
                 }
             }
-            Ok(federation::registry::LoadResult::NotFound(_)) => {
-                // Registry was not found but that's ok for validation.
-            }
-            Err(e) => {
-                errors.push(format!(
-                    "registry {}: parse/load error: {e}",
+        }
+        Ok(federation::registry::LoadResult::NotFound(_)) => {
+            if !cli.quiet {
+                eprintln!(
+                    "[vfa-tui] registry not found at {} (skipping validation)",
                     registry_path.display()
-                ));
+                );
             }
         }
-    } else if !cli.quiet {
-        eprintln!(
-            "[vfa-tui] registry not found at {} (skipping validation)",
-            registry_path.display()
-        );
+        Err(e) => {
+            errors.push(format!(
+                "registry {}: parse/load error: {e}",
+                registry_path.display()
+            ));
+        }
     }
 
-    // Validate policies TOML.
+    // Validate policies TOML, skipping only a path the loader reports absent.
     let policy_path = PathBuf::from(&cli.policies);
-    if policy_path.exists() {
-        match policy::parser::load(&policy_path) {
-            Ok(_) => {}
-            Err(e) => {
-                errors.push(format!("policies {}: {e}", policy_path.display()));
+    match policy::parser::load(&policy_path) {
+        Ok(config) if config.no_policies_file => {
+            if !cli.quiet {
+                eprintln!(
+                    "[vfa-tui] policies not found at {} (skipping validation)",
+                    policy_path.display()
+                );
             }
         }
-    } else if !cli.quiet {
-        eprintln!(
-            "[vfa-tui] policies not found at {} (skipping validation)",
-            policy_path.display()
-        );
+        Ok(_) => {}
+        Err(e) => {
+            errors.push(format!("policies {}: {e}", policy_path.display()));
+        }
     }
 
     // Validate catalog directory.

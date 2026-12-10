@@ -499,6 +499,33 @@ fn cli_usage_and_workspace_failures_emit_no_report_or_database() {
     assert!(!sandbox.index.exists());
 }
 
+/// `--validate-config` shares the loaders' notion of absent: an absent registry
+/// or policies path is skipped, but one that exists and cannot be opened (here a
+/// symlink loop) is a configuration error (exit 2), never skipped as not found.
+#[cfg(unix)]
+#[test]
+fn cli_validate_config_reports_unopenable_registry_and_policies() {
+    let output = Sandbox::new().launch(&["--validate-config"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+
+    for policies in [false, true] {
+        let sandbox = Sandbox::new();
+        let (name, path) = if policies {
+            ("policies", &sandbox.policies)
+        } else {
+            ("registry", &sandbox.registry)
+        };
+        std::os::unix::fs::symlink(path, path).unwrap();
+        let output = sandbox.launch(&["--validate-config"]);
+        assert_eq!(output.status.code(), Some(2), "{name}: {output:?}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            stderr.contains(&format!("[vfa-tui] config error: {name} ")),
+            "{stderr}"
+        );
+    }
+}
+
 #[test]
 fn cli_preserves_existing_audit_and_appends_once_per_invocation() {
     let sandbox = Sandbox::new();

@@ -43,3 +43,26 @@ fn missing_catalog_file_is_an_error_not_a_healthy_empty_collection() -> TestResu
 fn provider_catalog_sap_roundtrip_preserves_strict_unknown_rejection() -> TestResult {
     engine_cases::provider_catalog_sap_roundtrip_preserves_strict_unknown_rejection()
 }
+
+#[cfg(unix)]
+#[test]
+fn integrity_classifies_special_files_without_blocking() -> TestResult {
+    engine_cases::integrity_classifies_special_files_without_blocking()
+}
+
+#[test]
+fn integrity_hashes_listed_files_beyond_the_catalog_size_cap() -> TestResult {
+    engine_cases::integrity_hashes_listed_files_beyond_the_catalog_size_cap()
+}
+
+#[cfg(unix)]
+#[test]
+fn registry_load_and_reload_refuse_special_files_without_blocking() -> TestResult {
+    engine_cases::registry_load_and_reload_refuse_special_files_without_blocking()
+}
+
+#[cfg(unix)]
+#[test]
+fn policy_load_refuses_special_files_without_blocking() -> TestResult {
+    engine_cases::policy_load_refuses_special_files_without_blocking()
+}

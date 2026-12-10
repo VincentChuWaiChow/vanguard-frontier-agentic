@@ -41,6 +41,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
+use crate::catalog::loader::{is_absent, read_catalog_bytes};
 use crate::error::TuiError;
 use crate::models::workspace::{ResolvedWorkspace, WorkspaceEntry, WorkspaceStatus};
 
@@ -98,24 +99,27 @@ impl WorkspaceRegistry {
     ///
     /// Returns:
     /// - `Ok(LoadResult::Loaded(_))` — file found and valid.
-    /// - `Ok(LoadResult::NotFound(_))` — file absent; empty registry returned
-    ///   so the caller can prompt for setup (Req 6.2).  The file is **not**
-    ///   created here.
-    /// - `Err(TuiError::RegistryParse{…})` — file exists but is malformed.
+    /// - `Ok(LoadResult::NotFound(_))` — file absent (also under a parent
+    ///   that is a file, or named with a trailing separator); empty registry
+    ///   returned so the caller can prompt for setup (Req 6.2).  The file is
+    ///   **not** created here.
+    /// - `Err(TuiError::RegistryParse{…})` — the path is not absent (it
+    ///   exists, or cannot be checked: a symlink loop, no search permission on
+    ///   a parent) but holds no readable regular file (FIFO, directory,
+    ///   permission, oversize, invalid UTF-8), or the file is malformed; a
+    ///   FIFO is refused without blocking.
     pub fn load(path: &Path) -> Result<LoadResult, TuiError> {
-        if !path.exists() {
-            let empty = WorkspaceRegistry {
-                entries: vec![],
-                path: path.to_path_buf(),
-                last_loaded: Instant::now(),
-            };
-            return Ok(LoadResult::NotFound(empty));
-        }
-
-        let text = std::fs::read_to_string(path).map_err(|e| TuiError::RegistryParse {
-            path: path.display().to_string(),
-            detail: e.to_string(),
-        })?;
+        let text = match read_registry_text(path) {
+            Err(error) if matches!(error, TuiError::CatalogNotFound { .. }) || is_absent(path) => {
+                let empty = WorkspaceRegistry {
+                    entries: vec![],
+                    path: path.to_path_buf(),
+                    last_loaded: Instant::now(),
+                };
+                return Ok(LoadResult::NotFound(empty));
+            }
+            result => result?,
+        };
 
         let reg = Self::parse_text(&text, path)?;
         Ok(LoadResult::Loaded(reg))
@@ -410,9 +414,12 @@ impl WorkspaceRegistry {
     /// and returns `Err(TuiError::RegistryParse{…})`.
     pub fn reload(&mut self) -> Result<(), TuiError> {
         let path = self.path.clone();
-        let text = std::fs::read_to_string(&path).map_err(|e| TuiError::RegistryParse {
-            path: path.display().to_string(),
-            detail: e.to_string(),
+        let text = read_registry_text(&path).map_err(|error| match error {
+            TuiError::CatalogNotFound { .. } => TuiError::RegistryParse {
+                path: path.display().to_string(),
+                detail: "file not found".into(),
+            },
+            other => other,
         })?;
 
         let new_reg = Self::parse_text(&text, &path)?;
@@ -426,6 +433,23 @@ impl WorkspaceRegistry {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/// Read the registry through the shared bounded regular-file reader, which
+/// refuses a FIFO or other non-regular file without blocking and follows
+/// symlinks. `CatalogNotFound` passes through (absent file); every other
+/// failure, including invalid UTF-8, is a `RegistryParse` error.
+fn read_registry_text(path: &Path) -> Result<String, TuiError> {
+    let parse_error = |detail: String| TuiError::RegistryParse {
+        path: path.display().to_string(),
+        detail,
+    };
+    match read_catalog_bytes(path) {
+        Ok(bytes) => String::from_utf8(bytes)
+            .map_err(|_| parse_error("stream did not contain valid UTF-8".into())),
+        Err(TuiError::CatalogParse { detail, .. }) => Err(parse_error(detail)),
+        Err(other) => Err(other),
+    }
+}
 
 /// Extract the directory basename from an expanded path string.
 fn basename_of(path: &str) -> String {

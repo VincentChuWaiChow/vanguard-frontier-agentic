@@ -7,12 +7,14 @@
 
 #![deny(warnings)]
 
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
+use crate::catalog::loader::open_regular_file;
 use crate::models::integrity::AssetIntegrity;
 
 // ---------------------------------------------------------------------------
@@ -26,7 +28,9 @@ pub enum IntegrityStatus {
     Pass,
     /// File exists but hash does not match.
     Fail,
-    /// File does not exist on disk.
+    /// No regular file could be read at the path: it is absent, or it is a
+    /// FIFO, directory or other entry that is not a readable regular file.
+    /// The report service tells the two apart by whether it exists.
     Missing,
 }
 
@@ -37,7 +41,7 @@ pub struct IntegrityResult {
     pub path: String,
     /// Hash from the manifest.
     pub expected_hash: String,
-    /// Computed hash, or `None` when the file is absent.
+    /// Computed hash, or `None` when no regular file could be read.
     pub actual_hash: Option<String>,
     /// Pass / Fail / Missing.
     pub status: IntegrityStatus,
@@ -48,10 +52,15 @@ pub struct IntegrityResult {
 // ---------------------------------------------------------------------------
 
 /// Compute SHA-256 hex digest of `bytes`.
+#[cfg(test)]
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
     let mut hasher = Sha256::new();
     hasher.update(bytes);
+    hex_digest(hasher)
+}
+
+fn hex_digest(hasher: Sha256) -> String {
+    use std::fmt::Write as _;
     let result = hasher.finalize();
     result.iter().fold(String::new(), |mut s, b| {
         let _ = write!(s, "{b:02x}");
@@ -59,29 +68,43 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     })
 }
 
-/// Verify a single file at `disk_path` against `expected_hash`.
-fn check_file(path: &str, disk_path: &Path, expected_hash: &str) -> IntegrityResult {
-    match std::fs::read(disk_path) {
-        Err(_) => IntegrityResult {
-            path: path.to_string(),
-            expected_hash: expected_hash.to_string(),
-            actual_hash: None,
-            status: IntegrityStatus::Missing,
-        },
-        Ok(bytes) => {
-            let actual = sha256_hex(&bytes);
-            let status = if actual == expected_hash {
-                IntegrityStatus::Pass
-            } else {
-                IntegrityStatus::Fail
-            };
-            IntegrityResult {
-                path: path.to_string(),
-                expected_hash: expected_hash.to_string(),
-                actual_hash: Some(actual),
-                status,
-            }
+/// SHA-256 of the regular file at `path`, or `None` when none can be read.
+///
+/// Opens through the shared catalog reader's non-blocking open and
+/// regular-file check, so a FIFO at a listed path is refused instead of
+/// blocking. The opened file is hashed in chunks, so a file of any size is
+/// hashed without being held in memory and is never capped into `Missing`.
+fn hash_regular_file(path: &Path) -> Option<String> {
+    let (mut file, _) = open_regular_file(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        match file.read(&mut chunk) {
+            Ok(0) => return Some(hex_digest(hasher)),
+            Ok(read) => hasher.update(&chunk[..read]),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
         }
+    }
+}
+
+/// Verify a single file at `disk_path` against `expected_hash`.
+///
+/// A listed file of any size is hashed, so padding a tampered file cannot
+/// turn `Fail` into `Missing`. A path with no readable regular file is
+/// `Missing`, the legacy report row (R11.3).
+fn check_file(path: &str, disk_path: &Path, expected_hash: &str) -> IntegrityResult {
+    let actual_hash = hash_regular_file(disk_path);
+    let status = match &actual_hash {
+        None => IntegrityStatus::Missing,
+        Some(actual) if actual == expected_hash => IntegrityStatus::Pass,
+        Some(_) => IntegrityStatus::Fail,
+    };
+    IntegrityResult {
+        path: path.to_string(),
+        expected_hash: expected_hash.to_string(),
+        actual_hash,
+        status,
     }
 }
 

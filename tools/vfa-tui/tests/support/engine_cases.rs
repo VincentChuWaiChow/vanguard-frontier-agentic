@@ -278,3 +278,347 @@ pub fn missing_catalog_file_is_an_error_not_a_healthy_empty_collection(
     ));
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// Special-file safety of the shared-engine loaders (R11.6, task 1.6): a FIFO,
+// a directory or a symlink at a user-controlled path must neither block nor be
+// misclassified. Every call that could block runs on a worker thread bounded
+// by `SPECIAL_FILE_TIMEOUT`, so a regression fails instead of hanging.
+// ---------------------------------------------------------------------------
+
+#[cfg(unix)]
+const SPECIAL_FILE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+#[cfg(unix)]
+fn within_timeout<T: Send + 'static>(
+    what: &str,
+    call: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Box<dyn Error>> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(call());
+    });
+    match receiver.recv_timeout(SPECIAL_FILE_TIMEOUT) {
+        Ok(value) => Ok(value),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(format!(
+            "{what}: blocked on a FIFO (no result within {SPECIAL_FILE_TIMEOUT:?})"
+        )
+        .into()),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(format!("{what}: worker thread panicked").into())
+        }
+    }
+}
+
+/// A missing `mkfifo` is a failure, never a skip.
+#[cfg(unix)]
+fn make_fifo(path: &Path) -> TestResult {
+    let status = std::process::Command::new("mkfifo").arg(path).status()?;
+    if !status.success() {
+        return Err(format!("mkfifo {} failed: {status}", path.display()).into());
+    }
+    Ok(())
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Integrity: a FIFO or directory at a listed path is never read in a blocking
+/// way. Like every failed read it stays `Missing` with no hash, the legacy
+/// report row (R11.3); the report service counts it unreadable, not absent.
+/// Symlinks are followed as before.
+#[cfg(unix)]
+pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
+    use vfa_tui::federation::integrity::{self, IntegrityStatus};
+    use vfa_tui::models::{AssetIntegrity, IntegrityFile, IntegrityScope};
+
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().to_path_buf();
+    let content = b"listed asset\n";
+    let hash = sha256_hex(content);
+    std::fs::write(root.join("a-regular"), content)?;
+    make_fifo(&root.join("c-fifo"))?;
+    std::fs::create_dir(root.join("d-dir"))?;
+    std::os::unix::fs::symlink(root.join("a-regular"), root.join("e-link"))?;
+    std::os::unix::fs::symlink(root.join("nowhere"), root.join("f-dangling"))?;
+
+    let names = [
+        "a-regular",
+        "b-absent",
+        "c-fifo",
+        "d-dir",
+        "e-link",
+        "f-dangling",
+    ];
+    let manifest = AssetIntegrity {
+        manifest_version: 1,
+        algorithm: "sha256".into(),
+        scope: IntegrityScope {
+            trees: Vec::new(),
+            root_files: names.iter().map(|name| name.to_string()).collect(),
+        },
+        trees: Vec::new(),
+        root_files: names
+            .iter()
+            .map(|name| IntegrityFile {
+                path: name.to_string(),
+                sha256: hash.clone(),
+                bytes: content.len() as u64,
+            })
+            .collect(),
+        aggregate_sha256: String::new(),
+    };
+
+    let results = within_timeout("verify_integrity", move || {
+        integrity::verify_integrity(&manifest, &root)
+    })?;
+    let observed: Vec<_> = results
+        .iter()
+        .map(|result| {
+            (
+                result.path.as_str(),
+                result.status.clone(),
+                result.actual_hash.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        observed,
+        [
+            ("a-regular", IntegrityStatus::Pass, Some(hash.clone())),
+            ("b-absent", IntegrityStatus::Missing, None),
+            ("c-fifo", IntegrityStatus::Missing, None),
+            ("d-dir", IntegrityStatus::Missing, None),
+            ("e-link", IntegrityStatus::Pass, Some(hash.clone())),
+            ("f-dangling", IntegrityStatus::Missing, None),
+        ]
+    );
+    Ok(())
+}
+
+/// Integrity: a listed file larger than the catalog reader's size cap is still
+/// hashed. Padding a tampered file past the cap must not turn its `Fail` into
+/// `Missing`, and an intact large file still passes: the legacy rows (R11.3).
+pub fn integrity_hashes_listed_files_beyond_the_catalog_size_cap() -> TestResult {
+    use vfa_tui::federation::integrity::{self, IntegrityStatus};
+    use vfa_tui::models::{AssetIntegrity, IntegrityFile, IntegrityScope};
+
+    // One byte past the catalog reader's 20 MiB cap, which is crate-private.
+    const PAST_CAP: usize = 20 * 1024 * 1024 + 1;
+
+    let temp = tempfile::tempdir()?;
+    let mut padded = b"tampered\n".to_vec();
+    padded.resize(PAST_CAP, 0);
+    std::fs::write(temp.path().join("a-padded"), &padded)?;
+    std::fs::write(temp.path().join("b-intact"), &padded)?;
+    let padded_hash = sha256_hex(&padded);
+
+    let entry = |path: &str, sha256: String| IntegrityFile {
+        path: path.to_string(),
+        sha256,
+        bytes: PAST_CAP as u64,
+    };
+    let manifest = AssetIntegrity {
+        manifest_version: 1,
+        algorithm: "sha256".into(),
+        scope: IntegrityScope {
+            trees: Vec::new(),
+            root_files: vec!["a-padded".into(), "b-intact".into()],
+        },
+        trees: Vec::new(),
+        root_files: vec![
+            entry("a-padded", sha256_hex(b"listed asset\n")),
+            entry("b-intact", padded_hash.clone()),
+        ],
+        aggregate_sha256: String::new(),
+    };
+
+    let observed: Vec<_> = integrity::verify_integrity(&manifest, temp.path())
+        .into_iter()
+        .map(|result| (result.path, result.status, result.actual_hash))
+        .collect();
+    let expected = [
+        ("a-padded", IntegrityStatus::Fail),
+        ("b-intact", IntegrityStatus::Pass),
+    ]
+    .map(|(path, status)| (path.to_string(), status, Some(padded_hash.clone())));
+    assert_eq!(observed, expected);
+    Ok(())
+}
+
+#[cfg(unix)]
+const VALID_REGISTRY: &str =
+    "[[workspace]]\npath = \"/tmp/vfa-special-file-case\"\nname = \"special\"\n";
+
+#[cfg(unix)]
+type RegistryLoad = Result<vfa_tui::federation::registry::LoadResult, TuiError>;
+
+#[cfg(unix)]
+fn load_registry(path: &Path) -> Result<RegistryLoad, Box<dyn Error>> {
+    let path = path.to_path_buf();
+    within_timeout("WorkspaceRegistry::load", move || {
+        vfa_tui::federation::registry::WorkspaceRegistry::load(&path)
+    })
+}
+
+/// Registry: absent (also under a parent that is a file) stays `NotFound`; a
+/// FIFO, a directory or invalid UTF-8 is a `RegistryParse` error; a symlink to
+/// a valid registry loads; `reload` of a file replaced by a FIFO fails without
+/// blocking and keeps the last good entries (Req 6.2, 6.5).
+#[cfg(unix)]
+pub fn registry_load_and_reload_refuse_special_files_without_blocking() -> TestResult {
+    use vfa_tui::federation::registry::LoadResult;
+
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    std::fs::write(dir.join("plain"), b"a file, not a directory")?;
+
+    for absent in [
+        dir.join("absent.toml"),
+        dir.join("plain").join("child.toml"),
+    ] {
+        match load_registry(&absent)? {
+            Ok(LoadResult::NotFound(registry)) => assert!(registry.entries.is_empty()),
+            other => panic!("{}: expected NotFound, got {other:?}", absent.display()),
+        }
+    }
+
+    let fifo = dir.join("fifo.toml");
+    make_fifo(&fifo)?;
+    match load_registry(&fifo)? {
+        Err(TuiError::RegistryParse { detail, .. }) => {
+            assert!(detail.contains("not a regular file"), "{detail}")
+        }
+        other => panic!("FIFO registry: expected RegistryParse, got {other:?}"),
+    }
+
+    let directory = dir.join("directory.toml");
+    std::fs::create_dir(&directory)?;
+    match load_registry(&directory)? {
+        Err(TuiError::RegistryParse { .. }) => {}
+        other => panic!("directory registry: expected RegistryParse, got {other:?}"),
+    }
+
+    let target = dir.join("target.toml");
+    std::fs::write(&target, VALID_REGISTRY)?;
+    let link = dir.join("link.toml");
+    std::os::unix::fs::symlink(&target, &link)?;
+    let mut registry = match load_registry(&link)? {
+        Ok(LoadResult::Loaded(registry)) => registry,
+        other => panic!("symlinked registry: expected Loaded, got {other:?}"),
+    };
+    assert_eq!(registry.entries.len(), 1);
+    assert_eq!(registry.entries[0].name.as_deref(), Some("special"));
+
+    let invalid = dir.join("invalid.toml");
+    std::fs::write(&invalid, b"name = \"\xff\xfe\"\n")?;
+    match load_registry(&invalid)? {
+        Err(TuiError::RegistryParse { detail, .. }) => {
+            assert_eq!(detail, "stream did not contain valid UTF-8")
+        }
+        other => panic!("invalid UTF-8 registry: expected RegistryParse, got {other:?}"),
+    }
+
+    // Replace the loaded registry's file with a FIFO, then reload.
+    std::fs::remove_file(&link)?;
+    make_fifo(&link)?;
+    let (registry, reloaded) = within_timeout("WorkspaceRegistry::reload", move || {
+        let reloaded = registry.reload();
+        (registry, reloaded)
+    })?;
+    match reloaded {
+        Err(TuiError::RegistryParse { .. }) => {}
+        other => panic!("FIFO reload: expected RegistryParse, got {other:?}"),
+    }
+    assert_eq!(
+        registry.entries.len(),
+        1,
+        "reload must retain the last good entries"
+    );
+    assert_eq!(registry.entries[0].name.as_deref(), Some("special"));
+    Ok(())
+}
+
+#[cfg(unix)]
+type PolicyLoad = Result<vfa_tui::policy::parser::PolicyConfig, TuiError>;
+
+#[cfg(unix)]
+fn load_policies(path: &Path) -> Result<PolicyLoad, Box<dyn Error>> {
+    let path = path.to_path_buf();
+    within_timeout("policy::parser::load", move || {
+        vfa_tui::policy::parser::load(&path)
+    })
+}
+
+/// Policies: absent (also under a parent that is a file) stays "no policies
+/// file"; a FIFO, a directory or invalid UTF-8 is a `PolicyParse` error; a
+/// symlink to a valid policies file loads its rules.
+#[cfg(unix)]
+pub fn policy_load_refuses_special_files_without_blocking() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    std::fs::write(dir.join("plain"), b"a file, not a directory")?;
+
+    for absent in [
+        dir.join("absent.toml"),
+        dir.join("plain").join("child.toml"),
+    ] {
+        match load_policies(&absent)? {
+            Ok(config) => {
+                assert!(config.no_policies_file, "{}", absent.display());
+                assert!(config.rules.is_empty());
+            }
+            Err(error) => panic!("{}: expected Ok, got {error:?}", absent.display()),
+        }
+    }
+
+    let fifo = dir.join("fifo.toml");
+    make_fifo(&fifo)?;
+    match load_policies(&fifo)? {
+        Err(TuiError::PolicyParse { detail, .. }) => {
+            assert!(detail.contains("not a regular file"), "{detail}")
+        }
+        other => panic!("FIFO policies: expected PolicyParse, got {other:?}"),
+    }
+
+    let invalid = dir.join("invalid.toml");
+    std::fs::write(&invalid, b"# \xff\xfe\n")?;
+    match load_policies(&invalid)? {
+        Err(TuiError::PolicyParse { detail, .. }) => {
+            assert_eq!(detail, "stream did not contain valid UTF-8")
+        }
+        other => panic!("invalid UTF-8 policies: expected PolicyParse, got {other:?}"),
+    }
+
+    let directory = dir.join("directory.toml");
+    std::fs::create_dir(&directory)?;
+    match load_policies(&directory)? {
+        Err(TuiError::PolicyParse { .. }) => {}
+        other => panic!("directory policies: expected PolicyParse, got {other:?}"),
+    }
+
+    let target = dir.join("target.toml");
+    std::fs::write(
+        &target,
+        "[[rule]]\nid = \"require-scanner\"\ntype = \"require_asset\"\n\
+         asset_id = \"aws-iam-analyzer\"\nseverity = \"critical\"\nscope = \"all\"\n\
+         description = \"Need scanner\"\n",
+    )?;
+    let link = dir.join("link.toml");
+    std::os::unix::fs::symlink(&target, &link)?;
+    match load_policies(&link)? {
+        Ok(config) => {
+            assert!(!config.no_policies_file);
+            assert!(config.parse_errors.is_empty(), "{:?}", config.parse_errors);
+            let ids: Vec<_> = config.rules.iter().map(|rule| rule.id.as_str()).collect();
+            assert_eq!(ids, ["require-scanner"]);
+        }
+        Err(error) => panic!("symlinked policies: expected Ok, got {error:?}"),
+    }
+    Ok(())
+}

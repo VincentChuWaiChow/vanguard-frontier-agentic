@@ -215,7 +215,13 @@ fn open_catalog_file(path: &Path) -> std::io::Result<std::fs::File> {
     }
 }
 
-fn read_catalog_bytes_with_limit(path: &Path, max_size: u64) -> Result<Vec<u8>, TuiError> {
+/// Opens `path` without blocking on a FIFO (a conflicting lease is retried, as
+/// in `open_catalog_file`) and returns the handle only when it is a regular
+/// file, with its metadata. The type is checked on the opened handle, so a FIFO
+/// or device swapped in after a lookup is still refused.
+pub(crate) fn open_regular_file(
+    path: &Path,
+) -> Result<(std::fs::File, std::fs::Metadata), TuiError> {
     let file =
         open_catalog_file(path).map_err(|error| catalog_io_error(path, "could not open", error))?;
     let metadata = file
@@ -228,6 +234,11 @@ fn read_catalog_bytes_with_limit(path: &Path, max_size: u64) -> Result<Vec<u8>, 
             detail: "not a regular file".into(),
         });
     }
+    Ok((file, metadata))
+}
+
+fn read_catalog_bytes_with_limit(path: &Path, max_size: u64) -> Result<Vec<u8>, TuiError> {
+    let (file, metadata) = open_regular_file(path)?;
     if metadata.len() > max_size {
         return Err(TuiError::CatalogParse {
             path: path.display().to_string(),
@@ -260,6 +271,20 @@ fn read_catalog_file(path: &std::path::Path) -> Result<String, TuiError> {
 
 pub(crate) fn read_catalog_bytes(path: &Path) -> Result<Vec<u8>, TuiError> {
     read_catalog_bytes_with_limit(path, MAX_CATALOG_FILE_SIZE)
+}
+
+/// Whether `path` is absent: it is missing, or a component of it is not a
+/// directory (a parent that is a file, or a file named with a trailing
+/// separator). A dangling symlink is absent; an entry that exists but cannot
+/// be read, or whose parent cannot be searched, is not.
+pub(crate) fn is_absent(path: &Path) -> bool {
+    matches!(
+        std::fs::metadata(path),
+        Err(error) if matches!(
+            error.kind(),
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+        )
+    )
 }
 
 /// Load agents from catalog/agents.json.

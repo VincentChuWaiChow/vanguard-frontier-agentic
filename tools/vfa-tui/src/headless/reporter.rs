@@ -37,6 +37,7 @@ use std::{
 
 use serde_json::{json, Value};
 
+use crate::catalog::loader::is_absent;
 use crate::catalog::store::CatalogStore;
 #[cfg(feature = "terminal")]
 use crate::cli::Cli;
@@ -1320,11 +1321,7 @@ fn report_integrity(
     let unreadable = results
         .iter()
         .filter(|r| r.status == IntegrityStatus::Missing)
-        .filter(|r| {
-            !matches!(std::fs::metadata(workspace_root.join(&r.path)),
-                Err(e) if matches!(e.kind(),
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory))
-        })
+        .filter(|r| !is_absent(&workspace_root.join(&r.path)))
         .count();
     *integrity_status = if unreadable == 0 {
         ReportInputStatus::Current
