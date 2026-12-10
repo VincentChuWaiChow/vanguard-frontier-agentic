@@ -6,8 +6,9 @@ name: vfa-tui CI
 # no upload). Real stable releases happen only on master via vfa-tui-release.yml
 # (release-plz). This is the "no publishing when not needed" guarantee on the
 # integration side: develop never touches crates.io.
-# No workflow compiles tools/vfa-desktop, so a change to the engine API that only
-# Desktop uses can still pass here. Build it locally per tools/vfa-desktop/README.md.
+# This gate does not compile tools/vfa-desktop. gpui-desktop-ci.yml's
+# linux-x64-compile job does (it also triggers on tools/vfa-tui/**), so an engine
+# API change that breaks only Desktop fails there; native acceptance stays local.
 
 on:
   pull_request:

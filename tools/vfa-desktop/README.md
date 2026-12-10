@@ -17,9 +17,13 @@ compiler=$(python3 -c 'import pathlib,sys,tomllib; print(tomllib.loads(pathlib.P
 cargo "+$compiler" fmt --manifest-path "$manifest" --check
 cargo "+$compiler" check --manifest-path "$manifest" --locked --all-targets
 cargo "+$compiler" clippy --manifest-path "$manifest" --locked --all-targets -- -D warnings
+cargo "+$compiler" clippy --manifest-path "$manifest" --locked --test native_smoke -- -D warnings
 cargo "+$compiler" test --manifest-path "$manifest" --locked
 cargo "+$compiler" run --manifest-path "$manifest" --locked
 ```
+
+`native_smoke` is `test = false`, which `--all-targets` skips, so the second
+clippy command lints it by name without running it.
 
 An already installed alias can be used only when the provenance grader verifies
 its actual compiler bits against the numeric pin. For example, a `stable` alias

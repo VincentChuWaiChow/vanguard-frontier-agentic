@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "82c1bef2ff0b63de6f46e02d686b6aea8207262efd485127fa8b7a33461946bd",
+      "aggregate_sha256": "82166e8fe4a2585e7eef0088a7c066949e2449a04dfb5be782d5f48ed0379db3",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -53976,8 +53976,8 @@
         },
         {
           "path": "tests/gpui-ci-contracts.test.mjs",
-          "sha256": "a568d42380f74ba46750bc7c5da63e4a55b12f6754b92012b65147a7263edf13",
-          "bytes": 12347
+          "sha256": "4d7164480ed795d211d963b71fcebe1ab199bc42f0c212bb5e9e270bd4ad92be",
+          "bytes": 20220
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
@@ -54315,8 +54315,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "3e1e29e6c8fef9067bc152de78e356e5dc8813086d91e42324cf0eadbdbc857c",
-      "bytes": 29238
+      "sha256": "d25861503c1ffafe23e5aabb036f7886a372b342fa35d5322df8040e29c712f0",
+      "bytes": 29393
     },
     {
       "path": "AGENTS.md",
@@ -54339,5 +54339,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "30b0df3fd1e68123607f163920c25dc51bd01881a7ade4ba24f1ae0c65a3b2fb"
+  "aggregate_sha256": "4ba0b9903d0f6bd0c8ab3158d1ead08298bc0b35c950faaf6ec42098316f68bc"
 }

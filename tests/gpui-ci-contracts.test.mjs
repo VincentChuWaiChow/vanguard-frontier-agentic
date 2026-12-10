@@ -8,8 +8,30 @@ import test from "node:test";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tuiFile = ".github/workflows/vfa-tui-ci.yml";
 const desktopFile = ".github/workflows/gpui-desktop-ci.yml";
+const workflowTitle = "Desktop CI—not native acceptance";
 const title = "Desktop static contracts—not native acceptance";
+const compileTitle = "Desktop Linux x64 compile, lint, headless tests and cargo-deny—not native acceptance";
 const checkoutPin = /^actions\/checkout@[0-9a-f]{40}$/;
+const manifest = "tools/vfa-desktop/Cargo.toml";
+// The compile job's commands, byte for byte: the numeric toolchain pin read from
+// rust-toolchain.toml (never stable/nightly), --locked builds and -D warnings.
+// native_smoke is test = false, which --all-targets skips, so it is linted by name.
+const toolchainCommand = `compiler=$(python3 -c 'import pathlib,sys,tomllib; print(tomllib.loads(pathlib.Path(sys.argv[1]).with_name("rust-toolchain.toml").read_text())["toolchain"]["channel"])' ${manifest}) && rustup toolchain install "$compiler" --profile minimal --component rustfmt,clippy && echo "compiler=$compiler" >> "$GITHUB_ENV"`;
+const compileCommands = [
+  "sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev",
+  toolchainCommand,
+  `cargo "+$compiler" fmt --manifest-path ${manifest} --check`,
+  `cargo "+$compiler" clippy --manifest-path ${manifest} --locked --all-targets -- -D warnings`,
+  `cargo "+$compiler" clippy --manifest-path ${manifest} --locked --test native_smoke -- -D warnings`,
+  `cargo "+$compiler" test --manifest-path ${manifest} --locked`,
+];
+// The pin of `action` in the TUI gate; the Desktop job must use the same SHA, so a
+// uniform Dependabot bump passes and a one-sided pin change does not.
+function tuiPin(tui, action) {
+  const pins = [...tui.matchAll(new RegExp(`uses: ${action.replace("/", "\\/")}@([0-9a-f]{40})`, "g"))].map((match) => match[1]);
+  assert.equal(pins.length, 1, `TUI gate must pin ${action} exactly once`);
+  return `${action}@${pins[0]}`;
+}
 // Protects ALL existing TUI permissions, concurrency, environment, job/step settings,
 // action names and command bytes. Full-SHA pin values (and their version comments)
 // are masked so a Dependabot bump still passes; an unpinned `uses:` changes the hash.
@@ -138,11 +160,13 @@ function grade(tui, desktop) {
   requireCoverage(tui, [...sharedInputs, tuiFile]);
   requireCoverage(desktop, [...sharedInputs, tuiFile, desktopFile,
     "tools/vfa-desktop/Cargo.toml", "tools/vfa-desktop/tests/check_bootstrap.py",
-    "tools/vfa-tui/tests/check_feature_boundary.py"]);
+    "tools/vfa-tui/tests/check_feature_boundary.py", "tools/vfa-desktop/Cargo.lock",
+    "tools/vfa-desktop/rust-toolchain.toml", "tools/vfa-desktop/deny.toml"]);
   assert.ok(!linesOf(desktop).some((line) => /^\s*(?:- )?continue-on-error:/.test(line)), "static contracts cannot continue on error");
+  assert.ok(!linesOf(desktop).some((line) => /\|\|\s*true|secrets\./.test(line)), "Desktop jobs cannot mask failures or read secrets");
   const document = fields(linesOf(desktop), 0);
   keys(document, ["name", "on", "permissions", "concurrency", "jobs"]);
-  assert.equal(scalar(document.get("name").value), title, "static-only workflow must not imply native acceptance");
+  assert.equal(scalar(document.get("name").value), workflowTitle, "Desktop workflow must not imply native acceptance");
   const permissions = fields(document.get("permissions").body, 2);
   keys(permissions, ["contents"]);
   assert.equal(permissions.get("contents").value, "read");
@@ -151,7 +175,7 @@ function grade(tui, desktop) {
   assert.equal(concurrency.get("group").value, "gpui-desktop-static-${{ github.ref }}");
   assert.equal(concurrency.get("cancel-in-progress").value, "true");
   const jobs = fields(document.get("jobs").body, 2);
-  keys(jobs, ["static-contracts"]);
+  keys(jobs, ["static-contracts", "linux-x64-compile"]);
   const job = fields(jobs.get("static-contracts").body, 4);
   keys(job, ["name", "runs-on", "steps"]);
   assert.equal(scalar(job.get("name").value), title, "static-only job must not imply native acceptance");
@@ -164,6 +188,33 @@ function grade(tui, desktop) {
     { name: "Feature-boundary negative fixtures (offline self-test)", run: commands[1] },
     { name: "Workflow trigger and static-command contracts", run: commands[2] },
   ], "only checkout plus the three blocking installation-free static commands are allowed");
+
+  // Linux x64 compile/lint/headless-test/cargo-deny job: compile-only and
+  // headless-only evidence, never native acceptance (R12.5).
+  const compile = fields(jobs.get("linux-x64-compile").body, 4);
+  keys(compile, ["name", "runs-on", "timeout-minutes", "steps"]);
+  const compileName = scalar(compile.get("name").value);
+  assert.ok(compileName.endsWith("not native acceptance"), "compile job must not imply native acceptance");
+  assert.equal(compileName, compileTitle);
+  assert.ok(!/macos|windows|self-hosted/i.test(compile.get("runs-on").value), "compile job cannot claim a native runner");
+  assert.equal(compile.get("runs-on").value, "ubuntu-latest");
+  assert.equal(compile.get("timeout-minutes").value, "90");
+  const compileSteps = stepsOf(compile.get("steps").body);
+  assert.equal(compileSteps[0]?.uses, steps[0].uses, "compile job must use the static job's checkout pin");
+  const cache = tuiPin(tui, "Swatinem/rust-cache");
+  const deny = tuiPin(tui, "EmbarkStudios/cargo-deny-action");
+  assert.deepEqual(compileSteps, [
+    { uses: steps[0].uses, with: { "persist-credentials": "false" } },
+    { name: "Linux build prerequisites (headers only)", run: compileCommands[0] },
+    { name: "Pinned Rust toolchain", run: compileCommands[1] },
+    { uses: cache, with: { workspaces: "tools/vfa-desktop" } },
+    { name: "Format check", run: compileCommands[2] },
+    { name: "Clippy (all targets, committed lockfile)", run: compileCommands[3] },
+    { name: "Clippy (native_smoke by name, not run)", run: compileCommands[4] },
+    { name: "Headless tests (committed lockfile)", run: compileCommands[5] },
+    { name: "License, advisory, ban, and source check (cargo deny)", uses: deny,
+      with: { "manifest-path": manifest, "log-level": "warn", command: "check", arguments: "--all-features" } },
+  ], "only the pinned checkout, prerequisites, toolchain, cache, fmt, clippy, test and cargo-deny steps are allowed");
 }
 
 // An autocrlf checkout reads as CRLF; every test below indexes LF text.
@@ -202,7 +253,7 @@ for (const workflow of ["tui", "desktop"]) {
 for (const command of commands) reject(`dropped command ${command}`, (pair) => ({ ...pair, desktop: pair.desktop.replace(`        run: ${command}`, "        run: true") }));
 reject("job continue-on-error", (pair) => ({ ...pair, desktop: pair.desktop.replace("    steps:", "    continue-on-error: true\n    steps:") }));
 reject("step continue-on-error", (pair) => ({ ...pair, desktop: pair.desktop.replace(`        run: ${commands[0]}`, `        continue-on-error: true\n        run: ${commands[0]}`) }));
-reject("false native workflow label", (pair) => ({ ...pair, desktop: pair.desktop.replace(`name: ${title}`, "name: Desktop native acceptance") }));
+reject("false native workflow label", (pair) => ({ ...pair, desktop: pair.desktop.replace(`name: ${workflowTitle}`, "name: Desktop native acceptance") }));
 reject("false native job label", (pair) => ({ ...pair, desktop: pair.desktop.replace(`    name: ${title}`, "    name: Desktop native acceptance") }));
 reject("invented runner capability", (pair) => ({ ...pair, desktop: pair.desktop.replace("runs-on: ubuntu-latest", "runs-on: desktop-native-runner") }));
 reject("install/setup action", (pair) => ({ ...pair, desktop: pair.desktop.replace(/uses: actions\/checkout@[0-9a-f]{40}/, "uses: actions/setup-node@unapproved") }));
@@ -214,3 +265,37 @@ reject("dropped bootstrap documents-only boundary", (pair) => ({ ...pair, deskto
 
 reject("TUI top-level alternate shell bypass", (pair) => ({ ...pair, tui: pair.tui.replace("permissions:\n", "defaults:\n  run:\n    shell: bash --noprofile --norc -c true {0}\npermissions:\n") }));
 reject("inline event mapping ambiguity", (pair) => ({ ...pair, tui: pair.tui.replace("on:\n", "on: [workflow_dispatch]\n") }));
+
+// Linux x64 compile job mutants: each must be rejected.
+function compileJob(desktop, from, to) {
+  const start = desktop.indexOf("  linux-x64-compile:\n");
+  const job = desktop.slice(start);
+  assert.ok(start >= 0 && (typeof from === "string" ? job.includes(from) : from.test(job)), `compile job lacks ${from}`);
+  return desktop.slice(0, start) + job.replace(from, to);
+}
+const compileReject = (name, from, to) => reject(`compile job ${name}`, (pair) => ({ ...pair, desktop: compileJob(pair.desktop, from, to) }));
+compileReject("clippy without --locked", `clippy --manifest-path ${manifest} --locked`, `clippy --manifest-path ${manifest}`);
+compileReject("test without --locked", `test --manifest-path ${manifest} --locked`, `test --manifest-path ${manifest}`);
+compileReject("clippy without -D warnings", " -- -D warnings", "");
+compileReject("native_smoke lint without --locked", "--locked --test native_smoke", "--test native_smoke");
+compileReject("native_smoke folded into --all-targets", "--locked --test native_smoke", "--locked --all-targets --test native_smoke");
+compileReject("native_smoke run instead of linted", "clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke -- -D warnings", "test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke");
+compileReject("dropped native_smoke lint", /      - name: Clippy \(native_smoke by name, not run\)\n.*\n/, "");
+compileReject("fmt without --check", `fmt --manifest-path ${manifest} --check`, `fmt --manifest-path ${manifest}`);
+compileReject("floating stable toolchain", 'rustup toolchain install "$compiler"', "rustup toolchain install stable");
+compileReject("hardcoded toolchain", 'cargo "+$compiler" test', 'cargo "+1.99.1" test');
+compileReject("job continue-on-error", "    timeout-minutes: 90\n", "    timeout-minutes: 90\n    continue-on-error: true\n");
+compileReject("step continue-on-error", "      - name: Headless tests (committed lockfile)\n", "      - name: Headless tests (committed lockfile)\n        continue-on-error: true\n");
+compileReject("masked test failure", `test --manifest-path ${manifest} --locked`, `test --manifest-path ${manifest} --locked || true`);
+compileReject("changed cargo-deny pin", /cargo-deny-action@[0-9a-f]{40}/, `cargo-deny-action@${"2".repeat(40)}`);
+compileReject("changed rust-cache pin", /rust-cache@[0-9a-f]{40}/, `rust-cache@${"2".repeat(40)}`);
+compileReject("changed checkout pin", /checkout@[0-9a-f]{40}/, `checkout@${"2".repeat(40)}`);
+compileReject("unpinned cargo-deny action", /cargo-deny-action@[0-9a-f]{40}/, "cargo-deny-action@v2");
+compileReject("cargo-deny over the TUI manifest", `manifest-path: ${manifest}`, "manifest-path: tools/vfa-tui/Cargo.toml");
+compileReject("secret passed to cargo-deny", "          arguments: --all-features\n", "          arguments: --all-features\n          credentials: ${{ secrets.GITHUB_TOKEN }}\n");
+compileReject("macOS runner", "    runs-on: ubuntu-latest\n    timeout-minutes", "    runs-on: macos-latest\n    timeout-minutes");
+compileReject("self-hosted runner", "    runs-on: ubuntu-latest\n    timeout-minutes", "    runs-on: [self-hosted, linux]\n    timeout-minutes");
+compileReject("native acceptance label", `    name: ${compileTitle}`, "    name: Desktop Linux native acceptance");
+reject("compile job upload step", (pair) => ({ ...pair, desktop: `${pair.desktop}\n      - uses: actions/upload-artifact@${"3".repeat(40)}\n        with:\n          path: tools/vfa-desktop/target\n` }));
+reject("compile job dropped cargo-deny", (pair) => ({ ...pair, desktop: pair.desktop.slice(0, pair.desktop.indexOf("      - name: License, advisory, ban, and source check (cargo deny)")) }));
+reject("third Desktop job", (pair) => ({ ...pair, desktop: `${pair.desktop}\n  native-acceptance:\n    name: Desktop native acceptance\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n` }));
