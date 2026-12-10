@@ -70,20 +70,37 @@ are inspected read-only before writable open; unrecognized/WAL-format stores
 fail closed rather than initializing sidecars. Use a bounded 32-request channel
 and finite SQLite busy timeout. No general SQL/fault-injection API is allowed.
 
-Note (2026-12-10): two cases open the store writable before the read-only
-schema inspection, so SQLite can play a hot rollback journal back. The first,
-since ebf828f5, is a store whose on-disk header identifies it as this journal.
-The second, since 2b30185b (narrowed on 2026-12-10), is a zero 100-byte header
-beside the journal of a first commit (the journal records an original size of
-zero pages). The journal must pass the same private-file rules as the store,
-and every identity and schema check runs again on the recovered bytes. Any
-other non-empty file beside a journal, including one shorter than the 100-byte
-SQLite header, is refused before playback.
+Note (2026-12-10): one case opens the store writable before the read-only
+schema inspection, so SQLite can play a hot rollback journal back: since
+ebf828f5, a store whose on-disk header identifies it as this journal. The
+journal must pass the same private-file rules as the store, and every identity
+and schema check runs again on the recovered bytes. Any other file beside a
+journal, including one shorter than the 100-byte SQLite header or one with a
+zero header, is refused before playback.
 
-An empty file is initialized as a new store. So a populated store truncated to
-zero bytes outside SQLite reopens empty without an error. This conflicts with D8
-"never reset data". It is open: a code review finding, not fixed, decision
-pending.
+A new store is built and committed under `operations.sqlite.new`, then
+published at the journal path with a hard link, which fails rather than replace
+a file that has appeared there, and on Unix the directory is synced. With no store
+published, the next open discards whatever an interrupted creation left under
+that staging name. Beside a published store it removes that name only while it
+is the store's second link (a crash between the link and the unlink, recognized
+by device and inode on Unix), and leaves any other file there. A file
+at the journal path was therefore published complete, so an empty file, a file
+truncated outside SQLite (also inside its last page) or a torn first commit
+there is refused, never initialized. This fixes the earlier review finding that
+a populated store truncated to zero bytes reopened empty, against D8 "never
+reset data". A rollback journal or WAL sidecar beside an absent store is refused
+rather than deleted. On a filesystem without hard links, creating a journal
+fails with the I/O error; there is no fallback. Off Unix no second link is
+recognized, so a crash between the link and the unlink leaves
+`operations.sqlite.new` as a second link to the store until the journal path is
+absent; no open reads it (reasoned from the code, not run on Windows). A file
+that an earlier build left at the journal path (an empty reservation or a torn
+first commit) is now refused rather than initialized; no CLI or Desktop code
+opens the journal yet, so no installed profile is known to hold one. Whole-page
+truncation is refused by SQLite's own check (the header still counts the
+missing pages), not by the whole-pages check; the truncation test covers
+lengths of one page, half the store and one page short.
 
 An open waits for journal requests in flight, because closing any descriptor of
 the store drops every POSIX lock this process holds on it, SQLite's included.
@@ -94,13 +111,20 @@ as noncanonical when it is read back.
 
 Tests in `tests/journal_commits.rs`:
 `hot_rollback_journal_of_an_owned_store_is_recovered_not_refused`,
-`zero_length_store_left_by_a_crash_before_first_commit_is_initialized`,
-`first_commit_torn_before_page_one_is_rolled_back_not_bricked`,
+`a_new_journal_is_published_complete_private_and_alone`,
+`zero_length_store_is_refused_not_initialized`,
+`populated_store_truncated_outside_sqlite_is_refused_byte_for_byte`,
+`interrupted_creation_does_not_poison_the_journal_path`,
+`creation_that_fails_mid_commit_leaves_the_journal_path_absent` (Unix),
+`a_file_under_the_staging_name_beside_a_store_is_left_alone`,
+`rollback_journal_without_its_store_is_refused_not_discarded`,
+`torn_first_commit_at_the_journal_path_is_refused_byte_for_byte`,
 `unidentified_files_beside_a_rollback_journal_are_refused_before_playback`,
 `float_payloads_read_back_as_they_were_written` and
-`an_open_waits_for_a_journal_request_in_flight`. The unit test
-`open_keeps_the_sqlite_locks_of_a_request_in_flight` in
-`src/persistence/operation_schema.rs` covers the lock case (Linux).
+`an_open_waits_for_a_journal_request_in_flight`. In
+`src/persistence/operation_schema.rs`, the unit test
+`open_keeps_the_sqlite_locks_of_a_request_in_flight` covers the lock case
+(Linux) and `creation_never_replaces_a_file_at_the_journal_path` the publish.
 
 Context7's `/rusqlite/rusqlite` documentation identifies read-only OpenFlags,
 fallible consuming `Transaction::commit` and default rollback-on-Drop behavior.
@@ -145,7 +169,7 @@ Native Windows execution remains unverified, not inferred from this test repair.
 Note (2026-12-10): corrections to the records above.
 
 - The "Thirteen journal" tests are the count at that time. The file now holds
-  30 tests (21 at 69d97220).
+  36 tests (30 at 42c3bcd3, 21 at 69d97220).
 - The "legacy-v4" fixture is a v5 index after master's migration 005 (audit hash
   version): `populated_legacy_index_and_live_wal_sidecars_are_byte_preserved`
   asserts schema version 5.
@@ -155,11 +179,15 @@ Note (2026-12-10): corrections to the records above.
   `engine/evidence.rs`, carries none of it (payload
   `{"effects":"none_verified"}`). The journal schema checks only the payload
   shape and does not enforce those fields.
-- No journal test makes a real disk write fail. That needs a tmpfs mount or a
-  seam. The generic SQL and COMMIT failure tests
+- One journal test makes a real disk write fail, on Unix:
+  `creation_that_fails_mid_commit_leaves_the_journal_path_absent` re-runs itself
+  as a child process limited to 512-byte files (RLIMIT_FSIZE, SIGXFSZ ignored),
+  so the new store's first commit fails. It fails when the store is built at
+  the journal path instead of under the staging name. The generic SQL and
+  COMMIT failure tests
   (`real_projection_sql_failure_rolls_back_the_inserted_event`,
   `actual_deferred_constraint_commit_failure_rolls_back_both_rows`) cover the
-  path.
+  commit-failure path for existing stores.
 - The Display strings of journal errors are not Desktop claims under R10.8.
 
 ### Exact commands and evidence

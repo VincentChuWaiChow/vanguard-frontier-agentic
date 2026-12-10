@@ -32,10 +32,17 @@ changed both, and the WSLg bootstrap was not repeated at the new lock. The user
 later requested committing and pushing the delivered foreground slice,
 published as `75bc8a1c`
 (`.workflow/ultracode/gpui-linux-foreground-bridge/final-report.md`); that does
-not waive native or full-task gates. At the current Desktop lock `799fed1a`, a
-Linux container with toolchain 1.99.1 ran `check --all-targets`,
-`clippy --all-targets -- -D warnings` and `test --test ui`, and they pass; the
-six shared engine cases and the X11/Wayland bootstrap were not re-run there.
+not waive native or full-task gates. At Desktop lock `799fed1a`, a Linux
+container with toolchain 1.99.1 ran `check --all-targets`,
+`clippy --all-targets -- -D warnings` and `test --test ui`, and they passed. The
+lock is now `ec550290` (serde 1.0.230, since 1.0.229 is yanked, and heapless
+0.9.4, which fixes nine unsound advisories). At that lock, a Linux x86_64
+container with 1.99.1 ran `fmt --check`, `check --locked --all-targets`,
+`clippy --locked --all-targets -- -D warnings`,
+`clippy --locked --test native_smoke -- -D warnings` and `test --locked` (all
+ordinary headless tests, including the ten shared engine cases), and they pass
+(evals/task-8.2.md). The X11/Wayland bootstrap was not re-run at any of these
+locks.
 
 Tasks 1.1-1.3, 4.1, 4.2 and 5.1 retain their scoped completion evidence, which
 records the state when each closed; the subsequent 3.1 compatibility fix clears the
@@ -172,7 +179,7 @@ not listed; the checked 2.5 slice rests on it.
   - Installation-free preparation: Engine-only host/report bridge and its core tests may proceed after 1.2/1.3. GPUI foreground wiring, native round trip, broader D10/session models and full task completion still require 1.4 and subsequent integration.
   - Preparation evidence: evals/task-1.5.md; engine-only runtime/report contracts, strict lint and package checks pass; exact baseline failures remain and full task/native foreground stay pending.
   - Note (2026-12-10): those baseline failures are the 17/11 set recorded then; the later 3.1 compatibility fix cleared them (evals/task-3.1-catalog-compatibility.md).
-  - Linux foreground continuation: The separately approved report-only GPUI adapter has bounded, explicitly released subscriptions, weak foreground delivery and independent cancellation/shutdown. Scoped headless/native evidence is in evals/task-1.5-linux-foreground.md. Full cross-platform bootstrap, complete D10/session contracts and application/process lifecycle remain pending; full task unchecked.
+  - Linux foreground continuation: The separately approved report-only GPUI adapter has bounded, explicitly released subscriptions, weak foreground delivery and independent cancellation/shutdown. Scoped headless/native evidence is in evals/task-1.5-linux-foreground.md; it is historical (WSLg runs at `75bc8a1c`, not repeated after later Desktop and engine changes). Full cross-platform bootstrap, complete D10/session contracts and application/process lifecycle remain pending; full task unchecked.
 
 - [ ] 1.6 Run shared behavioral contracts under both consumer lock graphs
   - Depends: 1.1, 1.3, 1.4
@@ -186,7 +193,8 @@ not listed; the checked 2.5 slice rests on it.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: Extract the existing independent core cases and add both consumer wrappers after 1.1/1.3. Execute TUI default/no-default cases locally; Desktop execution under its own lock remains unverified until 1.4. Syntax or metadata checks do not prove parity.
   - Preparation evidence: evals/task-1.6.md; five shared cases pass in both TUI modes; Desktop wrapper added but second-graph execution remains unverified. Full task unchecked.
-  - Installation continuation: all six current shared cases, including the later SAP regression, now pass under the Desktop lock and both TUI modes (observed at Desktop lock `e3cf2952`; the lock has since changed to `799fed1a`). See evals/installation-prerequisites.md. Full dependency/native completion is not inferred; full task unchecked.
+  - Installation continuation: all six current shared cases, including the later SAP regression, now pass under the Desktop lock and both TUI modes (observed at Desktop lock `e3cf2952`; the lock has since changed to `799fed1a`, then `ec550290`). See evals/installation-prerequisites.md. Full dependency/native completion is not inferred; full task unchecked.
+  - Special-file continuation (2026-12-10): four shared cases were added: FIFO, directory and symlink handling with error classification for integrity, registry and policies, plus integrity hashing of a listed file past the reader's size cap. All ten shared cases pass under Desktop lock `ec550290` with toolchain 1.99.1 and in both TUI modes; the special-file cases failed on `42c3bcd3` by bounded timeouts, and the oversize case failed on the capped draft. Linux x86_64 only. Evidence: evals/task-1.6.md. Full task unchecked.
 
 - [ ] 2. Native process and runtime feasibility
 
@@ -276,7 +284,7 @@ not listed; the checked 2.5 slice rests on it.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: User approved engine-only source/session/snapshot work and the two-file loader/store consistency extension. Exact-root native identity, immutable catalog quality/provenance and bounded source-switch guards pass targeted contracts; captured-byte hashes reuse existing parsers. Evidence: evals/task-3.1.md. Full task stays unchecked; native/full dependencies and historical parallel-profile stability remain explicit gaps.
   - Validation closure: Current canonical SAP providers are now supported without relaxing unknown-provider rejection. Both complete local Cargo suites pass; engine dependency boundaries pass under both locks. Actual Desktop engine-contract compilation still fails at missing pkg-config/fontconfig prerequisites. Evidence: evals/task-3.1-catalog-compatibility.md; no native/dependency completion or Git publication inferred.
-  - Note (2026-12-10): the compilation failure above is historical. The later installation continuation ran the six shared engine cases under the Desktop lock and they passed (evals/installation-prerequisites.md, observed at lock `e3cf2952`). The dependency-boundary result above was also recorded at Desktop lock `e3cf2952`; the lock is now `799fed1a`.
+  - Note (2026-12-10): the compilation failure above is historical. The later installation continuation ran the six shared engine cases under the Desktop lock and they passed (evals/installation-prerequisites.md, observed at lock `e3cf2952`). The dependency-boundary result above was also recorded at Desktop lock `e3cf2952`; the lock is now `ec550290`.
 
 - [ ] 3.2 Unify search, reload and stale-result rejection
   - Depends: 3.1
@@ -643,7 +651,8 @@ not listed; the checked 2.5 slice rests on it.
   - Negative: Filtered-out required consumer, green skipped jobs, incompatible toolkit snapshots or altered authoritative validation semantics fail; no external run/push/upload without approval.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: Guard actual TUI/Desktop path filters and add explicitly static-only Desktop checks using existing tools. No install/setup steps, native acceptance claim, new runner labels or license-policy fiction. Full native jobs, supply-chain policy and both-graph execution remain deferred.
-  - Preparation evidence: evals/task-8.2.md; static-only workflow and local mutation checks, not native or supply-chain acceptance. Full task unchecked.
+  - Preparation evidence: evals/task-8.2.md; the static-contracts job and local mutation checks, not native or supply-chain acceptance. Full task unchecked.
+  - Compile-gate continuation (2026-12-10, owner-authorized under R16.6): `gpui-desktop-ci.yml` adds a `linux-x64-compile` job that installs the toolchain pinned in `rust-toolchain.toml` and runs fmt, clippy (`native_smoke` by name: linted, never run) and the ordinary headless tests with the committed lockfile, then cargo-deny with `tools/vfa-desktop/deny.toml` (TUI policy mirrored, zero advisory exceptions). It also triggers on `tools/vfa-tui/**`, so the shared engine cases run under both lock graphs. It launches no native window and is labeled not native acceptance. The same commands pass locally at lock `ec550290`; the job has not yet run in CI. Evidence: evals/task-8.2.md. Native jobs, other targets and supply-chain acceptance remain; full task unchecked.
 
 - [ ] 8.3 Implement final evidence readiness and regression closure
   - Depends: 7.1, 7.2, 7.3, 7.5, 8.1, 8.2

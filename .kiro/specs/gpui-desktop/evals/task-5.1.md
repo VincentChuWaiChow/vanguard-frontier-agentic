@@ -176,3 +176,37 @@ unsearchable skill directory) and the `Did you mean` line for a near miss of
 `C:foo`, a UNC working directory) and macOS were not run. The working-directory
 check compares device and inode numbers, which some FUSE or ReFS volumes may not
 keep stable.
+
+## Exporter call latency (recorded 2026-12-10, optimization deferred)
+
+Recorded for the merge review of this branch. No exporter code changed for it.
+The branch exporter is the same from `23022aad` through `42c3bcd3`. The
+baseline is `c8c6f97d` (origin/master, the same exporter as `65a63af0`). Times
+are wall time per process on a 4-CPU Linux container, with rounds interleaved
+between the two trees.
+
+| Workload (`--platform claude-code ... --dry-run`) | Master | Branch | Ratio |
+| --- | --- | --- | --- |
+| `--role kotlin-security-engineer --provider alibaba` (rejected: "No agents found"), 12 rounds | 81.5 ms | 173.5 ms | 2.1x |
+| `--role cloud-security-engineer --provider aws`, 8 rounds | 117.5 ms | 328 ms | 2.8x |
+| `--provider aws --all`, 8 rounds | 121.5 ms | 403 ms | 3.3x |
+| `--all`, 8 rounds | 268 ms | 1,243.5 ms | 4.6x |
+
+The figures are medians with both checkouts at the same path depth (six
+components), because the cost of path vetting grows with depth. An earlier run
+with the checkouts at different depths gave 93.5 ms against 178 ms (1.9x) for
+the rejected run. A bare `node -e 0` takes 27 ms.
+
+- Cause, from one `strace -c` dry run and three CPU-profiled dry runs per
+  tree: path vetting. Traced syscalls rose from 12,265 to 32,823, almost all of
+  them `statx` (31 to 19,938). `loadAgents` took 163 ms inclusive against 63 ms
+  on master.
+- CI step `Validate (full aggregate)`, from GitHub run timestamps: 441 s at
+  master `65a63af0`, 1,338 s at `23022aad`, 867 s at `49bc2b3f`, and 567 s at
+  `42c3bcd3`, after `b4db57af` moved the install-coverage matrix to a worker
+  pool. Unchanged steps ran up to 1.7x slower on some runs than on master's, so
+  runs compare loosely.
+- Budget: none applies. The R14 budgets cover Desktop startup, search,
+  cancellation and navigation, not the exporter CLI or repository validation.
+- Disposition: deferred. With no budget to violate there is no regression to
+  fix here, and any change to path vetting needs its own security review.

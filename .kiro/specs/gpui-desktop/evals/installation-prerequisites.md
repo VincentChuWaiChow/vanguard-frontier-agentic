@@ -121,8 +121,11 @@ Raw command logs, the expected callback failure and backend-specific observation
 summary JSON live in the run's `results/` directory. Native summaries bind the
 actual executable, unchanged lock, bootstrap source and toolkit provenance hashes.
 They bind Desktop lock `e3cf2952` and toolkit provenance `6ecf254c`; the RustSec
-refresh `e41c81ef` and merge `d963bacb` later changed them (`799fed1a`,
-`9646aeba`), and these native runs were not repeated at the new lock.
+refresh `e41c81ef`, the merge `d963bacb` and the provenance re-pin `c15c5515`
+later changed them (`799fed1a`, `9646aeba`), and the serde 1.0.230 (1.0.229 is
+yanked) and heapless 0.9.4 (nine unsound advisories) refreshes changed them
+again (`ec550290`, `1920e65b`). These native runs were not repeated at any later
+lock.
 Repository `*.log` ignores remain unchanged: raw logs are local-only; structured
 JSON and `results/verification-transcript.md` retain versioned result identities
 and labeled verbatim excerpts of the key positive/negative assertions.

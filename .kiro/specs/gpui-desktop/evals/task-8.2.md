@@ -66,3 +66,79 @@ live feature-boundary check, so the grader's preserved TUI hash was re-captured
 (`fdccd8db`). Full-SHA action pins are masked before hashing, and the Desktop
 checkout must be a full-SHA pin rather than one exact SHA, so a Dependabot bump
 still passes.
+
+## Continuation (2026-12-10): Linux x64 compile gate and cargo-deny
+
+Authorization: the owner asked to "Add the smallest sustainable Desktop compilation
+gate: pinned toolchain plus committed lockfile", to verify shared-engine behavior
+under both consumer dependency graphs, and to reuse cargo-deny for the Desktop graph
+without weakening the TUI policy (R16.6). It does not implement the native matrix.
+
+`gpui-desktop-ci.yml` keeps the `static-contracts` job unchanged and adds
+`linux-x64-compile` on `ubuntu-latest`. The job installs only the four header
+packages the Linux graph links at build time, then installs the toolchain whose
+numeric pin it reads from `rust-toolchain.toml`. It then runs `fmt --check`,
+`clippy --locked --all-targets -- -D warnings`,
+`clippy --locked --test native_smoke -- -D warnings`, `test --locked` (the
+ordinary headless tests, including the ten shared engine cases) and cargo-deny at
+the TUI gate's action pin with `tools/vfa-desktop/deny.toml`. `native_smoke` is
+`test = false`, and Cargo's `--tests`, which `--all-targets` includes, selects only
+`test = true` targets, so the second clippy step names it: it is linted, never
+run. The workflow also triggers on `tools/vfa-tui/**`, so an engine change runs
+the shared cases under both lock graphs. The workflow and the job are both
+labeled "not native acceptance".
+
+`deny.toml` mirrors the TUI policy, with three marked differences: the alpha's
+three native targets, `0BSD` (`enum-iterator`, reached through gpui-component) and
+no `deny` list (the R12.6 bans keep GPUI out of the TUI). It has zero advisory
+exceptions. RUSTSEC-2026-0543 (chrono unmaintained, informational) reaches Desktop
+only through gpui-base, gpui-component, gpui-pre and gpui-pre-scheduler, and the
+TUI graph has no chrono. It is one of eight transitive unmaintained advisories in
+the Desktop graph. With `unmaintained = "all"` added to a scratch copy of the
+policy, cargo-deny 0.22.3 fails advisories on RUSTSEC-2026-0543, RUSTSEC-2024-0384
+(instant), RUSTSEC-2024-0436 (paste), RUSTSEC-2026-0192 (ttf-parser),
+RUSTSEC-2026-0206 (rustybuzz), RUSTSEC-2026-0370 (zvariant), RUSTSEC-2026-0371
+(zbus_names) and RUSTSEC-2026-0372 (zvariant_derive), while the TUI graph still
+passes. None of the eight lists a patched version. cargo-deny checks unmaintained
+crates (since 0.22.0) and unsound crates (since 0.19.1) only in the default
+workspace scope and does not report a transitive match, so none needs an
+exception. A second refuter found that the same default hid nine transitive
+unsound advisories on heapless 0.9.3 (RUSTSEC-2026-0574 to RUSTSEC-2026-0582,
+reached through gpui-pre and gpui-pre-sum-tree), all patched in 0.9.4. With
+`unsound = "all"` in a scratch copy, the intermediate `edddef41` lock (serde
+refreshed, never committed) fails advisories with exactly those nine; after
+`cargo update -p heapless --precise 0.9.4`, a two-line
+lock change, the same probe passes. The TUI graph's one transitive unsound
+advisory, RUSTSEC-2026-0486 on rustix 1.1.4 (patched in 1.1.6), is already on
+`develop` and is left to a TUI follow-up. The policy leaves both scopes unset, as
+the TUI policy does, so a later cargo-deny that widens them fails this gate for
+review. Against the `42c3bcd3` lock the same policy fails: `advisories FAILED`
+with exactly three `error[yanked]`, for serde, serde_core and serde_derive 1.0.229
+(the crates.io index marks all three yanked). The Desktop lock therefore moves
+those three to 1.0.230, the version the TUI lock already used, and heapless to
+0.9.4. The committed lock is `ec550290`, and `provenance/toolkit.json` records
+its hash.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Workflow grader and mutants | PASS | `node --test tests/gpui-ci-contracts.test.mjs`: 56 tests, 0 skipped. Every step of the compile job is pinned field by field (comments are not compared), and 25 compile-job mutants reject (unlocked builds, floating toolchain, masked failures, changed pins, secrets, other runners, native labels, extra jobs, and a `native_smoke` lint that is dropped, unlocked, folded into `--all-targets` or run) |
+| Same commands, local Linux x86_64, lock `ec550290`, 1.99.1 | PASS | `fmt --check`, `check --locked --all-targets`, `clippy --locked --all-targets -- -D warnings` and `clippy --locked --test native_smoke -- -D warnings` exit 0; `test --locked`: 20 passed (bridge 4, engine_contracts 10, process_contracts 4, startup 1, ui 1), 0 failed, 0 ignored |
+| `native_smoke` outside `--all-targets` | PASS | Reproduced on a scratch crate with 1.99.1 and a type error in a `test = false` target: `clippy --all-targets`, `--all-targets --test smoke` and `--tests --test smoke` exit 0; `--test smoke` alone fails with E0308. Hence the separate step |
+| Unmaintained and unsound scope | Disclosed; heapless fixed | Scratch policy with `unmaintained = "all"`: Desktop exits 1 with the eight advisories above; the TUI exits 0. With `unsound = "all"`: Desktop exits 1 with the nine heapless advisories at the intermediate lock `edddef41` and 0 at `ec550290`; the TUI exits 1 on RUSTSEC-2026-0486 (on `develop` already) |
+| Bootstrap provenance | PASS | `check_bootstrap.py --toolchain 1.99.1 --self-test`: 18 mutants reject; the actual compiler, cached archives and normal feature graph match the provenance |
+| cargo-deny, both graphs | PASS (local 0.22.3) | Same argument order as the action: `advisories ok, bans ok, licenses ok, sources ok` for Desktop and for the TUI; only `multiple-versions = "warn"` duplicates are printed |
+| Toolchain inside the cargo-deny action | NOT RUN (source reading only) | The action's `entrypoint.sh` at the pinned SHA runs `rustup show \|\| rustup toolchain install` in the manifest's directory, and cargo-deny 0.22.2 (krates 0.22.1) runs `cargo metadata` with that directory as its working directory, so the source says the pinned toolchain is used, not the image's Rust 1.85. Unverified until the first CI run |
+| The job in GitHub Actions | UNVERIFIED | Not yet run in CI: header-package sufficiency on a fresh runner, the action's toolchain install and the cache are unproven until the first run |
+| Native jobs, other targets, supply-chain acceptance | UNVERIFIED | No macOS, Windows, X11 or Wayland job; compile-only and headless-only evidence for Linux x64 (R12.5) |
+
+An independent refuter of this continuation found the `native_smoke` gap and the
+advisory comment that named only chrono; both are corrected above. A second
+refuter found the hidden heapless advisories, the inherited header's claim that
+other advisories surface as warnings, and an unwrapped line; all three are
+corrected above and in the Desktop `deny.toml`. The TUI `deny.toml` header
+still makes the warnings claim; correcting it is a TUI follow-up. A third
+refuter found the cargo-deny action's toolchain row marked PASS from source
+reading alone, now NOT RUN, and wording errors in the version and lock history,
+all corrected.
+
+Status: compile gate prepared and locally verified; full task 8.2 unchecked.

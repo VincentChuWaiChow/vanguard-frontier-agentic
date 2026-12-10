@@ -1,5 +1,18 @@
 # Task 1.5: Linux-only foreground bridge preparation
 
+## Status of this record (reconciled 2026-12-10)
+
+This is historical, scoped evidence: runs on a WSLg host for the tree published
+as `75bc8a1c` (2026-11-29). It is not current native acceptance under R12.1,
+R12.2 or R12.5. Since then the Desktop lock, `src/engine_bridge.rs`, `src/lib.rs`,
+`provenance/toolkit.json` and several Desktop tests changed (`7e4d95b0` through
+`49bc2b3f`), and so did the shared engine runtime the bridge drives. The X11 and
+Wayland runs below were not repeated against that source, and the hashes they
+were checked against describe the `75bc8a1c` tree only. The container that
+reconciled this record has Xvfb but no Vulkan driver (`/etc/vulkan/icd.d` is
+empty) and no Wayland compositor, so it could not re-run the native probe to a
+pass. Tasks 1.4 and 1.5 stay unchecked.
+
 ## Scope and authority
 
 The user explicitly approved this preparation after being told that full task
@@ -49,7 +62,7 @@ explicit compile-time-manifest-relative repository fixtures, never an implicit
 CWD source or saved credentials. No journal, process launch, target mutation,
 full D10/session identity or wider application/process admission is implemented.
 
-## Verification results
+## Verification results at `75bc8a1c` (historical)
 
 | Check | Result | Evidence |
 | --- | --- | --- |
