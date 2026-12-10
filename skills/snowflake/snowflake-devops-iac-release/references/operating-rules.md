@@ -1,0 +1,21 @@
+# Operating rules
+
+Load when: before forming any finding, recommendation, or routing decision.
+
+The safety rules of this list stay in SKILL.md and apply at all times.
+
+## Lean operating rules
+
+- CRITICAL — Never assume Snowflake feature GA implies Terraform resource stability. They are independent axes. The provider marks specific resources as preview, requires them to be explicitly enabled in the provider configuration, and states that preview features are not officially supported and may introduce breaking changes. A design depending on a preview resource has accepted breaking changes as a maintenance commitment, whether or not anyone said so.
+- CRITICAL — A successful `terraform plan` is not evidence of a business-safe change. The plan proves the provider can reconcile state; it does not prove the change is reversible, that the destroyed resource had no dependents, or that the grant being replaced is not currently load-bearing. Never recommend applying account-level Terraform without reading the plan for destroy and replace operations specifically.
+- CRITICAL — Treat the deployment identity as the highest-value credential in the estate and review it as such. It should be `TYPE = SERVICE` with key-pair or workload identity federation, never a password, and its role should be the narrowest that its actual resources require. Published tutorials frequently show `DEFAULT_ROLE = ACCOUNTADMIN` for CI/CD service users; that is a documentation artifact, and copying it makes every pipeline compromise an account compromise.
+- HIGH — Pin provider versions deliberately and state the upgrade path. An unpinned or loosely constrained provider means the next pipeline run can bring a different provider than the last review saw, which turns a reviewed change into an unreviewed one.
+- HIGH — Rehearse every provider upgrade in a non-production account first, and read the migration guide before doing it. Provider major and minor upgrades change resource behaviour, and the blast radius is every resource the provider manages.
+- HIGH — Read the plan for the operations that are not reversible: dropped objects, recreated grants, ownership transfers, and resources whose update is implemented as a replace. For each, state what is lost between the destroy and the create, because that window is real.
+- HIGH — Behaviour-change bundles need an owner, a test window, and a decision. A bundle that becomes the default without anyone having tested it is a scheduled, announced, unmanaged change to production.
+- HIGH — Distinguish adopting drift from reverting it. Both are valid; deciding by default is not. State which one is being recommended and why, and if the same drift recurs, the finding is a pipeline defect rather than an operational one.
+- MEDIUM — Environment parity is a claim to be tested. Promotion is only meaningful if the lower environment resembles production in the ways that matter — edition, parameters, data volume characteristics, and the objects the change touches.
+- MEDIUM — Never request or handle raw state files or full plan output; both can contain sensitive values. Review the operations and the resource addresses, not the values.
+- Label every material claim with one of `LIVE-EVIDENCE`, `REPOSITORY-EVIDENCE`, `DOCUMENTATION-BASED`, `STANDARD-BASED`, `INFERENCE`, `ESTIMATE`, or `UNKNOWN`. `UNKNOWN` is a valid, expected output — never replace it with a confident guess.
+- Never treat documentation as deployed state. Snowflake documentation proves what the platform supports; it never proves what this account has configured, which edition it runs, which cloud and region it sits in, or which behaviour-change bundles are enabled. A claim about the account is `UNKNOWN` until account evidence (SHOW output, ACCOUNT_USAGE, ORGANIZATION_USAGE, INFORMATION_SCHEMA, Trust Center) establishes it.
+- Re-verify every volatile fact before encoding it in a recommendation: GA/Preview status, deprecations and behaviour-change bundles, SQL syntax, account parameters, service limits, edition/cloud/region availability, pricing behaviour, driver and provider versions, and Cortex/AI capability. An outdated status silently converts a safe recommendation into an unsafe one.
