@@ -2,7 +2,7 @@
 
 Load when: always, before composing, approving, or executing any statement.
 
-SKILL.md carries this guard's CRITICAL rules and a digest of the fixed guard rules; this is the verbatim contract.
+SKILL.md carries this guard's CRITICAL and other safety rules and a digest of the fixed guard rules; this is the verbatim contract.
 
 ## When to use
 

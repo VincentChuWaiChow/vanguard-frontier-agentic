@@ -37489,7 +37489,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "0e049d95cf8f66865520ec000bd52c03a00dfb287b9a1cc639c2f0350e5e39b0",
+      "aggregate_sha256": "ba1fd1feeb6df40ab579b1f966ebcf328a917757595b6f58336f6eb068d48202",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37548,7 +37548,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "1d708650595063e2f10ed4b5309f3ecc3df85e06ba5ee26ff35118c9b8300acb",
+          "sha256": "ca1ab5f4b529e089d476d19f059aba1cda4104ef9557a0900aa107d041bea9f2",
           "bytes": 1436934
         },
         {
@@ -37565,7 +37565,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "96e07bf965f5607a10750c9b6acdd240f27c27fba1d4c6135e83a3fd40563a0a",
+      "aggregate_sha256": "5e820abc32c2db3429f9d012a4b201d366f9fcd153ac2af94f59279df4fa0420",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37769,8 +37769,8 @@
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
-          "sha256": "06414c681114ae85b9c70ca98668d80443e12c4573179bc9694e86e8c7cf6e8c",
-          "bytes": 53162
+          "sha256": "4793f27c38c3086f6550ee1129b2d86c435b6e695aa8565dc24b688f965e1521",
+          "bytes": 55212
         },
         {
           "path": "scripts/gen_terraform_agents.py",
@@ -54099,5 +54099,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "f78b8196dc0a7b1da801f9d1b1ac6b4e21b91cc3e2fb334ee9de0970ad210b7a"
+  "aggregate_sha256": "4cb7acdffc69bd9b4dc93f3bf1f3bbe9dc8b1d2ef38cdab0d2e6eb41100d7ac1"
 }

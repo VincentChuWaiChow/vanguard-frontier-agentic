@@ -7,7 +7,6 @@ The safety rules of this list stay in SKILL.md and apply at all times.
 ## Lean operating rules
 
 - CRITICAL — Never accept these four equations, and challenge them by name wherever they appear: tagged is not protected; classified is not compliant; lineage existing is not lineage being complete; a policy existing is not a policy behaving correctly. Each requires its own evidence.
-- CRITICAL — Never quote, sample, or request real sensitive values. A masking review is conducted on column metadata and policy logic. An agent that needs to see the PII to confirm it is masked has already leaked it.
 - HIGH — Test visibility per role class, not per object. The reviewable statement is 'role X sees Y for column Z', produced by evaluating the policy logic against each role class — including the service accounts, the BI tool's identity, the replication path, and any agent identity, which are the classes reviews forget.
 - HIGH — Trace the consumption path, not just the base object. A policy on a base table that consumers reach through a view, a clone, a share, a replica, or a materialized copy may not follow. Enumerate the paths and state which ones the policy reaches.
 - HIGH — Report tagged-but-unprotected as its own metric, separate from untagged. A programme that tags everything and protects nothing scores well on coverage and fails on outcome; keeping the two metrics apart is what exposes it.

@@ -30293,12 +30293,12 @@
     {
       "id": "snowflake-compliance-evidence-auditor",
       "path": "skills/snowflake/snowflake-compliance-evidence-auditor",
-      "aggregate_sha256": "1a73b153f0b90eba77e16bf58b86eb36338ae4282e09533e7db181036383c552",
+      "aggregate_sha256": "4395f43115d70f59064e49493b94f5ac3ccc176c46e7a781b534737513e33c9a",
       "files": [
         {
           "path": "skills/snowflake/snowflake-compliance-evidence-auditor/SKILL.md",
-          "sha256": "b22cff7359404e6afe73ce1b5608cab4188c9001a1be829e7a208060308a42a7",
-          "bytes": 4921
+          "sha256": "da7740991aaf5c58c208601ed95e9721acf0fcf7cef64fe6feee668790211510",
+          "bytes": 5125
         },
         {
           "path": "skills/snowflake/snowflake-compliance-evidence-auditor/metadata.json",
@@ -30322,8 +30322,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-compliance-evidence-auditor/references/operating-rules.md",
-          "sha256": "ee344a4d96f02ff2e4034195beefe525d2e289f91782c885f7a974a64a363486",
-          "bytes": 3264
+          "sha256": "9061c79a3a083fdd55a1834b9557fdff3bb09ed58049756baa81b29917a8fab4",
+          "bytes": 3060
         },
         {
           "path": "skills/snowflake/snowflake-compliance-evidence-auditor/references/workflow-and-response.md",
@@ -30335,12 +30335,12 @@
     {
       "id": "snowflake-cortex-ai-agent-security-governor",
       "path": "skills/snowflake/snowflake-cortex-ai-agent-security-governor",
-      "aggregate_sha256": "709c149918f0ee241c5cd795da5d649557e4c0b7b3d35dbaae81f3aa7b9b5678",
+      "aggregate_sha256": "b65a07c2878cc285edc7d6bc05b70627a5c2a41c95ddd30c348c015841692a40",
       "files": [
         {
           "path": "skills/snowflake/snowflake-cortex-ai-agent-security-governor/SKILL.md",
-          "sha256": "cf9fffc6daa5a3f20116dce8a4fb71800cf63666d028a9554210d0bf99e2bd55",
-          "bytes": 5272
+          "sha256": "a5f08fb45802edb6ad98772bb85ca65043ec47ec43020aceee4b9223c015f538",
+          "bytes": 5685
         },
         {
           "path": "skills/snowflake/snowflake-cortex-ai-agent-security-governor/metadata.json",
@@ -30364,8 +30364,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-cortex-ai-agent-security-governor/references/operating-rules.md",
-          "sha256": "292eae866ab85553b7245e149443066e6937479ec72b4bf3a556bc958241ef61",
-          "bytes": 4405
+          "sha256": "046abe9bceb76d5e49be7f373a3a4184bc6a5e08d13461b51f0c17240d93e545",
+          "bytes": 3992
         },
         {
           "path": "skills/snowflake/snowflake-cortex-ai-agent-security-governor/references/workflow-and-response.md",
@@ -30493,12 +30493,12 @@
     {
       "id": "snowflake-devops-iac-release",
       "path": "skills/snowflake/snowflake-devops-iac-release",
-      "aggregate_sha256": "b5fbe8bace35c14cca92852d2b5d4008201c64f0aa90c000717d23b7f0dbfca3",
+      "aggregate_sha256": "d5104e8407be2c2a865ed80d10d72162e7895cb6936a219bf303bab007d73dc6",
       "files": [
         {
           "path": "skills/snowflake/snowflake-devops-iac-release/SKILL.md",
-          "sha256": "38882808ff6f3d34107fb81fb88c4a925db2228a4c20df274ca5f857c90c6205",
-          "bytes": 4953
+          "sha256": "70f81d5ffee2941d6c6769906df6f55fbfaa5628e36afd617ba0f9d5c43b0440",
+          "bytes": 5128
         },
         {
           "path": "skills/snowflake/snowflake-devops-iac-release/metadata.json",
@@ -30512,8 +30512,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-devops-iac-release/references/operating-rules.md",
-          "sha256": "9ca692d0ed627fd2048124df1ecbd99fc48855418458bf0dc087a2f2b774d6f4",
-          "bytes": 4233
+          "sha256": "1f8687fc861e63cd5a0a6ee64c5dbbf999402ff9518553555e1652b616d76256",
+          "bytes": 4058
         },
         {
           "path": "skills/snowflake/snowflake-devops-iac-release/references/plan-review-pipeline-and-rollback.md",
@@ -30582,12 +30582,12 @@
     {
       "id": "snowflake-governance-privacy",
       "path": "skills/snowflake/snowflake-governance-privacy",
-      "aggregate_sha256": "1b5ec2be601a7b16e3e8eda410e7b0d3b49dac4cf882e018e23f87cb8157899e",
+      "aggregate_sha256": "a9198e6489f9f3d01738eb76eee15e9c6f86e29ffa51964f6747319ac924534e",
       "files": [
         {
           "path": "skills/snowflake/snowflake-governance-privacy/SKILL.md",
-          "sha256": "904f9cc3ad78830778b83613c50310304a26a1b976db3bc61fcea1fb25a06160",
-          "bytes": 5165
+          "sha256": "be97866ae2bc79f0903823cab590d554eb3b7d06627f88a87989f3e5631c09b6",
+          "bytes": 5384
         },
         {
           "path": "skills/snowflake/snowflake-governance-privacy/metadata.json",
@@ -30606,8 +30606,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-governance-privacy/references/operating-rules.md",
-          "sha256": "bd43850cb3f5e5deaf1293d1a64304952efc02273c11f592bc5663b16c683a8e",
-          "bytes": 3381
+          "sha256": "03dd2a456a611fbcecfe8e925826bd2645c1a50533d7df8d44e46d3f56b21144",
+          "bytes": 3162
         },
         {
           "path": "skills/snowflake/snowflake-governance-privacy/references/policy-attachment-and-propagation.md",
@@ -30624,12 +30624,12 @@
     {
       "id": "snowflake-identity-access-security",
       "path": "skills/snowflake/snowflake-identity-access-security",
-      "aggregate_sha256": "c77bcbc897138091d827bc4a7480070bf6d0ffe69e752873b896bcc34255ef87",
+      "aggregate_sha256": "9d00fade2499215ebb8de1753b64a7319899e0e4df1a9546b0791ef7630d2ad5",
       "files": [
         {
           "path": "skills/snowflake/snowflake-identity-access-security/SKILL.md",
-          "sha256": "c81624016decc372f0c59051627a0c9e4302b2bfc12be2ee63927b03343a0a4b",
-          "bytes": 5543
+          "sha256": "345d7ac1d13e27dc2c0af1f20c1a708c4e307544549a48387ffc5f312d4eef94",
+          "bytes": 5974
         },
         {
           "path": "skills/snowflake/snowflake-identity-access-security/metadata.json",
@@ -30653,8 +30653,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-identity-access-security/references/operating-rules.md",
-          "sha256": "ffed3e8b4482c79cf4ffb30feb1fa86700a2ceb8abff4362f14f44da9c3ebb93",
-          "bytes": 3699
+          "sha256": "5face763a70590587883a80f138e7c29e5cba494c3444f470c1017c3e538e9ce",
+          "bytes": 3268
         },
         {
           "path": "skills/snowflake/snowflake-identity-access-security/references/privilege-escalation-patterns.md",
@@ -30671,7 +30671,7 @@
     {
       "id": "snowflake-live-auth-network-policy-guard",
       "path": "skills/snowflake/snowflake-live-auth-network-policy-guard",
-      "aggregate_sha256": "01f001621539389d8953431047e572e2ac567441c87472a561b29266bdd325d1",
+      "aggregate_sha256": "6a4f75c953a842d319c156f2a1f647df57c9366a73e0d5a89e4b78ccdb63fc12",
       "files": [
         {
           "path": "skills/snowflake/snowflake-live-auth-network-policy-guard/SKILL.md",
@@ -30685,8 +30685,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-live-auth-network-policy-guard/references/guard-contract.md",
-          "sha256": "9fce28f7e3b2c5ab99851267a9b8462d253e9a4a6c44d2f6a247533755d02f23",
-          "bytes": 7448
+          "sha256": "b950b8a01075061c9501212541fbd69c17db6199e741550a7e5c7a0c4c24688e",
+          "bytes": 7465
         },
         {
           "path": "skills/snowflake/snowflake-live-auth-network-policy-guard/references/surviving-path-proof.md",
@@ -30698,12 +30698,12 @@
     {
       "id": "snowflake-live-data-protection-policy-guard",
       "path": "skills/snowflake/snowflake-live-data-protection-policy-guard",
-      "aggregate_sha256": "d50b77c5d2efc1bb64e1ce40dea638878e95d020c4dafe8ce676163c8c89017c",
+      "aggregate_sha256": "54d25eed7624aaa50ecd5510cf1e9b65112ab0ef4542c932ddfe4e947a6e63bc",
       "files": [
         {
           "path": "skills/snowflake/snowflake-live-data-protection-policy-guard/SKILL.md",
-          "sha256": "2e92a8ff6063baf8c89ecc81ea6321a71ce3539cb18fae2a02d19c6a1e19af61",
-          "bytes": 5064
+          "sha256": "33d044e7b9c1df73be53957767bfc8cdf7cf46eb5caf4aebc416386963216cb9",
+          "bytes": 5272
         },
         {
           "path": "skills/snowflake/snowflake-live-data-protection-policy-guard/metadata.json",
@@ -30712,8 +30712,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-live-data-protection-policy-guard/references/guard-contract.md",
-          "sha256": "6ef59ff4f6746134b4bcf1d0442bea2a1121c214c27e47e1a61c4e60e38e5526",
-          "bytes": 7688
+          "sha256": "95176bf2998d5ef4180a56d02cd27b5c66e6d95ca02c9b6245ef1ad1cd298e78",
+          "bytes": 7705
         },
         {
           "path": "skills/snowflake/snowflake-live-data-protection-policy-guard/references/visibility-prediction-and-consumption-paths.md",
@@ -30725,7 +30725,7 @@
     {
       "id": "snowflake-live-failover-promotion-guard",
       "path": "skills/snowflake/snowflake-live-failover-promotion-guard",
-      "aggregate_sha256": "42772200971ed0393a05d3e93d011a5ba7b96b56a0fbb0f21a6b8936001ce933",
+      "aggregate_sha256": "5da4ca165b622f38b87f0f14e0c144ef2f36bb5ce769b8e201d875c556049aa8",
       "files": [
         {
           "path": "skills/snowflake/snowflake-live-failover-promotion-guard/SKILL.md",
@@ -30739,8 +30739,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-live-failover-promotion-guard/references/guard-contract.md",
-          "sha256": "0c458b35dbdd9fa5136e4f1ea98fcf5ebaffe7311a136fd6416284c5b189a37f",
-          "bytes": 8978
+          "sha256": "68e3751a219146f131b13bcbda90595c07dba48f1eaeaee248f585e1721b10f9",
+          "bytes": 8995
         },
         {
           "path": "skills/snowflake/snowflake-live-failover-promotion-guard/references/promotion-preconditions-and-failback.md",
@@ -30752,7 +30752,7 @@
     {
       "id": "snowflake-live-pipeline-streaming-change-guard",
       "path": "skills/snowflake/snowflake-live-pipeline-streaming-change-guard",
-      "aggregate_sha256": "5a0d33da183af4b64ba2ff05a5a8f8b8e586ab1eb4a44729f7fa34b04a9e4520",
+      "aggregate_sha256": "1a6d0d1ebda5d1f467c9212756ebba6d27bc09cdc0ca4e64625b24b249770da2",
       "files": [
         {
           "path": "skills/snowflake/snowflake-live-pipeline-streaming-change-guard/SKILL.md",
@@ -30771,20 +30771,20 @@
         },
         {
           "path": "skills/snowflake/snowflake-live-pipeline-streaming-change-guard/references/guard-contract.md",
-          "sha256": "87c5b5d86ae479e5364996f7608ac73996f2e0313a3a54ffe5e11d0913fc08e3",
-          "bytes": 7808
+          "sha256": "970aa0e45c70c438f4e0fc727a44821d561df9a3b56949f513e292f1ae28957b",
+          "bytes": 7825
         }
       ]
     },
     {
       "id": "snowflake-live-rbac-grant-guard",
       "path": "skills/snowflake/snowflake-live-rbac-grant-guard",
-      "aggregate_sha256": "66a84942f3981557d3984030702df41968c5a256b87185609fbb0ff69c7450e7",
+      "aggregate_sha256": "4a464639e1f97c8f69875c1b5ff0b031576e3cae6d312a45c73ec742f22f0e6a",
       "files": [
         {
           "path": "skills/snowflake/snowflake-live-rbac-grant-guard/SKILL.md",
-          "sha256": "503c2c44812986d9c8ace5a42f37451666618876a4548a72390a837369a21c79",
-          "bytes": 5088
+          "sha256": "219ca2fe4642b8d53463b0a6b97ba139d8c544929459efe9ff4f6e8f38a74e81",
+          "bytes": 5285
         },
         {
           "path": "skills/snowflake/snowflake-live-rbac-grant-guard/metadata.json",
@@ -30793,8 +30793,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-live-rbac-grant-guard/references/guard-contract.md",
-          "sha256": "c7792693ea6939d6fadb3617895d6e00258da8b204c07956c3a70eef2abbba78",
-          "bytes": 6941
+          "sha256": "92ef1ef0b9da75b13208981ec89024d6e664cb8fb5ad5e252b7a20405149c84e",
+          "bytes": 6958
         },
         {
           "path": "skills/snowflake/snowflake-live-rbac-grant-guard/references/inheritance-impact-and-usage-evidence.md",
@@ -30833,7 +30833,7 @@
     {
       "id": "snowflake-live-warehouse-cost-change-guard",
       "path": "skills/snowflake/snowflake-live-warehouse-cost-change-guard",
-      "aggregate_sha256": "14b637603dc5db8ca807cd5e198ef4964112173d4db39cd47788fd2947350cbd",
+      "aggregate_sha256": "b9d3201a982c47ef2d3b24602977f3728eb6116621ddc6bcb2bcc8a168817dd2",
       "files": [
         {
           "path": "skills/snowflake/snowflake-live-warehouse-cost-change-guard/SKILL.md",
@@ -30852,8 +30852,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-live-warehouse-cost-change-guard/references/guard-contract.md",
-          "sha256": "cce25e5bd2dea921a4146931b818afdb685af5af28bd4ead5b73bc96529d19f2",
-          "bytes": 7324
+          "sha256": "9d82b36ce0e3bd31743fc25ad17496dfc32d735e50af23ee29a88ee46254662e",
+          "bytes": 7341
         }
       ]
     },
@@ -31028,12 +31028,12 @@
     {
       "id": "snowflake-platform-administrator",
       "path": "skills/snowflake/snowflake-platform-administrator",
-      "aggregate_sha256": "618f18951353aec73a77401feec058cee84b296cdee1ba674f6e27dbcab5bc99",
+      "aggregate_sha256": "d10985cfe809e452d8bda308076270a8e3e4a853d3925a0f1acb9dd2db25563c",
       "files": [
         {
           "path": "skills/snowflake/snowflake-platform-administrator/SKILL.md",
-          "sha256": "8b5017473387bf2a41a2364289c79b1abdbd3ad8731f3001a96460906e6ee79d",
-          "bytes": 5030
+          "sha256": "1091d4e1b349e0355ff3cee9033d532f5566ef4c9fc5f01521a4fcea7d52f9cc",
+          "bytes": 5244
         },
         {
           "path": "skills/snowflake/snowflake-platform-administrator/metadata.json",
@@ -31057,8 +31057,8 @@
         },
         {
           "path": "skills/snowflake/snowflake-platform-administrator/references/operating-rules.md",
-          "sha256": "eac72aa26a13149a0099f5ea27581f09a595bc53f343901db59a71392c3313be",
-          "bytes": 2876
+          "sha256": "bb074a61209f1342e37dcdb21edfc3c255fb49f1aa3bac5bc15d7578090e581c",
+          "bytes": 2662
         },
         {
           "path": "skills/snowflake/snowflake-platform-administrator/references/ownership-and-object-lifecycle.md",
