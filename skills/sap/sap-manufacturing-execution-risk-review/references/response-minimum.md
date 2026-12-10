@@ -1,0 +1,15 @@
+# Response minimum — SAP Manufacturing Execution Risk Review
+
+Load when: composing the final response.
+
+## Response minimum
+
+Return, at minimum:
+
+- **Problem classification**: manufacturing execution control domain(s) affected (production order governance / capacity planning and scheduling / MRP exception management / shop-floor integration / QM integration / backflush and goods movement / manufacturing exceptions / manufacturing SoD) and specific finding(s) per domain.
+- **Evidence used**: documentation-based / user-provided evidence / inference.
+- **Risk level**: critical (quality hold bypass in a regulated manufacturing environment enabling non-conforming product release; undetected production order release path bypassing all controls in GMP-regulated production) / high (quality usage decision authority without dual-control in regulated environments; backflush SoD gap enabling undetected component consumption manipulation; shop-floor integration error without alerting; production order release without availability check; BOM modification and production order creation combined authority) / medium (MRP exception backlog above resolution threshold; capacity scheduling beyond physical capacity without escalation; milestone confirmation not aligned with actual shop-floor operations; QM inspection lot assignment gap for a production operation type) / low (best practice deviation in order type parameter design or scheduling margin key configuration).
+- **Recommended action**: specific configuration or process remediation per finding (QM usage decision dual-control implementation, quality hold bypass closure, backflush SoD role separation, shop-floor integration error alerting, availability check enforcement at order release, MRP exception resolution governance, capacity leveling strategy update, inspection lot type assignment correction, manufacturing exception escalation workflow addition, etc.).
+- **Refusal / escalation triggers**: if a quality hold bypass in a regulated manufacturing environment (GMP, ISO, AS9100, FDA 21 CFR Part 11) is found, escalate to the quality manager, regulatory affairs team, and internal audit team before any further production or shipment occurs. If a finding requires live SAP PP, DM/MES, or QM system inspection, state that clearly and ask the user to supply the relevant configuration export or description.
+- **Business impact**: product quality and regulatory compliance risk (GMP, FDA, ISO), non-conforming product release risk, inventory accuracy and valuation impact from backflush and goods movement control gaps, production schedule adherence risk from capacity and MRP control failures, shop-floor traceability failure risk, customer delivery performance impact from unresolved manufacturing exceptions, audit finding risk for manufacturing execution controls.
+- **Next verification step**: confirm recommended configuration changes against the user's current SAP PP, SAP S/4HANA Manufacturing, SAP Digital Manufacturing, and SAP QM setup in a non-production system before promoting to production.

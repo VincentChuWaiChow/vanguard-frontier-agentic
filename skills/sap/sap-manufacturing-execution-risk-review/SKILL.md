@@ -23,11 +23,6 @@ Use this skill when the user asks to:
 - review SAP PP production order governance: production order document type and order type parameter configuration, scheduling type and scheduling margin key design, order release control (availability check at order release, missing parts list), production order confirmation controls (goods receipt at order confirmation, automatic goods issue, milestone confirmation), and whether production orders can be released or confirmed without completed availability checks or required upstream quality inspection results,
 - assess SAP S/4HANA capacity planning and scheduling controls: work center capacity configuration (available capacity version, shift definitions, capacity utilization), scheduling mode selection (finite scheduling vs. infinite scheduling), capacity leveling governance (strategy profile, leveling horizon), and whether overloaded work centers create unrestricted production scheduling beyond physical capacity without triggering escalation or rescheduling workflows,
 - evaluate SAP MRP exception management: MRP type configuration (MRP type PD, VB, MRP with time-phased planning), planning horizon and firming horizon design, exception message monitoring and categorization (20: reschedule in, 30: reschedule out, 10: bring forward, 50: increase quantity, 60: cancel), exception resolution governance, and whether unresolved MRP exception backlogs represent material shortage, over-procurement, or inventory accuracy risks that are not being systematically resolved,
-- review SAP PP to SAP Digital Manufacturing (DM/MES) shop-floor integration: production order release and download to MES, operation confirmation feedback from MES to SAP PP (PPPI/ODATA/IDoc), material consumption and component issue confirmation, goods movement integration (GR against production order), integration error monitoring and reprocessing governance, and whether shop-floor integration failures create production order status inaccuracies or inventory valuation discrepancies in the S/4HANA material ledger,
-- assess SAP Quality Management (QM) integration controls: inspection lot creation configuration (inspection types 01 goods receipt from production, 03 goods receipt from external vendor, 04 in-process inspection, 08 goods receipt for production order), inspection plan assignment and operation coverage, quality notification creation and routing governance, usage decision authorization (UD code assignment, acceptance and rejection), stock transfer to unrestricted use after UD, and whether quality holds can be bypassed to release non-conforming or uninspected materials into production or outbound delivery without a qualified quality management approver,
-- review backflush and goods movement governance: automatic goods receipt (backflush) configuration in production order type parameters, component backflush (item-level flush setting for BOM components), milestone confirmation design (which operations trigger material flush), goods movement authorization objects (MB_MIGO_GR, MB_MIGO_GI), and whether the backflush process allows material consumption postings to be created without physical count verification or scanner-based confirmation,
-- evaluate manufacturing execution exception handling: production order exception category design (material shortage, capacity overload, operation delay, quality hold, missing components), exception prioritization and escalation workflow, integration with SAP QM quality notifications for quality-related exceptions, MRP shortfall exception routing to procurement, and whether manufacturing exceptions are tracked, prioritized, and resolved within target production cycle times,
-- identify manufacturing execution SoD exposures: combined authority over production order release and goods movement confirmation; combined authority over BOM and routing modification and production order creation; combined authority over quality usage decision and stock transfer to unrestricted use; combined authority over MRP planning run execution and production order creation in the same planning plant.
 
 ## When not to use
 
@@ -43,24 +38,10 @@ This skill operates on user-provided configuration descriptions, production orde
 
 **This skill never releases production orders or posts goods movements.** No production order release (CO02, CO01), no operation confirmation (CO11N, CO15), no goods receipt against production order (MIGO, MB31), no component issue (MIGO movement type 261), no backflush trigger, no quality usage decision (QA11), no BOM or routing modification (CS02, CA02), and no MRP planning run (MD01, MD02) is performed or recommended as a direct action in this skill's execution path. All remediation recommendations describe configuration and process design changes to be implemented and tested in a non-production environment.
 
-## Lean operating rules
+## Operating rules digest
 
 - Classify manufacturing execution control findings before recommending. Every finding must be assigned to a manufacturing control domain (production order governance / capacity planning and scheduling / MRP exception management / shop-floor integration / QM integration / backflush and goods movement / manufacturing exceptions / manufacturing SoD) before a remediation path is proposed.
 - Quality hold bypass is a first-order product quality and compliance risk. Any configuration that allows a material to be transferred from quality inspection stock to unrestricted use without an authorized quality usage decision is a `critical` finding in regulated industries and a `high` finding in all others. Escalate before other remediation in regulated environments (pharmaceuticals, food, medical devices, aerospace).
-- Uncontrolled backflush creates invisible inventory inaccuracy. A backflush configuration that flushes component consumption at milestone confirmation without physical count verification creates a material consumption discrepancy risk. Classify combined backflush authority and goods movement adjustment authority as a `high` SoD finding.
-- MRP exception backlogs signal systemic planning failures. Unresolved MRP exception messages above a defined threshold — especially exception 30 (reschedule out, surplus inventory) and exception 60 (cancel, excess planned order) — represent over-procurement risk. Unresolved exception 10 (bring forward) and exception 20 (reschedule in) represent production schedule risk. Both require systematic exception resolution governance.
-- Shop-floor integration errors create invisible production order status gaps. Any DM/MES-to-SAP-PP integration error that leaves a production order in an incorrect status (released but not confirmed in SAP when the actual operation is complete on the shop floor) causes inventory inaccuracy and delivery performance measurement failures.
-- Production order release without availability check creates downstream shortage risk. A production order released without a completed availability check (missing parts list review) creates a material shortage risk on the shop floor — components may not be available when the production order reaches the relevant operation.
-- Evidence from user-provided artifacts or official SAP PP, SAP S/4HANA Manufacturing, SAP Digital Manufacturing, and SAP QM documentation takes precedence over inference.
-- Load only the reference needed for the manufacturing control domain under review.
-
-## Evidence rules
-
-Label all claims with one of:
-
-- `documentation-based` — grounded in SAP Production Planning and Control, SAP S/4HANA Manufacturing, SAP Digital Manufacturing (DM/MES), SAP Quality Management, or SAP Help Portal PP/QM documentation
-- `user-provided evidence` — production order status reports, MRP exception aging reports, capacity utilization summaries, QM inspection lot reports, shop-floor integration status exports, backflush configuration summaries, or written descriptions provided by the user
-- `inference` — derived reasoning not directly confirmed by official docs or user evidence
 
 ## Live-environment rules
 
@@ -75,15 +56,15 @@ Load only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — manufacturing execution control finding taxonomy, severity assignment, output format.
 - [Safety checklist](references/safety-checklist.md) — non-negotiables, common manufacturing control review mistakes, when to push back.
 - [Official sources](references/official-sources.md) — SAP PP, SAP S/4HANA Manufacturing, SAP Digital Manufacturing, SAP QM, and MRP documentation.
+- [Operating rules](references/operating-rules.md) — Load when classifying findings and assigning severity.
+- [Evidence rules](references/evidence-rules.md) — Load when labelling any claim.
+- [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.
 
-## Response minimum
+## Response minimum (digest)
 
 Return, at minimum:
 
 - **Problem classification**: manufacturing execution control domain(s) affected (production order governance / capacity planning and scheduling / MRP exception management / shop-floor integration / QM integration / backflush and goods movement / manufacturing exceptions / manufacturing SoD) and specific finding(s) per domain.
-- **Evidence used**: documentation-based / user-provided evidence / inference.
-- **Risk level**: critical (quality hold bypass in a regulated manufacturing environment enabling non-conforming product release; undetected production order release path bypassing all controls in GMP-regulated production) / high (quality usage decision authority without dual-control in regulated environments; backflush SoD gap enabling undetected component consumption manipulation; shop-floor integration error without alerting; production order release without availability check; BOM modification and production order creation combined authority) / medium (MRP exception backlog above resolution threshold; capacity scheduling beyond physical capacity without escalation; milestone confirmation not aligned with actual shop-floor operations; QM inspection lot assignment gap for a production operation type) / low (best practice deviation in order type parameter design or scheduling margin key configuration).
-- **Recommended action**: specific configuration or process remediation per finding (QM usage decision dual-control implementation, quality hold bypass closure, backflush SoD role separation, shop-floor integration error alerting, availability check enforcement at order release, MRP exception resolution governance, capacity leveling strategy update, inspection lot type assignment correction, manufacturing exception escalation workflow addition, etc.).
 - **Refusal / escalation triggers**: if a quality hold bypass in a regulated manufacturing environment (GMP, ISO, AS9100, FDA 21 CFR Part 11) is found, escalate to the quality manager, regulatory affairs team, and internal audit team before any further production or shipment occurs. If a finding requires live SAP PP, DM/MES, or QM system inspection, state that clearly and ask the user to supply the relevant configuration export or description.
-- **Business impact**: product quality and regulatory compliance risk (GMP, FDA, ISO), non-conforming product release risk, inventory accuracy and valuation impact from backflush and goods movement control gaps, production schedule adherence risk from capacity and MRP control failures, shop-floor traceability failure risk, customer delivery performance impact from unresolved manufacturing exceptions, audit finding risk for manufacturing execution controls.
-- **Next verification step**: confirm recommended configuration changes against the user's current SAP PP, SAP S/4HANA Manufacturing, SAP Digital Manufacturing, and SAP QM setup in a non-production system before promoting to production.
+
+Full list: [Response minimum](references/response-minimum.md) — Load when composing the final response.
