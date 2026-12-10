@@ -138,8 +138,8 @@ other advisories surface as warnings, and an unwrapped line; all three are
 corrected above and in the Desktop `deny.toml`. The TUI `deny.toml` header
 still makes the warnings claim; correcting it is a TUI follow-up. A third
 refuter found the cargo-deny action's toolchain row marked PASS from source
-reading alone, now NOT RUN, and wording errors in the version and lock history,
-all corrected.
+reading alone, and wording errors in the version and lock history, all
+corrected. The row then read NOT RUN until the first CI run passed it.
 
 Status: compile gate prepared, verified locally and by its first CI run (Linux x64
 only); full task 8.2 unchecked.
