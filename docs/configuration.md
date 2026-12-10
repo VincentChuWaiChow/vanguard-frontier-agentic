@@ -43,7 +43,7 @@ These <!-- count:global:gates -->44<!-- /count --> `validate:*` gates run sequen
 | 21 | `validate:promotion-gatekeeper` | `python3 tests/validate-nvidia-promotion-gatekeeper.py` | NVIDIA promotion rules |
 | 22 | `validate:install-coverage` | `node tests/test-vfa-export-coverage.test.mjs` | Export CLI covers all roles |
 | 23 | `validate:maestro-routing` | `python3 tests/validate-maestro-routing.py` | Maestro routing scenarios pass |
-| 24 | `validate:atlassian-capsule` | `python3 tests/validate-atlassian-case-capsule.py` | Atlassian case-capsule fixtures pass the skill's own validator |
+| 24 | `validate:atlassian-capsule` | `python3 tests/validate-atlassian-case-capsule.py` | Under the skill's own validator, valid case-capsule fixtures pass, each invalid one fires exactly its rule, and every rule has a negative fixture |
 | 25 | `validate:plugin-manifest` | `python3 tests/validate-plugin-manifest.py` | Plugin manifests current |
 | 26 | `validate:kiro-powers` | `python3 tests/validate-kiro-powers.py` | Kiro Powers valid |
 | 27 | `validate:multi-harness-marketplace` | `python3 tests/validate-multi-harness-marketplace.py` | Cross-harness consistency |

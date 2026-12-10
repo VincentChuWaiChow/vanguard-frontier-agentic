@@ -39,7 +39,7 @@ pub enum EdgeKind {
     RoleAgent,
     /// Agent → McpReference (detected from harness variants / mcp_refs cross-ref).
     AgentMcp,
-    /// Agent → Rule kept in the directory of a harness they share (`rules/<harness>/`).
+    /// Agent → Rule kept in `rules/<harness>/`, when the agent shares one of its harnesses.
     AgentRule,
 }
 
@@ -648,9 +648,9 @@ impl CatalogStore {
             }
         }
 
-        // AgentRule edges: only a rule kept in its harness directory (rules/<harness>/)
-        // configures that harness's agents. A language rule such as rules/rust/ records the
-        // harnesses it is verified for, not agents it configures (rules/AGENTS.md).
+        // AgentRule edges: a rule kept in rules/<harness>/, for a harness it lists, configures
+        // every agent that shares one of its harnesses. A language rule such as rules/rust/
+        // records the harnesses it is verified for, not agents it configures (rules/AGENTS.md).
         let harness_rules: Vec<_> = self
             .rules
             .iter()
@@ -1638,26 +1638,34 @@ mod tests {
 
     #[test]
     fn dependency_edges_agent_rule_only_for_harness_directory_rules() {
-        // The Codex harness rule configures every Codex agent; the Rust language rule none.
+        // A harness rule configures every agent sharing one of its harnesses; the Rust
+        // language rule, which shares harnesses with agents too, configures none.
         let store = CatalogStore::load(workspace_root());
         let edges = store.dependency_edges();
-        let linked = |rule: &str| {
+        let rule = |id: &str| store.rules.iter().find(|r| r.id == id).expect(id);
+        let linked = |id: &str| {
             edges
                 .iter()
-                .filter(|(_, to, kind)| *kind == EdgeKind::AgentRule && to == rule)
+                .filter(|(_, to, kind)| *kind == EdgeKind::AgentRule && to == id)
                 .count()
         };
-        let codex_agents = store
-            .agents
-            .iter()
-            .filter(|agent| {
-                agent
-                    .harnesses
-                    .contains(&crate::models::harness::Harness::Codex)
-            })
-            .count();
-        assert!(codex_agents > 0);
-        assert_eq!(linked("cloud-provenance-rule"), codex_agents);
+        let sharing = |id: &str| {
+            let harnesses = &rule(id).harnesses;
+            store
+                .agents
+                .iter()
+                .filter(|agent| agent.harnesses.iter().any(|h| harnesses.contains(h)))
+                .count()
+        };
+        assert!(rule("cloud-provenance-rule")
+            .path
+            .starts_with("rules/codex/"));
+        assert!(rule("rust-safety-rule").path.starts_with("rules/rust/"));
+        assert!(sharing("cloud-provenance-rule") > 0 && sharing("rust-safety-rule") > 0);
+        assert_eq!(
+            linked("cloud-provenance-rule"),
+            sharing("cloud-provenance-rule")
+        );
         assert_eq!(linked("rust-safety-rule"), 0);
     }
 

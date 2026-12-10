@@ -38,7 +38,7 @@ fn join_off_foreground(host: EngineHost) {
     let foreground = thread::current().id();
     // Called outside GPUI callbacks. EngineHost::join runs on a real OS worker, but this
     // thread still blocks on the wrapper's join: callers await the ShutdownTicket first, so
-    // only thread exit remains, and a shutdown regression would hang the test, not fail it.
+    // only thread exit remains: a host thread that never exits would hang the test, not fail it.
     thread::spawn(move || {
         assert_ne!(thread::current().id(), foreground);
         host.join().unwrap();

@@ -14,9 +14,10 @@ Use the compiler pinned in `rust-toolchain.toml`. From the repository root:
 ```bash
 manifest=tools/vfa-desktop/Cargo.toml
 compiler=$(python3 -c 'import pathlib,sys,tomllib; print(tomllib.loads(pathlib.Path(sys.argv[1]).with_name("rust-toolchain.toml").read_text())["toolchain"]["channel"])' "$manifest")
+cargo "+$compiler" fmt --manifest-path "$manifest" --check
 cargo "+$compiler" check --manifest-path "$manifest" --locked --all-targets
 cargo "+$compiler" clippy --manifest-path "$manifest" --locked --all-targets -- -D warnings
-cargo "+$compiler" test --manifest-path "$manifest" --locked --test ui
+cargo "+$compiler" test --manifest-path "$manifest" --locked
 cargo "+$compiler" run --manifest-path "$manifest" --locked
 ```
 
