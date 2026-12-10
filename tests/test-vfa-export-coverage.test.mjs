@@ -140,16 +140,17 @@ function run(args) {
 
 // The role/provider matrices spawn thousands of independent, read-only dry runs. Run them on
 // a pool of up to 8 children (one per CPU); results keep input order, so the checks and the
-// messages below are unchanged. A child ended by any signal is a failure, never exit 0.
+// messages below are unchanged. A child ended by any signal is a failure, never exit 0, and
+// as with spawnSync's default maxBuffer, more than 1 MiB on either stream ends the child.
 function runAsync(args) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [exporter, ...args], { timeout: 30000 });
     let stdout = "";
     let stderr = "";
-    child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
-    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+    child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; if (stdout.length > 1048576) child.kill(); });
+    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; if (stderr.length > 1048576) child.kill(); });
     child.on("close", (code, signal) => {
-      if (signal === "SIGTERM") fail(`spawn timed out (30s) for: ${args.join(" ")}`);
+      if (signal === "SIGTERM") fail(`spawn timed out (30s) or wrote over 1 MiB for: ${args.join(" ")}`);
       else if (signal) fail(`spawn killed by ${signal} for: ${args.join(" ")}`);
       resolve({ stdout, stderr, exitCode: code ?? 1 });
     });
