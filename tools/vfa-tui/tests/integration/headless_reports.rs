@@ -496,7 +496,7 @@ fn cli_operational_partial_and_compliance_exit_codes_are_exact() {
             .find(|row| row["path"] == "README.md")
             .unwrap();
         assert_eq!(readme["status"], "[FAIL] fail");
-        assert!(readme["actual_hash"].is_null());
+        assert_eq!(readme.get("actual_hash"), Some(&Value::Null));
         assert_quiet_stderr(&output);
     }
 }

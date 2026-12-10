@@ -328,11 +328,12 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Integrity on Unix: a FIFO or device at a listed path is never read. It is
-/// `Fail` with no hash. A path that cannot be opened (absent, a socket) or
-/// read (on Linux, `/proc/self/mem`), or a directory, stays `Missing` with no
-/// hash, the legacy row; the report service counts a present one unreadable,
-/// not absent. Symlinks are followed as before.
+/// Integrity on Unix: a FIFO or device at a listed path is never read, which
+/// the `/dev/zero` row pins, since reading it never ends. It is `Fail` with no
+/// hash. A path that cannot be opened (absent, a socket) or read (on Linux,
+/// `/proc/self/mem`), or a directory, stays `Missing` with no hash, the legacy
+/// row; the report service counts a present one unreadable, not absent.
+/// Symlinks are followed as before.
 #[cfg(unix)]
 pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
     use vfa_tui::federation::integrity::{self, IntegrityStatus};
@@ -348,12 +349,14 @@ pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
     std::os::unix::fs::symlink(root.join("a-regular"), root.join("e-link"))?;
     std::os::unix::fs::symlink(root.join("nowhere"), root.join("f-dangling"))?;
     std::os::unix::fs::symlink("/dev/null", root.join("g-device"))?;
+    std::os::unix::fs::symlink("/dev/zero", root.join("g-endless"))?;
     drop(std::os::unix::net::UnixListener::bind(
         root.join("h-socket"),
     )?);
 
     // On Linux, also a regular file whose read fails: `/proc/self/mem` reads
-    // EIO at offset 0.
+    // EIO at offset 0. Where it cannot be opened (no /proc, or a process that
+    // is not dumpable), the row is still `Missing`, through the open instead.
     let read_error = cfg!(target_os = "linux");
     if read_error {
         std::os::unix::fs::symlink("/proc/self/mem", root.join("i-readerr"))?;
@@ -367,6 +370,7 @@ pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
         ("e-link", IntegrityStatus::Pass, Some(hash.clone())),
         ("f-dangling", IntegrityStatus::Missing, None),
         ("g-device", IntegrityStatus::Fail, None),
+        ("g-endless", IntegrityStatus::Fail, None),
         ("h-socket", IntegrityStatus::Missing, None),
     ]
     .into_iter()
