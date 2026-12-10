@@ -26,8 +26,8 @@ use crate::models::integrity::AssetIntegrity;
 pub enum IntegrityStatus {
     /// Hash matches the manifest entry.
     Pass,
-    /// A regular file whose hash does not match, or a FIFO or device, which
-    /// is never read.
+    /// A regular file whose hash does not match, or, on Unix, a FIFO or
+    /// device that opens, which is never read.
     Fail,
     /// No regular file could be read at the path: it is absent, a directory,
     /// or an entry that cannot be opened or read. The report service tells
@@ -72,13 +72,13 @@ fn hex_digest(hasher: Sha256) -> String {
 /// SHA-256 of the regular file at `path`, or the status of a path that holds
 /// none.
 ///
-/// Opens through the shared catalog reader's non-blocking open, so a FIFO at
-/// a listed path is never waited on, and checks the type on the opened
-/// handle. A path that cannot be opened or read, or a directory, is `Missing`,
-/// as when the whole file was read. A FIFO or device is `Fail` without being
-/// read, as `/dev/null` was when read whole (R11.3). A regular file is hashed
-/// in chunks, so a file of any size is hashed without being held in memory and
-/// is never capped into `Missing`.
+/// Opens through the shared catalog reader's open, which on Unix is
+/// non-blocking, so a FIFO at a listed path is never waited on, and checks the
+/// type on the opened handle. A path that cannot be opened or read, or a
+/// directory, is `Missing`, as when the whole file was read. On Unix, a FIFO
+/// or device that opens is `Fail` without being read, whatever its listed
+/// hash. A regular file is hashed in chunks, so a file of any size is hashed
+/// without being held in memory and is never capped into `Missing`.
 fn hash_listed_file(path: &Path) -> Result<String, IntegrityStatus> {
     let mut file = open_catalog_file(path).map_err(|_| IntegrityStatus::Missing)?;
     let metadata = file.metadata().map_err(|_| IntegrityStatus::Missing)?;

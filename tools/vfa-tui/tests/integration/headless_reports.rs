@@ -476,6 +476,29 @@ fn cli_operational_partial_and_compliance_exit_codes_are_exact() {
     assert_eq!(value["data"]["missing_count"], 2);
     assert_eq!(value["data"]["total_files"], 3);
     assert_quiet_stderr(&output);
+
+    // A device in place of a listed file fails it without being read: the
+    // row has no hash and still raises the compliance exit.
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(sandbox.root.join("README.md")).unwrap();
+        std::os::unix::fs::symlink("/dev/null", sandbox.root.join("README.md")).unwrap();
+        let output = sandbox.launch(&["--quiet", "--allow-empty-policy", "--report", "integrity"]);
+        let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(value["exit_code"], 1);
+        assert_eq!(value["data"]["fail_count"], 1);
+        assert_eq!(value["data"]["missing_count"], 2);
+        let readme = value["data"]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["path"] == "README.md")
+            .unwrap();
+        assert_eq!(readme["status"], "[FAIL] fail");
+        assert!(readme["actual_hash"].is_null());
+        assert_quiet_stderr(&output);
+    }
 }
 
 #[test]

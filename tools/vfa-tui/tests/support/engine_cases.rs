@@ -328,11 +328,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Integrity: a FIFO or device at a listed path is never read. It is `Fail`
-/// with no hash, as a device such as `/dev/null` was when read whole (R11.3).
-/// A path that cannot be opened (absent, a socket) or a directory stays
-/// `Missing` with no hash, the legacy row; the report service counts a present
-/// one unreadable, not absent. Symlinks are followed as before.
+/// Integrity on Unix: a FIFO or device at a listed path is never read. It is
+/// `Fail` with no hash. A path that cannot be opened (absent, a socket) or
+/// read (on Linux, `/proc/self/mem`), or a directory, stays `Missing` with no
+/// hash, the legacy row; the report service counts a present one unreadable,
+/// not absent. Symlinks are followed as before.
 #[cfg(unix)]
 pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
     use vfa_tui::federation::integrity::{self, IntegrityStatus};
@@ -352,16 +352,27 @@ pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
         root.join("h-socket"),
     )?);
 
-    let names = [
-        "a-regular",
-        "b-absent",
-        "c-fifo",
-        "d-dir",
-        "e-link",
-        "f-dangling",
-        "g-device",
-        "h-socket",
-    ];
+    // On Linux, also a regular file whose read fails: `/proc/self/mem` reads
+    // EIO at offset 0.
+    let read_error = cfg!(target_os = "linux");
+    if read_error {
+        std::os::unix::fs::symlink("/proc/self/mem", root.join("i-readerr"))?;
+    }
+
+    let expected: Vec<_> = [
+        ("a-regular", IntegrityStatus::Pass, Some(hash.clone())),
+        ("b-absent", IntegrityStatus::Missing, None),
+        ("c-fifo", IntegrityStatus::Fail, None),
+        ("d-dir", IntegrityStatus::Missing, None),
+        ("e-link", IntegrityStatus::Pass, Some(hash.clone())),
+        ("f-dangling", IntegrityStatus::Missing, None),
+        ("g-device", IntegrityStatus::Fail, None),
+        ("h-socket", IntegrityStatus::Missing, None),
+    ]
+    .into_iter()
+    .chain(read_error.then_some(("i-readerr", IntegrityStatus::Missing, None)))
+    .collect();
+    let names: Vec<&str> = expected.iter().map(|(name, ..)| *name).collect();
     let manifest = AssetIntegrity {
         manifest_version: 1,
         algorithm: "sha256".into(),
@@ -394,19 +405,7 @@ pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
             )
         })
         .collect();
-    assert_eq!(
-        observed,
-        [
-            ("a-regular", IntegrityStatus::Pass, Some(hash.clone())),
-            ("b-absent", IntegrityStatus::Missing, None),
-            ("c-fifo", IntegrityStatus::Fail, None),
-            ("d-dir", IntegrityStatus::Missing, None),
-            ("e-link", IntegrityStatus::Pass, Some(hash.clone())),
-            ("f-dangling", IntegrityStatus::Missing, None),
-            ("g-device", IntegrityStatus::Fail, None),
-            ("h-socket", IntegrityStatus::Missing, None),
-        ]
-    );
+    assert_eq!(observed, expected);
     Ok(())
 }
 
