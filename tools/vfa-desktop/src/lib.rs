@@ -5,7 +5,7 @@ pub mod engine_bridge;
 use gpui_kit::component::button::Button;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _,
-    Render, Styled as _, Window, WindowOptions, div,
+    QuitMode, Render, Styled as _, Window, WindowOptions, div,
 };
 
 /// A small observable control shared by real native and in-process bootstrap tests.
@@ -63,9 +63,18 @@ pub fn run() -> Result<(), String> {
     let observed = error.clone();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
+        // GPUI's default is Explicit on macOS, where closing the window would leave the
+        // process running with no window; every other platform already quits here.
+        .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
             gpui_kit::init(cx);
             if let Err(failure) = open_bootstrap(cx, WindowOptions::default()) {
+                // On macOS cx.quit() ends in -[NSApplication terminate:], which exits inside
+                // the event loop, so run() never returns the error: report it here as main does.
+                if cfg!(target_os = "macos") {
+                    eprintln!("{failure}");
+                    std::process::exit(1);
+                }
                 *observed.borrow_mut() = Some(failure);
                 // Linux discards a quit issued before its event loop starts; quit from the loop.
                 cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();

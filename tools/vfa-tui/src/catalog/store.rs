@@ -39,7 +39,7 @@ pub enum EdgeKind {
     RoleAgent,
     /// Agent → McpReference (detected from harness variants / mcp_refs cross-ref).
     AgentMcp,
-    /// Agent → Rule (agent is harness-specific and rule shares harness).
+    /// Agent → Rule kept in the directory of a harness they share (`rules/<harness>/`).
     AgentRule,
 }
 
@@ -618,8 +618,9 @@ impl CatalogStore {
     /// - `RoleAgent`: role → agent via role membership
     /// - `AgentMcp`: agent → mcp-reference when an agent's `harness_variants`
     ///   value or `path` matches an mcp_ref id
-    /// - `AgentRule`: agent → rule when the agent and rule share at least one
-    ///   harness
+    /// - `AgentRule`: agent → rule when the rule lives in `rules/<harness>/` for
+    ///   a harness it lists and shares a harness with the agent; language rules
+    ///   such as `rules/rust/` get none
     pub fn dependency_edges(&self) -> Vec<(String, String, EdgeKind)> {
         let mut edges: Vec<(String, String, EdgeKind)> = Vec::new();
 
@@ -647,10 +648,21 @@ impl CatalogStore {
             }
         }
 
-        // AgentRule edges: agent and rule share at least one harness
+        // AgentRule edges: only a rule kept in its harness directory (rules/<harness>/)
+        // configures that harness's agents. A language rule such as rules/rust/ records the
+        // harnesses it is verified for, not agents it configures (rules/AGENTS.md).
+        let harness_rules: Vec<_> = self
+            .rules
+            .iter()
+            .filter(|rule| {
+                rule.harnesses
+                    .iter()
+                    .any(|h| rule.path.starts_with(&format!("rules/{h}/")))
+            })
+            .collect();
         for agent in &self.agents {
             let agent_harnesses: HashSet<_> = agent.harnesses.iter().collect();
-            for rule in &self.rules {
+            for rule in &harness_rules {
                 let shares = rule.harnesses.iter().any(|h| agent_harnesses.contains(h));
                 if shares {
                     edges.push((agent.id.clone(), rule.id.clone(), EdgeKind::AgentRule));
@@ -1622,6 +1634,31 @@ mod tests {
             .collect();
         // Roles have agents, so we expect some RoleAgent edges
         assert!(!role_agent_edges.is_empty());
+    }
+
+    #[test]
+    fn dependency_edges_agent_rule_only_for_harness_directory_rules() {
+        // The Codex harness rule configures every Codex agent; the Rust language rule none.
+        let store = CatalogStore::load(workspace_root());
+        let edges = store.dependency_edges();
+        let linked = |rule: &str| {
+            edges
+                .iter()
+                .filter(|(_, to, kind)| *kind == EdgeKind::AgentRule && to == rule)
+                .count()
+        };
+        let codex_agents = store
+            .agents
+            .iter()
+            .filter(|agent| {
+                agent
+                    .harnesses
+                    .contains(&crate::models::harness::Harness::Codex)
+            })
+            .count();
+        assert!(codex_agents > 0);
+        assert_eq!(linked("cloud-provenance-rule"), codex_agents);
+        assert_eq!(linked("rust-safety-rule"), 0);
     }
 
     #[test]

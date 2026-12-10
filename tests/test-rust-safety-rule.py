@@ -69,8 +69,12 @@ class RustSafetyRuleTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(AssertionError):
                 self.check(metadata=drifted)
             if key != "summary":  # Drift in both files must still fail on the field itself.
+                # The rule's own author line drifts too, so only the field check can raise.
+                body = self.body.replace(f"  author: {json.dumps(self.metadata['author'])}\n",
+                                         f"  author: {json.dumps(drifted['author'])}\n")
+                self.assertEqual(body != self.body, key == "author")
                 with self.subTest(key=key, mirrored=True), self.assertRaises(AssertionError):
-                    check_contract(self.body, drifted, drifted, self.guidance)
+                    check_contract(body, drifted, drifted, self.guidance)
 
     def test_rejects_unquoted_author_frontmatter(self) -> None:
         body = self.body.replace('  author: "github: VincentChuWaiChow"', '  author: github: VincentChuWaiChow')

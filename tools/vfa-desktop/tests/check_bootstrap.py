@@ -112,7 +112,7 @@ def self_test(context):
             continue
         raise ValueError(f"Accepted negative mutation: {name}")
     crlf = list(context)
-    crlf[1] = context[1].replace(b"\n", b"\r\n")
+    crlf[1] = context[1].replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
     validate(*crlf)  # A CRLF (autocrlf) checkout of the same lock still matches.
     print(f"PASS: {len(changes)} deterministic pin/feature/target mutants rejected")
 

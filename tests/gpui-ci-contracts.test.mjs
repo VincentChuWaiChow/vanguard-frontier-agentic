@@ -166,8 +166,9 @@ function grade(tui, desktop) {
   ], "only checkout plus the three blocking installation-free static commands are allowed");
 }
 
-const tui = fs.readFileSync(path.join(root, tuiFile), "utf8");
-const desktop = fs.readFileSync(path.join(root, desktopFile), "utf8");
+// An autocrlf checkout reads as CRLF; every test below indexes LF text.
+const tui = fs.readFileSync(path.join(root, tuiFile), "utf8").replace(/\r\n/g, "\n");
+const desktop = fs.readFileSync(path.join(root, desktopFile), "utf8").replace(/\r\n/g, "\n");
 test("actual workflow filters cover shared consumers and preserve the static-only execution boundary", () => grade(tui, desktop));
 test("a Dependabot SHA bump keeps the contracts", () => {
   const bump = (text) => text.replace(/@[0-9a-f]{40}/g, `@${"1".repeat(40)}`);

@@ -171,6 +171,7 @@ not listed; the checked 2.5 slice rests on it.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: Engine-only host/report bridge and its core tests may proceed after 1.2/1.3. GPUI foreground wiring, native round trip, broader D10/session models and full task completion still require 1.4 and subsequent integration.
   - Preparation evidence: evals/task-1.5.md; engine-only runtime/report contracts, strict lint and package checks pass; exact baseline failures remain and full task/native foreground stay pending.
+  - Note (2026-12-10): those baseline failures are the 17/11 set recorded then; the later 3.1 compatibility fix cleared them (evals/task-3.1-catalog-compatibility.md).
   - Linux foreground continuation: The separately approved report-only GPUI adapter has bounded, explicitly released subscriptions, weak foreground delivery and independent cancellation/shutdown. Scoped headless/native evidence is in evals/task-1.5-linux-foreground.md. Full cross-platform bootstrap, complete D10/session contracts and application/process lifecycle remain pending; full task unchecked.
 
 - [ ] 1.6 Run shared behavioral contracts under both consumer lock graphs

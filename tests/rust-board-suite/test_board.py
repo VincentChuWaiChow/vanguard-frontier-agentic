@@ -245,8 +245,8 @@ class ArtifactIntegrity(unittest.TestCase):
 
     def test_adapters_without_skill_export_fail_closed(self):
         # Any agent can be installed without its companion skill (--no-skills). This
-        # checks the canonical AGENT.md and the Cursor and Kiro adapters only, as HR-SKILL
-        # scopes it; the other adapters are not checked here.
+        # checks the canonical AGENT.md and the Cursor and Kiro adapters only, a house
+        # baseline (HR-SKILL checks no adapter today); the other adapters are not checked.
         rule = "say so and stop: never substitute a review from memory"
         for a in agents_data():
             adir = ROOT / "agents" / "rust" / a["id"]

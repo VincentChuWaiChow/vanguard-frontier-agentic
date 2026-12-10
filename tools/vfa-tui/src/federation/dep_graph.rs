@@ -48,7 +48,7 @@ pub enum EdgeType {
     Contains,
     /// Agent → MCP reference.
     References,
-    /// Agent → Rule (shared harness).
+    /// Agent → Rule (harness rule on a shared harness).
     Configures,
 }
 

@@ -6,6 +6,12 @@ repair pass. The subsequent Context7-grounded revision is recorded below.
 Approval has not been granted;
 this is not a claim of formal consistency or working application behavior.
 
+Note (2026-12-10): the status above predates the approvals. The user approved the revised
+requirements on 2026-11-10 (SHA-256 `490b95ba`) and the design on 2026-11-10; the amended
+design was re-approved on 2026-12-10. The record is `approvals` in
+`.workflow/ultracode/gpui-desktop/state.json`. `requirements.md` stays frozen at the
+approved bytes, so its own status prose also predates those approvals.
+
 The invoked `analyse-requirements` spelling resolves to the installed
 `analyze-requirements` skill. Its structural preconditions are applied here.
 Kiro's native Analyze Requirements / SMT facility is not exposed by the current
