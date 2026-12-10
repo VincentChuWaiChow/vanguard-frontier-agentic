@@ -27,11 +27,12 @@ pub enum IntegrityStatus {
     /// Hash matches the manifest entry.
     Pass,
     /// A regular file whose hash does not match, or, on Unix, a FIFO or
-    /// device that opens, which is never read.
+    /// device that opens, which is never read, or a file that a conflicting
+    /// lease still keeps from being opened when the open's retries end.
     Fail,
     /// No regular file could be read at the path: it is absent, a directory,
-    /// or an entry that cannot be opened or read. The report service tells
-    /// these apart by whether the path exists.
+    /// or an entry that cannot be opened (other than under a lease) or read.
+    /// The report service tells these apart by whether the path exists.
     Missing,
 }
 
@@ -75,12 +76,13 @@ fn hex_digest(hasher: Sha256) -> String {
 /// Opens through the shared catalog reader's open, which on Unix is
 /// non-blocking, so a FIFO at a listed path is never waited on, and checks the
 /// type on the opened handle. A path that cannot be opened or read, or a
-/// directory, is `Missing`, as when the whole file was read. On Unix, a FIFO
-/// or device that opens is `Fail` without being read, whatever its listed
-/// hash. A regular file is hashed in chunks, so a file of any size is hashed
-/// without being held in memory and is never capped into `Missing`.
+/// directory, is `Missing`, as when the whole file was read, except a lease
+/// that still holds the open off when its retries end, which is `Fail`. On
+/// Unix, a FIFO or device that opens is `Fail` without being read, whatever
+/// its listed hash. A regular file is hashed in chunks, so a file of any size
+/// is hashed without being held in memory and is never capped into `Missing`.
 fn hash_listed_file(path: &Path) -> Result<String, IntegrityStatus> {
-    let mut file = open_catalog_file(path).map_err(|_| IntegrityStatus::Missing)?;
+    let mut file = open_catalog_file(path).map_err(|error| unopened_status(&error))?;
     let metadata = file.metadata().map_err(|_| IntegrityStatus::Missing)?;
     if metadata.is_dir() {
         return Err(IntegrityStatus::Missing);
@@ -97,6 +99,18 @@ fn hash_listed_file(path: &Path) -> Result<String, IntegrityStatus> {
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => return Err(IntegrityStatus::Missing),
         }
+    }
+}
+
+/// Status of a listed path that cannot be opened: `Missing`, as when the whole
+/// file was read, except a conflicting lease that still holds the open off
+/// when its retries end. That file exists and was kept from being checked, so
+/// it fails closed, where a blocking open waited the lease out and read it.
+fn unopened_status(error: &std::io::Error) -> IntegrityStatus {
+    if error.kind() == std::io::ErrorKind::WouldBlock {
+        IntegrityStatus::Fail
+    } else {
+        IntegrityStatus::Missing
     }
 }
 
@@ -313,6 +327,29 @@ mod tests {
         let results = verify_integrity(&manifest, dir.path());
         assert_eq!(results[0].status, IntegrityStatus::Missing);
         assert!(results[0].actual_hash.is_none());
+    }
+
+    /// The shared open retries a conflicting lease for 46 s and then returns
+    /// `WouldBlock`. The file exists and was kept from being checked, so it
+    /// fails closed instead of reading as absent. Other open errors stay
+    /// `Missing`.
+    #[test]
+    fn an_open_still_held_off_by_a_lease_fails_closed() {
+        use std::io::{Error, ErrorKind};
+        assert_eq!(
+            unopened_status(&Error::from(ErrorKind::WouldBlock)),
+            IntegrityStatus::Fail
+        );
+        for kind in [
+            ErrorKind::NotFound,
+            ErrorKind::PermissionDenied,
+            ErrorKind::Other,
+        ] {
+            assert_eq!(
+                unopened_status(&Error::from(kind)),
+                IntegrityStatus::Missing
+            );
+        }
     }
 
     #[test]
