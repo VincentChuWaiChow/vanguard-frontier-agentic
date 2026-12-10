@@ -207,3 +207,9 @@ Each row names the rule id the offline gate reports. The requirement is the gate
 | `HO-MONO-DEADLINE` | Chain | deadline never extends from parent to child. |
 | `HO-MONO-MAX-HOPS` | Chain | max_hops never increases from parent to child. |
 | `HO-MONO-SPENT` | Chain | Budget spent counters are cumulative: they never decrease from parent to child. |
+
+## Core rule on offline validation
+
+Load when: you validate a record set offline.
+
+- Validate record sets offline with `python3 tests/agentic-board-suite/agentic_board_rules.py <record-set.json>`. A pass proves form and consistency, not truth or that anyone approved anything.

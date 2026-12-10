@@ -132,3 +132,21 @@ A decision-record names the request by request_task_id and carries request_diges
 | `DRC-CO-SIGN-BINDING` | A co-signing record names a decider's record on the same request with the same digest and outcome, comes from that record's second approver, descends from it in the parent chain, and names no second approver itself. |
 | `DRC-HARD-GATE-ACCEPTANCE` | Approving a request with any attached HARD-gate challenge open (sustained, unresolved or stopped) requires risk_acceptance_ref on the decider's record; only a principal lifts a HARD gate. |
 | `DRC-APPROVAL-STATE` | approval_state is approved for approve and conditional-approve, and rejected for reject and redesign. |
+
+## Challenger rule and one owner per concept
+
+Load when: you designate a challenger or must route a concern to the owning asset.
+
+- Challengers are designated by decision class. The proposer never challenges its own proposal; independence is procedural, not epistemic.
+## One owner per concept
+
+| Concept | Owning asset |
+|---|---|
+| Cascading-failure containment; pattern selection (deterministic workflow, single agent, multi-agent); durable execution, state and memory lifecycle | `agentic-system-architecture-review-agent` |
+| Agent identity, delegated authorization, MCP audience binding and token passthrough, A2A security schemes and card signatures; tool, skill and MCP-server provenance; memory and context poisoning | `agentic-security-review-agent` |
+| MCP tool-schema fidelity and protocol version | `typescript-mcp-tool-contract-agent` (existing) |
+| Evaluation design | `llm-ai-pipeline-test-review-agent` (existing) |
+| Model and token unit prices | `finops-ai-economist-agent` (existing) |
+| Value-case challenge | `finance-capital-allocation-advisor-agent` (existing) |
+| Regulatory classification, including the EU AI Act | `legal-regulatory-compliance-agent` (existing) |
+| Business automation ladder rungs (eliminate, redesign, conventional automation), value case, stop conditions | This protocol |
