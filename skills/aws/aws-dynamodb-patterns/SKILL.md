@@ -61,3 +61,4 @@ Load these only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — which workflow to load and the answer shape.
 - [Official sources](references/official-sources.md) — evidence ledger, evidence index and primary AWS pages.
 - [Safety checklist](references/safety-checklist.md) — before any live read or proposed change.
+- Selective routes: [Data types and vectors](references/data-types-and-vectors.md) for native vector schemas; [Streams and DAX](references/streams-and-dax.md) for stream consumers or DAX cache.

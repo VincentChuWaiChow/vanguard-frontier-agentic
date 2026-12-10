@@ -63,11 +63,4 @@ Load only what the task needs:
 - [Audit](references/commands/audit.md) — offline or live audit against the operations reference; load only when an audit is requested.
 - [Evidence ledger](references/evidence-ledger.md) — when a claim must be
   traced to its Oracle source, or before re-verifying stale facts.
-
-## Response minimum
-
-- Scope (region, compartment, table) and evidence level
-- Verdict: READY / READY WITH RISKS / NOT READY / NEEDS EVIDENCE
-- Findings with severity, evidence ID or label, and minimum safe action
-- Trade-offs named explicitly (cardinality vs atomicity, ABSOLUTE vs cost)
-- Unverified facts and blockers that prevent a stronger conclusion
+- [Response minimum](references/response-minimum.md) — scope, verdict, findings, trade-offs and blockers; load when composing the final answer.
