@@ -191,7 +191,7 @@ const LEASE_RETRY_LIMIT: std::time::Duration = std::time::Duration::from_secs(46
 
 /// Opens `path` once for reading without blocking on a FIFO, so every later
 /// check runs on the handle that is read, not on a second lookup by path.
-fn open_catalog_file(path: &Path) -> std::io::Result<std::fs::File> {
+pub(crate) fn open_catalog_file(path: &Path) -> std::io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]

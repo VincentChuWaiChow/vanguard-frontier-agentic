@@ -328,10 +328,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Integrity: a FIFO or directory at a listed path is never read in a blocking
-/// way. Like every failed read it stays `Missing` with no hash, the legacy
-/// report row (R11.3); the report service counts it unreadable, not absent.
-/// Symlinks are followed as before.
+/// Integrity: a FIFO or device at a listed path is never read. It is `Fail`
+/// with no hash, as a device such as `/dev/null` was when read whole (R11.3).
+/// A path that cannot be opened (absent, a socket) or a directory stays
+/// `Missing` with no hash, the legacy row; the report service counts a present
+/// one unreadable, not absent. Symlinks are followed as before.
 #[cfg(unix)]
 pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
     use vfa_tui::federation::integrity::{self, IntegrityStatus};
@@ -346,6 +347,10 @@ pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
     std::fs::create_dir(root.join("d-dir"))?;
     std::os::unix::fs::symlink(root.join("a-regular"), root.join("e-link"))?;
     std::os::unix::fs::symlink(root.join("nowhere"), root.join("f-dangling"))?;
+    std::os::unix::fs::symlink("/dev/null", root.join("g-device"))?;
+    drop(std::os::unix::net::UnixListener::bind(
+        root.join("h-socket"),
+    )?);
 
     let names = [
         "a-regular",
@@ -354,6 +359,8 @@ pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
         "d-dir",
         "e-link",
         "f-dangling",
+        "g-device",
+        "h-socket",
     ];
     let manifest = AssetIntegrity {
         manifest_version: 1,
@@ -392,10 +399,12 @@ pub fn integrity_classifies_special_files_without_blocking() -> TestResult {
         [
             ("a-regular", IntegrityStatus::Pass, Some(hash.clone())),
             ("b-absent", IntegrityStatus::Missing, None),
-            ("c-fifo", IntegrityStatus::Missing, None),
+            ("c-fifo", IntegrityStatus::Fail, None),
             ("d-dir", IntegrityStatus::Missing, None),
             ("e-link", IntegrityStatus::Pass, Some(hash.clone())),
             ("f-dangling", IntegrityStatus::Missing, None),
+            ("g-device", IntegrityStatus::Fail, None),
+            ("h-socket", IntegrityStatus::Missing, None),
         ]
     );
     Ok(())

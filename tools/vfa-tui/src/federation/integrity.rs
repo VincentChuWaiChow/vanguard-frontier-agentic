@@ -14,7 +14,7 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
-use crate::catalog::loader::open_regular_file;
+use crate::catalog::loader::open_catalog_file;
 use crate::models::integrity::AssetIntegrity;
 
 // ---------------------------------------------------------------------------
@@ -26,11 +26,12 @@ use crate::models::integrity::AssetIntegrity;
 pub enum IntegrityStatus {
     /// Hash matches the manifest entry.
     Pass,
-    /// File exists but hash does not match.
+    /// A regular file whose hash does not match, or a FIFO or device, which
+    /// is never read.
     Fail,
-    /// No regular file could be read at the path: it is absent, or it is a
-    /// FIFO, directory or other entry that is not a readable regular file.
-    /// The report service tells the two apart by whether it exists.
+    /// No regular file could be read at the path: it is absent, a directory,
+    /// or an entry that cannot be opened or read. The report service tells
+    /// these apart by whether the path exists.
     Missing,
 }
 
@@ -68,22 +69,33 @@ fn hex_digest(hasher: Sha256) -> String {
     })
 }
 
-/// SHA-256 of the regular file at `path`, or `None` when none can be read.
+/// SHA-256 of the regular file at `path`, or the status of a path that holds
+/// none.
 ///
-/// Opens through the shared catalog reader's non-blocking open and
-/// regular-file check, so a FIFO at a listed path is refused instead of
-/// blocking. The opened file is hashed in chunks, so a file of any size is
-/// hashed without being held in memory and is never capped into `Missing`.
-fn hash_regular_file(path: &Path) -> Option<String> {
-    let (mut file, _) = open_regular_file(path).ok()?;
+/// Opens through the shared catalog reader's non-blocking open, so a FIFO at
+/// a listed path is never waited on, and checks the type on the opened
+/// handle. A path that cannot be opened or read, or a directory, is `Missing`,
+/// as when the whole file was read. A FIFO or device is `Fail` without being
+/// read, as `/dev/null` was when read whole (R11.3). A regular file is hashed
+/// in chunks, so a file of any size is hashed without being held in memory and
+/// is never capped into `Missing`.
+fn hash_listed_file(path: &Path) -> Result<String, IntegrityStatus> {
+    let mut file = open_catalog_file(path).map_err(|_| IntegrityStatus::Missing)?;
+    let metadata = file.metadata().map_err(|_| IntegrityStatus::Missing)?;
+    if metadata.is_dir() {
+        return Err(IntegrityStatus::Missing);
+    }
+    if !metadata.is_file() {
+        return Err(IntegrityStatus::Fail);
+    }
     let mut hasher = Sha256::new();
     let mut chunk = vec![0u8; 64 * 1024];
     loop {
         match file.read(&mut chunk) {
-            Ok(0) => return Some(hex_digest(hasher)),
+            Ok(0) => return Ok(hex_digest(hasher)),
             Ok(read) => hasher.update(&chunk[..read]),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => return None,
+            Err(_) => return Err(IntegrityStatus::Missing),
         }
     }
 }
@@ -91,14 +103,12 @@ fn hash_regular_file(path: &Path) -> Option<String> {
 /// Verify a single file at `disk_path` against `expected_hash`.
 ///
 /// A listed file of any size is hashed, so padding a tampered file cannot
-/// turn `Fail` into `Missing`. A path with no readable regular file is
-/// `Missing`, the legacy report row (R11.3).
+/// turn `Fail` into `Missing`.
 fn check_file(path: &str, disk_path: &Path, expected_hash: &str) -> IntegrityResult {
-    let actual_hash = hash_regular_file(disk_path);
-    let status = match &actual_hash {
-        None => IntegrityStatus::Missing,
-        Some(actual) if actual == expected_hash => IntegrityStatus::Pass,
-        Some(_) => IntegrityStatus::Fail,
+    let (status, actual_hash) = match hash_listed_file(disk_path) {
+        Ok(actual) if actual == expected_hash => (IntegrityStatus::Pass, Some(actual)),
+        Ok(actual) => (IntegrityStatus::Fail, Some(actual)),
+        Err(status) => (status, None),
     };
     IntegrityResult {
         path: path.to_string(),
