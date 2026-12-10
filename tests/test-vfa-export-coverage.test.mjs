@@ -61,7 +61,7 @@
  * Run: node tests/test-vfa-export-coverage.test.mjs
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -136,6 +136,37 @@ function run(args) {
   const r = spawnSync(process.execPath, [exporter, ...args], { encoding: "utf8", timeout: 30000 });
   if (r.signal === "SIGTERM") fail(`spawnSync timed out (30s) for: ${args.join(" ")}`);
   return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", exitCode: r.status ?? 0 };
+}
+
+// The role/provider matrices spawn thousands of independent, read-only dry runs. Run them on
+// a pool of up to 8 children (one per CPU); results keep input order, so the checks and the
+// messages below are unchanged. A child ended by any signal is a failure, never exit 0.
+function runAsync(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [exporter, ...args], { timeout: 30000 });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+    child.on("close", (code, signal) => {
+      if (signal === "SIGTERM") fail(`spawn timed out (30s) for: ${args.join(" ")}`);
+      else if (signal) fail(`spawn killed by ${signal} for: ${args.join(" ")}`);
+      resolve({ stdout, stderr, exitCode: code ?? 1 });
+    });
+  });
+}
+
+async function runMany(argLists) {
+  const results = new Array(argLists.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < argLists.length) {
+      const index = next++;
+      results[index] = await runAsync(argLists[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(os.availableParallelism(), 8, argLists.length) }, worker));
+  return results;
 }
 
 function runInstaller(args) {
@@ -380,8 +411,9 @@ function findLeakedSkills(stdout, expectedProvider) {
   let combosPassed = 0;
   const combosFailed = [];
 
-  for (const { roleId, prov } of combos) {
-    const r = run(["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]);
+  const comboResults = await runMany(combos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
+  for (const [index, { roleId, prov }] of combos.entries()) {
+    const r = comboResults[index];
     if (r.exitCode !== 0) {
       // Unexpected failure for a valid combo — treat as failure
       combosFailed.push(`${roleId}+${prov}(exit=${r.exitCode})`);
@@ -412,8 +444,9 @@ function findLeakedSkills(stdout, expectedProvider) {
   const allProviders = r0.stdout.trim().split("\n").map((l) => l.split(/\s/)[0]).filter(Boolean);
   let provPassed = 0;
   const provFailed = [];
-  for (const prov of allProviders) {
-    const r = run(["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]);
+  const providerResults = await runMany(allProviders.map((prov) => ["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]));
+  for (const [index, prov] of allProviders.entries()) {
+    const r = providerResults[index];
     const skills = extractSkillNames(r.stdout);
     const leaked = findLeakedSkills(r.stdout, prov);
     if (r.exitCode === 0 && leaked.length === 0) {
@@ -472,8 +505,9 @@ function findLeakedSkills(stdout, expectedProvider) {
   let invalidPassed = 0;
   const invalidFailed = [];
 
-  for (const { roleId, prov } of invalidCombos) {
-    const r = run(["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]);
+  const invalidResults = await runMany(invalidCombos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
+  for (const [index, { roleId, prov }] of invalidCombos.entries()) {
+    const r = invalidResults[index];
     const combinedOut = r.stdout + r.stderr;
     if (r.exitCode !== 0 && /no agents found/i.test(combinedOut)) {
       invalidPassed++;
@@ -512,9 +546,11 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
 {
   let passed = 0;
   const failed = [];
-  for (const [roleId, role] of Object.entries(rolesDoc.roles)) {
+  const roleEntries = Object.entries(rolesDoc.roles);
+  const roleResults = await runMany(roleEntries.map(([roleId]) => ["--platform", "claude-code", "--role", roleId, "--dry-run"]));
+  for (const [index, [roleId, role]] of roleEntries.entries()) {
     const expected = new Set((role.agents || []).filter(ccCapable));
-    const r = run(["--platform", "claude-code", "--role", roleId, "--dry-run"]);
+    const r = roleResults[index];
     const got = new Set(extractAgentIds(r.stdout));
     const missing = [...expected].filter((id) => !got.has(id));
     const extra = [...got].filter((id) => !expected.has(id));
@@ -536,9 +572,11 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
 {
   let passed = 0;
   const failed = [];
-  for (const [roleId, role] of Object.entries(rolesDoc.roles)) {
+  const roleEntries = Object.entries(rolesDoc.roles);
+  const roleResults = await runMany(roleEntries.map(([roleId]) => ["--platform", "claude-code", "--role", roleId, "--dry-run"]));
+  for (const [index, [roleId, role]] of roleEntries.entries()) {
     const expectedSkills = (role.skills || []).filter((s) => onDiskSkillNames.has(s));
-    const r = run(["--platform", "claude-code", "--role", roleId, "--dry-run"]);
+    const r = roleResults[index];
     const got = new Set(extractSkillNames(r.stdout));
     const missing = expectedSkills.filter((s) => !got.has(s));
     if (r.exitCode === 0 && missing.length === 0) {
@@ -565,12 +603,13 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   }
   let passed = 0;
   const failed = [];
-  for (const { roleId, prov } of combos) {
+  const comboResults = await runMany(combos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
+  for (const [index, { roleId, prov }] of combos.entries()) {
     const role = rolesDoc.roles[roleId];
     const expected = new Set(
       (role.agents || []).filter((id) => byId.get(id)?.provider === prov && ccCapable(id))
     );
-    const r = run(["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]);
+    const r = comboResults[index];
     const got = new Set(extractAgentIds(r.stdout));
     const missing = [...expected].filter((id) => !got.has(id));
     const extra = [...got].filter((id) => !expected.has(id));
@@ -602,11 +641,12 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   const allProviders = r0.stdout.trim().split("\n").map((l) => l.split(/\s/)[0]).filter(Boolean);
   let passed = 0;
   const failed = [];
-  for (const prov of allProviders) {
+  const providerResults = await runMany(allProviders.map((prov) => ["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]));
+  for (const [index, prov] of allProviders.entries()) {
     const expected = new Set(
       agents.filter((a) => a.provider === prov && Array.isArray(a.harnesses) && a.harnesses.includes("claude-code")).map((a) => a.id)
     );
-    const r = run(["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]);
+    const r = providerResults[index];
     const got = new Set(extractAgentIds(r.stdout));
     const missing = [...expected].filter((id) => !got.has(id));
     const extra = [...got].filter((id) => !expected.has(id));

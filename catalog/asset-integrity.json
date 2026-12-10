@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "064f7391a45e2d20c979a49e26e5924d1e646cce611d91bd1b87bb1e42125ea1",
+      "aggregate_sha256": "f9fb8da1438f91b797e0915929b5657d97f79e280eceb9f1223a4ee0edd8e56a",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54101,8 +54101,8 @@
         },
         {
           "path": "tests/test-vfa-export-coverage.test.mjs",
-          "sha256": "20723e0c3d21db45f4fd8e29e2563af95d07f6b535caa5694e4b6bdbb8c7ff2a",
-          "bytes": 48771
+          "sha256": "0ea0cc424635136d445dd0c663eb68230095bd3b3214c76f1d849670b0554884",
+          "bytes": 50899
         },
         {
           "path": "tests/validate-agent-frontmatter-schema.py",
@@ -54339,5 +54339,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "ca12e6c153f9eba9d4e1b22959fb4e9783149926960cf2b18732402a38f0240a"
+  "aggregate_sha256": "08b72ce391786ebd1006a14e03d2699b75b07a46c3199d0d418989077bfad57f"
 }
