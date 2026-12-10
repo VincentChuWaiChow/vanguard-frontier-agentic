@@ -38,20 +38,6 @@ Use this skill for:
 - Never expose SSH private key material; reference keys via Contabo secret IDs only.
 - Load references only when needed; do not pull all deep guidance into short answers.
 
-## Contabo regions reference
-
-| Region code | Location |
-|---|---|
-| EU | European Union (primary, default) |
-| UK | United Kingdom (London) |
-| US-central | United States Central |
-| US-east | United States East |
-| US-west | United States West |
-| SIN | Singapore |
-| JPN | Japan |
-| IND | India |
-| AUS | Australia (Sydney) |
-
 ## Response minimum
 
 Return, at minimum:
@@ -69,3 +55,4 @@ Load these only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — use when executing the full capacity planning review or formatting the deployment plan output.
 - [Safety checklist](references/safety-checklist.md) — use before finalizing any plan that includes a contract period commitment, Cloud-Init userData, or multi-region topology.
 - [Official sources](references/official-sources.md) — use when grounding Contabo instance specifications, region availability, addon capabilities, or API behavior.
+- [Regions reference](references/regions-reference.md) — use when mapping a workload to a Contabo region code.

@@ -32,10 +32,6 @@ Hand off instead:
 - Target architecture or CNI choice to `kubernetes-network-architecture-review-agent`; generic DNS and EndpointSlice triage owned by `kubernetes-network-architecture-review-agent` (hand off; that skill is not bundled with this one).
 - Cost of larger maps or nodes to `finops-maestro-agent`.
 
-## Required inputs
-
-Cilium version and Helm values or agent config (routing mode, kube-proxy replacement, socket-LB, host routing, encryption, DSR), symptom with affected and unaffected paths and a time window, drop lines or `drop_count_total` series with reasons, and current versus configured map counts. Missing fields downgrade the affected conclusion to `needs-review`.
-
 ## Workflow
 
 1. Establish affected versus unaffected traffic, time window, last change and Cilium version; preserve unknowns.
@@ -60,6 +56,7 @@ Load companion skill `cilium-evidence-boundary` first. Then load only the active
 | [routing-mtu-and-encapsulation.md](references/routing-mtu-and-encapsulation.md) | Large-payload failures, tunnel or encryption overhead, asymmetric routing. |
 | [drop-reasons-and-signals.md](references/drop-reasons-and-signals.md) | Interpreting a drop reason, metrics, endpoint regeneration, or version-gating a command. |
 | [evidence-ledger.md](references/evidence-ledger.md) | Verifying a cited upstream claim or its retrieval status. |
+| [inputs-and-deliverable.md](references/inputs-and-deliverable.md) | Collecting the required inputs or shaping the final deliverable. |
 
 ## Failure handling
 
@@ -68,7 +65,3 @@ Load companion skill `cilium-evidence-boundary` first. Then load only the active
 - Missing metrics or Prometheus disabled: report the gap as unknown, never as healthy.
 - Conflicting sources (for example code comment versus constant): record both and cite the CONFLICT row.
 - No tool access: produce the evidence request list only; never imply it was run.
-
-## Deliverable
-
-Timeline, derived packet path, ranked hypotheses with supporting and contradicting evidence, one next discriminating observation per unresolved branch (with class and required authorizer), headroom arithmetic where applicable, and owner handoffs. Never present a bounded review as production certification.

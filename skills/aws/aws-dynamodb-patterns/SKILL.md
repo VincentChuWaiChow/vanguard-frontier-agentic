@@ -46,26 +46,7 @@ Audit defaults offline. Live mode is an authorization-gated metadata workflow;
 selection is neither approval nor execution. Unknown commands fail; no fallback
 from help into source/environment inspection. Combinations are manual, not chains.
 
-## Task routes
-
-| Task | Load only when needed |
-|---|---|
-| Broad data-access design/implementation and validation sequence | [Workflow](references/workflow.md), then selected domain detail |
-| Keys, relationships, access patterns, single/multi-table choice | [Modeling](references/modeling.md) |
-| LSI/GSI selection and constraints | [Indexes](references/lsi-vs-gsi.md) |
-| Query/write correctness, cursors, retries, transactions, migration | [Runtime contract](references/runtime-contract.md) |
-| Attribute types, native vector schemas/search | [Data types/vectors](references/data-types-and-vectors.md) |
-| Embedding meaning/precision, Bedrock/S3/KB architecture | [Embedding integrations](references/embedding-integrations.md) |
-| IAM, tags/ABAC, resource policies | [Access](references/iam-and-access.md) |
-| Key ownership, encryption selection/lifecycle | [Encryption](references/encryption.md) |
-| TTL/PITR, recovery, replicas | [Runtime TTL](references/runtime-contract.md) or [recovery](references/recovery-and-replicas.md), as selected |
-| Stream consumers or DAX cache | [Streams/DAX](references/streams-and-dax.md) |
-| Metrics/alarms | [Monitoring](references/monitoring.md) |
-| Table CloudFormation/CLI provisioning | [Provisioning](references/provisioning.md), then selected asset |
-| Language-specific SDK or optional Toolbox | [Adapters](references/language-adapters.md), matching section only |
-| Core AWS or embedding CLI examples | [Core CLI](references/commands/aws-cli.md) or [embedding CLI](references/commands/embedding.md) |
-| Current claims/source provenance | [Sources](references/sources.md) |
-| Due review or skill edits | [Maintenance](references/maintenance.md) or [eval contract](evals/eval.md) |
+Task-to-reference routing table: [Task routes](references/task-routes.md). Load when choosing which domain reference a task needs.
 
 At substantive use (not help), run `scripts/review_due.py --as-of YYYY-MM-DD` with
 the actual client-local date. Review every June/December; if due/overdue load
