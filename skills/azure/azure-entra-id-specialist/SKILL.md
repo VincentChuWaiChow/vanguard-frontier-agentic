@@ -15,18 +15,6 @@ metadata:
 
 Review and guide Microsoft Entra ID posture beyond governance-only workflows. Use this skill when the user needs broader Entra identity administration, access-control hardening, sign-in control critique, identity-risk handling, workload identity review, or app-registration security guidance.
 
-This skill is for Entra-focused work across:
-
-- Conditional Access design and lockout-risk review,
-- MFA, SSPR, authentication methods, and registration protection,
-- identity protection and risky-user or risky-sign-in handling,
-- workload identities, managed identities, and service-principal access posture,
-- agent identities, AI-agent Conditional Access, and agent-governance control boundaries,
-- application registrations and enterprise-app access shape,
-- external identities and B2B/B2C-style tenant access boundaries,
-- break-glass and emergency-access account safety,
-- tenant-level identity control review that is broader than governance alone.
-
 ## When to use
 
 Use this skill when the user asks for:
@@ -69,12 +57,3 @@ Load these only when needed:
 - [Licensing and service entitlements](references/licensing-and-service-entitlements.md) — use when Conditional Access, PIM, ID Protection, Workload ID, Microsoft 365 bundles, Microsoft Fabric examples, or cross-service feature rights are in scope.
 - [Adjacent Microsoft service expansion](references/adjacent-service-expansion.md) — use when the user brings up another Microsoft service and you need to learn the identity, entitlement, or licensing relationship before answering.
 - [Official sources](references/official-sources.md) — use when you need the detailed Microsoft documentation list or source notes.
-
-## Response minimum
-
-Return, at minimum:
-
-- the scoped target and evidence level,
-- the main Entra control gaps or safety risks,
-- the safest next actions,
-- the assumptions or blockers that prevent stronger conclusions.

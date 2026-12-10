@@ -39,58 +39,11 @@ Use this skill when:
 - **FOCUS column mapping.** There are no native FOCUS v1.2 carbon columns. Represent carbon estimates as FOCUS tags: `Tags/kgco2e`, `Tags/carbon_confidence`, `Tags/carbon_source`.
 - **Load references only when needed.**
 
-## Input
-
-| Field | Required | Description |
-|---|---|---|
-| Cloud provider | Yes | AWS, Azure, Google Cloud, OCI, or multi-cloud |
-| Region | Yes | Provider region name (e.g., `us-east-1`, `eastus`, `us-central1`, `ap-sydney-1`) |
-| Service category | Yes | Compute, Storage, Networking, AI and Machine Learning, Databases, or Other |
-| Dollar value ($) | Yes | The spend amount to pair with a carbon estimate |
-| Resource quantity | Optional | If available, the underlying resource quantity (e.g., vCPU-hours, GiB-hours, GB transferred) for a more precise estimate |
-| Scope preference | Optional | Default: Scope 2 market-based. Options: `scope2-market`, `scope2-location`, `scope1+2` |
-
-## Output shape
-
-Return, per line item:
-
-```
-Region:           <provider region>
-Service category: <category>
-Dollar value:     $<amount>
-kgCO2e estimate:  <value> kgCO2e  [<confidence label>]
-Scope:            Scope 2 (market-based)  |  Scope 2 (location-based)
-Data period:      <e.g., Q3 2025 or "Current as of 2026-05-13">
-Source:           <URL>  (fetched: <ISO 8601 timestamp>  |  documentation date: <date>)
-Methodology note: <one sentence describing the emission factor used>
-
-FOCUS tags:
-  Tags/kgco2e:           <value>
-  Tags/carbon_confidence: <vendor-published | third-party | estimated>
-  Tags/carbon_source:     <URL>
-```
-
-If multiple regions or service categories are provided, return one block per line item followed by a summary table.
-
-## Confidence label decision tree
-
-1. Does the cloud provider publish a region-level carbon factor or API for this region and service?
-   - Yes, and it was fetched this session → `vendor-published`
-   - Yes, but the fetch failed or data is not current → proceed to step 2
-2. Is Electricity Maps data available for the grid region, or is Cloud Carbon Footprint data available for this provider/region?
-   - Yes → `third-party`
-3. Fall back to IEA regional grid average emission factor or the provider's country-level average.
-   - → `estimated`; state the factor used (e.g., `0.386 kgCO2e/kWh — IEA 2023 US average`)
-
-## Regulatory context
-
-- **CSRD (Corporate Sustainability Reporting Directive)**: requires disclosure of Scope 1, 2, and 3 emissions under ESRS E1. Cloud compute is typically Scope 2 (purchased electricity) and may contribute to Scope 3 Category 1 (purchased goods/services) for customers.
-- **SEC Climate Rule**: requires material climate-related disclosures including Scope 1 and 2 emissions for large accelerated filers.
-- **GHG Protocol**: defines market-based and location-based approaches for Scope 2. Both may be required; market-based is the default here.
-
 ## References
 
 Load these only when needed:
 
 - [Carbon data sources](references/sources.md) — provider sustainability API URLs, third-party data sources, and fallback options.
 - [Methodology](references/methodology.md) — market-based vs location-based Scope 2, data lag, and uncertainty labeling.
+- [Input fields and output shape](references/input-and-output.md) - Load when: collecting inputs or shaping the per-line-item output block.
+- [Confidence decision tree and regulatory context](references/confidence-and-regulatory.md) - Load when: choosing a confidence label or explaining CSRD, SEC and GHG Protocol context.

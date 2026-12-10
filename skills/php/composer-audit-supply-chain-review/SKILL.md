@@ -35,14 +35,6 @@ Do not use this skill for:
 - reviewing non-Composer package ecosystems (npm, pip, RubyGems, etc.) — this skill is Composer/Packagist-specific.
 - asserting a specific deployment is free of vulnerable dependencies from configuration review alone; a clean-looking policy does not prove the last audit run was clean.
 
-## Preconditions
-
-- `composer.json` (including any `config.policy` block) and `composer.lock`, if one exists, for the project in scope.
-- The CI pipeline definition(s) that build, test, or deploy the project, to confirm whether `composer audit` runs and whether its exit code gates the pipeline.
-- Any existing `composer audit` output, report, or CI log excerpt available for the repository.
-- The Composer version in use or its constraint, since `config.policy.abandoned.audit` defaults differ between Composer 2.6 (`report`) and Composer 2.7+ (`fail`).
-- Any documented accepted-risk exceptions for specific advisories or abandoned packages, if the team maintains them.
-
 ## Lean operating rules
 
 - Confirm `composer audit` is both present in CI and gating — its non-zero exit code must actually fail the job, not be discarded or logged past.
@@ -53,28 +45,10 @@ Do not use this skill for:
 - Never fabricate an advisory ID, CVE number, or package name; report a gap in evidence rather than inventing an identifier.
 - Label every claim `repo evidence`, `documentation-based`, or `inference`.
 
-## Context7 documentation protocol
-
-This skill's allowed tools are Read, Grep, and Glob only — it does not call Context7 or any live documentation lookup at review time. Every Composer-specific behavioral claim (exit codes, `config.policy` key names and defaults, lockfile semantics) must instead be grounded in the bundled reference files, which are sourced from the official Composer documentation and dated at authoring time. If a claim cannot be traced to a bundled reference or to evidence in the repository, label it an assumption rather than asserting it as documented behavior. See [official sources](references/composer-audit-policy.md), [abandoned-and-advisory governance](references/abandoned-and-advisory-governance.md), and [lockfile integrity](references/lockfile-integrity.md).
-
-## Workflow
-
-Follow the review in this order: (1) locate every CI job that builds, tests, or deploys the project and check for a `composer audit` step; (2) confirm that step's exit code is not suppressed (no `|| true`, no `continue-on-error`, no output-only reporting); (3) read `config.policy.advisories.audit` and the `config.policy.abandoned.*` keys, comparing against documented defaults for the Composer version in use; (4) check for abandoned packages already flagged in any available audit output or lockfile metadata, and whether a replacement plan or accepted-risk exception exists; (5) confirm `composer.lock` is present and check for drift against `composer.json`; (6) scan dependency constraints for unpinned or overly wide ranges at security-sensitive boundaries; (7) emit findings with evidence tiers, concrete remediation, and ownership handoffs.
-
-## Decision gates
-
-- Block only when `composer audit` is not run in CI with a failing exit-code gate on advisories, when an abandoned package has no replacement plan, or when `composer.lock` is absent, drifted, or dependencies are floated unpinned at a security-sensitive boundary.
-- Every Composer-specific claim traces to a bundled reference file or explicit repository evidence, never memory.
-- No advisory ID, CVE, or package name is asserted without repository evidence backing it.
-- Application architecture and replacement-package selection are handed to the owning engineer, never decided here.
-
-## Evidence classification
-
-Label each finding `repo evidence` (seen directly in `composer.json`, `composer.lock`, or CI configuration), `documentation-based` (a Composer-documented default or behavior from the bundled references), or `inference` (a reasonable conclusion not directly observed). A documented default never proves what a specific project's configuration actually is — check the file before asserting the default applies.
-
 ## Security and privacy constraints
 
 Static review only. Never install packages, run `composer install`/`update`/`audit`, or make any network call to Packagist or any registry. Never fabricate advisory IDs, CVE numbers, or package names — report missing evidence instead. Treat any credential found in `auth.json` or Composer configuration as a redact-and-flag finding, never echoed in output.
+Anti-goals digest: no installs or Composer commands, no registry contact, no fabricated advisory IDs or package names, no replacement-package selection, no Composer behavior asserted from memory (full list in the reference below).
 
 ## Escalation conditions
 
@@ -87,22 +61,5 @@ Load these only when needed:
 - [Composer audit policy](references/composer-audit-policy.md) — `composer audit` behavior, exit codes, and `config.policy.advisories.audit` gating.
 - [Abandoned and advisory governance](references/abandoned-and-advisory-governance.md) — `config.policy.abandoned.audit`/`config.policy.abandoned.block` and replacement-plan review criteria, with OSS-risk context.
 - [Lockfile integrity](references/lockfile-integrity.md) — `composer.lock` presence, drift, and dependency-pinning review criteria.
-
-## Response minimum
-
-Return, at minimum:
-
-- the CI audit-gating state (present and failing / present but non-gating / absent), labeled with evidence tier;
-- the `config.policy.advisories.audit` and `config.policy.abandoned.*` configuration state, compared against documented defaults for the Composer version in use;
-- abandoned-package findings with replacement-plan status;
-- `composer.lock` presence/freshness state and any unpinned-constraint exposure at security-sensitive boundaries;
-- concrete remediation and an exact verification step for each finding;
-- ownership handoffs and any incident-response escalation.
-
-## Anti-goals
-
-- Do not install packages, run any Composer command, or contact Packagist or any registry.
-- Do not fabricate advisory IDs, CVE numbers, or package names not present in repository evidence.
-- Do not redesign application architecture or select a replacement package on the team's behalf.
-- Do not present the general OSS-risk statistics used as motivation as a finding specific to the repository under review.
-- Do not assert a Composer behavior from memory when it is not grounded in a bundled reference or repository evidence.
+- [Review procedure, gates and evidence rules](references/review-procedure.md) - Load when: running the review: preconditions, ordered workflow, decision gates, evidence tiers or documentation grounding.
+- [Response minimum and anti-goals](references/response-and-anti-goals.md) - Load when: shaping the final review response or checking the full anti-goals list.

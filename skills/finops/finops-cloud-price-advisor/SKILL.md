@@ -59,14 +59,4 @@ Load these only when needed:
 - [Currency handling](references/currency-handling.md) — USD default behaviour, EUR conversion, and CNY conversion with timestamp requirements.
 - [Official sources](references/official-sources.md) — authoritative pricing documentation links for each provider.
 - [Provider fallbacks](references/provider-fallbacks.md) — per-provider fallback decision trees (live API → scrape → cached docs) and Gandi user-provided key handling.
-
-## Response minimum
-
-Return, at minimum:
-
-- confirmed cloud(s), region(s), and resource type(s)
-- pricing API source and timestamp (or fallback label if live fetch failed)
-- line-item table: resource | SKU / tier | quantity | unit price (USD) | monthly cost
-- total estimated monthly cost and annualized equivalent
-- key assumptions (on-demand, OS/license, data transfer excluded unless specified)
-- open unknowns that would change the estimate materially
+- [Response minimum](references/response-minimum.md) - Load when: shaping the final estimate response.

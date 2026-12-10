@@ -154,3 +154,8 @@ are not in this ledger. *(rule)*
 - GC rules used as the only filter for expired data, or as legal deletion.
 - HDD for latency-sensitive serving, or a storage-type change planned "later".
 - Throughput or cost numbers without a load test or fresh pricing page.
+
+## Additional triggers
+
+- Garbage collection, retention and expired-data visibility
+- Application code using the official Bigtable or HBase client libraries

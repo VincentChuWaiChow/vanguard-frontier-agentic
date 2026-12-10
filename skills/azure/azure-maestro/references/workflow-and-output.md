@@ -28,3 +28,21 @@
 ## Response discipline
 
 Use Microsoft Learn documentation through the user's configured documentation MCP for documented Azure behavior. Use sampled read-only Azure evidence only for current configured-environment observations and label it as sampled evidence.
+
+## Response Shape
+
+1. **Routing decision** — Route / Reason / Mode on three lines.
+2. **Dispatched specialist output** — Summarized findings from each dispatched specialist.
+3. **Recommended next actions** — Prioritized, safe, reversible actions the user should take.
+
+## Response Shape
+
+1. **Routing decision** — Route / Reason / Mode on three lines.
+2. **Dispatched specialist output** — Summarized findings from each dispatched specialist.
+3. **Recommended next actions** — Prioritized, safe, reversible actions the user should take.
+
+## Response Shape
+
+1. **Routing decision** — Route / Reason / Mode on three lines.
+2. **Dispatched specialist output** — Summarized findings from each dispatched specialist.
+3. **Recommended next actions** — Prioritized, safe, reversible actions the user should take.
