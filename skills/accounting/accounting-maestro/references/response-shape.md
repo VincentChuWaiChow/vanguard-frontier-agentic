@@ -1,0 +1,13 @@
+# Response Shape
+
+Load when: composing the routing header and synthesized output.
+
+## Response Shape
+
+```
+Route: <agent-name(s)>
+Reason: <one sentence>
+Mode: <single | parallel(N) | live-guard-gate>
+```
+
+Followed by: dispatched specialist output (synthesized), then recommended next actions and advisory note.
