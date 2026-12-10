@@ -27,8 +27,10 @@ installation, dependency upgrades, commits or pushes. See
 
 Note (2026-12-10): the WSLg results above are WSL results, not native Linux
 runtime verification, observed at Desktop lock `e3cf2952` and toolkit
-provenance `6ecf254c`; the RustSec refresh `e41c81ef` and merge `d963bacb` later
-changed both, and the WSLg bootstrap was not repeated at the new lock. The user
+provenance `6ecf254c`; the RustSec refresh `e41c81ef`, the merge `d963bacb` and
+the provenance re-pin `c15c5515` later changed both (`799fed1a`, `9646aeba`),
+`8ead01f2` changed them again (`ec550290`, `1920e65b`), and the WSLg bootstrap
+was not repeated at any later lock. The user
 later requested committing and pushing the delivered foreground slice,
 published as `75bc8a1c`
 (`.workflow/ultracode/gpui-linux-foreground-bridge/final-report.md`); that does
@@ -193,7 +195,7 @@ not listed; the checked 2.5 slice rests on it.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Installation-free preparation: Extract the existing independent core cases and add both consumer wrappers after 1.1/1.3. Execute TUI default/no-default cases locally; Desktop execution under its own lock remains unverified until 1.4. Syntax or metadata checks do not prove parity.
   - Preparation evidence: evals/task-1.6.md; five shared cases pass in both TUI modes; Desktop wrapper added but second-graph execution remains unverified. Full task unchecked.
-  - Installation continuation: all six current shared cases, including the later SAP regression, now pass under the Desktop lock and both TUI modes (observed at Desktop lock `e3cf2952`; the lock has since changed to `799fed1a`, then `ec550290`). See evals/installation-prerequisites.md. Full dependency/native completion is not inferred; full task unchecked.
+  - Installation continuation: all six current shared cases, including the later SAP regression, now pass under the Desktop lock and both TUI modes (observed at Desktop lock `e3cf2952`; the lock has since changed to `3619ae14`, `799fed1a` and now `ec550290`). See evals/installation-prerequisites.md. Full dependency/native completion is not inferred; full task unchecked.
   - Special-file continuation (2026-12-10): four shared cases were added: FIFO, directory and symlink handling with error classification for integrity, registry and policies, plus integrity hashing of a listed file past the reader's size cap. All ten shared cases pass under Desktop lock `ec550290` with toolchain 1.99.1 and in both TUI modes; the special-file cases failed on `42c3bcd3` by bounded timeouts, and the oversize case failed on the capped draft. Linux x86_64 only. Evidence: evals/task-1.6.md. Full task unchecked.
 
 - [ ] 2. Native process and runtime feasibility

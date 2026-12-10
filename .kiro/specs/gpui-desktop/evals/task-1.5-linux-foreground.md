@@ -6,7 +6,8 @@ This is historical, scoped evidence: runs on a WSLg host for the tree published
 as `75bc8a1c` (2026-11-29). It is not current native acceptance under R12.1,
 R12.2 or R12.5. Since then the Desktop lock, `src/engine_bridge.rs`, `src/lib.rs`,
 `provenance/toolkit.json` and several Desktop tests changed (`7e4d95b0` through
-`49bc2b3f`), and so did the shared engine runtime the bridge drives. The X11 and
+`49bc2b3f`, and the lock and provenance again in `8ead01f2`), and so did the
+shared engine runtime the bridge drives. The X11 and
 Wayland runs below were not repeated against that source, and the hashes they
 were checked against describe the `75bc8a1c` tree only. The container that
 reconciled this record has Xvfb but no Vulkan driver (`/etc/vulkan/icd.d` is
