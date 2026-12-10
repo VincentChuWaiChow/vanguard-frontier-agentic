@@ -15,6 +15,8 @@ static-review (T0) house style:
   skills/netsuite/<skill-id>/SKILL.md
   skills/netsuite/<skill-id>/metadata.json
   skills/netsuite/<skill-id>/references/*.md
+  skills/netsuite/<skill-id>/references/operating-contract.md  (workflow, evidence hierarchy,
+                                  T0 contract; keeps SKILL.md within HR-SIZE)
 
 Harness adapters are rendered by the shared harness base (scripts/lib/harness_base.py,
 facts in catalog/harness-profiles.json): this generator supplies each agent's id, name,
@@ -380,17 +382,42 @@ def maestro_readme(a: dict, agents: list[dict]) -> str:
 # ---------------------------------------------------------------- skill files
 
 
+MAX_SKILL_LINES = 70  # docs/harness-authoring-rules.md HR-SIZE, whole file
+CONTRACT_FILE = "operating-contract.md"
+T0_CONTRACT = "No account connection, no OAuth, no secrets. Output is draft review text for a human owner."
+EVIDENCE_HIERARCHY = (
+    "LIVE_EVIDENCE > REPOSITORY_EVIDENCE > USER_PROVIDED > OFFICIAL_DOCUMENTATION > "
+    "INFERENCE > UNVERIFIED > BLOCKED"
+)
+HARD_STOP_RULES = [
+    "Static review only; never connect to a live NetSuite account or invoke APIs/SuiteScript/SDF.",
+    "Never request or accept credentials, tokens, or secrets.",
+    "Never depend on the Administrator role; recommend least-privilege custom roles (note 2FA).",
+    "Prefer OAuth 2.0 (REST/RESTlets/SuiteAnalytics Connect) over SOAP; treat SOAP as a migration risk.",
+    "Never claim a Coming-Soon certification is available.",
+]
+
+
 def skill_md(a: dict) -> str:
+    """SKILL.md: routing, safety and navigation only (HR-SIZE / HR-SAFE).
+
+    Safety stays here: the hard-stop rules, the security notes, the skill's safety
+    checklist and its refusal triggers. The workflow, the evidence hierarchy and the
+    T0 contract text (restated by the purpose line and the hard-stop rules) move
+    verbatim to references/operating-contract.md.
+    """
     s = a["companion_skill"]
     refs = s.get("references", [])
     ref_lines = "\n".join(
-        f"- [{r['file']}](references/{r['file']}) — {r.get('purpose','')}" for r in refs
-    ) or "- (no additional references)"
+        [f"- [{CONTRACT_FILE}](references/{CONTRACT_FILE}) — Load when: planning the review "
+         "steps, ranking evidence, or confirming the T0 contract."]
+        + [f"- [{r['file']}](references/{r['file']}) — {r.get('purpose','')}" for r in refs]
+    )
     description = s.get("frontmatter_description", s["description"])
     frontmatter = "---\n" + f"name: {s['id']}\n" + f"description: {y(description)}\n"
     if a.get("source_type") == "adapted":
         frontmatter += "license: UPL-1.0\n"
-    return frontmatter + (
+    text = frontmatter + (
         "allowed-tools: Read Grep Glob\n"
         "metadata:\n"
         f'  author: "{AUTHOR}"\n'
@@ -406,31 +433,39 @@ def skill_md(a: dict) -> str:
         "    denied: []\n"
         "---\n\n"
         f"# {s['name']}\n\n"
-        "## Purpose\n\n"
         f"{a.get('focus', a['summary'])} T0 static review — no NetSuite account connection required; "
         "output is a draft for human review.\n\n"
         "## When This Skill Owns the Task\n\n"
         f"{bullets(s.get('when', []))}\n\n"
+        "## Rules — Hard-Stop Constraints\n\n"
+        f"{bullets(HARD_STOP_RULES)}\n"
+        f"- {a['security_notes']}\n\n"
+        "## Safety Checklist\n\n"
+        f"{bullets(s.get('safety_checklist', []))}\n\n"
+        "## Refusal Triggers\n\n"
+        f"{bullets(a.get('refusal_triggers', []))}\n\n"
+        "## Reference File Index\n\n"
+        f"{ref_lines}\n"
+    )
+    lines = len(text.splitlines())
+    if lines > MAX_SKILL_LINES:
+        sys.exit(f"ERROR {s['id']}: SKILL.md would be {lines} lines; the limit is "
+                 f"{MAX_SKILL_LINES}. Move detail into references/.")
+    return text
+
+
+def operating_contract_md(a: dict) -> str:
+    """Workflow, evidence hierarchy and T0 contract, moved verbatim from SKILL.md."""
+    s = a["companion_skill"]
+    return (
+        "# Operating Contract\n\n"
+        "Load when: planning the review steps, ranking evidence, or confirming the T0 contract.\n\n"
         "## Recommended Workflow\n\n"
         f"{numbered(s.get('workflow_steps', []))}\n\n"
         "## Evidence Hierarchy\n\n"
-        f"{s.get('evidence_hierarchy_note', 'LIVE_EVIDENCE > REPOSITORY_EVIDENCE > USER_PROVIDED > OFFICIAL_DOCUMENTATION > INFERENCE > UNVERIFIED > BLOCKED')}\n\n"
-        "## Safety Checklist\n\n"
-        f"{bullets(s.get('safety_checklist', []))}\n\n"
-        "## Rules — Hard-Stop Constraints\n\n"
-        "- Static review only; never connect to a live NetSuite account or invoke APIs/SuiteScript/SDF.\n"
-        "- Never request or accept credentials, tokens, or secrets.\n"
-        "- Never depend on the Administrator role; recommend least-privilege custom roles (note 2FA).\n"
-        "- Prefer OAuth 2.0 (REST/RESTlets/SuiteAnalytics Connect) over SOAP; treat SOAP as a migration risk.\n"
-        "- Never claim a Coming-Soon certification is available.\n\n"
-        "## Refusal Triggers\n\n"
-        f"{bullets(a.get('refusal_triggers', []))}\n\n"
+        f"{s.get('evidence_hierarchy_note', EVIDENCE_HIERARCHY)}\n\n"
         "## T0 Contract\n\n"
-        "No account connection, no OAuth, no secrets. Output is draft review text for a human owner.\n\n"
-        "## Security Notes\n\n"
-        f"{a['security_notes']}\n\n"
-        "## Reference File Index\n\n"
-        f"{ref_lines}\n"
+        f"{T0_CONTRACT}\n"
     )
 
 
@@ -522,6 +557,7 @@ def build() -> None:
             write(os.path.join(sdir, "metadata.json"), skill_metadata(a))
             for r in s.get("references", []):
                 write(os.path.join(sdir, "references", r["file"]), reference_file(a, r))
+            write(os.path.join(sdir, "references", CONTRACT_FILE), operating_contract_md(a))
     print("\nNetSuite agents + skills generated.")
 
 
