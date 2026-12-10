@@ -57,7 +57,7 @@ const SESSION_INDEX: &str =
     "CREATE INDEX operation_events_session ON operation_events(session_id, id)";
 
 // ProfileOwner excludes other processes only. Two handles opened at once in
-// this process would race the reservation, preflight and migration in `open`,
+// this process would race the creation, preflight and migration in `open`,
 // so opens hold this exclusively. Header inspection also closes descriptors of
 // the database file, and close(2) drops every POSIX lock this process holds on
 // it, SQLite's included, so each journal request holds this shared: an open
@@ -74,27 +74,38 @@ pub(crate) fn request_guard() -> RwLockReadGuard<'static, ()> {
 /// The worker already owns the profile guard when this function is called.
 pub(crate) fn open(path: &Path) -> Result<Connection, JournalError> {
     let _opening = OPENING.write().unwrap_or_else(PoisonError::into_inner);
-    let existing = match fs::symlink_metadata(path) {
-        Ok(_) => Some(preflight(path)?),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+    match fs::symlink_metadata(path) {
+        // A crash after `create` linked a new store in leaves the staging name as
+        // its second link, which the single-link check below would refuse. Any
+        // other file under that name is not a leftover of `create`, so it stays.
+        Ok(published) => {
+            if is_second_link(&staging(path), &published)? {
+                discard_staging(path)?;
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            discard_staging(path)?;
+            create(path)?;
+        }
         Err(error) => return Err(JournalError::Io(error)),
-    };
-    if existing.is_none() {
-        // SQLite discards the sidecars of a zero-page database, so they are
-        // vetted before a new file is reserved beside them.
-        drop(vet_sidecars(path)?);
-        // Reserve a new private regular file. Never truncate an existing path.
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create_new(true);
-        #[cfg(unix)]
-        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
-        let reserved = options.open(path)?;
-        // The umask can narrow the mode of the file this call just created.
-        #[cfg(unix)]
-        reserved.set_permissions(fs::Permissions::from_mode(0o600))?;
-        drop(reserved);
     }
-    let mut connection = Connection::open_with_flags(
+    let existing = preflight(path)?;
+    let mut connection = writer(path)?;
+    // Existing identity/schema was inspected read-only before these settings,
+    // after SQLite replayed any hot rollback journal of an identified store.
+    // No WAL setup or fallback connection is used, including on failures.
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(|error| JournalError::sqlite("enable foreign keys", error))?;
+    if existing != SCHEMA_VERSION {
+        migrate(&mut connection, existing)?;
+    }
+    validate_schema(&connection, SCHEMA_VERSION)?;
+    Ok(connection)
+}
+
+fn writer(path: &Path) -> Result<Connection, JournalError> {
+    let connection = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
@@ -102,20 +113,109 @@ pub(crate) fn open(path: &Path) -> Result<Connection, JournalError> {
     connection
         .busy_timeout(BUSY_TIMEOUT)
         .map_err(|error| JournalError::sqlite("set busy timeout", error))?;
-    // Existing identity/schema was inspected read-only before these settings,
-    // after SQLite replayed any hot rollback journal of an identified store.
-    // No WAL setup or fallback connection is used, including on failures.
-    connection
-        .pragma_update(None, "foreign_keys", "ON")
-        .map_err(|error| JournalError::sqlite("enable foreign keys", error))?;
     connection
         .pragma_update(None, "synchronous", "FULL")
         .map_err(|error| JournalError::sqlite("set synchronous commits", error))?;
-    if existing != Some(SCHEMA_VERSION) {
-        migrate(&mut connection, existing.unwrap_or(0))?;
-    }
-    validate_schema(&connection, SCHEMA_VERSION)?;
     Ok(connection)
+}
+
+/// The private name a new store is built under before it is published.
+fn staging(path: &Path) -> std::path::PathBuf {
+    sidecar(path, ".new")
+}
+
+/// Whether `staging` is a second link to the published store, as a crash
+/// between `create`'s link and its unlink leaves it.
+#[cfg(unix)]
+fn is_second_link(staging: &Path, published: &fs::Metadata) -> Result<bool, JournalError> {
+    match fs::symlink_metadata(staging) {
+        Ok(link) => Ok(link.dev() == published.dev() && link.ino() == published.ino()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(JournalError::Io(error)),
+    }
+}
+
+/// Elsewhere file identity is not compared, so no second link is recognized;
+/// the single-link check it would trip is Unix-only too. A crash between the
+/// link and the unlink there leaves the staging name as a second link to the
+/// store, which no open reads; it is removed once the journal path is absent.
+#[cfg(not(unix))]
+fn is_second_link(_: &Path, _: &fs::Metadata) -> Result<bool, JournalError> {
+    Ok(false)
+}
+
+/// Removes the staging name and its SQLite sidecars: what an interrupted
+/// `create` left when nothing is published at `path`, or the published store's
+/// second link. That name never holds a store once it is published.
+fn discard_staging(path: &Path) -> Result<(), JournalError> {
+    let staging = staging(path);
+    for name in [
+        sidecar(&staging, "-journal"),
+        sidecar(&staging, "-wal"),
+        sidecar(&staging, "-shm"),
+        staging.clone(),
+    ] {
+        match fs::remove_file(&name) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(JournalError::Io(error)),
+        }
+    }
+    Ok(())
+}
+
+/// Builds a new store under the staging name, commits and validates it there,
+/// then publishes it at `path`, which is absent: `path` never holds a partial
+/// store, so a file found there is always inspected, never initialized. The
+/// publish is a hard link, which fails rather than replace a file that has
+/// appeared at `path`; the store's first commit was synced (synchronous=FULL)
+/// before it, and on Unix the directory is synced after it. The profile's
+/// volume must support hard links: there is no fallback that could replace a
+/// file.
+fn create(path: &Path) -> Result<(), JournalError> {
+    // Once a store exists at `path`, SQLite would play a rollback journal back
+    // into it and adopt WAL files: with no store to vouch for them, they are
+    // refused rather than left for SQLite to act on.
+    if vet_sidecars(path)?.is_some() {
+        return Err(JournalError::InvalidStore(
+            "rollback journal present without its journal database".into(),
+        ));
+    }
+    let staging = staging(path);
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    let reserved = options.open(&staging)?;
+    // The umask can narrow the mode of the file this call just created.
+    #[cfg(unix)]
+    reserved.set_permissions(fs::Permissions::from_mode(0o600))?;
+    drop(reserved);
+    let mut connection = writer(&staging)?;
+    migrate(&mut connection, 0)?;
+    validate_schema(&connection, SCHEMA_VERSION)?;
+    connection
+        .close()
+        .map_err(|(_, error)| JournalError::sqlite("close new journal", error))?;
+    fs::hard_link(&staging, path)?;
+    fs::remove_file(&staging)?;
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let directory = File::open(parent)?;
+        // SQLite syncs file contents, not the directory entry this link added.
+        // Unlike SQLite's own directory syncs, a failure is returned: the store
+        // is published, so the next open inspects it and does not create.
+        // SAFETY: the descriptor stays open for the duration of the call.
+        if unsafe { libc::fsync(directory.as_raw_fd()) } != 0 {
+            return Err(JournalError::Io(std::io::Error::last_os_error()));
+        }
+    }
+    Ok(())
 }
 
 fn private_regular_file(path: &Path, what: &str) -> Result<File, JournalError> {
@@ -191,13 +291,15 @@ fn vet_sidecars(path: &Path) -> Result<Option<File>, JournalError> {
 
 /// Outcome of one read-only inspection of an existing journal file.
 enum Inspection {
-    /// Schema version of a verified store; 0 for an empty, never-committed file.
+    /// Schema version of a verified store.
     Verified(i32),
     /// The store is ours but SQLite must replay a hot rollback journal first.
     HotJournal,
 }
 
-/// Returns the existing store's schema version, or 0 for an empty file.
+/// Returns the existing store's schema version. A file at the journal path
+/// was published by `create` complete, so one that is empty, truncated or
+/// otherwise unidentified is refused as found, never initialized (design D8).
 fn preflight(path: &Path) -> Result<i32, JournalError> {
     match inspect(path)? {
         Inspection::Verified(version) => Ok(version),
@@ -220,34 +322,14 @@ fn inspect(path: &Path) -> Result<Inspection, JournalError> {
     // foreign/newer/WAL stores before SQLite is allowed to open them at all.
     let mut file = private_regular_file(path, "journal")?;
     let length = file.metadata()?.len();
-    if length == 0 {
-        // `open` reserves the file before SQLite's first commit writes page 1,
-        // so a crash in between leaves it empty. An empty file holds no data,
-        // foreign or ours; SQLite treats it as an empty database and discards
-        // any rollback journal beside it, so it is initialized like a new store
-        // once those sidecars pass the same vetting as any other.
-        drop(vet_sidecars(path)?);
-        return Ok(Inspection::Verified(0));
-    }
+    // An empty file is a store truncated outside SQLite, not a new one: SQLite
+    // would treat it as an empty database and `open` would initialize it.
     let mut header = [0u8; 100];
     if length < header.len() as u64 {
         return Err(JournalError::InvalidStore("missing SQLite header".into()));
     }
     file.read_exact(&mut header)
         .map_err(|_| JournalError::InvalidStore("missing SQLite header".into()))?;
-    if header.iter().all(|byte| *byte == 0) {
-        // A crash during the first commit can leave later pages on disk before
-        // page 1 (the btree pins page 1 until commit), so the header is zero.
-        // Only a vetted rollback journal of that first commit, which records an
-        // empty original database, is played back: playback then restores the
-        // empty file. Any other file is refused before SQLite can rewrite it.
-        if let Some(journal) = vet_sidecars(path)? {
-            if first_commit_journal(journal)? {
-                return Ok(Inspection::HotJournal);
-            }
-        }
-        return Err(JournalError::InvalidStore("invalid SQLite header".into()));
-    }
     if &header[..16] != b"SQLite format 3\0" {
         return Err(JournalError::InvalidStore("invalid SQLite header".into()));
     }
@@ -288,6 +370,20 @@ fn inspect(path: &Path) -> Result<Inspection, JournalError> {
             "integrity check: {check}"
         )));
     }
+    // SQLite writes whole pages, and it reads the missing tail of a cut-short
+    // last page as zeros, which quick_check can pass. Checked only here, with
+    // no hot journal pending: playback restores a torn extension's length. A
+    // cut at a page boundary leaves the header counting pages the file lacks,
+    // which SQLite itself reports as corruption at the check above.
+    let page_size = match u16::from_be_bytes([header[16], header[17]]) {
+        1 => 65_536,
+        size => u64::from(size),
+    };
+    if length.checked_rem(page_size) != Some(0) {
+        return Err(JournalError::InvalidStore(
+            "journal is not a whole number of pages".into(),
+        ));
+    }
     validate_schema(&connection, version)?;
     Ok(Inspection::Verified(version))
 }
@@ -302,25 +398,12 @@ fn needs_rollback(error: &rusqlite::Error) -> bool {
     )
 }
 
-/// Whether a rollback journal belongs to a first commit: its header (SQLite's
-/// documented rollback-journal layout) carries the journal magic and an
-/// original database size of zero pages, so playback can only empty the file.
-fn first_commit_journal(mut journal: File) -> Result<bool, JournalError> {
-    const MAGIC: [u8; 8] = [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
-    let mut header = [0u8; 20];
-    match journal.read_exact(&mut header) {
-        Ok(()) => Ok(header[..8] == MAGIC && header[16..] == [0; 4]),
-        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
-        Err(error) => Err(JournalError::Io(error)),
-    }
-}
-
 /// Lets SQLite replay a hot rollback journal left by a crash mid-commit.
 ///
-/// Reached after the on-disk header identified this store as ours, or showed a
-/// first commit torn before page 1 reached the file (a zero header beside the
-/// journal of an empty original database), so a store whose on-disk header is
-/// foreign, newer, WAL or otherwise unidentified is refused byte-for-byte.
+/// Reached only after the on-disk header identified this store as ours, so a
+/// store whose on-disk header is foreign, newer, WAL or otherwise unidentified
+/// is refused byte-for-byte. (A store's first commit happens under the staging
+/// name in `create`, so a torn first commit never sits at the journal path.)
 /// That header may be torn: playback restores the committed page 1, which can
 /// itself be foreign, newer or WAL. The caller re-inspects after playback and
 /// refuses such a store then, but only after SQLite's standard crash recovery
@@ -504,6 +587,21 @@ mod tests {
             .pragma_query_value(None, "synchronous", |row| row.get(0))
             .unwrap();
         assert_eq!(level, 2, "SQLITE_DEFAULT_SYNCHRONOUS must stay FULL");
+    }
+
+    /// Publication links the staged store in; it fails rather than replace a
+    /// file that appeared at the journal path after `open` found it absent.
+    #[test]
+    fn creation_never_replaces_a_file_at_the_journal_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("operations.sqlite");
+        std::fs::write(&path, b"not a journal").unwrap();
+        let error = super::create(&path).unwrap_err();
+        assert!(
+            matches!(&error, super::JournalError::Io(io) if io.kind() == std::io::ErrorKind::AlreadyExists),
+            "{error:?}"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"not a journal");
     }
 
     /// Pins the writer's finite busy wait without a clock; rusqlite's own

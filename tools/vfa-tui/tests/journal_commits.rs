@@ -793,23 +793,279 @@ fn hot_rollback_journal_of_an_owned_store_is_recovered_not_refused() {
     assert_eq!(scratch, 0);
 }
 
+/// Files in the profile root other than the lock file, by name.
+fn profile_files(paths: &ProfilePaths) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(paths.root())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path != paths.lock_file())
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// The name a new store is built under before it is linked to the journal path.
+fn staging(paths: &ProfilePaths) -> std::path::PathBuf {
+    paths.root().join("operations.sqlite.new")
+}
+
 #[test]
-fn zero_length_store_left_by_a_crash_before_first_commit_is_initialized() {
-    // `open` reserves the file before SQLite's first commit writes page 1, so a
-    // crash in between leaves an empty private file. An empty file holds no
-    // foreign data; refusing it would brick the journal until manual deletion.
+fn a_new_journal_is_published_complete_private_and_alone() {
     let (_fixture, paths, owner) = fixture();
-    fs::write(paths.journal(), b"").unwrap();
-    private_file(paths.journal());
-    let journal = OperationJournal::open(owner).unwrap();
-    journal.append(event(1, OperationStatus::Running)).unwrap();
-    journal.close().unwrap();
+    OperationJournal::open(owner).unwrap().close().unwrap();
+    assert_eq!(profile_files(&paths), ["operations.sqlite"]);
     let database = Connection::open(paths.journal()).unwrap();
     let application: i32 = database
         .pragma_query_value(None, "application_id", |row| row.get(0))
         .unwrap();
-    assert_eq!(application, APPLICATION_ID);
-    assert_eq!(count(&database, "operation_events"), 1);
+    let version: i32 = database
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!((application, version), (APPLICATION_ID, 2));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let metadata = fs::metadata(paths.journal()).unwrap();
+        assert_eq!((metadata.mode() & 0o777, metadata.nlink()), (0o600, 1));
+    }
+}
+
+#[test]
+fn zero_length_store_is_refused_not_initialized() {
+    // A new store is committed under the staging name and only then linked to
+    // the journal path, so an empty file there was never written by `open`:
+    // it is a store truncated outside SQLite, and initializing it would
+    // silently reset its data (design D8: never reset data).
+    let (_fixture, paths, owner) = fixture();
+    fs::write(paths.journal(), b"").unwrap();
+    private_file(paths.journal());
+    let before = hashes(&paths);
+    let refused = OperationJournal::open(owner).map(drop);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason == "missing SQLite header"),
+        "{refused:?}"
+    );
+    assert_eq!(hashes(&paths), before, "an empty store is not initialized");
+}
+
+#[test]
+fn populated_store_truncated_outside_sqlite_is_refused_byte_for_byte() {
+    let (_source_fixture, source, source_owner) = fixture();
+    let journal = OperationJournal::open(source_owner).unwrap();
+    for sequence in 1..=200 {
+        let mut written = event(sequence, OperationStatus::Running);
+        written.payload = json!({ "filler": "x".repeat(2048) });
+        journal.append(written).unwrap();
+    }
+    journal.close().unwrap();
+    let store = fs::read(source.journal()).unwrap();
+    let page = match u16::from_be_bytes([store[16], store[17]]) {
+        1 => 65_536,
+        size => usize::from(size),
+    };
+    assert!(
+        store.len() >= 8 * page && store.len() % page == 0,
+        "the store must span several whole pages"
+    );
+    for length in [
+        0,
+        99,
+        100,
+        page,
+        store.len() / 2 / page * page,
+        store.len() - page,
+        store.len() - 1,
+    ] {
+        let (_fixture, paths, owner) = fixture();
+        fs::write(paths.journal(), &store[..length]).unwrap();
+        private_file(paths.journal());
+        let before = hashes(&paths);
+        let refused = OperationJournal::open(owner).map(drop);
+        assert!(
+            refused.is_err(),
+            "truncated to {length} of {} bytes: {refused:?}",
+            store.len()
+        );
+        assert_eq!(
+            hashes(&paths),
+            before,
+            "truncated to {length}: no repair or reset"
+        );
+    }
+}
+
+#[test]
+fn interrupted_creation_does_not_poison_the_journal_path() {
+    // A crash while `open` builds a new store leaves at most the staging file
+    // and its SQLite sidecars; the journal path itself stays absent. The next
+    // open discards those leftovers and builds the store again.
+    let scratch = tempfile::tempdir().unwrap();
+    let empty = scratch.path().join("reserved.sqlite");
+    fs::write(&empty, b"").unwrap();
+    for case in ["empty reservation", "torn first commit", "stray sidecars"] {
+        let (_fixture, paths, owner) = fixture();
+        let staged = staging(&paths);
+        match case {
+            "empty reservation" => fs::write(&staged, b"").unwrap(),
+            "torn first commit" => crash_copy_with_hot_journal(&empty, &staged, "SELECT 1;"),
+            _ => {
+                for suffix in ["-wal", "-shm"] {
+                    let mut name = staged.clone().into_os_string();
+                    name.push(suffix);
+                    fs::write(&name, b"left by another program").unwrap();
+                }
+            }
+        }
+        assert!(
+            !profile_files(&paths).is_empty(),
+            "{case}: leftovers planted"
+        );
+        let journal = OperationJournal::open(owner).unwrap();
+        journal.append(event(1, OperationStatus::Running)).unwrap();
+        journal.close().unwrap();
+        assert_eq!(profile_files(&paths), ["operations.sqlite"], "{case}");
+        assert_eq!(
+            header_application_id(paths.journal()),
+            APPLICATION_ID,
+            "{case}"
+        );
+    }
+
+    // Linked but not yet unlinked: the staging name is a second link to the
+    // published store, whose committed data must survive.
+    let (_source_fixture, source, source_owner) = fixture();
+    let journal = OperationJournal::open(source_owner).unwrap();
+    let receipt = journal.append(event(1, OperationStatus::Running)).unwrap();
+    journal.close().unwrap();
+    let (_fixture, paths, owner) = fixture();
+    fs::copy(source.journal(), paths.journal()).unwrap();
+    private_file(paths.journal());
+    fs::hard_link(paths.journal(), staging(&paths)).unwrap();
+    let journal = OperationJournal::open(owner).unwrap();
+    assert_eq!(
+        journal.event(OPERATION, 1).unwrap().unwrap().receipt,
+        receipt
+    );
+    journal.close().unwrap();
+    assert_eq!(profile_files(&paths), ["operations.sqlite"]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(fs::metadata(paths.journal()).unwrap().nlink(), 1);
+    }
+}
+
+/// Profile root for the re-executed child of the test below.
+#[cfg(unix)]
+const FAILING_CREATION_ROOT: &str = "VFA_JOURNAL_FAILING_CREATION_ROOT";
+
+#[cfg(unix)]
+#[test]
+fn creation_that_fails_mid_commit_leaves_the_journal_path_absent() {
+    // A real failure inside `create`, not planted leftovers. The file-size
+    // limit is process-wide, so a re-executed copy of this test opens the new
+    // journal with writes past 512 bytes refused, and its first commit fails.
+    if let Some(root) = std::env::var_os(FAILING_CREATION_ROOT) {
+        let limit = libc::rlimit {
+            rlim_cur: 512,
+            rlim_max: 512,
+        };
+        // SAFETY: plain libc calls with a valid pointer, in the child only.
+        unsafe {
+            assert_ne!(libc::signal(libc::SIGXFSZ, libc::SIG_IGN), libc::SIG_ERR);
+            assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &limit), 0);
+        }
+        let paths = ProfilePaths::resolve(Some(Path::new(&root))).unwrap();
+        let owner = Arc::new(ProfileOwner::acquire(paths).unwrap());
+        let failed = OperationJournal::open(owner).map(drop);
+        assert!(
+            matches!(failed, Err(JournalError::Sqlite { .. })),
+            "{failed:?}"
+        );
+        return;
+    }
+    let (_fixture, paths, owner) = fixture();
+    drop(owner);
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "creation_that_fails_mid_commit_leaves_the_journal_path_absent",
+            "--test-threads=1",
+        ])
+        .env(FAILING_CREATION_ROOT, paths.root())
+        .output()
+        .unwrap();
+    let report = String::from_utf8_lossy(&child.stdout).into_owned()
+        + &String::from_utf8_lossy(&child.stderr);
+    assert!(
+        child.status.success() && report.contains("1 passed"),
+        "{report}"
+    );
+    let left = profile_files(&paths);
+    assert!(
+        !left.is_empty()
+            && left
+                .iter()
+                .all(|name| name.starts_with("operations.sqlite.new")),
+        "only staging leftovers: {left:?}"
+    );
+    let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+    let journal = OperationJournal::open(owner).unwrap();
+    journal.append(event(1, OperationStatus::Running)).unwrap();
+    journal.close().unwrap();
+    assert_eq!(profile_files(&paths), ["operations.sqlite"]);
+}
+
+#[test]
+fn a_file_under_the_staging_name_beside_a_store_is_left_alone() {
+    // Only a second link to the published store is a leftover of `create`;
+    // a store's open never deletes any other file under the staging name.
+    let (_fixture, paths, owner) = fixture();
+    OperationJournal::open(owner).unwrap().close().unwrap();
+    fs::write(staging(&paths), b"kept by the user").unwrap();
+    let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+    OperationJournal::open(owner).unwrap().close().unwrap();
+    assert_eq!(fs::read(staging(&paths)).unwrap(), b"kept by the user");
+
+    let (_fixture, paths, owner) = fixture();
+    fs::write(paths.journal(), [7u8; 4096]).unwrap();
+    private_file(paths.journal());
+    fs::write(staging(&paths), b"kept by the user").unwrap();
+    let before = hashes(&paths);
+    let refused = OperationJournal::open(owner).map(drop);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(_))),
+        "{refused:?}"
+    );
+    assert_eq!(hashes(&paths), before, "nothing deleted or initialized");
+}
+
+#[test]
+fn rollback_journal_without_its_store_is_refused_not_discarded() {
+    // With no store beside it, SQLite would delete a rollback journal (beside
+    // an empty file) or play it back into the new store. It is evidence of a
+    // store that went missing, so nothing is created and it is left as found.
+    let (_source_fixture, source, source_owner) = fixture();
+    OperationJournal::open(source_owner)
+        .unwrap()
+        .close()
+        .unwrap();
+    let (_fixture, paths, owner) = fixture();
+    crash_copy_with_hot_journal(source.journal(), paths.journal(), "SELECT 1;");
+    fs::remove_file(paths.journal()).unwrap();
+    let before = hashes(&paths);
+    assert_eq!(profile_files(&paths), ["operations.sqlite-journal"]);
+    let refused = OperationJournal::open(owner).map(drop);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("rollback journal")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        hashes(&paths),
+        before,
+        "nothing created, played back or deleted"
+    );
 }
 
 fn header_application_id(path: &Path) -> i32 {
@@ -946,9 +1202,12 @@ fn identity_is_rechecked_after_playback_not_trusted_from_the_torn_header() {
 }
 
 #[test]
-fn first_commit_torn_before_page_one_is_rolled_back_not_bricked() {
+fn torn_first_commit_at_the_journal_path_is_refused_byte_for_byte() {
     // The btree pins page 1 until commit, so a first transaction that spills
     // leaves later pages on disk and a zero header: no identity to inspect.
+    // New stores are committed under the staging name before they are linked
+    // in, so this state at the journal path was not left by `open`; playback
+    // would rewrite the file before its identity could be checked.
     let scratch = tempfile::tempdir().unwrap();
     let empty = scratch.path().join("reserved.sqlite");
     fs::write(&empty, b"").unwrap();
@@ -956,29 +1215,19 @@ fn first_commit_torn_before_page_one_is_rolled_back_not_bricked() {
     crash_copy_with_hot_journal(&empty, paths.journal(), "SELECT 1;");
     let torn = fs::read(paths.journal()).unwrap();
     assert!(torn.len() > 100 && torn[..16].iter().all(|byte| *byte == 0));
-    let journal = OperationJournal::open(owner).unwrap();
-    journal.append(event(1, OperationStatus::Running)).unwrap();
-    journal.close().unwrap();
-    assert!(!rollback_journal(paths.journal()).exists());
-    assert_eq!(header_application_id(paths.journal()), APPLICATION_ID);
-
-    // Without a rollback journal the same bytes are no store to recover.
-    let (_fixture, paths, owner) = fixture();
-    fs::write(paths.journal(), &torn).unwrap();
-    private_file(paths.journal());
     let before = hashes(&paths);
-    assert!(matches!(
-        OperationJournal::open(owner),
-        Err(JournalError::InvalidStore(reason)) if reason == "invalid SQLite header"
-    ));
-    assert_eq!(hashes(&paths), before);
+    let refused = OperationJournal::open(owner).map(drop);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason == "invalid SQLite header"),
+        "{refused:?}"
+    );
+    assert_eq!(hashes(&paths), before, "no playback, no initialization");
 }
 
 #[test]
 fn unidentified_files_beside_a_rollback_journal_are_refused_before_playback() {
-    // Only a zero header beside the journal of a first commit (an empty original
-    // database) is a torn first commit. Playback rewrites the file before its
-    // identity can be checked, so anything else is refused byte-for-byte.
+    // Playback rewrites the file before its identity can be checked, so a file
+    // whose header does not identify this journal is refused byte-for-byte.
     let scratch = tempfile::tempdir().unwrap();
     let empty = scratch.path().join("reserved.sqlite");
     fs::write(&empty, b"").unwrap();
@@ -1041,18 +1290,18 @@ fn stray_wal_and_shm_sidecars_are_refused_before_sqlite_can_adopt_them() {
         .unwrap()
         .close()
         .unwrap();
-    for (name, empty_store) in [
+    for (name, absent_store) in [
         ("operations.sqlite-wal", false),
         ("operations.sqlite-shm", false),
         ("operations.sqlite-wal", true),
     ] {
         let (_fixture, paths, owner) = fixture();
-        if empty_store {
-            fs::write(paths.journal(), b"").unwrap();
-        } else {
+        // Beside an absent store, SQLite would adopt or delete the sidecar
+        // once a new store appears at the journal path.
+        if !absent_store {
             fs::copy(source.journal(), paths.journal()).unwrap();
+            private_file(paths.journal());
         }
-        private_file(paths.journal());
         let stray = paths.root().join(name);
         fs::write(&stray, b"left beside a restored copy").unwrap();
         private_file(&stray);
@@ -1070,10 +1319,9 @@ fn stray_wal_and_shm_sidecars_are_refused_before_sqlite_can_adopt_them() {
 #[cfg(unix)]
 #[test]
 fn unvetted_journal_sidecars_cannot_be_played_back_dropped_or_block() {
-    // An empty store's sidecars are discarded by SQLite, so they are vetted first.
+    // A journal beside an absent store is vetted, not left for SQLite to
+    // discard or play back into the new store.
     let (_fixture, paths, owner) = fixture();
-    fs::write(paths.journal(), b"").unwrap();
-    private_file(paths.journal());
     let sidecar = rollback_journal(paths.journal());
     fs::write(&sidecar, b"\xd9\xd5\x05\xf9\x20\xa1\x63\xd7").unwrap();
     fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o644)).unwrap();
