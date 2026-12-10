@@ -195,8 +195,10 @@ profile with a citation.
   `tools:` list may not be strict in the CLI (fact `cli-default-tools`).
 - **Legacy debt.** The baseline lists the agents and skills that broke these rules when
   the gate landed. Run `--report` for the current counts. Grant debt on static-review
-  agents and HR-SIZE debt on skills are cleared, and the board generators that render
-  `SKILL.md` now fail closed above the limit. Untiered agents remain, and an untiered
+  agents and HR-SIZE debt on skills are cleared. The Databricks, NetSuite, Rust, Snowflake
+  and Terraform generators fail closed when a `SKILL.md` would exceed the limit; the other
+  generators that render one do not, so HR-SIZE in `validate:harness-rules` is the check
+  that holds for them. Untiered agents remain, and an untiered
   agent gets no grant from the base, so on Claude Code, Gemini and Copilot its adapter
   holds every tool unless its generator names one.
 - **Antigravity CLI for some Gemini users.** The Gemini CLI README says free individual
