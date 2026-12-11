@@ -2,4 +2,4 @@
 # date | base | head | result | negative probes
 2026-12-10 | c8c6f97da667 | b4787c927f13 | pass^1 315/315, pass^3 identical | E2 E3 E4 E5 E7 each caught a planted regression
 2026-12-11 | c8c6f97da667 | 34c461aa1fa0 | model eval: 287/315 PASS first pass, 13 skills confirmed after refuter | grader caught 4/5 planted defects (missed M4)
-2026-12-11 | c8c6f97da667 | a894602b3fba | pass^1 315/315 clean, 0 delta, 0 failed, 1 added (eval-harness, not graded); pass^3 identical | validate:eval-tooling 19 RED/GREEN tests: 17 fail on the prior code, 2 pass on both (sequential re-create, disabled gate); line preservation only, not semantic equivalence
+2026-12-11 | c8c6f97da667 | a894602b3fba | pass^1 315/315 clean, 0 delta, 0 failed, 1 added (eval-harness, not graded); pass^3 identical | validate:eval-tooling 19 RED/GREEN tests: 16 fail on the prior code, 3 pass on both (sequential re-create, disabled gate, clean move); line preservation only, not semantic equivalence
