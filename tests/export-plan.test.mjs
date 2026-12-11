@@ -1549,7 +1549,9 @@ except OSError as error:
     sys.exit(3 if error.errno in (errno.EOPNOTSUPP, errno.ENOTSUP) else 1)
 `, ...args], { encoding: "utf8" });
   const any = 0xFFFFFFFF;
-  const named = [[0x01, 6, any], [0x02, 6, 12345], [0x04, 4, any], [0x10, 4, any], [0x20, 0, any]];
+  // The owner entry has execute so a non-root runner can enter the directories the export
+  // creates under the ACL; a new file still gets the owner `rw-` (open's mode caps it).
+  const named = [[0x01, 7, any], [0x02, 6, 12345], [0x04, 4, any], [0x10, 4, any], [0x20, 0, any]];
   const records = (stdout) => stdout.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
   // A default ACL replaces the umask for a new file: open(mode) gets mode within the ACL.
   // The first ACL and the named-user ACL (the reported case) are narrower than the recorded

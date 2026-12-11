@@ -233,7 +233,13 @@ It covers three cases:
 - ACL 7/0/0 at umask 022: refused.
 - ACL 7/7/5 at umask 077: succeeds with the recorded 600.
 - The reported named-user ACL at umask 002: refused, with ACL mask and other
-  read back unchanged as `r--` and `---`.
+  read back unchanged as `r--` and `---`. The test gives the owner entry `rwx`
+  so a non-root runner can enter the directories the export creates; a new file
+  still gets the owner `rw-`. The first push (`0b5c52f4`) gave the owner `rw-`,
+  and CI's non-root `validate` job failed with `EACCES` on mkdir (job
+  149753343199). That was a test defect: the same test fails the same way
+  locally with `CAP_DAC_OVERRIDE` and `CAP_DAC_READ_SEARCH` dropped, and passes
+  after the change.
 
 Evidence:
 
@@ -244,7 +250,8 @@ Evidence:
   `rw-` and other to `r--`.
 - GREEN: `npm run -s validate:export-contracts` (`export-plan`, `export-apply`,
   `export-review-regressions`) gave rc 0 with 100 tests, 100 pass, 0 fail and
-  0 skipped. That includes the cross-umask contract ("apply writes the agent mode
+  0 skipped, as root and again with `CAP_DAC_OVERRIDE` and `CAP_DAC_READ_SEARCH`
+  dropped. That includes the cross-umask contract ("apply writes the agent mode
   the plan recorded, whatever its own umask") and the overwrite and legacy-mode
   tests.
 - CLI probes:
