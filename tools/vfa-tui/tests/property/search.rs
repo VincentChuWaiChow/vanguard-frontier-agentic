@@ -25,48 +25,63 @@ fn catalog() -> &'static CatalogStore {
     })
 }
 
-/// Helper: check if a query fuzzy-matches at least one searchable field of an agent.
-/// Uses the same nucleo-matcher configuration as the SearchEngine.
-fn agent_matches_query(agent: &vfa_tui::models::Agent, query: &str) -> bool {
-    let pattern = Pattern::new(
-        query,
-        CaseMatching::Ignore,
-        Normalization::Smart,
-        AtomKind::Fuzzy,
-    );
-    let mut matcher = Matcher::new(Config::DEFAULT);
-
-    let provider_str = serde_json::to_value(agent.provider)
-        .ok()
-        .and_then(|v| v.as_str().map(|s| s.to_string()))
-        .unwrap_or_default();
-
-    // Check the combined haystack (same as SearchEngine implementation)
-    let haystack = format!(
-        "{} {} {} {}",
-        agent.id, agent.name, provider_str, agent.summary
-    );
-    let mut buf = Vec::new();
-    pattern
-        .score(Utf32Str::new(&haystack, &mut buf), &mut matcher)
-        .is_some()
+// Independent test oracle: compile the query and allocate scratch once per
+// generated case, not once per item. It never uses the production SearchEngine.
+struct QueryOracle {
+    pattern: Pattern,
+    matcher: Matcher,
+    buffer: Vec<char>,
 }
 
-/// Helper: check if a query fuzzy-matches at least one searchable field of a skill.
-fn skill_matches_query(skill: &vfa_tui::models::Skill, query: &str) -> bool {
-    let pattern = Pattern::new(
-        query,
-        CaseMatching::Ignore,
-        Normalization::Smart,
-        AtomKind::Fuzzy,
-    );
-    let mut matcher = Matcher::new(Config::DEFAULT);
+impl QueryOracle {
+    fn new(query: &str) -> Self {
+        Self {
+            pattern: Pattern::new(
+                query,
+                CaseMatching::Ignore,
+                Normalization::Smart,
+                AtomKind::Fuzzy,
+            ),
+            matcher: Matcher::new(Config::DEFAULT),
+            buffer: Vec::new(),
+        }
+    }
 
-    let haystack = format!("{} {} {}", skill.id, skill.name, skill.summary);
-    let mut buf = Vec::new();
-    pattern
-        .score(Utf32Str::new(&haystack, &mut buf), &mut matcher)
-        .is_some()
+    fn matches(&mut self, haystack: &str) -> bool {
+        self.pattern
+            .score(Utf32Str::new(haystack, &mut self.buffer), &mut self.matcher)
+            .is_some()
+    }
+
+    fn agent_matches(&mut self, agent: &vfa_tui::models::Agent) -> bool {
+        let provider_str = serde_json::to_value(agent.provider)
+            .ok()
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
+            .unwrap_or_default();
+
+        let haystack = format!(
+            "{} {} {} {}",
+            agent.id, agent.name, provider_str, agent.summary
+        );
+        self.matches(&haystack)
+    }
+
+    fn skill_matches(&mut self, skill: &vfa_tui::models::Skill) -> bool {
+        self.matches(&format!("{} {} {}", skill.id, skill.name, skill.summary))
+    }
+}
+
+#[test]
+fn reused_oracle_agrees_with_fresh_matchers() {
+    for query in ["a", "aws", "é", "zz"] {
+        let mut reused = QueryOracle::new(query);
+        for haystack in ["aws catalog", "éclair", "", "azure", "終", "aws catalog"] {
+            assert_eq!(
+                reused.matches(haystack),
+                QueryOracle::new(query).matches(haystack)
+            );
+        }
+    }
 }
 
 // **Validates: Requirements 1.3, 2.3**
@@ -83,6 +98,7 @@ proptest! {
         let store = catalog();
         let mut engine = SearchEngine::new();
         let results = engine.search_agents(&query, &store.agents, None, None);
+        let mut oracle = QueryOracle::new(&query);
 
         // Every returned index must correspond to an agent that fuzzy-matches the query
         for idx in &results {
@@ -92,7 +108,7 @@ proptest! {
             );
             let agent = &store.agents[*idx];
             prop_assert!(
-                agent_matches_query(agent, &query),
+                oracle.agent_matches(agent),
                 "agent '{}' at index {} was returned but does not fuzzy-match query '{}'",
                 agent.id, idx, query
             );
@@ -101,7 +117,7 @@ proptest! {
         // No matching agent should be missing from results (completeness)
         let result_set: HashSet<usize> = results.iter().copied().collect();
         for (idx, agent) in store.agents.iter().enumerate() {
-            if agent_matches_query(agent, &query) {
+            if oracle.agent_matches(agent) {
                 prop_assert!(
                     result_set.contains(&idx),
                     "agent '{}' at index {} matches query '{}' but was not in results",
@@ -119,6 +135,7 @@ proptest! {
         let store = catalog();
         let mut engine = SearchEngine::new();
         let results = engine.search_skills(&query, &store.skills);
+        let mut oracle = QueryOracle::new(&query);
 
         // Every returned index must correspond to a skill that fuzzy-matches the query
         for idx in &results {
@@ -128,7 +145,7 @@ proptest! {
             );
             let skill = &store.skills[*idx];
             prop_assert!(
-                skill_matches_query(skill, &query),
+                oracle.skill_matches(skill),
                 "skill '{}' at index {} was returned but does not fuzzy-match query '{}'",
                 skill.id, idx, query
             );
@@ -137,7 +154,7 @@ proptest! {
         // No matching skill should be missing from results (completeness)
         let result_set: HashSet<usize> = results.iter().copied().collect();
         for (idx, skill) in store.skills.iter().enumerate() {
-            if skill_matches_query(skill, &query) {
+            if oracle.skill_matches(skill) {
                 prop_assert!(
                     result_set.contains(&idx),
                     "skill '{}' at index {} matches query '{}' but was not in results",
@@ -242,8 +259,9 @@ proptest! {
 
         // Apply query filter independently
         if !effective_query.is_empty() {
+            let mut oracle = QueryOracle::new(effective_query);
             let query_matches: HashSet<usize> = store.agents.iter().enumerate()
-                .filter(|(_, agent)| agent_matches_query(agent, effective_query))
+                .filter(|(_, agent)| oracle.agent_matches(agent))
                 .map(|(i, _)| i)
                 .collect();
             expected = expected.intersection(&query_matches).copied().collect();
@@ -286,6 +304,7 @@ proptest! {
 
         // Test with both provider and harness active
         let results = engine.search_agents(&query, &store.agents, Some(pf), Some(hf));
+        let mut oracle = QueryOracle::new(&query);
         let result_set: HashSet<usize> = results.iter().copied().collect();
 
         // Every result must satisfy ALL active filters
@@ -320,7 +339,7 @@ proptest! {
             // Must match query (if non-empty)
             if !query.is_empty() {
                 prop_assert!(
-                    agent_matches_query(agent, &query),
+                    oracle.agent_matches(agent),
                     "agent '{}' does not match query '{}' but was in results",
                     agent.id, query
                 );

@@ -10,9 +10,14 @@ on:
 permissions:
   contents: read
 
+# Cancel obsolete PR checks only. Each push retains its own run identity.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   validate-main:
-    name: Validate main (negative shard 0)
+    name: Validate main
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -22,10 +27,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
+          cache: "pip"
+          cache-dependency-path: tests/requirements-ci.txt
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          cache: "npm"
 
       - name: Install Node dependencies
         run: npm ci --no-audit --no-fund
@@ -45,9 +53,9 @@ jobs:
       # board/readme counts, release notes and more — never ran on a pull
       # request. Keeping the job id `validate` preserves the status-check name
       # that the branch ruleset requires; the final validate job aggregates workers.
-      - name: Validate (full aggregate, negative matrix shard 0)
+      - name: Validate (aggregate, D14d covered by required shards)
         env:
-          VFA_INVALID_SHARD: "0"
+          VFA_INVALID_SHARD: "skip"
         run: npm run validate
 
   validate-negative:
@@ -58,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

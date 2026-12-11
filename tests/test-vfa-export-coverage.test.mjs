@@ -170,20 +170,44 @@ async function runMany(argLists) {
   return results;
 }
 
+// Share only paired, read-only coverage matrices. Each consumer derives its
+// own cases; disagreement fails rather than silently dropping a case.
+const sharedMatrices = new Map();
+async function runSharedMatrix(name, argLists) {
+  const keys = argLists.map((args) => JSON.stringify(args));
+  if (keys.length === 0 || new Set(keys).size !== keys.length) {
+    throw new Error(`Invalid or duplicate cases in ${name} matrix`);
+  }
+  const previous = sharedMatrices.get(name);
+  if (previous) {
+    if (previous.size !== keys.length || keys.some((key) => !previous.has(key))) {
+      throw new Error(`Independent case sets disagree for ${name} matrix`);
+    }
+    sharedMatrices.delete(name);
+    console.log(`Reused ${keys.length} CLI results for ${name} matrix`);
+    return keys.map((key) => previous.get(key));
+  }
+  const results = await runMany(argLists);
+  sharedMatrices.set(name, new Map(keys.map((key, i) => [key, results[i]])));
+  return results;
+}
+
 function runInstaller(args) {
   const r = spawnSync(process.execPath, [installer, ...args], { encoding: "utf8", timeout: 30000 });
   if (r.signal === "SIGTERM") fail(`installer timed out (30s) for: ${args.join(" ")}`);
   return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", exitCode: r.status ?? 0 };
 }
 
-// Only the CI fan-out uses a shard. Unset means the complete local suite.
+// Ordinary/local execution is exhaustive. Only the aggregate CI worker may
+// delegate D14d; the required validate job must also require all four shards.
 const invalidShard = process.env.VFA_INVALID_SHARD;
 const cliArgs = process.argv.slice(2);
 const invalidOnly = cliArgs.length === 1 && cliArgs[0] === "--invalid-only";
-if ((invalidShard !== undefined && !/^[0-3]$/.test(invalidShard)) ||
-    (cliArgs.length !== 0 && !invalidOnly) ||
-    (invalidOnly && invalidShard === undefined)) {
-  throw new Error("Invalid coverage shard: use VFA_INVALID_SHARD=0..3 with --invalid-only");
+const skipInvalid = invalidShard === "skip";
+if (invalidOnly ? !/^[0-3]$/.test(invalidShard ?? "") :
+    (cliArgs.length !== 0 || (invalidShard !== undefined &&
+      !(skipInvalid && process.env.GITHUB_ACTIONS === "true")))) {
+  throw new Error("Invalid coverage mode: use --invalid-only with VFA_INVALID_SHARD=0..3, or CI-only skip");
 }
 
 // D14d: Every invalid role×provider combination is rejected with non-zero exit.
@@ -225,7 +249,9 @@ async function validateInvalidCombos() {
 
   // Collect all invalid combos
   const invalidCombos = [];
-  for (const roleId of Object.keys(installRolesAll)) {
+  // Sort explicitly so different runners cannot partition different orders.
+  allProvidersD14d.sort();
+  for (const roleId of Object.keys(installRolesAll).sort()) {
     for (const prov of allProvidersD14d) {
       if (!validComboSet.has(`${roleId}+${prov}`)) {
         invalidCombos.push({ roleId, prov });
@@ -511,7 +537,7 @@ function findLeakedSkills(stdout, expectedProvider) {
   let combosPassed = 0;
   const combosFailed = [];
 
-  const comboResults = await runMany(combos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
+  const comboResults = await runSharedMatrix("role-provider", combos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
   for (const [index, { roleId, prov }] of combos.entries()) {
     const r = comboResults[index];
     if (r.exitCode !== 0) {
@@ -544,7 +570,7 @@ function findLeakedSkills(stdout, expectedProvider) {
   const allProviders = r0.stdout.trim().split("\n").map((l) => l.split(/\s/)[0]).filter(Boolean);
   let provPassed = 0;
   const provFailed = [];
-  const providerResults = await runMany(allProviders.map((prov) => ["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]));
+  const providerResults = await runSharedMatrix("provider", allProviders.map((prov) => ["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]));
   for (const [index, prov] of allProviders.entries()) {
     const r = providerResults[index];
     const skills = extractSkillNames(r.stdout);
@@ -562,7 +588,11 @@ function findLeakedSkills(stdout, expectedProvider) {
   }
 }
 
-await validateInvalidCombos();
+if (skipInvalid) {
+  console.log("D14d delegated to all four required CI shards");
+} else {
+  await validateInvalidCombos();
+}
 
 // ── D-matrix completeness: identity + count, not just leak-absence ───────────
 //
@@ -584,7 +614,7 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   let passed = 0;
   const failed = [];
   const roleEntries = Object.entries(rolesDoc.roles);
-  const roleResults = await runMany(roleEntries.map(([roleId]) => ["--platform", "claude-code", "--role", roleId, "--dry-run"]));
+  const roleResults = await runSharedMatrix("role", roleEntries.map(([roleId]) => ["--platform", "claude-code", "--role", roleId, "--dry-run"]));
   for (const [index, [roleId, role]] of roleEntries.entries()) {
     const expected = new Set((role.agents || []).filter(ccCapable));
     const r = roleResults[index];
@@ -610,7 +640,7 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   let passed = 0;
   const failed = [];
   const roleEntries = Object.entries(rolesDoc.roles);
-  const roleResults = await runMany(roleEntries.map(([roleId]) => ["--platform", "claude-code", "--role", roleId, "--dry-run"]));
+  const roleResults = await runSharedMatrix("role", roleEntries.map(([roleId]) => ["--platform", "claude-code", "--role", roleId, "--dry-run"]));
   for (const [index, [roleId, role]] of roleEntries.entries()) {
     const expectedSkills = (role.skills || []).filter((s) => onDiskSkillNames.has(s));
     const r = roleResults[index];
@@ -640,7 +670,7 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   }
   let passed = 0;
   const failed = [];
-  const comboResults = await runMany(combos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
+  const comboResults = await runSharedMatrix("role-provider", combos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
   for (const [index, { roleId, prov }] of combos.entries()) {
     const role = rolesDoc.roles[roleId];
     const expected = new Set(
@@ -678,7 +708,7 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   const allProviders = r0.stdout.trim().split("\n").map((l) => l.split(/\s/)[0]).filter(Boolean);
   let passed = 0;
   const failed = [];
-  const providerResults = await runMany(allProviders.map((prov) => ["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]));
+  const providerResults = await runSharedMatrix("provider", allProviders.map((prov) => ["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]));
   for (const [index, prov] of allProviders.entries()) {
     const expected = new Set(
       agents.filter((a) => a.provider === prov && Array.isArray(a.harnesses) && a.harnesses.includes("claude-code")).map((a) => a.id)
@@ -1114,6 +1144,7 @@ ${r.stderr}`;
 
 // ── Summary ─────────────────────────────────────────────────────────────────
 
+if (sharedMatrices.size !== 0) fail("A shared coverage matrix was not consumed by both assertion groups");
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);
   process.exit(1);
