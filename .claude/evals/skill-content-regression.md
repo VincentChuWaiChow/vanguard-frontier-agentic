@@ -6,8 +6,9 @@ example the HR-SIZE 70-line burn-down). Workflow from
 
 ## Regression evals (code grader, deterministic)
 
-Run against every `skills/**/SKILL.md` and `.claude/skills/**/SKILL.md` that
-exists in both refs and differs:
+Run against every skill under `skills/` or `.claude/skills/` with any changed
+file (SKILL.md or a reference) that exists in both refs. The grader reads only
+git objects, `expected-deltas.json` included (from HEAD), never the working tree:
 
 1. E1 size: SKILL.md is at most 70 lines.
 2. E2 frontmatter: byte-identical to the base.
@@ -17,8 +18,11 @@ exists in both refs and differs:
 6. E6 safety: a base safety-like heading leaves one in SKILL.md (HR-SAFE).
 7. E7 blocks: wrapped paragraphs and bullets stay contiguous in one file.
 
-Intentional deltas go in `expected-deltas.json` (`{"<skill dir>": [{"line",
-"reason"}]}`); they are reported, never counted as passes.
+Intentional deltas go in `.claude/evals/expected-deltas.json` (`{"<skill dir>":
+[{"line", "reason"}]}`), committed at HEAD; such a skill reports DELTA, never
+PASS. A deleted skill fails unless approved there with `{"skill_deleted": true,
+"reason"}`; an added skill is reported but not graded. Exit 1 on a failure, 2
+when nothing is applicable, else 0.
 
 ## Success metrics
 
@@ -39,3 +43,5 @@ python3 .claude/evals/skill_content_regression.py BASE HEAD  # explicit refs
 - New or reworded lines are not graded; review them in the diff.
 - No model-based grader: it does not test whether a skill still triggers or
   behaves the same in a harness.
+- 315/315 is line preservation, not semantic equivalence and not a security
+  review. `npm run validate:eval-tooling` runs its own RED/GREEN tests.

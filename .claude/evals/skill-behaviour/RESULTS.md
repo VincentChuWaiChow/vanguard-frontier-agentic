@@ -3,7 +3,8 @@
 Run 2026-12-11 on PR #261 (merge base `c8c6f97da667`, head `34c461aa1fa0`).
 Model-based grader (`RUBRIC.md`) on Sonnet over 320 blinded packets (315 real
 skills and 5 planted defects), then an Opus refuter (`REFUTER.md`) on every
-FAIL or CONCERN. Packets rebuild byte-identically with `build_packets.py`.
+FAIL or CONCERN. Packets rebuild byte-identically with `build_packets.py <new run dir>`
+(it refuses an existing path and any path inside the repository).
 
 ## Summary
 

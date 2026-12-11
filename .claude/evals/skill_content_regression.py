@@ -4,9 +4,12 @@
 usage: python3 .claude/evals/skill_content_regression.py [BASE_REF] [HEAD_REF]
        (defaults: merge-base of origin/master and HEAD, and HEAD)
 
-Code grader, deterministic: reads only git objects, never the working tree or
-the clock. For every skills/**/SKILL.md
-or .claude/skills/**/SKILL.md, it grades the HEAD skill against the BASE one:
+Code grader, deterministic: reads only git objects (expected-deltas.json
+included, from HEAD_REF), never the working tree or the clock. A skill is
+affected when any file under its root (the directory holding SKILL.md, in
+skills/ or .claude/skills/) differs between BASE and HEAD, so a change to
+references alone is graded too. Each affected skill that exists on both refs
+is graded, HEAD against BASE:
 
   E1 size        SKILL.md is at most 70 lines
   E2 frontmatter frontmatter is byte-identical
@@ -17,15 +20,20 @@ or .claude/skills/**/SKILL.md, it grades the HEAD skill against the BASE one:
   E6 safety      a BASE safety-like heading leaves a safety-like heading
   E7 blocks      wrapped paragraphs/bullets stay contiguous in one file
 
-A line listed in expected-deltas.json (skill dir -> list of {line, reason})
-is an intentional change: it is reported as such, never as a pass. Exit 1 on
-any failure. Prints one row per graded skill and a pass^1 summary.
+A skill whose SKILL.md exists only in BASE is DELETED, a failure unless
+expected-deltas.json lists {"skill_deleted": true, "reason": ...} for it. A
+skill only in HEAD is ADDED: reported, not graded, not counted as a pass.
+
+A line listed in .claude/evals/expected-deltas.json (skill dir -> list of
+{line, reason}) is an intentional change: the skill is reported as DELTA,
+never as PASS. Exit 1 on any failure, 2 when nothing is applicable (no skill
+graded or deleted), else 0. Prints one row per affected skill and a summary.
 """
 import json, re, subprocess, sys
 from pathlib import Path
 
 LIMIT = 70
-HERE = Path(__file__).resolve().parent
+EXPECTED = ".claude/evals/expected-deltas.json"
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 SAFETY = re.compile(r"safety|live|guardrail|non-negotiable|operating rules|security|boundar|refus|untrusted|secret|never", re.I)
 
@@ -90,7 +98,7 @@ def grade(base, head, skill_md, expected):
     d = skill_md.rsplit("/", 1)[0]
     old, new = show(base, skill_md), show(head, skill_md)
     fails, intended = [], []
-    allowed = {norm(e["line"]) for e in expected.get(d, [])}
+    allowed = {norm(e["line"]) for e in expected.get(d, []) if "line" in e}
     n = new.count("\n") + (0 if new.endswith("\n") else 1)
     if n > LIMIT:
         fails.append(f"E1 {n} lines > {LIMIT}")
@@ -141,28 +149,63 @@ def grade(base, head, skill_md, expected):
     return fails, intended
 
 
+def skill_dirs(ref):
+    return {p.rsplit("/", 1)[0] for pre in ("skills/", ".claude/skills/")
+            for p in tree(ref, pre) if p.endswith("/SKILL.md")}
+
+
+def affected_roots(base, head, roots):
+    """Map every changed path under a skill root to that root."""
+    out = set()
+    for p in git("diff", "--name-only", base, head, "--", "skills/", ".claude/skills/").split():
+        d = Path(p).parent
+        while d.as_posix() not in (".", ""):
+            if d.as_posix() in roots:
+                out.add(d.as_posix())
+                break
+            d = d.parent
+    return sorted(out)
+
+
 def main():
     head = sys.argv[2] if len(sys.argv) > 2 else "HEAD"
     base = sys.argv[1] if len(sys.argv) > 1 else git("merge-base", "origin/master", head).strip()
-    exp_path = HERE / "expected-deltas.json"
-    expected = json.loads(exp_path.read_text()) if exp_path.exists() else {}
-    changed = [p for p in git("diff", "--name-only", base, head, "--", "skills/", ".claude/skills/").split()
-               if p.endswith("/SKILL.md") and show(base, p) is not None and show(head, p) is not None]
-    failed = 0
-    for p in sorted(changed):
-        fails, intended = grade(base, head, p, expected)
-        status = "FAIL" if fails else "PASS"
-        failed += bool(fails)
-        note = f" ({len(intended)} intended delta(s))" if intended else ""
-        print(f"{status} {p.rsplit('/', 1)[0]}{note}")
+    raw = show(head, EXPECTED)
+    expected = json.loads(raw) if raw else {}
+    in_base, in_head = skill_dirs(base), skill_dirs(head)
+    counts = {"PASS": 0, "DELTA": 0, "FAIL": 0, "ADDED": 0, "DELETED": 0}
+    for d in affected_roots(base, head, in_base | in_head):
+        if d not in in_base:
+            counts["ADDED"] += 1
+            print(f"ADDED {d} (new skill, not graded)")
+            continue
+        if d not in in_head:
+            if any(e.get("skill_deleted") for e in expected.get(d, [])):
+                counts["DELETED"] += 1
+                print(f"DELETED {d} (approved in {EXPECTED})")
+            else:
+                counts["FAIL"] += 1
+                print(f"FAIL {d}\n     skill deleted: SKILL.md exists in BASE only, no approval in {EXPECTED}")
+            continue
+        fails, intended = grade(base, head, f"{d}/SKILL.md", expected)
+        status = "FAIL" if fails else "DELTA" if intended else "PASS"
+        counts[status] += 1
+        note = f" ({len(intended)} approved delta(s))" if intended else ""
+        print(f"{status} {d}{note}")
         for f in fails[:5]:
             print(f"     {f}")
         if len(fails) > 5:
             print(f"     ... {len(fails) - 5} more")
-    total = len(changed)
-    print(f"\nbase {base[:12]} head {git('rev-parse', head).strip()[:12]}")
-    print(f"pass^1: {total - failed}/{total} skills passed")
-    sys.exit(1 if failed else 0)
+    graded = counts["PASS"] + counts["DELTA"] + counts["FAIL"]
+    print(f"\nbase {git('rev-parse', base).strip()[:12]} head {git('rev-parse', head).strip()[:12]}")
+    print(f"pass^1: {counts['PASS']}/{graded} skills passed clean; {counts['DELTA']} approved delta, "
+          f"{counts['FAIL']} failed; {counts['ADDED']} added (not graded), {counts['DELETED']} approved deletion")
+    if counts["FAIL"]:
+        sys.exit(1)
+    if not graded and not counts["DELETED"]:
+        print("no applicable skills: nothing was graded, so this is not a pass")
+        sys.exit(2)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

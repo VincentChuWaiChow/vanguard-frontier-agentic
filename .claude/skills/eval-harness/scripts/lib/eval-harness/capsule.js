@@ -121,9 +121,19 @@ function withAppendLock(dir, operation) {
   }
 }
 
+/** Write a new file exclusively (O_CREAT|O_EXCL, owner-only); never truncates or follows a symlink. */
+function writeExclusive(filePath, text) {
+  const fd = fs.openSync(filePath, 'wx', 0o600);
+  try {
+    fs.writeFileSync(fd, text, 'utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 class Capsule {
   /**
-   * @param {string} dir capsule root (created if missing)
+   * @param {string} dir capsule root (Capsule.create makes it; it must not exist)
    * @param {object} meta { run_id, capsule_id, harness_version, task_family }
    */
   constructor(dir, meta, options = {}) {
@@ -135,11 +145,15 @@ class Capsule {
     this.nextSeq = 0;
   }
 
+  /**
+   * Create a fresh capsule. The directory must not exist: an existing path,
+   * a partial capsule or a symlink alias is refused and left untouched for
+   * explicit recovery, never reset. The directory is made with an exclusive
+   * mkdir and each file with O_CREAT|O_EXCL, so competing creators cannot
+   * both succeed and no write follows a symlink.
+   */
   static create(dir, options = {}) {
     const resolved = path.resolve(dir);
-    if (fs.existsSync(path.join(resolved, META_FILE))) {
-      throw new CapsuleError('capsule.exists', `capsule already exists at ${resolved}`);
-    }
     const meta = {
       schema: envelope.SCHEMA_VERSION,
       run_id: options.run_id === undefined ? newId('run') : options.run_id,
@@ -150,9 +164,17 @@ class Capsule {
     };
     const failure = metadataFailure(meta);
     if (failure) throw new CapsuleError(failure.code, failure.reason);
-    fs.mkdirSync(resolved, { recursive: true });
-    fs.writeFileSync(path.join(resolved, META_FILE), canonicalJson(meta) + '\n', 'utf8');
-    fs.writeFileSync(path.join(resolved, JOURNAL_FILE), '', 'utf8');
+    fs.mkdirSync(path.dirname(resolved), { recursive: true });
+    try {
+      fs.mkdirSync(resolved, { mode: 0o700 });
+    } catch (error) {
+      if (error.code === 'EEXIST') {
+        throw new CapsuleError('capsule.exists', `refusing to create a capsule at existing path ${resolved}; recover or remove it explicitly`);
+      }
+      throw error;
+    }
+    writeExclusive(path.join(resolved, META_FILE), canonicalJson(meta) + '\n');
+    writeExclusive(path.join(resolved, JOURNAL_FILE), '');
     return new Capsule(resolved, meta, options);
   }
 

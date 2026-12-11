@@ -38947,7 +38947,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "6e76c0d0a7d37c20e5f5ddaeaf2566a2e6064279acc5d994058e411bf4cb6c84",
+      "aggregate_sha256": "33fb006917c273251c87cba9204e28e38a18d4a46a6bffa485b948dd697f53cb",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39975,6 +39975,11 @@
           "bytes": 31390
         },
         {
+          "path": "tests/eval-harness-capsule.test.mjs",
+          "sha256": "6654a0b7183d9b5545179e47b4f0df23d2277992a25d98a228cbdd0675a70f5a",
+          "bytes": 3997
+        },
+        {
           "path": "tests/eval-qa-cluster.mjs",
           "sha256": "4d079ff0f707be64b46ec411f4fbbc941e7e5a1d09f654e47e5b6ef168cb7abc",
           "bytes": 4051
@@ -39986,7 +39991,7 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "57bf929d327810eb36e3918fda9772bf4bf9e1815fde8886f98f614903fe3cde",
+          "sha256": "bef4932c8bc40ca95e676b9853b7e91727048b834d4bfb3c3ea243949002797c",
           "bytes": 3698
         },
         {
@@ -53915,6 +53920,11 @@
           "bytes": 7343
         },
         {
+          "path": "tests/validate-eval-tooling.py",
+          "sha256": "00c297e8a761be10aa587f329f0a3297b6da76c53c42a182c9902c5ad407b800",
+          "bytes": 7357
+        },
+        {
           "path": "tests/validate-finops-price-fixtures.py",
           "sha256": "33648f912d557d23addc655b5ad8ad0d060ca75ffddd07c3841b0e86fba3eb43",
           "bytes": 7577
@@ -54090,8 +54100,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "280750132c6e65c9df86d295f399b49449d660b62f556acbee7823e734e7a1ea",
-      "bytes": 10310
+      "sha256": "63ebf2d29d4f7db65ff9cd8fdb4722cab62ef4da128416c0ab7a3bc4877fc3e1",
+      "bytes": 10465
     },
     {
       "path": ".releaserc.js",
@@ -54099,5 +54109,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "22dbc1a8185854f2a32e3355a9e9db4ba409aa4079ce7d7a971bb92fec950174"
+  "aggregate_sha256": "8538cb8fb9795afa7c41d73fb4e2678302bcf3921a2e60e7234af54081a7a279"
 }
