@@ -66,9 +66,16 @@ Note (2026-12-10): report quality corrections in `headless/reporter.rs` (D9):
   quality is NOT_CONFIGURED.
 - Report quality gains an integrity input. A listed file that exists but
   cannot be read is not CURRENT. Since task 1.6's integrity follow-up, a FIFO
-  or device that opens on Unix, or a file that a lease still holds off, is a
-  `Fail` row instead, which exits 1 and leaves quality CURRENT
-  (evals/task-1.6.md).
+  or device that opens on Unix is a `Fail` row instead, which exits 1 and
+  leaves quality CURRENT. A regular file whose open still returns `WouldBlock`
+  when its retries end, such as one that a lease still holds off, is a `Fail`
+  row with no hash, which exits 1 and counts as unreadable: integrity quality
+  is UNAVAILABLE when every listed row is unreadable, else PARTIAL. From
+  `34794744` to `d02c2995` that row left quality CURRENT, contrary to this
+  task's Negative. The shared Linux case
+  `integrity_report_fails_closed_on_a_file_a_lease_holds_off`
+  (`tests/support/engine_cases.rs`, run by `core_contracts` and by the
+  Desktop's `engine_contracts`) pins UNAVAILABLE (evals/task-1.6.md).
 
 Tests in `tests/report_service_contracts.rs`:
 `review_regression_zero_evaluated_rules_is_not_current_policy_evidence`,
