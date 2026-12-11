@@ -82,7 +82,7 @@ configuration error there too, as it is in the headless report.
 | Desktop lock graph | PASS | `cargo +1.99.1 test --locked --test engine_contracts` at Desktop lock `ec550290`: 10 passed |
 | Report service | PASS | `report_service_contracts`: 20 passed, with no expectation changed |
 | Formatting under both editions | PASS | `rustfmt --edition 2021 --check` and `rustfmt +1.99.1 --edition 2024 --check` on the shared file; both consumer `cargo fmt --check` runs exit 0 |
-| CLI parity with `42c3bcd3` | PASS, with changes that need owner approval (R11.3) | Same exit codes and rows for absent, ENOTDIR, dangling, directory and invalid UTF-8 inputs, and a listed file of any size is hashed as before; FIFOs no longer hang. Changed for `--registry` and `--policies`, in the headless report and in `--validate-config`, reproduced on both binaries: a FIFO, `/dev/null` or another character device, or a pipe such as `<(cat file)` is refused as `not a regular file`, exit 2 (`42c3bcd3` hung on a FIFO and read the others, exit 0); a file over 20 MiB is refused as too large, exit 2 (read, exit 0); a path that exists but cannot be opened or checked (ELOOP, EACCES on a parent, ENAMETOOLONG) is an error, exit 2, where `42c3bcd3` treated it as absent: policies 0 to 2 in the headless report, both paths 0 to 2 in `--validate-config`, and the registry's headless exit stays 2 with `load error` instead of `not found`. Wording: errors gain a `could not open:` prefix, a directory reads `not a regular file` instead of `Is a directory (os error 21)`, and a registry reload of a deleted file reports `file not found`. A listed device was not checked here; see the follow-up below |
+| CLI parity with `42c3bcd3` | PASS, with changes the owner approved on 2026-12-11 (R11.3) | Same exit codes and rows for absent, ENOTDIR, dangling, directory and invalid UTF-8 inputs, and a listed file of any size is hashed as before; FIFOs no longer hang. Changed for `--registry` and `--policies`, in the headless report and in `--validate-config`, reproduced on both binaries: a FIFO, `/dev/null` or another character device, or a pipe such as `<(cat file)` is refused as `not a regular file`, exit 2 (`42c3bcd3` hung on a FIFO and read the others, exit 0); a file over 20 MiB is refused as too large, exit 2 (read, exit 0); a path that exists but cannot be opened or checked (ELOOP, EACCES on a parent, ENAMETOOLONG) is an error, exit 2, where `42c3bcd3` treated it as absent: policies 0 to 2 in the headless report, both paths 0 to 2 in `--validate-config`, and the registry's headless exit stays 2 with `load error` instead of `not found`. Wording: errors gain a `could not open:` prefix, a directory reads `not a regular file` instead of `Is a directory (os error 21)`, and a registry reload of a deleted file reports `file not found`. A listed device was not checked here; see the follow-up below |
 | Integrity time bound | Disclosed | A listed path that streams without end (a symlink to `/proc/self/pagemap`) or a very large file is hashed to EOF with bounded memory (about 23 MB peak, per the refuter) but unbounded time, and is never reported `Missing` or `Pass`. `42c3bcd3` read the whole file into memory: on a 1 TiB sparse tampered file it reported `Missing` and exited 0 in 1.2 s (reproduced), a fail-open this change removes at the cost of runtime |
 
 Independent refuters reviewed both fixes. The integrity fix was accepted with no
@@ -139,7 +139,8 @@ listed ones.
 
 The fix is not exact parity. Against `42c3bcd3`, and `develop` alike (round 7),
 these shapes change from exit 0 to exit 1, in the fail-closed direction, and
-need owner approval under R11.3:
+needed owner approval under R11.3 (approved 2026-12-11; see "Owner decision"
+at the end of this file):
 
 - A FIFO or device whose bytes, read to their end, are exactly the listed ones.
   `42c3bcd3` hashed them and reported `pass`. Probed: a symlink to `/dev/null`,
@@ -225,7 +226,7 @@ R11.3 decision or to have the change reverted.
 | RED on the previous code | FAIL as expected | The changed shared case `integrity_classifies_special_files_without_blocking` expects `Fail` for a FIFO and for a symlink to `/dev/null`, and `Missing` for a new socket row. On the code of `dee91414` it saw `Missing` for the FIFO and the device. That log came from a draft of the test before `cargo fmt`, with the same expectations; a refuter re-ran the committed test on that code: 11 passed, 1 failed, with `c-fifo` and `g-device` `Missing` |
 | TUI, both feature modes | PASS | With `CAP_DAC_OVERRIDE` and `CAP_DAC_READ_SEARCH` dropped, `cargo test --locked`: 1453 passed in 20 binaries, 0 failed, 1 ignored doctest. `core_contracts`: 12 passed, and 12 again with `--no-default-features`. `fmt --check` and `clippy -D warnings` in both modes exit 0 |
 | Desktop lock graph | PASS | Toolchain 1.99.1, lock `ec550290`: `test --locked`: 20 passed (`engine_contracts` 10), 0 failed, 0 ignored. `check --locked --all-targets` and `clippy --locked --all-targets -- -D warnings` exit 0 |
-| CLI parity with `42c3bcd3` | Changed, fail-closed; needs owner approval (R11.3) | The list above and the table below. With the lease fix no probed shape goes from exit 1 to exit 0; before it, a tampered file under a lease taken again did. A device row's `actual_hash` is now null |
+| CLI parity with `42c3bcd3` | Changed, fail-closed; owner-approved 2026-12-11 (R11.3) | The list above and the table below. With the lease fix no probed shape goes from exit 1 to exit 0; before it, a tampered file under a lease taken again did. A device row's `actual_hash` is now null |
 
 CLI probe of the headless integrity report with `README.md` replaced. Each cell
 gives the exit code and the `README.md` row; capabilities are dropped as in the
@@ -525,6 +526,21 @@ Corrections to the record:
 - This file, `tasks.md` and evals/task-3.2.md named only
   `catalog/asset-integrity.json` as a leased catalog file that exits 3. Any
   catalog file the report loads does (round 8 probed `catalog/skills.json`).
+
+## Owner decision (2026-12-11)
+
+The owner approved the specific R11.3 fail-closed compatibility changes
+enumerated in this file, including the round-8 catalog-file disclosures (a
+catalog file the report loads, under a lease taken again, exits 3; a FIFO at
+`catalog/skills.json` exits 3 at once). PR #255's decision table lists them as
+rows 4 and 26. This approves those enumerated changes only. It is not a
+blanket waiver of R11.3: the CLI flags, the machine-readable report schemas and
+every compatibility behavior not listed here stay as they were. The same
+decision amended task 3.3's Positive (see `tasks.md`).
+
+The roughly 93 s that a leased catalog file also listed for integrity takes
+(two opens, each waiting out about 46 s of lease retries) is recorded as a
+non-blocking performance follow-up and is not optimized here.
 
 This is shared-engine evidence on Linux x86_64 only; the full task stays
 unchecked.
