@@ -294,16 +294,25 @@ fn within_timeout<T: Send + 'static>(
     what: &str,
     call: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Box<dyn Error>> {
+    within_bound(SPECIAL_FILE_TIMEOUT, "blocked on a FIFO", what, call)
+}
+
+#[cfg(unix)]
+fn within_bound<T: Send + 'static>(
+    bound: std::time::Duration,
+    blocked: &str,
+    what: &str,
+    call: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Box<dyn Error>> {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(call());
     });
-    match receiver.recv_timeout(SPECIAL_FILE_TIMEOUT) {
+    match receiver.recv_timeout(bound) {
         Ok(value) => Ok(value),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(format!(
-            "{what}: blocked on a FIFO (no result within {SPECIAL_FILE_TIMEOUT:?})"
-        )
-        .into()),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            Err(format!("{what}: {blocked} (no result within {bound:?})").into())
+        }
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
             Err(format!("{what}: worker thread panicked").into())
         }
@@ -328,9 +337,10 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Integrity on Unix: a FIFO or device at a listed path is never read, which
-/// the `/dev/zero` row pins, since reading it never ends. It is `Fail` with no
-/// hash. A path that cannot be opened (absent, a socket) or read (on Linux,
+/// Integrity on Unix: a FIFO or device at a listed path is `Fail` with no hash.
+/// The `/dev/zero` row pins that it is not read to its end, since that read
+/// never ends; it does not pin that no byte is read. A path that cannot be
+/// opened (absent, a socket) or read (on Linux,
 /// `/proc/self/mem`), or a directory, stays `Missing` with no hash, the legacy
 /// row; the report service counts a present one unreadable, not absent.
 /// Symlinks are followed as before.
@@ -460,6 +470,163 @@ pub fn integrity_hashes_listed_files_beyond_the_catalog_size_cap() -> TestResult
     ]
     .map(|(path, status)| (path.to_string(), status, Some(padded_hash.clone())));
     assert_eq!(observed, expected);
+    Ok(())
+}
+
+/// Raw `fcntl(2)` and `signal(2)`, declared here so that the shared case needs
+/// no crate the Desktop test crate lacks. The values are the generic Linux
+/// ones, which x86_64 and aarch64 use.
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+mod lease {
+    use std::os::fd::AsRawFd as _;
+
+    const F_SETLEASE: i32 = 1024;
+    pub const F_WRLCK: i32 = 1;
+    pub const F_UNLCK: i32 = 2;
+    const SIGIO: i32 = 29;
+    const SIG_IGN: usize = 1;
+
+    unsafe extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        fn signal(signum: i32, handler: usize) -> usize;
+    }
+
+    /// Keeps the notice of a lease break, `SIGIO`, from ending the process.
+    pub fn ignore_break_notices() {
+        // SAFETY: `SIG_IGN` installs no handler and touches no memory; it only
+        // replaces the default action, which would end the process.
+        unsafe { signal(SIGIO, SIG_IGN) };
+    }
+
+    /// Sets the lease held through `file` to `kind`.
+    pub fn set(file: &std::fs::File, kind: i32) -> std::io::Result<()> {
+        // SAFETY: the descriptor stays open while `file` is borrowed, and
+        // `F_SETLEASE` takes an `int` argument.
+        if unsafe { fcntl(file.as_raw_fd(), F_SETLEASE, kind) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+}
+
+/// Integrity on Linux: a listed regular file whose open a lease still holds
+/// off when the shared open's retries end is `fail` with a null hash, exit 1,
+/// and the report counts it unreadable, so integrity quality is `UNAVAILABLE`,
+/// not `CURRENT`. A second thread holds a write lease on the file and takes a
+/// fresh one every 10 s, so no break that an open starts reaches the kernel's
+/// default `lease-break-time` (45 s), which would remove the lease. An open
+/// that slips in between giving one lease up and taking the next makes that
+/// take fail, and the case says so. The shared open retries for 46 s, so this
+/// case takes about 47 s.
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub fn integrity_report_fails_closed_on_a_file_a_lease_holds_off(
+    fixture_root: &Path,
+) -> TestResult {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+    use vfa_tui::headless::{
+        ReportInputStatus, ReportProducer, ReportRequest, ReportResult, ReportService,
+    };
+    use vfa_tui::models::report::{OutputFormat, ReportType};
+
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().to_path_buf();
+    copy_catalog(fixture_root, &root)?;
+    let content = b"listed asset\n";
+    let listed = root.join("README.md");
+    std::fs::write(&listed, content)?;
+    let manifest = json!({
+        "manifest_version": 1,
+        "algorithm": "sha256",
+        "scope": {"trees": [], "root_files": ["README.md"]},
+        "trees": [],
+        "root_files": [
+            {"path": "README.md", "sha256": sha256_hex(content), "bytes": content.len()}
+        ],
+        "aggregate_sha256": "0",
+    });
+    std::fs::write(
+        root.join("catalog").join("asset-integrity.json"),
+        serde_json::to_vec(&manifest)?,
+    )?;
+    std::fs::write(root.join("registry.toml"), "")?;
+    let request = ReportRequest {
+        catalog_root: root.clone(),
+        registry_path: root.join("registry.toml"),
+        policy_path: root.join("policy.toml"),
+        index_path: root.join("index.db"),
+        report_types: vec![ReportType::Integrity],
+        format: OutputFormat::Json,
+        workspace_filter: None,
+        allow_empty_policy: true,
+        producer: ReportProducer {
+            name: "engine-cases".into(),
+            version: "0".into(),
+        },
+    };
+    let observe = |report: &ReportResult| {
+        let data = &report.payload["data"];
+        (
+            report.exit_code,
+            data["pass_count"].clone(),
+            data["fail_count"].clone(),
+            data["results"][0].get("actual_hash").cloned(),
+            report.quality.integrity,
+        )
+    };
+
+    // Without the lease the row passes, so only the lease changes it below.
+    let hash = Some(json!(sha256_hex(content)));
+    assert_eq!(
+        observe(&ReportService::generate(&request)),
+        (0, json!(1), json!(0), hash, ReportInputStatus::Current)
+    );
+
+    lease::ignore_break_notices();
+    let holder = std::fs::File::open(&listed)?;
+    lease::set(&holder, lease::F_WRLCK)?;
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let keeper = std::thread::spawn({
+        let stop = std::sync::Arc::clone(&stop);
+        move || -> Result<(), String> {
+            let mut taken = Instant::now();
+            while !stop.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(50));
+                if taken.elapsed() >= Duration::from_secs(10) {
+                    lease::set(&holder, lease::F_UNLCK).map_err(|e| format!("give up: {e}"))?;
+                    lease::set(&holder, lease::F_WRLCK).map_err(|e| format!("take: {e}"))?;
+                    taken = Instant::now();
+                }
+            }
+            lease::set(&holder, lease::F_UNLCK).map_err(|e| format!("release: {e}"))
+        }
+    });
+    let leased = within_bound(
+        Duration::from_secs(90),
+        "still held off",
+        "ReportService::generate under a lease",
+        move || ReportService::generate(&request),
+    );
+    stop.store(true, Ordering::SeqCst);
+    let kept = keeper.join().map_err(|_| "the lease holder panicked")?;
+    kept.map_err(|error| format!("the lease was not held throughout: {error}"))?;
+    assert_eq!(
+        observe(&leased?),
+        (
+            1,
+            json!(0),
+            json!(1),
+            Some(Value::Null),
+            ReportInputStatus::Unavailable
+        )
+    );
     Ok(())
 }
 

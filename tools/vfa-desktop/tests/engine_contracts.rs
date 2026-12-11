@@ -55,6 +55,15 @@ fn integrity_hashes_listed_files_beyond_the_catalog_size_cap() -> TestResult {
     engine_cases::integrity_hashes_listed_files_beyond_the_catalog_size_cap()
 }
 
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[test]
+fn integrity_report_fails_closed_on_a_file_a_lease_holds_off() -> TestResult {
+    engine_cases::integrity_report_fails_closed_on_a_file_a_lease_holds_off(&fixtures())
+}
+
 #[cfg(unix)]
 #[test]
 fn registry_load_and_reload_refuse_special_files_without_blocking() -> TestResult {
