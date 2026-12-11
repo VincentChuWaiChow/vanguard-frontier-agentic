@@ -1,3 +1,214 @@
+## 🛡️ v3.27.0 — *Provenance · Policy · Portability*
+_Released 2026-12-11_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **claude-skills:** add internal eval-harness project skill ([`d0dcd30`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/d0dcd30896bf616477498631c53dd7e042f87850))
+  Adds the eval-driven development skill under .claude/skills/ for internal
+  use only: it is not cataloged, counted or exported, and the npm "files"
+  list does not include .claude/. SKILL.md is split to 63 lines with the
+  guidance in references/. The bundled offline capsule, replay and receipt
+  utilities keep candidate execution disabled (gate.isolation_required).
+
+  The bundled content is MIT licensed; THIRD_PARTY_NOTICE carries the
+  required copyright and permission notice.
+
+### 🐛 Bug Fixes
+
+* **evals:** make eval tooling fail closed and cover it in validate ([`a894602`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a894602b3fbae6137e7cb1d603999ee08d76a54c))
+  Address the owner's HOLD review on the internal eval tooling:
+
+  - build_packets.py: the run directory must be new and outside the
+    repository; an existing path, symlink alias or in-repo path is refused.
+    Output (packets/, key.json, batches.json) stays inside that directory
+    and nothing is ever deleted. Packets are byte-identical to before.
+  - eval-harness capsule: Capsule.create makes the directory with an
+    exclusive mkdir (0700) and each file with O_CREAT|O_EXCL (0600), so a
+    partial capsule, symlink or competing creator is refused, not reset.
+  - skill_content_regression.py: grades every skill with any changed file
+    (reference-only changes included), fails an unapproved deleted skill,
+    reports added skills, reads expected-deltas.json from HEAD via git,
+    reports approved deltas as DELTA rather than PASS, and exits 2 when
+    nothing is applicable.
+  - validate:eval-tooling: new RED/GREEN tests for all three plus the
+    disabled candidate-execution gate, added to npm run validate.
+* **generators:** close the remaining HR-SIZE review findings ([`b4787c9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/b4787c927f13bbc60b78d26d87dc8bd5133666fa))
+  - databricks: the generated SKILL.md now loads the safety checklist "always,
+    before any workflow step runs" instead of "before acting on any finding",
+    which never fires on a review that finds nothing (17 skills, one line each).
+  - snowflake: guard SKILL.md files carry a hand-written digest of
+    FIXED_GUARD_RULES. GUARD_DIGEST_COVERAGE now ties every rule to key phrases
+    that must appear in the digest, and GUARD_RULES_SHA256 fingerprints the
+    rule text. A new rule, a reworded opener, a deleted digest clause, or a
+    rule tightened in its body now fails the build. Residual: a digest edit
+    that keeps every key phrase but moves or negates a clause still passes.
+    It shows as a SKILL.md diff.
+  - netsuite: a declared reference that would reach the generated
+    operating-contract.md now stops the build before the skill's files are
+    written: the exact name, a different case, ./ or ../ paths, surrounding
+    whitespace, or a missing file key.
+
+  Each change was checked by an independent refuter; the NetSuite path
+  variants and the Snowflake body-tightening gap came from those reviews.
+  Regeneration of all three boards is idempotent.
+* **skills:** load safety contracts before any workflow step, not after a finding ([`477abb8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/477abb838bba856f0de85c779652371d1f32c0b9))
+  Codex review of the HR-SIZE split flagged that 27 skills (Salesforce, Huawei
+  live guards, SAP protocols, Databricks and Snowflake grant guards) told the
+  agent to load references/safety-rules.md only "before acting on a finding".
+  That fires too late for pre-execution refusal triggers and guard checks that
+  moved into the reference. Every such load condition now reads "always, before
+  any workflow step runs (live call, retrieval, mutation or review)", in both
+  the SKILL.md loading map and the reference header.
+
+  The salesforce-metadata-fetcher-skill safety digest had also dropped refusal
+  triggers (regulated production org without confirmed compliance review
+  coverage; full Profile/PermissionSet retrieval from a production-named alias;
+  the named encryption types) and stop conditions (incomplete sanitization; no
+  compliance review skill declared). SKILL.md carries them again.
+* **skills:** mark guarded SAP safety checklists as always-load in SKILL.md ([`9b10446`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9b104464790425ec8e2defcdbc51e3a1eeff6af7))
+  The safety checklist of each guarded SAP mutation skill declares
+  "use before every step", but only inside the reference itself, so an
+  agent reading SKILL.md had no trigger telling it to load the file.
+  State that trigger on the SKILL.md link for transport-import,
+  integration-flow-change and role-assignment (btp-entitlement-change
+  already has it). Found by the blinded model re-grade of the fixed skills;
+  results recorded in the skill-behaviour eval.
+* **skills:** restore always-loaded triggers and safety rules lost in the HR-SIZE split ([`a71f69a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a71f69ae523494aaff13924caf36f0ab28342c77))
+  A blinded model-based eval (Sonnet graders, Opus refuters) confirmed 13
+  skills where the size split moved behaviour-defining content behind a
+  reference trigger that does not always fire. Restore it to SKILL.md:
+
+  - alibaba/huawei live guards: move "Further Triggers" back into "When to
+    Use" verbatim; the three guards already at the line cap keep the full
+    list in the reference and gain one compact always-loaded bullet.
+  - gcp-gke-platform-operator: confirm Day-0 decisions before any cluster
+    config; widen the Day-0 reference trigger to cluster creation.
+  - sap-guarded-transport-import: dry-run and one-transport-at-a-time rules.
+  - sap-guarded-btp-entitlement-change: step-15 stop-and-rollback and
+    no-self-recovery rules; safety checklist loads before every step.
+  - sap-procurement-license-finops-vendor-protocol: evidence redaction
+    policy digest with [REDACTED] labelling.
+  - revenue-recognition-advisor: confidence scoring and restatement-trigger
+    check on every analysis.
+  - alibaba-live-kms-key-mutation-guard: ECS snapshots and SLB/ALB
+    certificates in the pre-flight dependency audit.
+  - gcp-bigquery-cost-performance-analyst: governance-before-schema rule.
+  - working-capital-advisor: no named debtor data.
+
+  Every base line stays verbatim; the content-regression grader passes
+  315/315 against the merge base.
+* **snowflake:** keep each agent's own safety rules in SKILL.md (HR-SAFE) ([`1277507`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/12775074f7538593aef9ba30663b31e70a4df563))
+  The HR-SIZE split in gen_snowflake_agents.py moved every agent-specific
+  operating rule of a specialist to references/operating-rules.md, and kept
+  only CRITICAL rules for a live guard. Safety rules that live in the board
+  data therefore left SKILL.md. Examples: snowflake-governance-privacy's
+  "Never quote, sample, or request real sensitive values";
+  snowflake-identity-access-security's "Refuse the broad-privilege shortcut";
+  snowflake-live-data-protection-policy-guard's HIGH "Never display, sample,
+  or request real sensitive values".
+
+  - Classify agent rules with AGENT_SAFETY_MARKER (never request, quote,
+    sample, display, export, echo, store or handle; refuse the; untrusted
+    input; never execute). Matching rules stay verbatim in SKILL.md at any
+    severity, and move out of operating-rules.md. Nine rules match today, and
+    none is a false positive.
+  - Select the fixed safety rules by opening words instead of list indexes.
+    An insert, reorder or reword now fails the build. Before, it silently
+    swapped a safety rule for a domain rule.
+
+### ♻️ Refactor
+
+* **databricks:** render companion skills under 70 lines from the generator ([`13ef95c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/13ef95cb1d427dc3afc33431ccad6645ca90df21))
+  gen_databricks_agents.py keeps purpose, triggers, exclusions, safety rules,
+  security boundaries and runtime authority in SKILL.md and renders the
+  operating contract and evidence policy verbatim into two generated
+  references. It fails closed above 70 lines and when a maestro safety rule
+  cannot be identified; agent outputs are byte-identical.
+* **kyverno:** split the seven kyverno skills under 70 lines ([`93f0ef1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/93f0ef1b702e5125776bc0e4dc00d1c2911608ee))
+  The exact eight-H2 skeleton the board suite pins is kept; detail moves into
+  new references linked from Reference loading, and the generated evidence
+  vocabulary and ledgers are untouched.
+* **netsuite:** render companion skills under 70 lines from the generator ([`cef2a17`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/cef2a171be5efe15b9d2ce011ead543772cc9817))
+  gen_netsuite_agents.py keeps ownership triggers, hard-stop rules with the
+  security notes, the safety checklist and refusal triggers in SKILL.md and
+  renders workflow, evidence hierarchy and T0 contract verbatim into a
+  generated operating-contract reference. It fails closed above 70 lines.
+* **skills:** move accounting advisor and project-skill detail into references ([`062029d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/062029d1721ae53f986b80bb1d66ea558b6fdba3))
+  agentic-delegation and model-registry-refresh keep the routing table, model
+  naming, effort digest, orchestrator ownership, delegate do-NOT list and
+  verification rules in SKILL.md; rationale, templates and step detail move
+  verbatim into references/.
+* **skills:** move finance and accounting advisor detail into references ([`af08415`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/af0841546393b77a26ba4fe7d5c0148cf987e930))
+  Each Part section moves verbatim into its own references/ file with a
+  load-when line; SKILL.md keeps purpose, a reference map and the mandatory
+  advisory note (HR-SIZE, HR-SAFE).
+* **skills:** move sap-abap-cloud-rap-review and salesforce-case-capsule detail into references ([`e86e8b4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e86e8b4b1ac06dedd0fa49099b46775f1efc2e50))
+  Pilot for burning down the HR-SIZE baseline: SKILL.md keeps purpose,
+  triggers, exclusions, safety and a reference-loading map; every original
+  line moves verbatim into references/. Manifests are regenerated at the
+  end of the burn-down.
+* **skills:** split agentic-board, cross-functional protocol and Salesforce Apex skills under 70 lines ([`e584d62`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e584d6204ed251d2600b606b8efdc438857f5eee))
+  The three agentic-board skills stay within their five-reference cap by
+  appending moved sections to existing references; relative link depth is
+  adjusted only where a moved line's link would otherwise break.
+* **skills:** split frontend and cross-functional protocol skills under 70 lines ([`2ecc66a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2ecc66a99efa751893f0811bf3ad3f814820fabe))
+  Frontend skills move the Context7 protocol and long heuristics into
+  references/ while every detector keyword stays in SKILL.md; cross-functional
+  protocols keep stop conditions and security notes in SKILL.md.
+* **skills:** split GCP, Azure, Microsoft, FinOps, PHP and Salesforce pipeline skills under 70 lines ([`1c01e09`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1c01e0998e2c7fb6ee3ae8acc6248d6d7c831f88))
+  Live guards keep their gate, refusal, confirmation and reversibility rules
+  in SKILL.md and load the full pre-flight and safety wording always before
+  any live change; routing tables, WAF question banks and workflows move
+  verbatim into references/.
+* **skills:** split SAP review/guarded and Alibaba/Huawei skills under 70 lines ([`a6ee1e9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a6ee1e90bbe2f726cb938ac0f8f0b2a05cee7fa7))
+  Live guards keep purpose, exclusions, gate and pre-flight digests, required
+  confirmation and rollback in SKILL.md; full checklist wording, execution
+  steps and routing tables move verbatim into references/.
+* **skills:** split SAP, Salesforce and generated Terraform skills under 70 lines ([`2d341fd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2d341fd89bcf32ec7a5380da34a5893ae800bc4c))
+  gen_terraform_agents.py now renders an operating-contract reference for
+  specialist skills, keeps safety rules in SKILL.md, and fails closed when
+  any SKILL.md it renders exceeds 70 lines. SAP and Salesforce detail moves
+  verbatim into references/ with load-when conditions.
+* **skills:** split small-board skills (cilium, aws, contabo, kubernetes, maestros) under 70 lines ([`e5763b1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e5763b18821c66e038a05c94dd302254c22cc53f))
+* **skills:** split the remaining nvidia, oci, qa, scaleway and Snowflake Azure skills under 70 lines ([`5d24237`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5d24237443af7b1b72a197e3a8be50921aaec3a8))
+  Also restores two selective-route links in aws-dynamodb-patterns that the
+  NoSQL scenario gate requires in SKILL.md.
+* **snowflake:** render companion skills under 70 lines from the generator ([`c90c5b7`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c90c5b74a895e84972b273ffd581bfc3c8fb62e1))
+  gen_snowflake_agents.py keeps purpose, triggers, exclusions, security
+  boundaries and escalation in specialist SKILL.md files and renders
+  operating rules, evidence model and workflow verbatim into generated
+  references. Live guards keep their own CRITICAL rules verbatim plus a
+  digest of the fixed guard rules in SKILL.md, with the full contract in an
+  always-loaded guard-contract reference. Fails closed above 70 lines and
+  on a generated/declared reference name collision.
+
+### 📚 Documentation
+
+* **evals:** correct the RED test count in the a894602b run record ([`74db14f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/74db14f4d0303fcca3a4a7e48b2993dd31b04e6e))
+* **evals:** record the regression grader run on a894602b ([`2036b8e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2036b8edf7c60a5f40db26b2bae6cf25e55a05e9))
+* **harness-rules:** name the generators that fail closed on HR-SIZE ([`32197c6`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/32197c687d67770fa76b5d8d8feddf0786bb84b2))
+  The legacy-debt note said every board generator that renders SKILL.md fails
+  closed above the limit. Only the Databricks, NetSuite, Rust, Snowflake and
+  Terraform generators do; for the others, the validate:harness-rules HR-SIZE
+  check is the guard.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.27.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.26.0...v3.27.0
+
 ## 🛡️ v3.26.0 — *Provenance · Policy · Portability*
 _Released 2026-12-09_
 
