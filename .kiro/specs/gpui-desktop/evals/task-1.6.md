@@ -173,27 +173,38 @@ need owner approval under R11.3:
   hashing the file. Both are now `Fail` after 46 s.
 
 Outside integrity, under a lease taken again, the registry or policies file now
-makes the report and `--validate-config` exit 2 (since `49bb9d2c`), and
-`catalog/asset-integrity.json` makes the report exit 3 (since `1da390e7`, so
-already on `42c3bcd3`), where `develop` exits 0. Round 7 has the table.
+makes the report and `--validate-config` exit 2 (since `49bb9d2c`), and any
+catalog file the report loads makes the report exit 3 (since `1da390e7`, so
+already on `42c3bcd3`), where `develop` exits 0. Probed: `catalog/asset-integrity.json`
+and, in round 8, `catalog/skills.json`. The manifest also lists `catalog/skills.json`,
+so the final tree waits out both of its opens and exits 3 after 93 s. A FIFO at
+`catalog/skills.json`, which hung `develop`, exits 3 at once, also since
+`1da390e7`. Round 7 has the table.
 
 These shapes hung `42c3bcd3` until it was killed at 15 s, and now exit 1: a FIFO
 with no writer, a FIFO whose writer holds it open without closing, a symlink to
 `/dev/ptmx`, and a symlink to `/dev/tty` run with a controlling terminal.
 
 From `22dac7d9` to `ba72fede` one shape still went the other way, from exit 1
-on `42c3bcd3` to exit 0 (on `49bb9d2c` the device shapes above did too): a
+on `42c3bcd3` to exit 0 (on `49bb9d2c` the device and FIFO shapes of rows 1, 2
+and 12 did too): a
 tampered listed file under such a lease reported `missing`. It was not among
 the shapes probed when `ba72fede` said that no probed shape went that way. The
 lease fix restores exit 1; with it, no probed shape goes from exit 1 on
 `42c3bcd3` to exit 0. A device row's `actual_hash` is now null, where
 `42c3bcd3` gave the hash of what it read. Report quality, which the CLI JSON
-does not show, stays `Current` for a FIFO or device row, as for any other
-`Fail` row. It was `Partial` on `49bb9d2c`, and on `42c3bcd3` for a device that
-fails on read or runs it out of memory. No test pins `Current` for such a row.
+does not show, stays `Current` for a FIFO or device row, as for a `Fail` row
+with a hash. It was `Partial` on `49bb9d2c`, and on `42c3bcd3` for a device that
+fails on read, or a device or FIFO that runs it out of memory. Since round 8 a
+test pins `Current` for a `/dev/null` row (`report_service_contracts`); without
+the reporter's regular-file check it gives `Partial`.
 A `Fail` row with no hash on a regular file, which only an open still failing
 with `WouldBlock` gives, counts as unreadable since round 7, so integrity
 quality is `Unavailable` when every listed row is unreadable, else `Partial`.
+The reporter tells these rows apart by a stat of the path after the verifier
+has run, so a path replaced in between is classed by its new type, as for a
+`Missing` row; the row and the exit code are not affected. A device whose open
+fails with `WouldBlock`, such as the macOS pty slave above, stays `Current`.
 From the lease fix to round 7 it left quality `Current`, contrary to task
 3.4's Negative; the shared lease case in round 7 pins `Unavailable`.
 
@@ -246,7 +257,9 @@ Rows 3, 5, 6 and 8, the `/dev/urandom` and `/dev/full` cases of row 7, and row
 2,048-byte file `agents/aws/aws-compliance-evidence-mapper-agent/harnesses/codex.toml`,
 not `README.md`. In round 7 every cell was run again on fresh builds of
 `42c3bcd3`, `49bb9d2c`, `ba72fede` and the final tree, and of `develop`
-(`c8c6f97d`), each in a worktree and target directory that no other tree used.
+(`c8c6f97d`), each in its own target directory. `49bb9d2c` and `ba72fede` were
+checked out in turn in one scratch worktree; the final tree was built
+incrementally in the main checkout.
 Each result matched the table; `ba72fede` and the final tree gave the last
 column, and `develop` gave the same exit and row as `42c3bcd3` in every row.
 Before round 7, row 11 had not been run on `49bb9d2c`, and rows 12 to 14 on
@@ -333,9 +346,8 @@ Corrections to the record. These earlier claims were wrong or too broad:
   the listed ones: a pty or loop device that yields exactly the listed bytes
   reported `pass` on `42c3bcd3` (row 14).
 - The message of `ba72fede` and this file said `42c3bcd3` hung only on a FIFO
-  with no writer. It also hung on a FIFO whose writer holds it open or streams
-  without end, on `/dev/ptmx`, and on `/dev/tty` with a controlling terminal
-  (rows 13 and 15).
+  with no writer. It also hung on a FIFO whose writer holds it open, on
+  `/dev/ptmx`, and on `/dev/tty` with a controlling terminal (rows 13 and 15).
 - This file said no probed shape goes from exit 1 on `42c3bcd3` to exit 0. That
   held only for the shapes probed then: a tampered file under a lease taken again
   did, until the lease fix.
@@ -362,15 +374,15 @@ The round-7 refuters (`wf_719ebe8b-8aa`) reviewed `34794744`, `e256c093` and
   `Missing` row whose path is present. Task 3.4's Negative requires
   UNAVAILABLE or PARTIAL for an unreadable input. `report_integrity`
   (`headless/reporter.rs`) now also counts a `Fail` row with no hash on a
-  regular file. A FIFO or device row stays `Current`: the verifier saw its type
-  and refused it.
+  regular file. A FIFO or device row stays `Current`: it fails by its type,
+  whether or not it opened.
 - R11.6: the lease rule ran in the TUI graph only (round 6). A shared case now
   runs it under both locks.
-- R11.3: more shapes change exit against `develop` and `42c3bcd3`, all
-  fail-closed: a file whose opens a fanotify listener denies with `EAGAIN`; a
+- R11.3: more shapes change exit, all fail-closed. Against `develop` and
+  `42c3bcd3`: a file whose opens a fanotify listener denies with `EAGAIN`; a
   FIFO whose writer streams without end, which round 6 listed as a hang (row
-  16); and, outside integrity, a registry, policies or
-  `catalog/asset-integrity.json` file under a lease taken again. They are in
+  16); and, outside integrity, a registry or policies file under a lease taken
+  again. Against `develop` only: a catalog file under such a lease. They are in
   the R11.3 list above and the table below.
 - Record: several earlier claims were wrong or too broad; see the corrections
   at the end of this section.
@@ -381,12 +393,16 @@ The shared case `integrity_report_fails_closed_on_a_file_a_lease_holds_off`
 `README.md` in a manifest and checks a first report: exit 0, one pass, quality
 `Current`. It then takes a write lease on the file from a second thread,
 through `fcntl` declared `extern "C"`, with SIGIO ignored. That thread gives
-the lease up and takes a fresh one every 10 s, so the kernel never removes it
-at the 45 s `lease-break-time`, and it fails the test if it cannot. Under a
-90 s bound, `ReportService::generate` must give exit 1, no pass, one fail, a
-null `actual_hash` and integrity quality `Unavailable`. A run takes about
-46 s. If the open's retry lands between the thread's release and retake, the
-retake fails and so does the test; that race cannot make it pass.
+the lease up and takes a fresh one every 10 s, so no break that an open starts
+reaches the 45 s default `lease-break-time`, at which the kernel downgrades or
+removes the lease and lets the open through; the thread fails the test if an
+`fcntl` call fails. The case so needs a `fs.lease-break-time` above 10 s and a
+temporary directory whose filesystem supports leases; elsewhere it fails, never
+passes. Under a 90 s bound, `ReportService::generate` must give exit 1, no
+pass, one fail, a null `actual_hash` and integrity quality `Unavailable`. A run
+takes about 46 s. An open that slips in between the thread's release and
+retake fails the case, at the retake or at the last assertion; it cannot make
+it pass.
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
@@ -395,8 +411,9 @@ retake fails and so does the test; that race cannot make it pass.
 | What "not read to its end" leaves open | Mutant survives | A mutant that reads 64 KiB of a FIFO or device before `Fail` passes the shared special-file case and the CLI pin. Only a read to the end is caught |
 | GREEN | PASS | DAC capabilities dropped. TUI: `core_contracts` 13 passed in each feature mode, the lease case in 46.2 s; `federation::integrity` and `headless::reporter` unit tests 26 passed; `integration_tests headless_reports` 15 passed. Desktop, toolchain 1.99.1, lock `ec550290`: `engine_contracts` 11 passed. `fmt --check` passes under editions 2021 and 2024, and `clippy --all-targets -D warnings` in both TUI modes and under the Desktop lock |
 
-Each RED run had its own worktree and target directory, and its log shows the
-crate compiled from that worktree.
+All RED runs used one scratch worktree and one target directory, apart from the
+main checkout, checked out in turn; each log shows the crate compiled from that
+worktree.
 
 Report quality is not in the CLI JSON, so it was also probed at the public API:
 a scratch crate calls `ReportService::generate` and was built against
@@ -413,8 +430,8 @@ the exit code, the `README.md` row and integrity quality:
 | Unreadable, beside `OTHER.md` | 0, `missing`, `Partial` | the same |
 | Absent, beside `OTHER.md` | 0, `missing`, `Current` | the same |
 
-The lease runs took 46.4 s; the holder took the lease again 97 times, with no
-failure. The shared case pins `Unavailable`; `Partial` rests on this probe.
+The lease runs took 46.4 to 46.5 s; the holder took the lease again 97 or 98
+times, with no failure. The shared case pins `Unavailable`; `Partial` rests on this probe.
 
 CLI probe of the headless report, with capabilities dropped as above. A second
 process holds the lease or runs the fanotify listener; each run is killed at
@@ -426,6 +443,7 @@ process holds the lease or runs the fanotify listener; each run is killed at
 | The untampered `README.md` under that lease | 0, `pass` | 0, `pass` | 0, `missing`, after 47 s | 1, `fail`, no hash, after 47 s |
 | The registry or policies file under that lease: the report, or `--validate-config` | 0 | 0 | 2, `could not open: Resource temporarily unavailable (os error 11)`, after 46 to 47 s | 2, the same |
 | `catalog/asset-integrity.json` under that lease | 0, `pass` | 3, `asset-integrity.json not loaded`, after 47 s | 3, the same | 3, the same |
+| `catalog/skills.json` under that lease (round 8) | 0, `pass` | 3, `could not open: Resource temporarily unavailable (os error 11)`, after 47 s | not run | 3, the same, and its integrity row fails, after 93 s |
 | `README.md`, tampered or not, with every open denied `EAGAIN` by a fanotify listener | 0, `missing` | 0, `missing` | 0, `missing`, after 47 s | 1, `fail`, no hash, after 47 s |
 
 Where no time is given, the run took under 2 s. The fanotify listener is a
@@ -436,11 +454,28 @@ the file or have `CAP_LEASE`.
 Every cell of the three CLI probe tables in this file (special files, the
 round-6 lease table and this one) was run again in round 7 on fresh builds of
 `develop` (`c8c6f97d`), `42c3bcd3`, `49bb9d2c`, `ba72fede` and the final tree,
-each built in a worktree and a target directory that no other tree used. Each
-result matched the tables. `develop` gave the same exit and row as `42c3bcd3`
-in every cell but the leased `catalog/asset-integrity.json`. The registry and
+each in its own target directory, as for the special-files table. Each result
+matched the tables. `develop` gave the same exit and row as `42c3bcd3` in every
+cell but the leased catalog files. The `catalog/skills.json` row was run in
+round 8, on the same builds of `develop`, `42c3bcd3` and the final tree. The registry and
 policies probes of the special-files round, before the first table, were not
 run again.
+
+Outside these tables, a FIFO at a catalog file was also probed on `develop`.
+It differs, again because of `1da390e7`: a FIFO at `catalog/skills.json` hung
+`develop` until it was killed at 15 s, and exits 3 at once on `42c3bcd3` and on
+the final tree. A FIFO at `catalog/agents.json` fails workspace detection at
+once, exit 2, on all three. No other shape outside the tables was probed on
+`develop`.
+
+Round 8, a refuter round on `24bc78e7`, `1f1584b3` and `d0d83fac`, found no
+change to an exit code or a row. It found the stat window above, which affects
+quality only, and it corrected comments and the record and added the
+`/dev/null` quality pin above. RED: with the reporter's regular-file check
+removed, the pin fails with `Partial`. GREEN, with capabilities dropped:
+`report_service_contracts` and the TUI lease case (46.2 s) pass; Desktop
+`engine_contracts` 11 passed; `fmt --check` and `clippy -D warnings` in both
+TUI modes and under the Desktop lock pass.
 
 Corrections to the record:
 
@@ -469,16 +504,27 @@ Corrections to the record:
   That held only against builds from `49bb9d2c` on: `develop` and `42c3bcd3`
   exit 0 there. The message also said a shared case would need "a libc
   dev-dependency"; a raw `extern "C"` declaration needs none.
-- This file, `tasks.md` and evals/task-3.4.md recorded, unchanged, that a
+- This file and evals/task-3.4.md recorded, unchanged, that a
   leased row leaves quality `Current`. That contradicted task 3.4's Negative,
   and this round fixes it.
-- `42c3bcd3`, the baseline of every table here, is not the merge base. It is a
+- `42c3bcd3`, the baseline of the special-file and round-6 lease tables, is not
+  the merge base. It is a
   commit of this PR, 65 commits after `develop` (`c8c6f97d`).
   `federation/integrity.rs` and `policy/parser.rs` are the same on both;
   `federation/registry.rs`, `headless/reporter.rs` and `catalog/loader.rs`
-  differ. Round 7 adds `develop` to the probes. A leased catalog file is the
-  one probed shape where the two differ: `1da390e7`, earlier in this PR, made
-  the catalog reader's open non-blocking.
+  differ. Round 7 adds `develop` to the probes. Catalog files are where the two
+  differ (a leased one, and a FIFO at `catalog/skills.json`): `1da390e7`,
+  earlier in this PR, made the catalog reader's open non-blocking and checked
+  its type.
+- Round 7 said each of its builds had a worktree and target directory that no
+  other tree used, and that each RED run had its own. Each build had its own
+  target directory, but `49bb9d2c`, `ba72fede` and the RED runs shared one
+  scratch worktree, checked out in turn, and the final tree was built
+  incrementally in the main checkout. Each log names the tree it compiled, so
+  the results stand.
+- This file, `tasks.md` and evals/task-3.2.md named only
+  `catalog/asset-integrity.json` as a leased catalog file that exits 3. Any
+  catalog file the report loads does (round 8 probed `catalog/skills.json`).
 
 This is shared-engine evidence on Linux x86_64 only; the full task stays
 unchecked.

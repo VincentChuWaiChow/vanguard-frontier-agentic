@@ -95,9 +95,12 @@ fixed:
   (read from the code, not reproduced).
 - The lease retry (`EWOULDBLOCK`) blocks about 46 s per leased file (its
   sleeps stop once they reach 46 s; 46.13 s in all). For the headless CLI, a
-  `catalog/asset-integrity.json` under a lease that another process keeps
-  taking again exits 3 after about 47 s since `1da390e7`, where `develop`
-  exits 0 within a few seconds; see the R11.3 list in evals/task-1.6.md.
+  catalog file the report loads (probed: `catalog/asset-integrity.json` and
+  `catalog/skills.json`) under a lease that another process keeps taking again
+  exits 3 after about 47 s since `1da390e7`, where `develop` exits 0 within a
+  few seconds. A catalog file the integrity manifest also lists, such as
+  `catalog/skills.json`, takes about 93 s, since both opens wait. See the
+  R11.3 list in evals/task-1.6.md.
 - `select` commits the source switch before the watcher swap, so a failure in
   between leaves the new source selected but unwatched (selecting it again
   re-arms the watch).
