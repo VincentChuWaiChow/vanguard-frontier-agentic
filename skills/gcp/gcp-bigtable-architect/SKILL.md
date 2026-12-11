@@ -23,9 +23,8 @@ routing matches the consistency the application actually needs.
 - Hotspot, Key Visualizer or uneven-node-load investigation
 - Single-row transactions, increments and conditional writes
 - Replication, app profiles, failover and consistency choices
-- Garbage collection, retention and expired-data visibility
 - SSD vs HDD, autoscaling bounds, table-level IAM, backup and restore
-- Application code using the official Bigtable or HBase client libraries
+- More triggers are listed under Additional triggers in the design guide below.
 
 Out of scope: Firestore (use `gcp-firebase-developer`), Spanner (use
 `gcp-spanner-architect`), BigQuery and self-managed HBase. Never transfer

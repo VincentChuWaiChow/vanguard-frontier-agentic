@@ -91,3 +91,57 @@ Before executing any entitlement, quota, or subscription change, all of the foll
 
 If any item is unchecked, refuse step 14 execution until it is resolved.
 If the change is an entitlement increase and FinOps approval is missing, refuse step 14 execution regardless of other approvals.
+
+Load when: touching any live system or reviewing allowed and forbidden operations.
+
+## Live-environment rules
+
+**Allowed** (step 8 only — read-only current state):
+- BTP Entitlements API: GET entitlements for global account and subaccount (read-only)
+- BTP cockpit: view current entitlement assignments, quota allocations, and active subscriptions (read-only)
+- BTP Usage API: GET current metered consumption for context
+
+**Allowed** (step 9 only — diff and cost-impact):
+- BTP Entitlements API: GET entitlement catalog for pricing metadata (read-only)
+- BTP cockpit: entitlement comparison view (read-only)
+
+**Allowed** (step 14 only — after all prior steps confirmed):
+- BTP Entitlements API: PUT/PATCH to assign or adjust entitlements for approved services and quota amounts
+- BTP cockpit: entitlement assignment and quota editing for approved services only
+- BTP Subscription API: POST to enable or DELETE to remove approved service subscriptions
+
+**Forbidden** (all other contexts):
+- Any entitlement assignment, quota change, or subscription modification before step 13 dual approval gate is cleared
+- Any change to services not on the approved list from step 7
+- Any entitlement increase without FinOps approval, regardless of other approvals
+- Any global account configuration changes (trust configuration, directory structure, subaccount creation) — this skill covers entitlement and subscription management only
+- Any access with global account administrator credentials for step 14 if a scoped entitlement manager role is available
+
+**Least-privilege credential rules**:
+- BTP Entitlements API: use a service account with the `Entitlements Administrator` role collection scoped to the specific global account; not Global Account Administrator
+- BTP cockpit: use a user with the `Global Account Viewer` role for steps 8–13 (read-only) and `Entitlements Administrator` role for step 14 only
+- BTP Subscription API: use a service account with `Subaccount Service Administrator` scoped to the specific subaccount; not Global Account Administrator
+
+**Approval gate (step 13)**:
+Before step 14 execution, confirm:
+1. All steps 1–12 are documented and evidence is on record.
+2. The platform owner from step 5 has provided explicit written approval in this session.
+3. The FinOps approver from step 5 has provided explicit written approval in this session.
+4. Both approvers are different from the requester.
+5. The cost-impact assessment from step 9 is on record.
+6. The approval explicitly names the services, service plans, and quota amounts to be changed.
+
+**Rollback**:
+- The rollback plan from step 11 must be documented before step 14 begins.
+- If post-change verification (step 15) reveals application disruption or unexpected billing events, stop immediately and execute the rollback plan before escalating to the platform owner and FinOps.
+- Do not attempt self-recovery changes without a new 17-step sequence.
+
+**Post-change (step 15)**:
+- Retrieve entitlement snapshot for the target subaccount and confirm assigned services match the approved change list.
+- Confirm dependent applications are running and have not lost access to required services.
+- For metered billing services, confirm that consumption tracking is active and reporting to the expected cost center.
+- Document the verification result as `live evidence`.
+
+**Audit (step 16)**:
+- Produce a complete record of all 17 steps, evidence gathered, commands executed, timestamps, dual approval statements, cost-impact assessment, and post-change verification results.
+- Retain audit record for the session and deliver to the platform owner, FinOps approver, and cost center owner.

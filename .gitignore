@@ -14,6 +14,7 @@ logs
 !.claude/skills/model-registry-refresh/
 !.claude/skills/pr-babysit/
 !.claude/skills/definition-of-done/
+!.claude/skills/eval-harness/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

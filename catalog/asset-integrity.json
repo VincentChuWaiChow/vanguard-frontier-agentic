@@ -37489,7 +37489,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "13020c6588b1cb98aca99d52bc10b218a922a0c33975035967fc70d0e6783845",
+      "aggregate_sha256": "aa37bb8ceb5da59cb0334e979f698a74839908bc59418a6f000ce3f84a9b59f9",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37548,8 +37548,8 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "99e1ab104e9416833899d3492e1742b217366f653b0d1b409a19b5c9898898e7",
-          "bytes": 1251212
+          "sha256": "7da62d7fe5c316620df14b2a6f755d81cd7410e13e83eb2fe8cc0e337ef0f47d",
+          "bytes": 1436934
         },
         {
           "path": "catalog/skills.json",
@@ -37565,7 +37565,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "0289dc46914418d5c6599256022e801e06f651bffb9ea4e92d02d02765bfa41d",
+      "aggregate_sha256": "7053060f7357c73526df336fe4cf0442ac5ec15e8cf9438e2d73e6151297c9db",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37714,8 +37714,8 @@
         },
         {
           "path": "scripts/gen_databricks_agents.py",
-          "sha256": "84cca77bcb2627631ffab96909a04eda6c5bcfae08efe1c2acb25d12cbbab3f2",
-          "bytes": 30130
+          "sha256": "ff8482378b4b0fd20de54a490159d23e9b18fccc5258936605f79db930c682eb",
+          "bytes": 35502
         },
         {
           "path": "scripts/gen_kotlin_agents.py",
@@ -37729,8 +37729,8 @@
         },
         {
           "path": "scripts/gen_netsuite_agents.py",
-          "sha256": "3da5e6f6de46c58687994a80dc3176071fb77fef828e0a974ddb77f4ce6c5fe9",
-          "bytes": 24295
+          "sha256": "4e476bc2d3d0f6c09e01682e9c83bcc6d485c225fb51d0f0352b9926b0291c26",
+          "bytes": 27054
         },
         {
           "path": "scripts/gen_oci_live_guards.py",
@@ -37769,13 +37769,13 @@
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
-          "sha256": "70a5d5daf12e46799fd2366d798dee2218e225e28545922b0c38b80935bdd428",
-          "bytes": 46223
+          "sha256": "3cbc78273275eb34a1123a81369e04274e1f980e781b018c22f108abcbf5e015",
+          "bytes": 58729
         },
         {
           "path": "scripts/gen_terraform_agents.py",
-          "sha256": "e473668afbb921797e7dfdd4a8f85af1f10a4beb8ec0020eb57772abc57709a7",
-          "bytes": 27955
+          "sha256": "c4a405e149427bb9da46b6b8c27436ad21c3b18b3a15deb240cd659c0f548d0d",
+          "bytes": 30719
         },
         {
           "path": "scripts/gen_typescript_agents.py",
@@ -38947,7 +38947,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "d15ba6901dafa645bc3c5aad00e2e7e3f1c848e1bf017bf6202f0649081fd8e3",
+      "aggregate_sha256": "33fb006917c273251c87cba9204e28e38a18d4a46a6bffa485b948dd697f53cb",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39975,6 +39975,11 @@
           "bytes": 31390
         },
         {
+          "path": "tests/eval-harness-capsule.test.mjs",
+          "sha256": "6654a0b7183d9b5545179e47b4f0df23d2277992a25d98a228cbdd0675a70f5a",
+          "bytes": 3997
+        },
+        {
           "path": "tests/eval-qa-cluster.mjs",
           "sha256": "4d079ff0f707be64b46ec411f4fbbc941e7e5a1d09f654e47e5b6ef168cb7abc",
           "bytes": 4051
@@ -39986,7 +39991,7 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "57bf929d327810eb36e3918fda9772bf4bf9e1815fde8886f98f614903fe3cde",
+          "sha256": "bef4932c8bc40ca95e676b9853b7e91727048b834d4bfb3c3ea243949002797c",
           "bytes": 3698
         },
         {
@@ -45296,8 +45301,8 @@
         },
         {
           "path": "tests/fixtures/harness-rules-baseline.json",
-          "sha256": "8eb6382a66575e35b4aadccd4b9f74204e02898d0dfe5e8c543ce182f274803c",
-          "bytes": 36918
+          "sha256": "b047f60bf28e1d65c39d780ed9cae97ac3496fc2afb97a10d372d82a65280a02",
+          "bytes": 15357
         },
         {
           "path": "tests/fixtures/hetzner-maestro-routing/expected/001-happy-capacity-planner.json",
@@ -53915,6 +53920,11 @@
           "bytes": 7343
         },
         {
+          "path": "tests/validate-eval-tooling.py",
+          "sha256": "00c297e8a761be10aa587f329f0a3297b6da76c53c42a182c9902c5ad407b800",
+          "bytes": 7357
+        },
+        {
           "path": "tests/validate-finops-price-fixtures.py",
           "sha256": "33648f912d557d23addc655b5ad8ad0d060ca75ffddd07c3841b0e86fba3eb43",
           "bytes": 7577
@@ -54090,8 +54100,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "280750132c6e65c9df86d295f399b49449d660b62f556acbee7823e734e7a1ea",
-      "bytes": 10310
+      "sha256": "63ebf2d29d4f7db65ff9cd8fdb4722cab62ef4da128416c0ab7a3bc4877fc3e1",
+      "bytes": 10465
     },
     {
       "path": ".releaserc.js",
@@ -54099,5 +54109,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "1767a902a0bb06cd5ee959029a8cbf7fba35ff7c6394d1fa951e3c9d244e4f11"
+  "aggregate_sha256": "8538cb8fb9795afa7c41d73fb4e2678302bcf3921a2e60e7234af54081a7a279"
 }

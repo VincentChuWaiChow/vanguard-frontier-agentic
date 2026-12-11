@@ -58,10 +58,6 @@ If any item is unknown, record it as UNVERIFIED and stay at T0/T1 reads. Do not 
 6. On failure, follow `references/failure-and-recovery.md`; read back before any retry of a write.
 7. Hand every proposed write (T3/T4) to `atlassian-live-write-guard-agent` with verified out-of-band human authorization. Never execute it here.
 
-## Output format
-
-Use labels VERIFIED, SUPPORTED INFERENCE, PROPOSED, UNVERIFIED, CONTRADICTED, UNAVAILABLE. Return `verdict` (approved | blocked | needs-review), `evidence_level` (verified | partial | assumed), `blockers`, `safe_next_actions`, `open_questions`, plus the session contract and a per-tool tier table.
-
 ## References
 
 Load these only when needed:
@@ -70,3 +66,4 @@ Load these only when needed:
 - [Auth, tenant, and trust boundaries](references/auth-tenant-and-trust-boundaries.md) - auth methods, acting-as-user, tenant binding, prompt-injection handling.
 - [Failure and recovery](references/failure-and-recovery.md) - rate limits, unknown outcomes, partial execution, resume.
 - [Evidence ledger](references/evidence-ledger.md) - source-backed platform claims cited as `[ATL-Exx]`.
+- [Output format](references/output-format.md) - labels and return fields. Load when composing the final answer.

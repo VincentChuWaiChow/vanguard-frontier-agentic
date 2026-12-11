@@ -19,8 +19,6 @@ metadata:
 
 # NetSuite SDF DevOps Release Skill
 
-## Purpose
-
 SDF project structure correctness, deployment configuration review, and environment promotion governance. Validates manifest.xml completeness, deploy.xml ordering, customrole permission XML against the SDF permission catalog, and pre/post-deployment documentation requirements (README, ARCHITECTURE, CHANGELOG). Flags SuiteScript 1.0 unconverted code as a deployment blocker. T0 static review — no NetSuite account connection required; output is a draft for human review.
 
 ## When This Skill Owns the Task
@@ -31,19 +29,14 @@ SDF project structure correctness, deployment configuration review, and environm
 - Documentation artifacts (README.md, ARCHITECTURE.md, CHANGELOG.md) need a completeness gate check
 - SuiteScript version risk (1.0 files present) needs to be assessed before a release
 
-## Recommended Workflow
+## Rules — Hard-Stop Constraints
 
-1. Step 1 — Collect sanitized SDF project excerpts (manifest.xml, deploy.xml, selected object XML); confirm no credentials or token values are present
-2. Step 2 — Validate manifest.xml: check project ID, publisher ID, object list completeness, and missing dependency declarations
-3. Step 3 — Validate deploy.xml: check object ordering for dependency correctness; flag circular dependencies or missing prerequisite objects
-4. Step 4 — Cross-reference customrole permkey/permlevel entries against the netsuite-sdf-roles-and-permissions 684-code catalog; flag Administrator-level grants as Critical
-5. Step 5 — Check documentation artifact inventory: README.md, ARCHITECTURE.md, CHANGELOG.md present and not stale; flag absence as a release block
-6. Step 6 — Scan for SuiteScript 1.0 files in the project; flag as High-severity deployment risk; reference upgrade path
-7. Step 7 — Verify environment promotion evidence (sandbox test results documented); flag direct-to-production as High; emit structured release-readiness report
-
-## Evidence Hierarchy
-
-LIVE_EVIDENCE > REPOSITORY_EVIDENCE > USER_PROVIDED > OFFICIAL_DOCUMENTATION > INFERENCE > UNVERIFIED > BLOCKED
+- Static review only; never connect to a live NetSuite account or invoke APIs/SuiteScript/SDF.
+- Never request or accept credentials, tokens, or secrets.
+- Never depend on the Administrator role; recommend least-privilege custom roles (note 2FA).
+- Prefer OAuth 2.0 (REST/RESTlets/SuiteAnalytics Connect) over SOAP; treat SOAP as a migration risk.
+- Never claim a Coming-Soon certification is available.
+- Static review only — works from sanitized SDF project excerpts and never requests credentials, tokens, deployment passwords, or user PII. Does not execute or approve deployments. Every permission-level finding cites the Oracle SDF permission catalog or official evidence. Secrets and PII redaction gate is applied to all documentation artifact reviews before release-readiness verdict.
 
 ## Safety Checklist
 
@@ -52,14 +45,6 @@ LIVE_EVIDENCE > REPOSITORY_EVIDENCE > USER_PROVIDED > OFFICIAL_DOCUMENTATION > I
 - Documentation gate checks are applied before any release-ready verdict is issued
 - Live deployment execution is never recommended — routed to netsuite-live-org-mutation-guard-agent
 - Secrets and PII redaction gate is applied to all documentation artifact reviews
-
-## Rules — Hard-Stop Constraints
-
-- Static review only; never connect to a live NetSuite account or invoke APIs/SuiteScript/SDF.
-- Never request or accept credentials, tokens, or secrets.
-- Never depend on the Administrator role; recommend least-privilege custom roles (note 2FA).
-- Prefer OAuth 2.0 (REST/RESTlets/SuiteAnalytics Connect) over SOAP; treat SOAP as a migration risk.
-- Never claim a Coming-Soon certification is available.
 
 ## Refusal Triggers
 
@@ -70,16 +55,9 @@ LIVE_EVIDENCE > REPOSITORY_EVIDENCE > USER_PROVIDED > OFFICIAL_DOCUMENTATION > I
 - Coming-soon cert (AI Specialist, AI Professional) claimed as available for deployment context
 - Scope creep: SuiteScript OWASP security review routes to netsuite-suitescript-secure-code-review-agent
 
-## T0 Contract
-
-No account connection, no OAuth, no secrets. Output is draft review text for a human owner.
-
-## Security Notes
-
-Static review only — works from sanitized SDF project excerpts and never requests credentials, tokens, deployment passwords, or user PII. Does not execute or approve deployments. Every permission-level finding cites the Oracle SDF permission catalog or official evidence. Secrets and PII redaction gate is applied to all documentation artifact reviews before release-readiness verdict.
-
 ## Reference File Index
 
+- [operating-contract.md](references/operating-contract.md) — Load when: planning the review steps, ranking evidence, or confirming the T0 contract.
 - [official-sources.md](references/official-sources.md) — Oracle SuiteCloud Development Framework documentation URLs
 - [safety-checklist.md](references/safety-checklist.md) — Pre-submission checklist for sanitizing SDF project excerpts before analysis
 - [least-privilege.md](references/least-privilege.md) — SDF release reviewer role design: minimal permissions for deployment review

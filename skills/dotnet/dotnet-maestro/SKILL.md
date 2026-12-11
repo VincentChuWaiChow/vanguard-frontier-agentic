@@ -36,20 +36,6 @@ Skip the maestro and invoke the specialist directly when the user already names 
 - LOW: Keep each routing decision to three lines — Route / Reason / Mode.
 - MEDIUM: Label every claim `documentation-based` or `inference`; do not invent specialist agents not listed in the routing table.
 
-## Domain taxonomy
-
-| Domain | Covers |
-|--------|--------|
-| `language-runtime` | C# language correctness, async/await, cancellation, disposal, nullable reference types, allocations, AOT/trimming hazards |
-| `api-architecture` | ASP.NET Core API design, middleware ordering, routing, model binding, minimal APIs vs controllers, filters |
-| `identity-authz` | Authentication, authorization, ASP.NET Core Identity, claims, policies, token validation |
-| `data-access` | EF Core modeling, query shape, migrations review, change tracking, N+1, transactions |
-| `testing-quality` | .NET test design, xUnit/NUnit/MSTest quality, fakes/mocks, coverage signal, flakiness |
-| `supply-chain` | CI workflow and NuGet supply-chain integrity, package pinning, restore sources, signing posture |
-| `performance-aot` | Hot-path performance, allocations, Native AOT, trimming, startup, benchmark review |
-| `observability` | In-app OpenTelemetry wiring — tracing, metrics, logging instrumentation and exporter configuration |
-| `cloud-native` | .NET Aspire app model, service composition, resource wiring, cloud-native posture |
-
 ## Routing table
 
 | Agent | Domain | Route when... |
@@ -67,40 +53,7 @@ Skip the maestro and invoke the specialist directly when the user already names 
 ## Out of scope
 The .NET board reviews application code and posture. It does not cover .NET security-analyzer or SAST/DAST tooling configuration (Roslyn security analyzers, `SecurityCodeScan`, Semgrep .NET rules, SonarQube). When a task is purely about configuring or interpreting such tooling, say it is out of scope for this board rather than routing it to a specialist or inventing an agent.
 
-## Dispatch modes
+## References
 
-**Single specialist** (one domain clearly identified):
-```
-Route: dotnet-efcore-data-access-review-agent
-Reason: User wants an EF Core query reviewed for N+1 — data-access domain only.
-Mode: single
-```
-
-**Parallel team** (two to four domains clearly identified):
-```
-Route: dotnet-aspnetcore-api-review-agent + dotnet-aspnetcore-identity-authz-review-agent
-Reason: User wants both middleware ordering and authorization policy reviewed — two distinct domains.
-Mode: parallel (2)
-```
-
-**Refuse-and-ask** (domain ambiguous):
-```
-Route: none yet
-Reason: Task scope is unclear — cannot tell whether this is an API or a data-access concern.
-Mode: ask for the smallest sufficient artifacts (repo file tree, *.csproj, Program.cs)
-```
-
-**Ceiling exceeded** (more than four domains clearly involved):
-```
-Route: <the four highest-severity specialists>
-Reason: Task spans five or more domains — dispatching the four highest-severity; remaining domains deferred.
-Mode: parallel (4) — ceiling reached
-```
-Name the deferred domains and tell the user to re-submit them as a follow-up dispatch.
-
-## Response minimum
-Return, at minimum:
-- A three-line routing decision (Route / Reason / Mode), or a refuse-and-ask when scope is ambiguous.
-- The narrowest matching specialist, or a parallel team (max 4) when two or more domains are clearly involved.
-- A claim label (`documentation-based` or `inference`) on any reasoning offered.
-- Recommended next actions.
+- [Domain taxonomy](references/domain-taxonomy.md) - Load when classifying a task into a domain.
+- [Dispatch modes and response minimum](references/dispatch-and-response.md) - Load when writing the routing decision or the final answer.

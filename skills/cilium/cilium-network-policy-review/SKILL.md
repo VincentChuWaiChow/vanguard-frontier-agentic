@@ -25,12 +25,7 @@ Report two verdicts separately, each `approved`, `blocked` or `needs-review` wit
 - **Authorization verdict** - who may connect: `NetworkPolicy`, `CiliumNetworkPolicy`, `CiliumClusterwideNetworkPolicy`, egress authorization, and egress gateway policy and design.
 - **Confidentiality verdict** - whether WireGuard or IPsec actually covers the claimed traffic, per traffic class.
 
-Critical findings, always stated as such:
-
-- Removal of a default-deny `NetworkPolicy`: pods become reachable unless another policy isolates them.
-- Egress `toCIDRSet` of `0.0.0.0/0` without an `except` covering the cloud metadata address and sensitive internal CIDRs: an exfiltration path.
-- Any change to `policy-default-local-cluster` in a ClusterMesh: every policy's cross-cluster scope flips at once.
-- L7 fields (HTTP, DNS) in namespaces where the proxy is not enabled or confirmed.
+Critical findings are always stated as such (default-deny removal, open egress CIDR, `policy-default-local-cluster` change, L7 without proxy); see [review-details.md](references/review-details.md).
 
 Boundaries: the agent reviews and recommends; it never executes. Live policy changes go to `kubernetes-live-network-policy-guard-agent`. `CiliumEgressGatewayPolicy` design (SNAT, gateway selection, incompatibilities, failure behavior) is reviewed here with the egress-gateway reference, under the authorization verdict. Drop diagnosis, including egress gateway runtime symptoms, goes to `cilium-dataplane-diagnostics-agent`; upgrades to `cilium-lifecycle-readiness-agent`; Helm and cilium-config changes have no guard, so hand them to the human change process.
 
@@ -41,22 +36,11 @@ Boundaries: the agent reviews and recommends; it never executes. Live policy cha
 
 ## Required inputs
 
-- Sanitized policy YAML for the affected scope, and the Cilium version and routing mode.
-- For rollout: Hubble flows for the namespace with window and sampling, and dependency owners.
-- For encryption: the claim, the traffic classes, encryption mode, and agent status or capture output.
 - Static review only: review supplied, sanitized YAML and command output. Commands in the references are evidence the user or an authorized operator may collect against a confirmed cluster and context; the agent never collects it.
 
 ## Workflow
 
-1. Load the companion skill first, fix scope, version and evidence classes; if the cluster identity is unconfirmed, stay static.
-2. Answer the five policy-semantics questions first: enforcement mode, per-direction default-deny (including `enableDefaultDeny`), the allow union, any `ingressDeny`/`egressDeny` (deny wins over every allow), and audit mode. No allowed or denied conclusion stands without them. A `CiliumClusterwideNetworkPolicy` with a `nodeSelector` is a host policy and is answered separately.
-3. Establish default-deny posture per namespace and direction; flag any removal or unselected workload.
-4. Audit egress: CIDR scope and `except`, empty selectors, FQDN wildcards, and the `**` DNS change; review any `CiliumEgressGatewayPolicy` design with the egress-gateway reference.
-5. Audit L7 rules against proxy availability and the 1.20 Kafka and `l7proto` removal.
-6. Audit ClusterMesh selectors and the `policy-default-local-cluster` flip.
-7. For rollout, build the flow inventory, add non-flow dependencies, predict breakage, order by blast radius.
-8. For encryption claims, test each named traffic class against documented gaps; config alone is intent.
-9. Set the authorization verdict and the confidentiality verdict separately, each with its evidence level; state the rollback as re-applying the prior policy set through the live guard.
+Full ordered steps (9) are in [review-details.md](references/review-details.md). Digest: load the companion skill, answer the policy-semantics questions, audit default-deny, egress, L7 and ClusterMesh, then set the authorization and confidentiality verdicts separately.
 
 ## Reference loading
 
@@ -72,10 +56,7 @@ Load companion skill `cilium-evidence-boundary` first, then only what the questi
 | [egress-gateway.md](references/egress-gateway.md) | A `CiliumEgressGatewayPolicy`, a fixed egress source IP, or a gateway failover claim |
 | [default-deny-rollout.md](references/default-deny-rollout.md) | Moving a namespace to default-deny or reviewing version-sensitive policy changes |
 | [evidence-ledger.md](references/evidence-ledger.md) | Checking the source of a `CIL-NP` citation |
-
-## When the live policy guard loads this skill
-
-`kubernetes-live-network-policy-guard-agent` uses this skill as its pre-write review checklist. The guard's own contract governs execution; the static-review rule above binds the review agent, not the guard. For a `CiliumEgressGatewayPolicy` write, the guard must also apply this skill's [egress-gateway.md](references/egress-gateway.md) reference (gateway selection, documented incompatibilities, connections broken by a gateway change); no other skill is needed for it.
+| [review-details.md](references/review-details.md) | Critical findings, required inputs, full workflow steps, live-guard handoff or the deliverable |
 
 ## Failure handling
 
@@ -86,7 +67,3 @@ Load companion skill `cilium-evidence-boundary` first, then only what the questi
 - Version-sensitive behavior (1.19 and 1.20 notes) with unknown version: state the unknown, do not guess.
 - Unavailable or unconfirmed live tools: static review only.
 - Never print peer Secrets, keys or tokens; treat sysdump and bugtool archives as sensitive.
-
-## Deliverable
-
-Return: scope and evidence level; default-deny posture; egress authorization and egress gateway design; L7 enforceability; ClusterMesh semantics; encryption coverage per traffic class; rollout risks and ordering; the authorization verdict and the confidentiality verdict, reported separately (each `approved`, `blocked` or `needs-review`); rollback via the live guard; assumptions, unknowns and handoffs.

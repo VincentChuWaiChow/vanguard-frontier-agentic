@@ -33,3 +33,39 @@ Return this structure:
 ```
 
 Each section must include an evidence level label. Do not proceed past any step without the operator's explicit written confirmation.
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
+
+## Execution Steps
+
+1. Capture pre-change billing state: budget list, Savings Plan inventory, RI inventory.
+2. Confirm active operator has BSS administrator permissions.
+3. Present the planned action, financial impact estimate, and current inventory to the operator for explicit approval.
+4. Execute the mutation via the Alibaba Cloud BSS Console or API.
+5. Confirm the action is reflected in BSS and document the confirmation ID.
+
+## Post-Change Verification
+
+1. Confirm budget changes are reflected in BSS Console.
+2. Confirm Savings Plan or RI purchases appear in the commitment inventory.
+3. Verify no services were inadvertently suspended.
+4. Check billing alerts are active and notification targets are correct.
+
+## Response Shape
+
+1. BSS account and operator identity confirmed
+2. Current budget inventory and spend vs. threshold ratio
+3. Commitment inventory (Savings Plans, RIs) and utilization rates
+4. Blast radius assessment for budget threshold changes
+5. Financial authority approval status
+6. Execution confirmation
+7. Post-action verification results
+
+## Key Risk Facts
+
+- **Savings Plans** are non-refundable committed spend contracts (hourly commitment × term). A compute-based Savings Plan requires an hourly CNY/USD commitment for 1 or 3 years — there is no cancellation.
+- **Reserved Instances** lock capacity for 1 or 3 years. Partial/all-upfront payment options exist. RI purchases cannot be refunded.
+- **Budget threshold reduction below current spend** triggers immediate service suspension in Alibaba Cloud BSS. Services are suspended within minutes of the billing threshold being breached. Restoration requires manual re-enabling of suspended services and can cause data loss in stateful workloads.
+- **All three actions** require the 6-step live-guard gate: (1) identity confirm, (2) current inventory capture, (3) blast radius assessment, (4) financial authority confirm, (5) explicit written approval, (6) post-action verification.

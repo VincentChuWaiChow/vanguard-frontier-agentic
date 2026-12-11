@@ -23,13 +23,6 @@ Use this skill when the user asks to:
 - review a RISE with SAP contract or cloud service agreement for SLA gaps, vendor risk, or responsibility ambiguity,
 - assess the contractual responsibility split between SAP, the customer, and the implementation partner across infrastructure, application, and data layers,
 - evaluate SLA tier definitions, availability commitments, and credit mechanisms for adequacy against business continuity requirements,
-- review disaster recovery and business continuity commitments in a RISE with SAP or SAP cloud service agreement,
-- assess data residency clauses and cross-border data transfer obligations in an SAP cloud contract,
-- review exit and data portability provisions in a RISE with SAP agreement to understand vendor lock-in risk,
-- evaluate the shared security responsibility model between SAP and the customer for a RISE with SAP or SAP BTP engagement,
-- assess audit rights and third-party certification commitments (ISO 27001, SOC 2, etc.) in an SAP cloud service agreement,
-- prepare for contract renegotiation, renewal, or escalation with SAP,
-- support a compliance or legal review of SAP cloud obligations.
 
 ## When not to use
 
@@ -43,25 +36,10 @@ Use this skill when the user asks to:
 
 This skill operates on user-provided contract excerpts, term summaries, SAP Trust Center publications, SAP cloud service descriptions, or written descriptions of contractual obligations. It does not connect to any SAP system, SAP contract management portal, SAP for Me, or any live environment. All live inspection is out of scope.
 
-## Lean operating rules
+## Operating rules digest
 
 - Classify responsibility before assessing risk. Every SLA or security finding must be classified by responsibility layer (SAP-managed / customer-managed / partner-managed / shared) before a risk level is assigned.
 - Use SAP's published shared responsibility model as the baseline. SAP publishes responsibility matrices for RISE with SAP and SAP BTP that define what SAP manages and what the customer manages at infrastructure, platform, application, and data layers. Deviations from this baseline in the user's contract are risk findings.
-- SLA credit mechanisms must be evaluated against recovery time objectives. An SLA credit that compensates financially but does not include service restoration guarantees does not address business continuity risk.
-- Data residency obligations must map to actual processing locations. A contractual data residency clause is only as strong as the accompanying technical controls and audit evidence. Flag clauses where residency is stated but audit rights to verify it are absent.
-- Exit and portability provisions must specify format, timeline, and cost. A portability clause that does not specify the data export format, the export timeline, and whether export is at SAP's cost or the customer's cost is not an effective exit provision.
-- Audit rights must be specific. A generic audit rights clause without specifying the audit mechanism (customer right to audit, third-party certification, or SAP-provided audit report) does not provide meaningful assurance.
-- Do not conflate RISE with SAP scope with SAP S/4HANA Public Cloud scope. RISE with SAP is a commercial bundling model; the underlying technical scope depends on whether the customer is on S/4HANA Private Cloud Edition or S/4HANA Cloud Public Edition. The responsibility split differs significantly between these two.
-- Evidence from user-provided contract text or SAP Trust Center publications takes precedence over inference.
-- Load only the reference needed for the contract domain under review.
-
-## Evidence rules
-
-Label all claims with one of:
-
-- `documentation-based` — grounded in SAP Trust Center publications, SAP cloud service descriptions, SAP shared responsibility documentation, or official SAP contractual framework documentation
-- `user-provided evidence` — contract excerpts, term summaries, SLA schedules, or written descriptions of contractual obligations provided by the user
-- `inference` — derived reasoning not directly confirmed by official SAP publications or user-provided contract text
 
 ## Live-environment rules
 
@@ -74,15 +52,15 @@ Load only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — responsibility layer taxonomy, risk severity classification, SLA and vendor risk assessment criteria, output format.
 - [Safety checklist](references/safety-checklist.md) — non-negotiables, common contract review mistakes, when to push back.
 - [Official sources](references/official-sources.md) — SAP Trust Center, RISE with SAP shared responsibility documentation, SAP cloud service descriptions, data processing agreements.
+- [Operating rules](references/operating-rules.md) — Load when classifying findings and assigning severity.
+- [Evidence rules](references/evidence-rules.md) — Load when labelling any claim.
+- [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.
 
-## Response minimum
+## Response minimum (digest)
 
 Return, at minimum:
 
 - **Problem classification**: contract domain(s) affected (responsibility split / SLA and credits / availability and DR / data residency / exit and portability / security responsibilities / audit rights) and specific finding(s).
-- **Evidence used**: documentation-based / user-provided evidence / inference.
-- **Risk level**: critical (contractual gap creating unmanaged compliance, regulatory, or business continuity exposure) / high (ambiguous responsibility boundary or weak SLA credit mechanism with material business impact) / medium (missing provision that is negotiable but currently absent) / low (best practice deviation in contract structure or language).
-- **Recommended action**: specific contractual or operational remediation per finding (renegotiate clause, request SLA schedule addendum, obtain SAP Trust Center certification evidence, implement compensating control, clarify responsibility matrix).
 - **Refusal / escalation triggers**: if legal interpretation of contract terms is required, state that this skill provides risk classification only and that legal counsel must be engaged. If access to the signed contract is required, state that and request the user provide the relevant excerpts.
-- **Business impact**: regulatory non-compliance risk, business continuity exposure, vendor lock-in risk, or audit finding risk.
-- **Next verification step**: validate responsibility and SLA findings against the signed contract schedule and current SAP Trust Center publications before escalating.
+
+Full list: [Response minimum](references/response-minimum.md) — Load when composing the final response.

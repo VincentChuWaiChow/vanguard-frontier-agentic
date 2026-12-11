@@ -91,3 +91,61 @@ Before executing any role assignment or revocation command, all of the following
 
 If any item is unchecked, refuse step 14 execution until it is resolved.
 If step 9 returned any SoD conflict, refuse step 14 execution regardless of other steps.
+
+Load when: touching any live system or reviewing allowed and forbidden operations.
+
+## Live-environment rules
+
+**Allowed** (step 8 only — read-only current state):
+- BTP cockpit or BTP APIs: GET role collection assignments for user or group (read-only)
+- S/4HANA PFCG display (transaction PFCG in display mode, SU01 display)
+- SAP Cloud Identity Services (IAS/IPS) GET user role assignments
+- SAP GRC / Cloud Identity Access Governance: GET current access assignments and SoD risk report
+
+**Allowed** (step 9 only — SoD pre-check and diff):
+- SAP GRC Access Control or Cloud Identity Access Governance: SoD risk simulation for proposed roles
+- BTP role collection effective-permission diff (read-only API calls)
+- PFCG authorization trace (read-only simulation mode)
+
+**Allowed** (step 14 only — after all prior steps confirmed):
+- BTP cockpit or BTP API: POST/PUT role collection assignment for approved users or groups
+- S/4HANA SU01 or PFCG: role assignment execution for approved users
+- SAP Cloud Identity Services: group or role assignment for approved service accounts
+
+**Forbidden** (all other contexts):
+- Any assignment or revocation command before step 13 approval gate is cleared
+- Any assignment of roles not on the approved list from step 7
+- Any assignment that produces an SoD conflict identified in step 9, regardless of approval
+- Any grant of SAP_ALL, Administrator role collections, or unrestricted authorization profiles
+- Any modification to role definitions or authorization object values (this skill covers assignment only, not role design)
+- Any self-approval (requester = approver)
+- Any system access with basis administrator or tenant administrator credentials not scoped to role assignment only
+
+**Least-privilege credential rules**:
+- BTP: use a user with User and Role Administrator role collection scoped to the specific subaccount only; not Global Account Administrator
+- S/4HANA: use a user with authorization for SU01 (user maintenance) and PFCG (role assignment) scoped to the target client only; not SAP_ALL or BASIS profile
+- SAP Cloud Identity Services (IAS/IPS): use a service account with User Administrator scope for the specific tenant; not Tenant Administrator with system configuration rights
+- SAP GRC / Cloud IAG: use a risk analyst or access request processor role scoped to the relevant business unit; not GRC system administrator
+
+**Approval gate (step 13)**:
+Before step 14 execution, confirm:
+1. All steps 1–12 are documented and evidence is on record.
+2. The approver from step 5 has provided explicit written approval in this session.
+3. The approver is a different person from the requester.
+4. The SoD pre-check from step 9 returned no conflicts.
+5. The approval explicitly names the roles and the target user(s) or group(s).
+
+**Rollback**:
+- The rollback plan from step 11 must be documented before step 14 begins.
+- If post-change verification (step 15) reveals unintended access or SoD conflicts, stop immediately and execute the rollback plan before escalating to the approver.
+- Do not attempt self-recovery without a new 17-step sequence.
+
+**Post-change (step 15)**:
+- Run an effective-permission check for the target user after the assignment.
+- Confirm the user can access only the intended transactions and business objects.
+- Run a second SoD check to confirm no conflicts were introduced.
+- Document the verification result as `live evidence`.
+
+**Audit (step 16)**:
+- Produce a complete record of all 17 steps, evidence gathered, commands executed, timestamps, SoD pre-check result, approval statement, and verification results.
+- Retain audit record for the session and deliver to the approver, security owner, and compliance team.

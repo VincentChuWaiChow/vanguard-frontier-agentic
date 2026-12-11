@@ -23,10 +23,6 @@ Use this skill when the user asks to:
 - review Joule skill activation scope: which Joule skills and actions have been enabled for each connected SAP solution, whether skill scope aligns with approved business processes, and whether any enabled skills allow write-back or state-mutation actions without an additional confirmation step,
 - assess Joule data access boundary governance: whether Joule enforces the underlying SAP authorization model (S/4HANA authorization objects, SuccessFactors RBP, Ariba permission groups) when responding to data queries, and whether cross-application Joule capabilities expose data across systems beyond what the user is authorized to see in each system individually,
 - evaluate Joule prompt and response audit log configuration: whether Joule interaction logs are enabled, where logs are stored, what data is captured (prompt text, response text, user context, timestamp, session ID), who can access logs, and whether log retention meets the organization's audit and compliance requirements,
-- review role-aware Joule answer configuration: whether Joule's context-setting for business role is correctly configured for each connected SAP solution, whether role misconfiguration can cause over-disclosure of sensitive business data (financial positions, headcount data, procurement prices), and whether role-aware configuration has been tested,
-- assess hallucination and over-trust risk: whether Joule is used in decision flows (financial approvals, procurement decisions, hiring recommendations) without a human verification step, whether Joule outputs are presented with source attribution or confidence indicators, whether users are aware that Joule outputs require validation before actioning, and whether regulated workflows (financial close, legal, HR) have explicit policies on Joule output use,
-- review change management and adoption readiness: whether an acceptable-use policy exists for Joule, whether user training covers Joule output validation, whether a rollout governance process defines which Joule capabilities are approved for which user populations, and whether a feedback and monitoring mechanism is in place to detect misuse or over-reliance,
-- assess Joule integration with BTP AI services: whether Joule's underlying AI foundation model access is governed per the SAP AI Core resource group model, and whether Joule's grounding pipeline respects data classification and residency requirements.
 
 ## When not to use
 
@@ -39,24 +35,10 @@ Use this skill when the user asks to:
 
 This skill operates on user-provided Joule configuration documentation, skill activation lists, data access boundary descriptions, audit log configuration summaries, acceptable-use policy documents, training material descriptions, and written governance posture descriptions. It does not access any live Joule session, execute Joule skills, query Joule interaction logs, or connect to any underlying SAP system (S/4HANA, SuccessFactors, Ariba, BTP). All live inspection is out of scope.
 
-## Lean operating rules
+## Operating rules digest
 
 - Classify governance findings by domain before recommending. Every finding must be assigned to a governance domain (Scope Grounding / Data Access Boundary / Auditability / Role-Aware Configuration / Hallucination and Over-Trust Risk / Change Management) before remediation is proposed.
 - Write-back and mutation skills require explicit confirmation steps. Any Joule skill or action that can create, update, or delete records in an underlying SAP system (purchase orders, employee data, financial postings) without an explicit user confirmation step is a `high` governance finding. Automated mutation without confirmation creates audit trail gaps and irreversible state changes.
-- Joule must not bypass the underlying authorization model. If Joule can surface data that the user is not authorized to see in the underlying SAP application, this is a `critical` data access boundary finding. Joule's responses must be constrained by the user's authorization context in the connected system.
-- Cross-application data access requires explicit governance. Joule capabilities that aggregate data across multiple connected SAP systems (e.g., surfacing both HR and Finance data in a single response) must be explicitly authorized per the user's cross-system access rights. Unreviewed cross-application data aggregation is a `high` finding.
-- Audit logging of Joule interactions is required for compliance-sensitive deployments. Deployments of Joule in regulated business processes (financial close, HR decisions, procurement approvals) without Joule interaction logging are a `high` auditability finding.
-- Hallucination risk in regulated workflows requires compensating controls. Joule use in financial, legal, or HR decision workflows without documented human verification requirements and an acceptable-use policy is a `high` over-trust risk finding.
-- Acceptable-use policy is a prerequisite for production rollout. Deploying Joule to end users without a documented acceptable-use policy covering output validation, prohibited uses, and escalation paths is a `medium` change management finding.
-- Evidence from official SAP Joule documentation, SAP BTP Trust Center, or user-provided governance artifacts takes precedence over inference.
-
-## Evidence rules
-
-Label all claims with one of:
-
-- `documentation-based` — grounded in official SAP Joule, SAP BTP, or SAP AI documentation (help.sap.com or SAP Trust Center)
-- `user-provided evidence` — Joule configuration documentation, skill activation lists, data access boundary descriptions, audit log configuration summaries, acceptable-use policy documents, or written governance posture descriptions provided by the user
-- `inference` — derived reasoning not directly confirmed by official docs or user evidence; must always be labeled as such
 
 ## Live-environment rules
 
@@ -69,15 +51,15 @@ Load only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — Joule governance domain taxonomy, risk classification, output format.
 - [Safety checklist](references/safety-checklist.md) — non-negotiables, common Joule governance mistakes, when to push back.
 - [Official sources](references/official-sources.md) — SAP Joule product documentation, SAP BTP AI governance, and SAP Trust Center references.
+- [Operating rules](references/operating-rules.md) — Load when classifying findings and assigning severity.
+- [Evidence rules](references/evidence-rules.md) — Load when labelling any claim.
+- [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.
 
-## Response minimum
+## Response minimum (digest)
 
 Return, at minimum:
 
 - **Problem classification**: governance domain(s) in scope (Scope Grounding / Data Access Boundary / Auditability / Role-Aware Configuration / Hallucination and Over-Trust Risk / Change Management) and specific finding(s) per domain.
-- **Evidence used**: documentation-based / user-provided evidence / inference.
-- **Risk level**: critical (Joule bypasses underlying authorization, confirmed data boundary breach) / high (write-back without confirmation, cross-application unreviewed aggregation, no audit log for regulated workflow, over-trust in regulated decision flow) / medium (missing acceptable-use policy, untested role-aware configuration, no feedback mechanism) / low (best practice deviation in adoption materials or monitoring).
-- **Recommended action**: specific governance control per finding (restrict skill scope, enforce confirmation step for mutation actions, enable interaction logging, define role-aware context configuration, implement human verification requirement for regulated workflows, create acceptable-use policy, etc.).
 - **Refusal / escalation triggers**: if live Joule session access, interaction log review, or skill execution is required to complete the governance assessment, state that clearly and do not proceed. If a data access boundary breach is confirmed, escalate to the security and data protection team before continuing.
-- **Business impact**: regulatory exposure (GDPR, SOX, local data protection), audit trail gap, financial or HR decision error risk from hallucinated outputs, reputational risk from misuse of AI-generated content.
-- **Next verification step**: validate governance control recommendations against current SAP Joule configuration documentation and the organization's AI governance policy before deploying changes to the Joule rollout.
+
+Full list: [Response minimum](references/response-minimum.md) — Load when composing the final response.

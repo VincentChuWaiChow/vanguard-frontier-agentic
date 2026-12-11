@@ -157,3 +157,9 @@ The finance challenger covers these. The checklist above is how.
 | `VC-PROMOTION` | limited-production or production requires measured confidence and net_annual_value.low above every counterfactual's low. |
 | `VC-SYNTHETIC` | A synthetic record never claims measured confidence or promotion beyond pilot. |
 | `VC-RECOMMEND-INCREMENTAL` | Recommending approve or conditional-approve on an investment requires net_annual_value.point above every counterfactual's point. |
+
+## Core rule on value-case promotion
+
+Load when: you decide whether a value case may be promoted beyond pilot.
+
+- Value-case promotion rule: beyond pilot needs measured confidence and a net annual value low above every counterfactual's low. Synthetic records never exceed pilot.

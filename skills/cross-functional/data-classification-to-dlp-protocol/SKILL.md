@@ -28,49 +28,6 @@ This skill defines how sensitive data is discovered, classified using Microsoft 
 - The classification requirement involves health, financial, or regulated data requiring specialist legal interpretation — escalate to the appropriate compliance or legal counsel first.
 - The Purview tenant is not yet configured — initial tenant configuration is a Purview admin task, not a protocol task.
 
-## Participating agents
-- `m365-copilot-readiness-governance-agent` — primary: assesses Microsoft 365 data classification readiness, sensitivity label taxonomy, and Copilot surface area data protection gaps
-- `power-platform-governance-dataverse-security-agent` — secondary: assesses Dataverse environment data classification, column-level security, and Power Platform DLP policy alignment
-- `m365-maestro-agent` — orchestrates cross-workload classification and DLP review; escalation path to Microsoft Purview information protection specialists (planned: purview-information-protection-specialist-agent)
-
-## Inputs required
-- List of data types in scope (e.g., customer PII, financial records, health data, intellectual property, confidential business data)
-- Workload scope (Exchange Online, SharePoint, OneDrive, Teams, Dataverse, Power Platform connectors)
-- Existing sensitivity label taxonomy (if any)
-- Existing DLP policies (if any)
-- Regulatory or contractual requirements driving classification (e.g., GDPR, HIPAA, internal policy)
-
-## Evidence required
-- Current sensitivity label list from Microsoft Purview Information Protection (exported summary)
-- Current DLP policy list and policy locations from Microsoft Purview (exported summary)
-- Label adoption report or usage data (if available)
-- Power Platform DLP connector policy list for in-scope environments
-- Data inventory or data map for in-scope workloads (if available)
-
-## Workflow
-
-1. **Ingest data types and requirements** — receive the list of data types and regulatory requirements; map each data type to a classification level (e.g., Public, Internal, Confidential, Highly Confidential, Restricted).
-2. **Review existing taxonomy** — compare the requested classification levels to the existing sensitivity label taxonomy; identify gaps (missing labels, overlapping scope, or outdated labels).
-3. **Taxonomy design recommendation** — recommend a sensitivity label taxonomy aligned to Microsoft Purview best practices (hierarchical labels, sublabels for sensitivity tiers, encryption settings per tier); do not create or modify labels — recommend for human Purview admin review.
-4. **Map labels to DLP coverage** — for each sensitivity label, identify which DLP policies cover it across which workloads; identify coverage gaps (labels with no DLP policy, workloads with no DLP policy, data types with no protective action).
-5. **Assess auto-labeling opportunity** — identify data types that qualify for auto-labeling (sensitive information types, trainable classifiers, exact data match); recommend auto-labeling policies; do not create policies.
-6. **Power Platform and Dataverse alignment** — assess Power Platform connector DLP policies for the in-scope environments; flag connectors that handle sensitive data but are not blocked or restricted by a DLP policy; assess Dataverse column security for fields containing sensitive data.
-7. **Escalation gate: classification taxonomy** — if the taxonomy is undefined, incomplete, or contradictory, pause and escalate to the data owner and compliance owner before proceeding to DLP policy review.
-8. **Escalation gate: DLP coverage** — if critical coverage gaps exist (regulated data types with no DLP policy or no protective action), stop and escalate to the Purview compliance administrator and the data owner for remediation.
-9. **Escalation gate: label adoption** — if label adoption is below the agreed threshold (defined by the compliance owner), flag as a risk item and escalate to the data owner for adoption improvement actions.
-10. **Assemble classification and DLP report** — compile: taxonomy gap list, DLP coverage map, auto-labeling opportunities, Power Platform DLP gaps, label adoption summary, and recommended next actions.
-11. **Hand off to compliance owner** — deliver report with a do-not-do list and open questions; require human sign-off before any label or policy changes are implemented.
-
-## Decision gates
-
-| Gate | Condition | Action |
-|---|---|---|
-| Classification taxonomy | Taxonomy is undefined, incomplete, or contradictory | Pause; escalate to data owner + compliance owner |
-| DLP coverage | Regulated data type has no DLP policy or no protective action | Stop; escalate to Purview admin + data owner |
-| Label adoption | Adoption rate below threshold for regulated data types | Flag; escalate to data owner for adoption improvement |
-| Special-category data | Health, biometric, or sensitive personal data in scope | Confirm jurisdiction and privacy owner before proceeding |
-| Copilot surface exposure | Sensitivity label configuration affects Copilot data grounding | Escalate to m365-copilot-readiness-governance-agent for Copilot-specific DLP assessment |
-
 ## Refusal triggers
 - A request is made to create, modify, or delete a sensitivity label or DLP policy without human Purview admin approval — refuse.
 - A request is made to remove encryption from a sensitivity label covering regulated data — refuse and escalate.
@@ -82,11 +39,12 @@ This skill defines how sensitive data is discovered, classified using Microsoft 
 - No agent creates, modifies, or deletes sensitivity labels or DLP policies. Human Purview compliance administrator owns all policy changes.
 - Post-handoff, the Purview admin confirms planned policy changes and the data owner signs off on the taxonomy before implementation.
 
-## KPIs
-- Percentage of regulated data types with a defined sensitivity label and active DLP policy
-- Label adoption rate for regulated data types across in-scope workloads
-- Number of DLP coverage gaps identified and remediated per review cycle
-- Time from classification taxonomy approval to DLP policy deployment
+## Detailed references
+
+- [Inputs and evidence](references/inputs-and-evidence.md) — participating agents, inputs required and evidence required. Load when preparing or scoping a run.
+- [Workflow](references/workflow.md) — the numbered procedure with its escalation gates. Load when executing the protocol.
+- [Decision gates and KPIs](references/decision-gates-and-kpis.md) — gate conditions and actions, and the KPI list. Load when a gate may fire or when reporting.
+- [Detailed workflow and output contract](references/workflow-and-output.md) — step-by-step phases and the output contract. Load when producing the deliverable.
 
 ## References
 - [Learn about sensitivity labels — Microsoft Purview Information Protection](https://learn.microsoft.com/purview/sensitivity-labels)

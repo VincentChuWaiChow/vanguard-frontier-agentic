@@ -39,3 +39,12 @@ Return:
 5. Minimal safe next actions
 6. Verification targets
 7. Rollback, cleanup, or reversal path where applicable
+
+## Response minimum
+
+Return, at minimum:
+
+- the scoped target and evidence level,
+- the main risks or control gaps,
+- the safest next actions,
+- the assumptions or blockers that prevent stronger conclusions.

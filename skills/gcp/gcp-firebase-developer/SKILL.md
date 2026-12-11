@@ -15,22 +15,6 @@ metadata:
 
 Firebase is Google's app development platform for web and mobile. It provides a unified suite of backend services, SDKs, and tooling. Key products: Firestore (NoSQL real-time database), Firebase Auth (identity), Hosting (global CDN), Cloud Functions for Firebase (server logic), Firebase Storage (file storage), App Check (abuse prevention), Remote Config, Analytics.
 
-## Quick Start
-
-```bash
-# Install Firebase CLI
-npm install -g firebase-tools
-
-# Login
-firebase login
-
-# Initialize project
-firebase init
-
-# Deploy
-firebase deploy
-```
-
 ## Reference Directory
 
 Load only when needed:
@@ -46,6 +30,7 @@ Load only when needed:
 | App Check | abuse, attestation, reCAPTCHA, DeviceCheck, Play Integrity | references/app-check.md |
 | Emulator Suite | local testing, emulator, integration test | references/emulators.md |
 | Firebase Extensions | extension, marketplace, prebuilt | references/extensions.md |
+| Quick start | install, login, init, CLI commands | [Quick start](references/quick-start.md) |
 
 - [Audit](references/commands/audit.md) — offline or live audit against the operations reference; load only when an audit is requested.
 

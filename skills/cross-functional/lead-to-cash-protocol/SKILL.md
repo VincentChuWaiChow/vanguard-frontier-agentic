@@ -33,41 +33,10 @@ This skill orchestrates the cross-functional lead-to-cash process in Microsoft D
 - d365-supply-chain-plan-to-produce-agent — owns order fulfillment, inventory reservation, and delivery
 - d365-finance-close-to-report-agent — owns invoicing, accounts receivable, revenue recognition, and cash application
 
-## Inputs required
-- Opportunity or sales order identifier
-- Legal entity and currency
-- Requested delivery date or fulfillment window
-- Revenue recognition method (ASC 606 / IFRS 15 classification if applicable)
-- Credit limit status for the customer account
-- Applicable pricing agreement or trade agreement reference
+## Workflow digest
 
-## Evidence required
-- Opportunity stage confirmation from d365-sales-revenue-operations-agent
-- Credit check outcome from finance or credit management system
-- Inventory availability signal from d365-supply-chain-plan-to-produce-agent
-- Revenue recognition classification from d365-finance-close-to-report-agent
-- Approval chain documentation for discount exceptions above threshold
-
-## Workflow
-1. Receive opportunity handoff from d365-sales-revenue-operations-agent; verify stage is "Qualified" or "Proposal Accepted".
-2. Validate that a signed quote or accepted purchase order exists before advancing to order creation.
-3. Invoke credit check gate: if customer exceeds credit limit, pause and escalate to finance owner; do not proceed.
-4. Confirm order accuracy: line items, pricing, delivery terms, and tax treatment match the accepted quote.
-5. Trigger order confirmation in Dynamics 365 Supply Chain Management via d365-supply-chain-plan-to-produce-agent.
-6. Monitor fulfillment: picking, packing, and shipping status against promised delivery date.
-7. Generate packing slip / delivery note upon shipment; hand off to d365-finance-close-to-report-agent for invoice generation.
-8. Validate invoice against sales order and packing slip before posting; flag discrepancies for human review.
-9. Post invoice and initiate accounts receivable tracking; apply revenue recognition rule per contract classification.
-10. Confirm cash receipt and settlement; close the revenue cycle and update opportunity as "Closed Won".
-
-## Decision gates
-| Gate | Condition | Action if not met |
-|---|---|---|
-| Credit check | Customer credit within approved limit | Pause; escalate to finance credit manager |
-| Order accuracy | Line items and pricing match accepted quote | Return to d365-sales-revenue-operations-agent for correction |
-| Inventory availability | Stock confirmed before order confirmation | Notify d365-supply-chain-plan-to-produce-agent; assess ATP date |
-| Revenue recognition | Contract classification confirmed | Escalate to d365-finance-close-to-report-agent and finance owner |
-| Invoice match | Invoice matches order and packing slip | Hold posting; flag discrepancy for human review |
+1. Receive the handoff, validate each stage gate in order, hand off with a structured capsule, and escalate any unmet gate to the named owner.
+2. Load the workflow and gates reference for the numbered steps before acting.
 
 ## Refusal triggers
 - A production system transaction is requested without human confirmation — refuse and escalate.
@@ -76,21 +45,10 @@ This skill orchestrates the cross-functional lead-to-cash process in Microsoft D
 - Customer PII or payment credentials are included in any input — stop immediately; redact and escalate.
 - A live pricing or discount change is requested outside an approved workflow — refuse.
 
-## Handoff rules
-- Every handoff uses a structured context capsule containing: matter_id, stage, evidence quality, open questions, do_not_do_list, and privilege sensitivity flag.
-- Primary agent per stage: Sales (opportunity → quote), Supply Chain (order → fulfillment), Finance (invoice → cash).
-- No parallel edits to the same sales order from multiple agents without explicit sequencing.
-- All escalations to human owners are logged with timestamp, reason, and agent that triggered them.
-
-## KPIs
-- Days from opportunity close to order confirmation
-- Order accuracy rate (lines matching quote on first pass)
-- Days sales outstanding (DSO)
-- Invoice-to-cash cycle time
-- Revenue recognition compliance rate (no late adjustments)
-
 ## References
-- [Dynamics 365 order-to-cash overview](https://learn.microsoft.com/dynamics365/guidance/business-processes/order-to-cash-overview)
-- [Prospect to quote end-to-end overview](https://learn.microsoft.com/dynamics365/guidance/business-processes/prospect-to-quote-overview)
-- [Manage accounts receivable — Dynamics 365 Finance](https://learn.microsoft.com/dynamics365/guidance/business-processes/order-to-cash-areas-overview#manage-accounts-receivable)
-- [Revenue recognition in Dynamics 365 Finance](https://learn.microsoft.com/dynamics365/finance/accounts-receivable/revenue-recognition-overview)
+
+- [Inputs and evidence](references/inputs-and-evidence.md) — Load when collecting required inputs or checking evidence before advancing a stage.
+- [Workflow and decision gates](references/workflow-and-gates.md) — Load when walking the numbered workflow or applying a decision gate.
+- [Handoff rules and KPIs](references/handoffs-and-kpis.md) — Load when preparing a handoff capsule or reporting process KPIs.
+- [Official sources](references/official-sources.md) — Load when citing or checking the official Microsoft documentation.
+- [Detailed workflow and output contract](references/workflow-and-output.md) — Load when following the detailed step-by-step workflow, decision tree or output contract.

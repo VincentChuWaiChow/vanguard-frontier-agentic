@@ -21,13 +21,6 @@ Assess release and change management practices in SAP landscapes for collision, 
 Use this skill when the user asks to:
 
 - review transport sequencing plans across a multi-track SAP landscape (development → quality → production, or dual landscape with maintenance and main development lines) and identify dependency and overtake risk,
-- assess whether transport requests from parallel SAP projects or workstreams share repository objects and create overwrite collision risk at quality or production import,
-- evaluate the collision detection process: whether object-level transport analysis is performed before production import, whether STMS transport logs and TADIR object usage are reviewed, and whether conflicts are surfaced and resolved before release,
-- review the retrofit strategy in a dual landscape (parallel maintenance and main development landscape): whether retrofit transports are created, sequenced, and imported correctly, and whether object integrity between the two landscape lines is maintained,
-- assess downgrade protection configuration: whether the transport management system is configured with downgrade protection at system and client level, whether any emergency or urgent correction transports bypass downgrade protection, and what the process is for approved bypasses,
-- review ChaRM change governance: whether all transports are linked to approved change records, whether the approval workflow is configured and enforced, whether urgent correction and emergency change procedures include appropriate authorization controls and post-change review,
-- evaluate SAP Cloud ALM change management configuration as a replacement or supplement to ChaRM: change record structure, approval workflow, transport integration, and audit trail completeness,
-- identify release management practices that create unacceptable collision or overwrite risk for production system stability.
 
 ## When not to use
 
@@ -49,23 +42,9 @@ Use this skill when the user asks to:
 
 All collision and governance assessment is based on transport sequencing documentation, change record descriptions, landscape architecture diagrams, import queue plans, and written descriptions of the change management process supplied by the user. Transport execution is a risk-critical mutating operation that requires a separate, explicitly guarded execution skill with approval gates and rollback controls.
 
-## Lean operating rules
+## Operating rules digest
 
 - Overtake risk requires object-level evidence. A claim that "transports are sequenced correctly" is not sufficient to dismiss overwrite risk. Object-level analysis confirming that no two parallel transports modify the same repository object is required to classify overtake risk as managed.
-- Downgrade protection must be active in production. Any SAP production client without downgrade protection configured is a release governance gap regardless of the perceived need. Bypasses must be documented, authorized, and time-limited.
-- Retrofit completeness is a dual landscape integrity requirement. In dual landscapes, every productive change must be retrofitted to the main development line before the next main release. A retrofit backlog is a collision-in-waiting for the next development cycle.
-- Change record coverage must be 100% for production transports. Any transport imported into production without a linked, approved change record is an ungoverned change. Emergency changes are not exempt — they require post-change documentation and approval review.
-- Parallel project collision detection must be proactive, not reactive. Discovering object conflicts at production import is too late. Collision detection must be embedded into the quality system import gate and resolved before production release.
-- Do not fabricate transport object lists, import queue states, or ChaRM change record counts. Only classify findings the user has provided from their actual transport documentation or change management reports.
-- Evidence from official SAP ChaRM, STMS, and Cloud ALM documentation takes precedence over memory or training data.
-
-## Evidence rules
-
-Label all claims with one of:
-
-- `documentation-based` — grounded in SAP ChaRM documentation, STMS transport management documentation, SAP Cloud ALM change management documentation, or SAP Help Portal
-- `user-provided evidence` — transport sequencing plans, import queue descriptions, collision analysis outputs, ChaRM change record summaries, landscape architecture diagrams, retrofit transport lists, or downgrade protection configuration descriptions provided by the user
-- `inference` — derived reasoning not directly confirmed by official docs or user evidence; must always be labeled as such
 
 ## Live-environment rules
 
@@ -78,15 +57,14 @@ Load only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — collision risk taxonomy, release governance assessment dimensions, retrofit assessment criteria, downgrade protection classification, output format.
 - [Safety checklist](references/safety-checklist.md) — non-negotiables, common change collision review mistakes, advisory boundary enforcement, when to push back.
 - [Official sources](references/official-sources.md) — SAP STMS transport management, ChaRM change governance, SAP Cloud ALM change management, retrofit procedure, downgrade protection configuration.
+- [Operating rules](references/operating-rules.md) — Load when classifying findings and assigning severity.
+- [Evidence rules](references/evidence-rules.md) — Load when labelling any claim.
+- [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.
 
-## Response minimum
+## Response minimum (digest)
 
 Return, at minimum:
 
-- **Problem classification**: landscape topology (single vs. dual landscape, number of parallel tracks), change governance tool (ChaRM / Cloud ALM change management / no formal tool), and collision risk surface (transport overtake / object overwrite / retrofit gap / downgrade protection gap / change record coverage gap).
-- **Evidence used**: documentation-based / user-provided evidence / inference.
-- **Risk level**: production-blocking / high / medium / low per collision risk dimension.
-- **Recommended action**: specific collision mitigation or governance control per finding (implement object-level transport analysis before production import, configure downgrade protection, establish retrofit governance cadence, enforce change record coverage, define parallel track collision detection gate, etc.), grounded in SAP STMS, ChaRM, or Cloud ALM documentation.
 - **Refusal / escalation triggers**: refuse to assess production import safety if no transport sequencing documentation or object-level collision analysis has been provided; do not provide transport execution guidance under any circumstances; escalate immediately if a production transport without a linked change record is identified.
-- **Business impact**: production system instability risk from object overwrites, audit and compliance risk from ungoverned production changes, dual landscape integrity risk from retrofit backlog, release velocity risk from unresolved collision blocking cycles.
-- **Next verification step**: which transport sequencing evidence, object-level analysis output, or change governance documentation must be provided before the collision risk can be assessed as managed.
+
+Full list: [Response minimum](references/response-minimum.md) — Load when composing the final response.

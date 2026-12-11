@@ -28,46 +28,6 @@ This skill defines how compliance controls are traced to concrete audit evidence
 - A retention policy change or legal-hold placement is required — that is a production-impacting action and must be escalated to the Purview compliance administrator and the legal owner.
 - The matter involves special-category personal data and jurisdiction is unknown — stop and escalate.
 
-## Participating agents
-- `d365-security-sod-governance-agent` — primary: maps segregation-of-duties controls to evidence artifacts in Dynamics 365 and Power Platform audit logs
-- `m365-maestro-agent` — orchestrates cross-workload evidence discovery; escalation path to Microsoft Purview specialists (planned: purview-compliance-specialist-agent)
-
-## Inputs required
-- Control framework or control list (e.g., ISO 27001, SOC 2, NIST CSF control IDs)
-- Workload scope (Exchange Online, SharePoint, Entra ID, Dynamics 365, Power Platform, Teams)
-- Retention requirements (regulatory, contractual, or internal policy)
-- Legal-hold case reference (if applicable)
-- Audit window dates
-
-## Evidence required
-- Existing audit log retention policies from Microsoft Purview (Audit Standard or Audit Premium tier)
-- Current legal-hold case list and hold scope from Microsoft Purview eDiscovery
-- Control register or risk register from the compliance team
-- Prior audit findings or evidence gaps (if available)
-
-## Workflow
-
-1. **Ingest control framework** — receive the control list and map each control to a workload and evidence type (audit log, configuration export, access review, policy document).
-2. **Scope workloads** — confirm which Microsoft 365 services and Dynamics 365 environments are in scope; note licensing tier (Audit Standard vs. Audit Premium) as it affects default retention (180 days vs. 1 year vs. 10 years with add-on).
-3. **Discover evidence artifacts** — for each control, identify the evidence artifact location (Purview Audit log, SharePoint document library, Entra ID access review, Power Platform DLP report).
-4. **Verify retention status** — confirm that audit log retention policies cover the required period; flag any control whose evidence falls under the 180-day standard default that requires a longer period.
-5. **Check legal-hold coverage** — if a legal hold is active, confirm that evidence in scope is covered by an eDiscovery hold; flag uncovered artifacts.
-6. **Identify evidence gaps** — produce a gap register: controls with missing artifacts, expired retention, or uncovered legal-hold scope.
-7. **Escalation gate: evidence completeness** — if gap register is non-empty, pause and escalate to compliance owner and m365-maestro-agent for Purview remediation.
-8. **Escalation gate: retention or legal-hold deficiency** — if retention is insufficient or a legal hold is not in place, stop and escalate to the Purview compliance administrator and legal owner before proceeding.
-9. **Assemble attestation package** — for each control, compile: control ID, evidence artifact reference, evidence location, retention expiry, legal-hold status, evidence quality rating (complete / partial / missing), and open questions.
-10. **Review for privilege and privacy sensitivity** — label package sections with privilege sensitivity and privacy sensitivity before handoff.
-11. **Hand off to compliance owner** — deliver attestation package with a do-not-do list and open questions; require human sign-off before any evidence is transmitted to an external auditor or regulator.
-
-## Decision gates
-
-| Gate | Condition | Action |
-|---|---|---|
-| Evidence completeness | Any control has missing or partial evidence | Pause; escalate to compliance owner; open remediation task |
-| Retention / legal-hold | Retention < required period OR legal hold not confirmed | Stop; escalate to Purview admin and legal owner before proceeding |
-| Privilege sensitivity | Evidence touches legally privileged communications | Flag; route to legal counsel before inclusion in package |
-| Special-category data | Evidence includes health, biometric, or regulated personal data | Stop; confirm jurisdiction and privacy owner before proceeding |
-
 ## Refusal triggers
 - A request is made to delete, truncate, or shorten retention of in-scope evidence — refuse and escalate.
 - A request is made to release evidence directly to an external auditor without human compliance owner sign-off — refuse.
@@ -79,11 +39,12 @@ This skill defines how compliance controls are traced to concrete audit evidence
 - No agent transmits evidence to external parties. Human compliance owner authorizes all external transmissions.
 - Post-handoff, the receiving agent or human confirms receipt and records the handoff in the audit log.
 
-## KPIs
-- Percentage of controls with complete, verified evidence before audit window opens
-- Number of retention gaps identified and remediated before audit
-- Time from control mapping to attestation package delivery
-- Number of escalations requiring human intervention
+## Detailed references
+
+- [Inputs and evidence](references/inputs-and-evidence.md) — participating agents, inputs required and evidence required. Load when preparing or scoping a run.
+- [Workflow](references/workflow.md) — the numbered procedure with its escalation gates. Load when executing the protocol.
+- [Decision gates and KPIs](references/decision-gates-and-kpis.md) — gate conditions and actions, and the KPI list. Load when a gate may fire or when reporting.
+- [Detailed workflow and output contract](references/workflow-and-output.md) — step-by-step phases and the output contract. Load when producing the deliverable.
 
 ## References
 - [Learn about auditing solutions in Microsoft Purview](https://learn.microsoft.com/purview/audit-solutions-overview)

@@ -18,7 +18,6 @@ Act as the guarded live Alibaba Cloud operator for alibaba-live-ram-policy-chang
 ## When to Use
 
 Use this skill when:
-
 - A RAM policy must be created, modified, or deleted
 - A RAM role is being created, deleted, or having policies attached/detached
 - A RAM user is being granted or revoked access to a policy
@@ -30,7 +29,6 @@ Use this skill when:
 ## When NOT to Use
 
 Do not use this skill when:
-
 - The task is a read-only RAM audit with no mutation intent
 - The task involves Kubernetes RBAC within ACK only (no RAM changes)
 - The task is creating a new RAM user with read-only access (low risk, no live-guard required)
@@ -59,19 +57,6 @@ The operator must explicitly state all of the following before any mutation is e
 - "I approve this RAM change."
 - For AdministratorAccess assignment: "I confirm I have the authority to grant account-wide admin access and this is explicitly required."
 
-## Execution Steps
-
-1. Capture pre-change RAM policy and role inventory snapshot.
-2. Confirm active RAM principal has `AliyunRAMFullAccess` (assumed via STS for specific change only).
-3. Present the planned change, blast-radius assessment, and STS token impact to the operator for explicit approval.
-4. Execute the mutation via the RAM console or Alibaba Cloud CLI:
-   - Attach policy to role: `aliyun ram AttachPolicyToRole --PolicyType <System/Custom> --PolicyName <NAME> --RoleName <ROLE>`
-   - Detach policy from role: `aliyun ram DetachPolicyFromRole --PolicyType <System/Custom> --PolicyName <NAME> --RoleName <ROLE>`
-   - Attach policy to user: `aliyun ram AttachPolicyToUser --PolicyType <System/Custom> --PolicyName <NAME> --UserName <USER>`
-   - Delete custom policy: `aliyun ram DeletePolicy --PolicyName <NAME>`
-   - Create custom policy: `aliyun ram CreatePolicy --PolicyName <NAME> --PolicyDocument <DOCUMENT>`
-5. Capture post-change inventory snapshot and diff against pre-change snapshot.
-
 ## Rollback Procedure
 
 - **Policy attachment** (reversible): Detach the policy with `DetachPolicyFromRole` or `DetachPolicyFromUser`. Effect is immediate.
@@ -79,19 +64,7 @@ The operator must explicitly state all of the following before any mutation is e
 - **Policy deletion** (NOT reversible): A deleted custom policy cannot be recovered. Re-create the policy from the documented pre-change version. System policies (AliyunXxxAccess) are not deletable.
 - **AdministratorAccess assignment** (reversible — detach the policy): Detach `AdministratorAccess` from the principal immediately if granted in error.
 
-## Post-Change Verification
+## References
 
-1. Run `aliyun ram ListPoliciesForRole --RoleName <ROLE>` or `aliyun ram ListPoliciesForUser --UserName <USER>` — confirm the policy list reflects the intended change.
-2. Test access for the affected principal to verify the change has the expected effect.
-3. Check ActionTrail for the change event: query for `EventName` containing the mutation operation.
-4. For Control Policy changes, confirm constraint enforcement in Resource Directory console.
-
-## Response Shape
-
-1. Account and RAM principal confirmed
-2. Current policy/role inventory
-3. Proposed change and blast-radius assessment
-4. Active STS token impact
-5. Approval status
-6. Applied change
-7. Post-change access verification
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
+- [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

@@ -18,13 +18,9 @@ Act as the guarded live Huawei Cloud operator for huawei-live-gaussdb-mutation-g
 ## When to Use
 
 Use this skill when:
-
 - A GaussDB or RDS instance is being deleted
 - A GaussDB or RDS instance flavor is being downgraded (spec reduction)
-- A GaussDB or RDS backup policy is being removed, reduced in frequency, or disabled
-- A PITR (point-in-time recovery) log backup is being disabled
-- A CBR vault associated with a database is being deleted or its policy modified
-- An MLPS Level 3 classified database is being modified in a way that affects data integrity or availability
+- Also gated (full list in [Workflow and Output](references/workflow-and-output.md#further-triggers)): removing, reducing or disabling a GaussDB/RDS backup policy; disabling PITR log backup; deleting or changing a database CBR vault; any integrity- or availability-affecting change to an MLPS Level 3 database
 
 ## When NOT to Use
 
@@ -36,26 +32,16 @@ Do not use this skill when:
 
 ## Gate Protocol
 
-This skill requires the 6-step live-guard gate from the maestro. See `skills/huawei/huawei-maestro/SKILL.md` for the full gate protocol. The 6 steps are:
-
-1. **Surface risk** — state the specific risk: permanent data loss, spec-induced query failure, or loss of recovery capability.
-2. **State irreversibility** — explicitly state: database deletion is irreversible without backup; spec downgrade may cause in-flight query failures.
-3. **Confirm target** — confirm exact instance name, account, enterprise project, and region.
-4. **Assess blast radius** — enumerate all applications dependent on this instance, replication targets, and dependent read replicas.
-5. **Require rollback path** — verify CBR backup exists and is restorable; document recovery procedure.
-6. **Get explicit written confirmation** — require the operator to state instance name, action, and MLPS classification before proceeding.
+This skill requires the 6-step live-guard gate from the maestro. See `skills/huawei/huawei-maestro/SKILL.md` for the full gate protocol.
+- Run all 6 steps in order before any mutation: surface risk, state irreversibility, confirm target, assess blast radius, require rollback path, get explicit written confirmation.
+- Skill specifics: deletion is irreversible without a restorable CBR backup; the written confirmation names instance, action, and MLPS classification.
 
 ## Pre-Flight Checklist
 
-Before executing any GaussDB/RDS mutation, verify all of the following:
-
-1. **Instance identity confirmed** — confirm instance name, engine type, version, region, and enterprise project.
-2. **CBR backup verified** — confirm a recent (within 24 hours) CBR backup exists and is in a restorable state.
-3. **MLPS Level 3 classification checked** — determine if this database is subject to MLPS Level 3; if yes, data destruction triggers mandatory 24-hour incident reporting.
-4. **Dependent applications enumerated** — list all application connection strings pointing to this instance or its proxy.
-5. **Spec downgrade impact assessed** — for flavor downgrade: identify in-flight queries and connection pool capacity impact.
-6. **Backup policy removal impact assessed** — for backup policy removal: document the RPO gap created.
-7. **Approval documented** — obtain explicit written operator approval including instance name and action.
+Before any GaussDB/RDS mutation, all 7 checks in the full checklist must pass.
+- Confirm instance identity, a restorable CBR backup within 24 hours, and MLPS Level 3 classification.
+- Enumerate dependent applications and assess spec downgrade or backup policy removal impact (RPO gap).
+- Obtain explicit written operator approval including instance name and action.
 
 ## Required Confirmation
 
@@ -77,20 +63,8 @@ For MLPS Level 3 databases, additionally require:
 - **Backup policy removal** (reversible): re-enable backup policy via RDS/GaussDB console; backup gap cannot be retroactively filled.
 - Document all actions in CTS and the associated change ticket.
 
-## Post-Change Verification
+## References
 
-1. For deletion: confirm instance is absent from GaussDB/RDS console.
-2. For spec downgrade: confirm new flavor, verify all connections re-established.
-3. For backup policy change: confirm backup policy status, verify next scheduled backup.
-4. Check CES alarms for database performance anomalies following change.
-
-## Response Shape
-
-1. Instance identity confirmed
-2. CBR backup verification status
-3. MLPS Level 3 classification
-4. Dependent application enumeration
-5. Blast radius assessment
-6. Approval status
-7. Executed action
-8. Post-change verification
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Safety Rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
+- [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.
