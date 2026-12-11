@@ -28091,12 +28091,12 @@
     {
       "id": "sap-guarded-integration-flow-change",
       "path": "skills/sap/sap-guarded-integration-flow-change",
-      "aggregate_sha256": "d9fc61a4d4a095da96d34f22795549dc6d3fe9c073ce55791fb2c18afb02bfbd",
+      "aggregate_sha256": "c074e13b7341aa58b058d7ca524754a4ff0f613c885002ea6eb46a79147683cc",
       "files": [
         {
           "path": "skills/sap/sap-guarded-integration-flow-change/SKILL.md",
-          "sha256": "4b51dacdd7e870e177f04d4c19415b5db731f1d92b31f53eb94844e936c5e55a",
-          "bytes": 5167
+          "sha256": "7eff7ff36b6aa9d1fd81149e32582fe613e0c0c46853153968410e5bf97eccb2",
+          "bytes": 5229
         },
         {
           "path": "skills/sap/sap-guarded-integration-flow-change/agents/openai.yaml",
@@ -28158,12 +28158,12 @@
     {
       "id": "sap-guarded-role-assignment",
       "path": "skills/sap/sap-guarded-role-assignment",
-      "aggregate_sha256": "3c903c23648387730f8a6124760c3c1f0aac479220baceeb4f9113ed1b29f356",
+      "aggregate_sha256": "b50036347884b558a86e2ad3c75dfa57a9dcfe8d79aa3908baf967e3a2e8362b",
       "files": [
         {
           "path": "skills/sap/sap-guarded-role-assignment/SKILL.md",
-          "sha256": "cb9d8797b656d4b39988ff5525b781c4cc5f76873001284bfebf69c44b2f48f7",
-          "bytes": 5358
+          "sha256": "4436ba8bc3dff83fb2821d551bd0eaf130e2ab7c53043ae5d75ebb041bd97807",
+          "bytes": 5420
         },
         {
           "path": "skills/sap/sap-guarded-role-assignment/agents/openai.yaml",
@@ -28225,12 +28225,12 @@
     {
       "id": "sap-guarded-transport-import",
       "path": "skills/sap/sap-guarded-transport-import",
-      "aggregate_sha256": "f228ab6aa4569a7e6082cde03f99f5ec1a1948e5a583dcd8e537a9da9bc97e99",
+      "aggregate_sha256": "1089a87f33db97da7e91cd95d14d9cf066f71cfb58a2775c46eb9c812d78321d",
       "files": [
         {
           "path": "skills/sap/sap-guarded-transport-import/SKILL.md",
-          "sha256": "e454d254ecf9f704b44563bda26fe87a2966f8555ee72389a67251c113ba6f4e",
-          "bytes": 4667
+          "sha256": "021ef4b8cd8b256e0df20d8a85f32907410dbdf4be928eabe4aa98f0521e1fd1",
+          "bytes": 4729
         },
         {
           "path": "skills/sap/sap-guarded-transport-import/agents/openai.yaml",

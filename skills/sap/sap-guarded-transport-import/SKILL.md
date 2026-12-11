@@ -54,6 +54,7 @@ Load only when needed:
 
 - [Workflow and output contract](references/workflow-and-output.md) — 17-step execution details, command patterns, output format.
 - [Safety checklist](references/safety-checklist.md) — non-negotiables, SoD rules, refusal triggers.
+  Load before every step, and unconditionally before step 14.
 - [Official sources](references/official-sources.md) — SAP TMS, CTS+, Cloud TMS, STMS docs.
 - [Live environment access](references/live-environment-access.md) — credential setup, STMS/CTS+ role requirements, audit log format.
 - [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.

@@ -66,4 +66,18 @@ share the pattern. Nine guards moved their Further Triggers bullets back into
 70 lines, so each got one compact always-loaded bullet that links to the full
 list, which stays in the reference. After the fixes the deterministic grader
 passes 315/315 against the merge base, with identical output on three runs.
-The model eval has not been re-run on the fixed skills yet.
+Model re-grade of the 19 fixed skills, same seeded packets and blinded rubric:
+17 PASS and 2 CONCERN, against 13 confirmed findings before the fixes.
+
+- sap-guarded-transport-import (CONCERN): its always-on rules live in
+  `safety-checklist.md`, which says "use before every step", but only inside
+  the reference. The SKILL.md link gave no always-load trigger, so an agent
+  could not know to load it. The first-run refuter missed this. Fixed by
+  stating the trigger on the link, here and in the three other guarded SAP
+  skills whose safety checklist has the same header (btp-entitlement-change,
+  integration-flow-change, role-assignment).
+- alibaba-live-cost-budget-action-guard (CONCERN): the Key Risk Facts load
+  only with the workflow reference. Accepted without change: SKILL.md already
+  states non-refundability and the suspension and data-loss risk, and the
+  pre-flight, confirmation and rollback sections enforce the gate. The skill
+  is at the 70-line cap.
