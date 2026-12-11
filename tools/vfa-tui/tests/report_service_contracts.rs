@@ -719,6 +719,19 @@ fn review_regression_present_but_unreadable_integrity_file_is_not_current() {
     assert!(!unreadable.quality.legacy_scores_complete);
     // The legacy payload is unchanged: the row still reads missing.
     assert_eq!(unreadable.payload["data"], absent.payload["data"]);
+    // A device in its place fails by its type, unread, and stays current: only
+    // a regular file whose open was held off counts as unreadable.
+    #[cfg(unix)]
+    {
+        std::fs::remove_dir(fixture.root.join("README.md")).unwrap();
+        std::os::unix::fs::symlink("/dev/null", fixture.root.join("README.md")).unwrap();
+        let device = ReportService::generate(&request);
+        assert_eq!(device.payload["data"]["fail_count"], json!(1));
+        assert_eq!(
+            device.quality.for_report(&ReportType::Integrity),
+            ReportInputStatus::Current
+        );
+    }
 }
 
 #[test]

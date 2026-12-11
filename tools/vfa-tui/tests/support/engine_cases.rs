@@ -283,7 +283,9 @@ pub fn missing_catalog_file_is_an_error_not_a_healthy_empty_collection(
 // Special-file safety of the shared-engine loaders (R11.6, task 1.6): a FIFO,
 // a directory or a symlink at a user-controlled path must neither block nor be
 // misclassified. Every call that could block runs on a worker thread bounded
-// by `SPECIAL_FILE_TIMEOUT`, so a regression fails instead of hanging.
+// by `SPECIAL_FILE_TIMEOUT`, so a regression fails instead of hanging; the
+// integrity lease case below, which waits out the shared open's 46 s of
+// retries, has its own 90 s bound.
 // ---------------------------------------------------------------------------
 
 #[cfg(unix)]
@@ -337,7 +339,8 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Integrity on Unix: a FIFO or device at a listed path is `Fail` with no hash.
+/// Integrity on Unix: a FIFO or device that opens at a listed path is `Fail`
+/// with no hash.
 /// The `/dev/zero` row pins that it is not read to its end, since that read
 /// never ends; it does not pin that no byte is read. A path that cannot be
 /// opened (absent, a socket) or read (on Linux,
@@ -518,10 +521,13 @@ mod lease {
 /// and the report counts it unreadable, so integrity quality is `UNAVAILABLE`,
 /// not `CURRENT`. A second thread holds a write lease on the file and takes a
 /// fresh one every 10 s, so no break that an open starts reaches the kernel's
-/// default `lease-break-time` (45 s), which would remove the lease. An open
-/// that slips in between giving one lease up and taking the next makes that
-/// take fail, and the case says so. The shared open retries for 46 s, so this
-/// case takes about 47 s.
+/// default `lease-break-time` (45 s), at which the kernel downgrades or
+/// removes the lease and lets the open through. The case so needs a
+/// `fs.lease-break-time` above 10 s and a temporary directory whose filesystem
+/// supports leases; elsewhere it fails, never passes. An open that slips in
+/// between giving one lease up and taking the next fails the case, at the
+/// retake or at the last assertion; it cannot make it pass. The shared open
+/// retries for 46 s, so this case takes about 47 s.
 #[cfg(all(
     target_os = "linux",
     any(target_arch = "x86_64", target_arch = "aarch64")
@@ -591,7 +597,7 @@ pub fn integrity_report_fails_closed_on_a_file_a_lease_holds_off(
 
     lease::ignore_break_notices();
     let holder = std::fs::File::open(&listed)?;
-    lease::set(&holder, lease::F_WRLCK)?;
+    lease::set(&holder, lease::F_WRLCK).map_err(|e| format!("take the first lease: {e}"))?;
     let stop = std::sync::Arc::new(AtomicBool::new(false));
     let keeper = std::thread::spawn({
         let stop = std::sync::Arc::clone(&stop);

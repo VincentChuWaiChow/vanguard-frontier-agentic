@@ -29,8 +29,8 @@ pub enum IntegrityStatus {
     /// A regular file whose hash does not match, or, on Unix, a FIFO or
     /// device that opens, which is never read, or a path whose open still
     /// fails with `WouldBlock` when the open's retries end (on Linux, a
-    /// conflicting lease). The report service counts that last row, a regular
-    /// file with no hash, as unreadable.
+    /// conflicting lease). The report service counts that last row as
+    /// unreadable when its path is a regular file.
     Fail,
     /// No regular file could be read at the path: it is absent, a directory,
     /// or an entry that cannot be opened (other than with `WouldBlock`) or
@@ -107,8 +107,8 @@ fn hash_listed_file(path: &Path) -> Result<String, IntegrityStatus> {
 /// Status of a listed path that cannot be opened: `Missing`, as when the whole
 /// file was read, except `WouldBlock`, which the shared open returns only once
 /// its retries end. On Linux that is a conflicting lease still held, or
-/// another `EAGAIN` such as a fanotify denial; on macOS, the slave of a locked
-/// pty. The path exists and was kept from being checked, so it fails closed,
+/// another `EAGAIN` such as a fanotify denial; on macOS, for example, the slave
+/// of a locked pty (read from XNU's source, not run). The path exists and was kept from being checked, so it fails closed,
 /// where a blocking open waited a lease out and read the file.
 fn unopened_status(error: &std::io::Error) -> IntegrityStatus {
     if error.kind() == std::io::ErrorKind::WouldBlock {

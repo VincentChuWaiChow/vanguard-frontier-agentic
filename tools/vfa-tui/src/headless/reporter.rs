@@ -1318,10 +1318,12 @@ fn report_integrity(
 
     let results = verify_integrity(manifest, workspace_root);
     // Unreadable: a `Missing` row whose path is present (only an absent path is
-    // missing), and a `Fail` row with no hash on a regular file, which the
-    // verifier could not open (its open still failed with `WouldBlock`, as
-    // under a lease). A FIFO or device it refused was observed, so that `Fail`
-    // row is current.
+    // missing), and a `Fail` row with no hash whose path a stat now shows as a
+    // regular file (its open still failed with `WouldBlock`, as under a lease).
+    // A FIFO or device fails by its type whether or not it opened, so its row
+    // is current. The stat runs after the verifier, so a path replaced in
+    // between is classed by its new type, as `is_absent` is for `Missing`; the
+    // row and the exit code are unaffected.
     let unreadable = results
         .iter()
         .filter(|r| match r.status {
