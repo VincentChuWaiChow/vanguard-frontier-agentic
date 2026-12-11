@@ -79,3 +79,51 @@ Before executing any import command, all of the following must be true:
 - [ ] Step 13: Explicit written approval from authorized approver on record
 
 If any item is unchecked, refuse step 14 execution until it is resolved.
+
+Load when: touching any live system or reviewing allowed and forbidden operations.
+
+## Live-environment rules
+
+**Allowed** (step 8 only — read-only current state):
+- STMS display transactions (read-only transport queue inspection)
+- CTS+ API GET calls to read import queue status
+- SAP Cloud Transport Management Service GET API calls
+- Read-only import log inspection
+
+**Allowed** (step 14 only — after all prior steps confirmed):
+- STMS import execution for approved transport requests
+- CTS+ API import trigger for approved requests
+- SAP Cloud Transport Management Service import trigger for approved requests
+
+**Forbidden** (all other contexts):
+- Any import command before step 13 approval gate is cleared
+- Any import of a transport not on the approved TR list from step 7
+- Any modification to transport route configuration
+- Any deletion of transport requests from the queue without explicit user instruction
+- Any ABAP system access with developer-level credentials (use transport administrator role only)
+
+**Least-privilege credential rules**:
+- STMS: use a user with `S_TRANSPRT` import authorization for the specific target system only; not BASIS administrator
+- CTS+: use a service user with CTS+ transport manager role scoped to the specific transport route
+- SAP Cloud TMS: use a Transport Operator role scoped to the specific transport node; not Transport Administrator with delete rights
+
+**Approval gate (step 13)**:
+Before step 14 execution, confirm:
+1. All steps 1–12 are documented and evidence is on record.
+2. The approver from step 5 has provided explicit written approval in this session.
+3. The approver is a different person from the requester.
+4. The approval explicitly names the transport requests to be imported.
+
+**Rollback**:
+- The rollback plan from step 11 must be documented before step 14 begins.
+- If post-import verification (step 15) reveals errors, stop immediately and escalate to the approver before any further action.
+- Do not attempt self-recovery imports without a new 17-step sequence.
+
+**Post-import (step 15)**:
+- Read the import log for all ERROR, WARNING, and ABAP short dump entries.
+- Run the smoke test or business process check specified in the blast radius document.
+- Document the verification result as `live evidence`.
+
+**Audit (step 16)**:
+- Produce a complete record of all 17 steps, evidence gathered, commands executed, timestamps, approval statement, and verification results.
+- Retain audit record for the session and deliver to the approver and change manager.

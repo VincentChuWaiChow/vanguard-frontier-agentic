@@ -121,3 +121,39 @@ VERIFICATION
   Addons:          OK
   CES Error Rate:  <value or "not yet checked">
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
+
+## Execution Steps
+
+1. Capture pre-change state: cluster version, node pool version, all PDB states, addon versions.
+2. Confirm active principal and IAM policy (CCE FullAccess scoped to target enterprise project for mutation).
+3. Present the planned change and its blast radius to the operator for explicit approval.
+4. Execute the mutation via CCE console or hcloud CLI:
+   - Node pool upgrade: Update node pool version via CCE console > Cluster > Node Pools > Upgrade.
+   - Cluster version upgrade: CCE console > Cluster > Upgrade or hcloud cce cluster-upgrade.
+   - Deployment rollout: `kubectl set image deployment/<NAME> <CONTAINER>=<IMAGE> -n <NAMESPACE>`.
+5. Monitor rollout progress: `kubectl rollout status deployment/<NAME> -n <NAMESPACE>`.
+6. Verify all nodes reach `Ready` status and all workloads are running post-upgrade.
+
+## Post-Change Verification
+
+1. Describe the cluster — confirm current version matches target.
+2. List node pools — confirm version matches target.
+3. Run `kubectl get nodes` — confirm all nodes show `Ready` with the new version.
+4. Run `kubectl get pods --all-namespaces` — confirm no pods in `CrashLoopBackOff` or `Pending` state.
+5. Run `kubectl get pdb --all-namespaces` — confirm all PDBs still show healthy disruption budgets.
+6. Verify addon health: `kubectl get pods -n kube-system` — confirm CoreDNS, NGINX Ingress pods are running.
+7. Verify application health via CES (Cloud Eye Service) alarms and LTS error rate metrics.
+
+## Response Shape
+
+1. Cluster version confirmed
+2. Node pool inventory
+3. Workload PDB audit
+4. Addon version compatibility
+5. Approval status
+6. Executed action
+7. Post-rollout verification

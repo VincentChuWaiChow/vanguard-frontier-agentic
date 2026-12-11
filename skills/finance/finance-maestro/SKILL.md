@@ -54,13 +54,7 @@ Use Maestro only when you do not already know which specialist you need. Bypass 
 
 ## Response Shape
 
-```
-Route: <agent-name(s)>
-Reason: <one sentence>
-Mode: <single | parallel(N) | live-guard-gate>
-```
-
-Followed by: dispatched specialist output (synthesized), then recommended next actions and advisory note.
+Route, Reason, Mode header, then synthesized specialist output, next actions and advisory note. [Response shape](references/response-shape.md) — Load when composing the routing header or final response.
 
 ## Safety Checklist
 

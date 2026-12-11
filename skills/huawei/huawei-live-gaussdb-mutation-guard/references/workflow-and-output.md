@@ -85,3 +85,34 @@ VERIFICATION
   CES anomalies:      [NONE / <description>]
   Incident filed:     [YES / NO / N/A]
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+
+## Post-Change Verification
+
+1. For deletion: confirm instance is absent from GaussDB/RDS console.
+2. For spec downgrade: confirm new flavor, verify all connections re-established.
+3. For backup policy change: confirm backup policy status, verify next scheduled backup.
+4. Check CES alarms for database performance anomalies following change.
+
+## Response Shape
+
+1. Instance identity confirmed
+2. CBR backup verification status
+3. MLPS Level 3 classification
+4. Dependent application enumeration
+5. Blast radius assessment
+6. Approval status
+7. Executed action
+8. Post-change verification
+
+## Further Triggers
+
+Use this skill when:
+
+- A GaussDB or RDS backup policy is being removed, reduced in frequency, or disabled
+- A PITR (point-in-time recovery) log backup is being disabled
+- A CBR vault associated with a database is being deleted or its policy modified
+- An MLPS Level 3 classified database is being modified in a way that affects data integrity or availability

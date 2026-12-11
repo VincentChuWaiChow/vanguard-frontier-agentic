@@ -42,72 +42,6 @@ go/no-go decisions.
   scripts — that requires the infrastructure owner; this protocol is
   recommendation-only.
 
-## Participating agents
-- `d365-data-migration-cutover-agent` (primary — mock migration, data reconciliation, cutover runbook, rollback plan)
-- `d365-success-by-design-governance-agent` (SbD gate review, go-live readiness sign-off)
-- `d365-security-sod-governance-agent` (separation of duties validation, security role sign-off)
-
-## Inputs required
-- Cutover plan document (task list, owners, timing, rollback steps)
-- Data migration strategy and scripts (for review, not execution)
-- Mock cutover results from sandbox environment (including error log)
-- Go-live checklist status from the SbD Prepare phase
-- Security role assignments and SoD analysis for go-live users
-- Integration test results and external dependency sign-off
-
-## Evidence required
-- At least one successful mock cutover has been completed in a sandbox
-  environment that mirrors production
-- UAT has been completed and signed off by business stakeholders
-- Performance testing is complete and SLAs are met
-- Production environment is provisioned and matches the version in
-  development/test environments
-- Rollback plan has been tested and timing confirmed
-
-## Workflow
-
-1. **Mock cutover review** — Review mock cutover results. Identify all errors,
-   timing overruns, and unresolved issues. Confirm the mock was run with
-   production-representative data and all integration steps.
-2. **Data reconciliation** — Validate that migrated data matches source records
-   within agreed tolerance thresholds. Identify exceptions and require sign-off
-   from the data owner on accepted variances.
-3. **Gate 1 — Reconciliation sign-off** — Data owner and project lead must
-   formally sign off that reconciliation thresholds are met. d365-data-migration-
-   cutover-agent produces the reconciliation report. Do not proceed without
-   this sign-off.
-4. **Rollback plan validation** — Confirm the rollback plan is documented,
-   tested, and timed. Confirm who has authority to invoke rollback and the
-   criteria that trigger it.
-5. **Gate 2 — Rollback tested** — Confirm rollback has been rehearsed in the
-   sandbox. d365-data-migration-cutover-agent attests rollback is feasible
-   within the cutover window. Do not proceed without this confirmation.
-6. **SoD validation** — d365-security-sod-governance-agent reviews production
-   security role assignments for separation-of-duties violations. Flag any
-   violations for remediation before go-live.
-7. **SbD go-live gate** — d365-success-by-design-governance-agent runs the SbD
-   go-live readiness review against the full go-live checklist: solution scope,
-   UAT sign-off, performance, integrations, data migration, change management,
-   support readiness. Produce a go/conditional-go/no-go recommendation.
-8. **Gate 3 — SbD go-live gate sign-off** — Project steering committee and
-   Microsoft FastTrack (where applicable) must confirm the go-live gate.
-   This protocol never issues the final go/no-go autonomously.
-9. **Cutover execution readiness** — Confirm all people, environments, and
-   communication plans are in place. Verify the cutover window is realistic
-   given mock timing plus buffer.
-10. **Post-cutover validation** — After go-live, confirm data accuracy in
-    production, integration health, and user access. Invoke hypercare plan.
-
-## Decision gates
-
-| Gate | Condition | Action |
-|---|---|---|
-| Reconciliation sign-off | Data variances exceed agreed thresholds | Stop cutover; require data owner resolution |
-| Rollback tested | Rollback not rehearsed or timing exceeds window | Stop cutover; require rollback rehearsal |
-| SoD violations | Production roles contain SoD conflicts | Escalate to d365-security-sod-governance-agent; remediate before go-live |
-| SbD go-live gate | Any SbD blocking issues unresolved | Stop cutover; require issue owner sign-off |
-| Mock cutover errors | Critical errors unresolved from mock | Stop cutover; require second mock |
-
 ## Refusal triggers
 - Stop if no successful mock cutover has been completed — do not recommend
   production go-live without at least one successful rehearsal.
@@ -127,16 +61,10 @@ go/no-go decisions.
 - SbD gate sign-off from d365-success-by-design-governance-agent is the
   minimum required before any production cutover recommendation.
 
-## KPIs
-- Mock cutover success rate (errors per rehearsal)
-- Data reconciliation pass rate (% within tolerance)
-- Rollback rehearsal completion (yes/no with timing)
-- SbD go-live gate outcome (go / conditional-go / no-go)
-- Actual vs. planned cutover window duration
+## Detailed references
 
-## References
-- https://learn.microsoft.com/dynamics365/guidance/implementation-guide/prepare-to-go-live
-- https://learn.microsoft.com/dynamics365/guidance/implementation-guide/prepare-go-live-checklist
-- https://learn.microsoft.com/dynamics365/guidance/implementation-guide/prepare-go-live-cutover-strategy
-- https://learn.microsoft.com/dynamics365/guidance/fasttrack/go-live-workshops
-- https://learn.microsoft.com/dynamics365/guidance/implementation-guide/success-by-design
+- [Inputs and evidence](references/inputs-and-evidence.md) — load when preparing or scoping a run.
+- [Workflow](references/workflow.md) — load when executing the protocol steps.
+- [Decision gates and KPIs](references/decision-gates-and-kpis.md) — load when a gate may fire or when reporting.
+- [Detailed workflow and output contract](references/workflow-and-output.md) — load when producing the deliverable.
+- [Official sources](references/official-sources.md) — load when citing or verifying against vendor documentation.

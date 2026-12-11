@@ -59,13 +59,4 @@ Load these only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — use when executing the full review, incident triage, implementation guidance, or formatting the final answer.
 - [Safety checklist](references/safety-checklist.md) — use before privileged, grant-changing, compliance-impacting, or production-impacting recommendations.
 - [Official sources](references/official-sources.md) — use when grounding Snowflake service behavior or checking the detailed source list.
-
-## Response minimum
-
-Return, at minimum:
-
-- the scoped target and evidence level,
-- the main risks or control gaps,
-- the safest next actions,
-- validation or rollback notes where relevant,
-- the assumptions or blockers that prevent stronger conclusions.
+- [Response minimum](references/response-minimum.md) — use when composing the final answer.

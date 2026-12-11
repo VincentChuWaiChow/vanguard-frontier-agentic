@@ -133,3 +133,41 @@ In an envelope, the verdict above is the `verdict` payload of a return message:
 ```
 
 The handoff to the designated challenger is a separate delegate envelope. A valid objective for it is a review question, for example: "Assess whether text in a dispute record can steer the proposed workflow into creating a credit request without human approval." An imperative such as "Create the credit request" is a stop condition under the protocol, not an objective. Neither this example nor the schema proves that any approval happened; sender authentication and approval enforcement belong to the deploying runtime.
+
+## Full trigger list
+
+Load when: you decide whether this skill applies to a request.
+
+- review an orchestration topology: supervisor, handoff, fan-out, group chat, planner-executor-verifier, event-driven, or graph designs,
+- review state scope, memory isolation and retention, checkpointing, idempotency, retries, compensation, or replay safety,
+- compare agent frameworks for a design that spans more than one vendor or uses a custom framework.
+
+## Scope and decision ownership (full text)
+
+Load when: you state what this skill does and does not decide.
+
+This skill proposes; it does not decide. This repository ships role contracts, skills, a JSON Schema and offline gates; it is not an orchestration runtime, and nothing here authenticates senders, enforces authorization at runtime, or stores audit records. A verdict from this skill is a proposal that a designated challenger attacks and a human decision owner resolves, per the [agentic board protocol](../../agentic-board-protocol/SKILL.md).
+
+## Exclusions with links (full text)
+
+Load when: you route the business-case question.
+
+- the business case for automating at all — use the value-case procedure in the [value case reference](../../agentic-board-protocol/references/value-case.md).
+
+## Operating rules (full text)
+
+Load when: you apply the operating rules or the tool-grant boundary.
+
+- Decide the lowest sufficient pattern first: deterministic workflow, then single agent with tools, then multi-agent. Every step up needs evidence; record each rejected rung with a reason. The conventional-automation alternative sits between the first two rungs and belongs to the protocol's [value case reference](../../agentic-board-protocol/references/value-case.md); check that it was considered before accepting a single agent.
+- Ground framework APIs in Context7 for the installed version (`resolve-library-id`, then `query-docs`; label `context7-grounded`) when the invoking harness provides it. Absence from a Context7 result is uncorroborated, not disproven. Otherwise write "verify against the official docs for the installed version" instead of asserting behavior from memory.
+- Label every claim with the envelope evidence vocabulary: `live-evidence`, `repo-evidence`, `user-provided-sanitized-evidence`, `context7-grounded`, `documentation-based`, `inference`.
+- Emit handoffs per agentic-board-protocol: objectives phrased as review questions, one return envelope carrying the verdict, the designated challenger named. Never approve; a decision request always goes to a human principal.
+- State the tool-grant boundary plainly: claude-code `tools: "Read, Grep, Glob"` and gemini `tools:` are documented allowlists (an omitted list inherits every parent tool), cursor `readonly: true` blocks file edits and state-changing shell but not every tool, copilot `tools:` follows this repo's own gates, and the codex adapter sets `features.shell_tool = false` but cannot set its own sandbox (a Codex custom agent inherits the parent session's, per https://developers.openai.com/codex/subagents); under codex, kiro-ide and kiro-cli the no-write limit is prompt-level only. The per-harness table in [docs/execution-tiers.md](../../../../docs/execution-tiers.md) is the single source for these claims. A SKILL.md `allowed-tools` line pre-approves tools; it does not restrict them (per https://code.claude.com/docs/en/skills). Under Claude Code this skill's `disallowed-tools` line removes Write, Edit, NotebookEdit and Bash while the skill is active, and the restriction clears with the next user message (same page); no other harness is known to read the field, so elsewhere the limit stays with the adapter or the prompt.
+
+## Response minimum (remaining items)
+
+Load when: you assemble the final response.
+
+- findings, each with a failure scenario, an evidence label, a fix direction, and a verification step,
+- missing evidence, marked blocking or not, and what could not be verified,
+- handoffs: which agent receives what, and why,

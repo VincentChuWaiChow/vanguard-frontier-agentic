@@ -73,3 +73,17 @@ VERIFICATION
   CBC record confirmed: [YES / NO]
   SMN alert bound:      [YES / NO / N/A]
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
+
+## Response Shape
+
+1. Action type and account confirmed
+2. Current spend level
+3. Irreversibility assessment
+4. Blast radius (service suspension scope)
+5. Approval status
+6. Executed action
+7. Post-action verification

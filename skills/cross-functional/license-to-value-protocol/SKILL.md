@@ -44,69 +44,10 @@ well-informed decisions.
 ## Participating agents
 - `microsoft-business-impact-value-realization-agent` (primary — adoption instrumentation, value measurement, inactive-licence identification, reclaim recommendation)
 
-## Inputs required
-- Microsoft 365 Adoption Score (current score and trend, per category including
-  AI adoption if Microsoft 365 Copilot is licensed)
-- Microsoft 365 Copilot usage report (if applicable)
-- Assigned licence count vs. active user count per SKU
-- Business outcomes or KPIs the licence cohort was intended to drive
-- Inactive user threshold (days without activity) agreed with the business
+## Workflow digest
 
-## Evidence required
-- Microsoft 365 admin center access is available to the licence owner
-- Adoption Score reporting is enabled (not in GCC High/GCC/DOD tenants where
-  Adoption Score is unavailable)
-- Usage reports are enabled and privacy controls allow aggregate analysis
-- An agreed inactive-user threshold exists (e.g. 30 days without any activity)
-- A licence owner (IT or procurement contact) is identified
-
-## Workflow
-
-1. **Baseline definition** — Establish the adoption baseline: current Adoption
-   Score per category, licensed user count, active user count, and the business
-   KPIs the deployment was intended to drive. Document the baseline date.
-2. **Gate 1 — Baseline defined** — Do not set adoption targets until a baseline
-   exists. microsoft-business-impact-value-realization-agent attests baseline
-   completeness. If baseline data is unavailable, stop and require the licence
-   owner to enable reporting before proceeding.
-3. **Adoption target setting** — Based on the baseline and peer benchmarks
-   (Adoption Score peer benchmark), set time-bound adoption targets per user
-   cohort and per value category (Communication, Meetings, Content
-   Collaboration, AI Adoption, etc.).
-4. **Value instrumentation** — Map Adoption Score signals and Copilot usage
-   metrics to the organisation's stated business outcomes. Identify which
-   metrics are leading indicators of value (e.g. AI Adoption Score ≥ 66 signals
-   users on track for three-day weekly habit).
-5. **Inactive licence identification** — Using usage reports and agreed
-   inactive-user thresholds, identify users who have not performed any licensed
-   activity within the threshold period. Segment by SKU, department, and
-   licence tier.
-6. **Gate 2 — Inactive-licence reclaim before purchase** — Before recommending
-   any new licence purchase, confirm that inactive licences have been reviewed
-   and a reclaim decision has been made by the licence owner. Do not recommend
-   purchase without this gate.
-7. **Reclaim recommendation** — For inactive licences: recommend suspension,
-   downgrade, or reassignment. Provide estimated cost saving. Route recommendation
-   to licence owner for confirmation.
-8. **Value realisation report** — Produce a value realisation summary: adoption
-   progress vs. targets, value category scores, estimated productivity impact,
-   reclaim savings, and recommended next actions.
-9. **Renewal / expansion recommendation** — If adoption targets are met and
-   inactive licences are remediated, produce a data-supported expansion or
-   renewal recommendation. If adoption targets are not met, recommend an
-   adoption intervention before expansion.
-10. **Human confirmation** — Route all purchase, reclaim, and adoption
-    intervention recommendations to the licence owner, IT procurement, and
-    finance team. This protocol never executes licence changes autonomously.
-
-## Decision gates
-
-| Gate | Condition | Action |
-|---|---|---|
-| Baseline defined | No adoption baseline exists | Stop; require licence owner to enable reporting |
-| Inactive-licence reclaim | Inactive licences not reviewed before purchase request | Block purchase recommendation; complete reclaim review first |
-| Adoption target not met | Adoption Score below peer benchmark with no improvement trend | Recommend adoption intervention before expansion |
-| Reporting unavailable | Adoption Score or usage reports disabled | Stop; flag as prerequisite gap to licence owner |
+1. Receive the handoff, validate each stage gate in order, hand off with a structured capsule, and escalate any unmet gate to the named owner.
+2. Load the workflow and gates reference for the numbered steps before acting.
 
 ## Refusal triggers
 - Stop if adoption baseline data does not exist — do not produce value
@@ -119,24 +60,10 @@ well-informed decisions.
   unavailable (GCC High, GCC, DoD) without an alternative telemetry source
   agreed with the licence owner.
 
-## Handoff rules
-- All handoffs carry: licence_cohort_scope, skill_id, skill_version,
-  invoked_by, baseline_date, gate_status, open_questions, do_not_do_list.
-- Reclaim recommendations always include the inactive threshold used, the
-  review date, and the licence owner who confirmed the threshold.
-- Purchase recommendations are never produced without the inactive-reclaim gate
-  sign-off attached.
-
-## KPIs
-- Microsoft 365 Adoption Score (overall and per category)
-- Copilot AI Adoption Score (if Microsoft 365 Copilot licensed)
-- Active user rate (active / assigned licences per SKU)
-- Inactive licence count and estimated annualised waste
-- Time from licence assignment to adoption baseline establishment
-
 ## References
-- https://learn.microsoft.com/microsoft-365/admin/adoption/adoption-score
-- https://learn.microsoft.com/microsoft-365/admin/adoption/ai-adoption-score
-- https://learn.microsoft.com/microsoft-365/copilot/microsoft-365-copilot-licensing
-- https://learn.microsoft.com/microsoft-365/admin/activity-reports/microsoft-365-copilot-usage
-- https://learn.microsoft.com/microsoft-365/copilot/microsoft-365-copilot-enablement-resources
+
+- [Inputs and evidence](references/inputs-and-evidence.md) — Load when collecting required inputs or checking evidence before advancing a stage.
+- [Workflow and decision gates](references/workflow-and-gates.md) — Load when walking the numbered workflow or applying a decision gate.
+- [Handoff rules and KPIs](references/handoffs-and-kpis.md) — Load when preparing a handoff capsule or reporting process KPIs.
+- [Official sources](references/official-sources.md) — Load when citing or checking the official Microsoft documentation.
+- [Detailed workflow and output contract](references/workflow-and-output.md) — Load when following the detailed step-by-step workflow, decision tree or output contract.

@@ -35,22 +35,7 @@ The Accounting Maestro routes all accounting tasks to the narrowest matching spe
 | Business combinations, M&A accounting, ASC 805, IFRS 3, purchase price allocation, goodwill full vs partial, NCI, identifiable intangibles, deferred tax in PPA, measurement period, provisional PPA | `accounting-business-combinations-advisor-agent` | "We completed a business combination last quarter. How do we perform purchase price allocation under ASC 805 and identify all identifiable intangible assets for recognition separate from goodwill?" |
 | Audit evidence, SOX control documentation | *(expand catalog)* | — |
 
-## Boundary Resolution
-
-Closely related domains have explicit ownership rules to prevent cross-routing:
-
-| Question shape | Correct domain | Notes |
-|---|---|---|
-| Hedge mechanics — designating hedges, effectiveness testing, OCI deferral, hedge documentation | `hedge-accounting` (ASC 815 / IFRS 9) | FX *exposure* strategy and treasury liquidity belong to the **Finance Maestro's treasury-liquidity agent**, not here |
-| Financial statement currency translation, CTA computation, functional vs. presentation currency, remeasurement | `fx-translation` (ASC 830 / IAS 21) | If the question is about *hedging* FX risk (i.e., cash flow hedge on a foreign-currency exposure), route to `hedge-accounting` instead |
-| Pillar Two top-up tax deferred tax, GloBE deferred tax, IAS 12 / ASC 740 income tax provision | `tax-provision` | The phrase "Pillar Two deferred tax" is owned exclusively by this domain; do not route to `fx-translation` or `consolidation-intercompany` |
-| FX liquidity, cash hedging strategy, FX risk appetite, treasury policy | **Finance Maestro — treasury-liquidity agent** | Out of scope for the Accounting Maestro entirely |
-
-**Summary of the three most common boundary errors and their correct resolution:**
-
-1. **Hedge vs. FX-translation:** A question about *how to translate* subsidiary financials → `fx-translation`. A question about *designating and testing a hedge instrument* → `hedge-accounting`.
-2. **Pillar Two vs. consolidation:** Pillar Two deferred tax is an income-tax provision question → `tax-provision`, even when it arises in a multi-entity consolidation context.
-3. **FX exposure strategy vs. hedge mechanics:** Treasury deciding *whether* to hedge an FX exposure belongs to the Finance Maestro; *accounting for* the hedge relationship belongs to `hedge-accounting`.
+Boundary rules: see the references section. The three most common boundary errors are hedge vs. FX-translation, Pillar Two vs. consolidation, and FX exposure strategy vs. hedge mechanics.
 
 ## When NOT to use
 
@@ -67,16 +52,6 @@ Use Maestro only when you do not already know which specialist you need. Bypass 
 - Label claims as `documentation-based` or `inference`.
 - No raw financial statements, trial balances, customer names, or revenue amounts accepted.
 
-## Response Shape
-
-```
-Route: <agent-name(s)>
-Reason: <one sentence>
-Mode: <single | parallel(N) | live-guard-gate>
-```
-
-Followed by: dispatched specialist output (synthesized), then recommended next actions and advisory note.
-
 ## Safety Checklist
 
 Before every dispatch:
@@ -85,3 +60,8 @@ Before every dispatch:
 - [ ] No financial data beyond classification minimum was accepted
 - [ ] All outputs will be labeled `advisory`
 - [ ] No write-capable agent will be dispatched without explicit human confirmation
+
+## References
+
+- [Boundary Resolution](references/boundary-resolution.md): load when two domains overlap (hedge, FX translation, Pillar Two, treasury).
+- [Response Shape](references/response-shape.md): load when composing the routing header and synthesis.

@@ -1,0 +1,12 @@
+# Full trigger list — SAP EWM TM Logistics Execution Review
+
+Load when: the request may fit beyond the triggers listed in SKILL.md.
+
+## Remaining triggers
+
+- review SAP Transportation Management (TM) freight order and carrier management: freight order document type and lifecycle design, carrier selection rule configuration (lane-based, ranking-based, cost-optimized), tender process governance, freight agreement and rate table management, carrier assignment authorization, subcontracting chain controls, and whether unauthorized carrier substitution or freight rate deviation from agreed contracts is possible,
+- assess SAP TM dock and yard management: dock appointment scheduling (inbound/outbound), dock door assignment governance, yard zone and location configuration, gate in/gate out check process, vehicle tracking integration, and whether dock and yard processes provide complete traceability for goods arrival and departure without creating inventory receipt or delivery confirmation gaps,
+- evaluate SAP TM shipment execution exception handling: freight unit and freight order exception categorization workflow, proof of delivery (POD) processing and match-to-order controls, freight claims management configuration, carrier performance exception tracking, and whether logistics exceptions are categorized, escalated, and resolved within target cycle times,
+- assess EWM–S/4HANA integration quality: goods movement integration (transfer order to goods movement posting), delivery document flow (inbound delivery from purchase order, outbound delivery from sales order), posting change order processing, physical inventory integration, and whether EWM-to-S/4HANA integration failures create inventory valuation inaccuracies or undetected goods movements in the S/4HANA material ledger,
+- review TM–S/4HANA integration quality: freight settlement integration with FI-AP (freight cost document creation, accrual posting), shipment cost document transfer, delivery and billing integration for freight charges passed to the customer, and whether TM-to-FI integration gaps create freight cost leakage or unposted freight accruals,
+- identify warehouse and transportation execution SoD exposures: combined authority over goods receipt confirmation and inventory quantity adjustment; combined authority over carrier assignment and freight rate approval; combined authority over transfer order confirmation and physical inventory count; combined authority over POD processing and freight claims settlement.

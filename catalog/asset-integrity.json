@@ -37504,7 +37504,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "2fc4014af1fb1d0a7bec0a4eebbba6784be2fe9cde60d2525211adff2ca601ad",
+      "aggregate_sha256": "18b84ec5dc3c53f3f488014f6d02a28245cb80991c47a0db6887f04f50367e5b",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37563,8 +37563,8 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "99e1ab104e9416833899d3492e1742b217366f653b0d1b409a19b5c9898898e7",
-          "bytes": 1251212
+          "sha256": "7da62d7fe5c316620df14b2a6f755d81cd7410e13e83eb2fe8cc0e337ef0f47d",
+          "bytes": 1436934
         },
         {
           "path": "catalog/skills.json",
@@ -37580,7 +37580,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "408f6e28baeabfebca174e59e76d337a80fa03d031512bbd0ff7b17c38f8b33c",
+      "aggregate_sha256": "97a1bbd774ad3eb3a3b757a5b8c836e942c7601b7423a7def2c5d37af9f07edc",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37729,8 +37729,8 @@
         },
         {
           "path": "scripts/gen_databricks_agents.py",
-          "sha256": "84cca77bcb2627631ffab96909a04eda6c5bcfae08efe1c2acb25d12cbbab3f2",
-          "bytes": 30130
+          "sha256": "ff8482378b4b0fd20de54a490159d23e9b18fccc5258936605f79db930c682eb",
+          "bytes": 35502
         },
         {
           "path": "scripts/gen_kotlin_agents.py",
@@ -37744,8 +37744,8 @@
         },
         {
           "path": "scripts/gen_netsuite_agents.py",
-          "sha256": "3da5e6f6de46c58687994a80dc3176071fb77fef828e0a974ddb77f4ce6c5fe9",
-          "bytes": 24295
+          "sha256": "4e476bc2d3d0f6c09e01682e9c83bcc6d485c225fb51d0f0352b9926b0291c26",
+          "bytes": 27054
         },
         {
           "path": "scripts/gen_oci_live_guards.py",
@@ -37784,13 +37784,13 @@
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
-          "sha256": "70a5d5daf12e46799fd2366d798dee2218e225e28545922b0c38b80935bdd428",
-          "bytes": 46223
+          "sha256": "3cbc78273275eb34a1123a81369e04274e1f980e781b018c22f108abcbf5e015",
+          "bytes": 58729
         },
         {
           "path": "scripts/gen_terraform_agents.py",
-          "sha256": "e473668afbb921797e7dfdd4a8f85af1f10a4beb8ec0020eb57772abc57709a7",
-          "bytes": 27955
+          "sha256": "c4a405e149427bb9da46b6b8c27436ad21c3b18b3a15deb240cd659c0f548d0d",
+          "bytes": 30719
         },
         {
           "path": "scripts/gen_typescript_agents.py",
@@ -38847,7 +38847,7 @@
     },
     {
       "tree": "plugins",
-      "aggregate_sha256": "d2b799cc10f20c39175731895c1453db2dc3d7bf849005ee319cd4b8615e0354",
+      "aggregate_sha256": "2e015ee14c578c8ff578ea425c54a2cb7d2a6545a4c9fe47dbfd508e1b35c675",
       "files": [
         {
           "path": "plugins/cross-platform-agent-template/.codex-plugin/plugin.json",
@@ -38876,7 +38876,7 @@
         },
         {
           "path": "plugins/vanguard-frontier-agentic/.codex-plugin/plugin.json",
-          "sha256": "16a077fc345fd9f241fbb2a06f9ed897fb4aa02a26effe2b424ccb0d196a0908",
+          "sha256": "23a717dfc72b497020d6a21aeddefe27295e4c8471a36e783d971a62449dedf5",
           "bytes": 1926
         },
         {
@@ -38893,7 +38893,7 @@
     },
     {
       "tree": ".claude-plugin",
-      "aggregate_sha256": "30f66f9e12c919a7f3468a041a23dd8dd4803afa90a407b4d42fcab587867a91",
+      "aggregate_sha256": "56982149921308fb397e5a576e9a61016d47eaeec54c467c39b2350ca917f6ae",
       "files": [
         {
           "path": ".claude-plugin/README.md",
@@ -38902,19 +38902,19 @@
         },
         {
           "path": ".claude-plugin/marketplace.json",
-          "sha256": "ff8d0f8bf787ba5900aa8e24e50584bf8ed44e9913c2b5a92eb0445c22f94a44",
+          "sha256": "e7bc35915196b14eff9d88dd0bf073e210dcc44745e9b6d0b90de27c2f642f66",
           "bytes": 855
         },
         {
           "path": ".claude-plugin/plugin.json",
-          "sha256": "012be0849ea86ef87d1be12c35dfc82e74ff224ffda09d53d3c912f387b5a032",
+          "sha256": "45746a59bda79878e70188a1979768fc657f67a7127ab659d9f93bb2ab7ec962",
           "bytes": 70908
         }
       ]
     },
     {
       "tree": ".cursor-plugin",
-      "aggregate_sha256": "be2ae5cff619e77f946e640d6ea9caeadef7c40724c439890e84fa7955dae5ac",
+      "aggregate_sha256": "21fef7937bea3e3804bc42d770f12db00600f47c53909c146d7dee544c450a63",
       "files": [
         {
           "path": ".cursor-plugin/README.md",
@@ -38923,14 +38923,14 @@
         },
         {
           "path": ".cursor-plugin/plugin.json",
-          "sha256": "3ca8cfacd499802669668576906311d90b8e7e24ce85b4955ae2e9e326b9a11c",
+          "sha256": "7cd32af9428b6b619741e6097172f1bc16a0a72aedb2e7044ea897ed41f455f2",
           "bytes": 67034
         }
       ]
     },
     {
       "tree": ".github/plugin",
-      "aggregate_sha256": "c2dfd57fbc8d46661895e911db6747bab7e9ce4175c0f4e6b037f092c8462a9a",
+      "aggregate_sha256": "5b4a8b50b97babcb43479e8b2a7f13dd4e032a822fe7f8de133d0d56afbf15f6",
       "files": [
         {
           "path": ".github/plugin/README.md",
@@ -38939,7 +38939,7 @@
         },
         {
           "path": ".github/plugin/marketplace.json",
-          "sha256": "97f9d4cd89034540471b39af1de9886b05c5fbc17c32cca8fe86296fb8223773",
+          "sha256": "ae07bf10d4748cd06abe1fa28f48ac3dc773683f3fccebfbca2658654079e905",
           "bytes": 791
         }
       ]
@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "c59d502cf9caba96528d7dc8076a5f96b2d3330459ef74dd62125ffa8b9cf438",
+      "aggregate_sha256": "c1a46fcbdb18fa0328beca13f6348575d0ef3b12fc1070b486ec532640c98369",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39990,6 +39990,11 @@
           "bytes": 31390
         },
         {
+          "path": "tests/eval-harness-capsule.test.mjs",
+          "sha256": "6654a0b7183d9b5545179e47b4f0df23d2277992a25d98a228cbdd0675a70f5a",
+          "bytes": 3997
+        },
+        {
           "path": "tests/eval-qa-cluster.mjs",
           "sha256": "4d079ff0f707be64b46ec411f4fbbc941e7e5a1d09f654e47e5b6ef168cb7abc",
           "bytes": 4051
@@ -40016,7 +40021,7 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "c65ccab69f90609ddf814379ab297367fe812bc60093f2f6fcf7e9a40172c5ee",
+          "sha256": "9eb9bf70ebfad372ed663e98b328a8574a396f871de15d46792d6ee60dacdd94",
           "bytes": 3698
         },
         {
@@ -45526,8 +45531,8 @@
         },
         {
           "path": "tests/fixtures/harness-rules-baseline.json",
-          "sha256": "8eb6382a66575e35b4aadccd4b9f74204e02898d0dfe5e8c543ce182f274803c",
-          "bytes": 36918
+          "sha256": "b047f60bf28e1d65c39d780ed9cae97ac3496fc2afb97a10d372d82a65280a02",
+          "bytes": 15357
         },
         {
           "path": "tests/fixtures/hetzner-maestro-routing/expected/001-happy-capacity-planner.json",
@@ -54155,6 +54160,11 @@
           "bytes": 7343
         },
         {
+          "path": "tests/validate-eval-tooling.py",
+          "sha256": "00c297e8a761be10aa587f329f0a3297b6da76c53c42a182c9902c5ad407b800",
+          "bytes": 7357
+        },
+        {
           "path": "tests/validate-finops-price-fixtures.py",
           "sha256": "33648f912d557d23addc655b5ad8ad0d060ca75ffddd07c3841b0e86fba3eb43",
           "bytes": 7577
@@ -54295,7 +54305,7 @@
     },
     {
       "path": "SECURITY.md",
-      "sha256": "9950e3fe94845f3e8efc433253afcfc0f97e0bafe931c2c32a7ce48d6ea04484",
+      "sha256": "726fc23d0e017fca2c4ad515a37ee371766a2cc25e35e88289e22295c989539b",
       "bytes": 7111
     },
     {
@@ -54330,8 +54340,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "492ef1f615c5a4baba108d9392025e04a195809ec5ae48e103dbb3bd560cf473",
-      "bytes": 10699
+      "sha256": "1c625469320468bda3882cd22b33ce14e759e902d932f89093b7fa3cd558172b",
+      "bytes": 10854
     },
     {
       "path": ".releaserc.js",
@@ -54339,5 +54349,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "9af8a73a8c07f97a3006735d50bb98b63c6cc70f178311b25be68f440e27edbd"
+  "aggregate_sha256": "76e23eb5633f3954e30680bff0dcaaafbbd632f1c06cf6cff3309c0c2057f9e9"
 }

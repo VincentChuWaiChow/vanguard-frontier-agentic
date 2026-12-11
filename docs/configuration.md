@@ -16,7 +16,7 @@ The `package.json` defines all build, validation, and generation commands.
 
 ### Validation Gates (run via `npm run validate`)
 
-These <!-- count:global:gates -->44<!-- /count --> `validate:*` gates run sequentially in CI and must all pass, in the order `npm run validate` invokes them (the table also lists `manifest:check`, which runs in the same sequence but is not a `validate:*` script):
+These <!-- count:global:gates -->45<!-- /count --> `validate:*` gates run sequentially in CI and must all pass, in the order `npm run validate` invokes them (the table also lists `manifest:check`, which runs in the same sequence but is not a `validate:*` script):
 
 | # | Script | Command | Purpose |
 |---|--------|---------|---------|
@@ -52,19 +52,20 @@ These <!-- count:global:gates -->44<!-- /count --> `validate:*` gates run sequen
 | 30 | `validate:readme-counts` | `node tests/validate-readme-counts.mjs && node scripts/generate-readme-counts.mjs --check` | README stats accurate |
 | 31 | `validate:board-counts` | `node scripts/generate-board-counts.mjs --check` | Inline `<!-- count:… -->` markers in docs match the catalog |
 | 32 | `validate:qa-cluster` | `node tests/eval-qa-cluster.mjs` | QA cluster evaluation |
-| 33 | `validate:frontend-security-detection` | `python3 tests/validate-frontend-security-detection.py` | Frontend security skills still document their sink keywords and detect the fixture corpus |
-| 34 | `validate:agent-tool-tiers` | `python3 tests/validate-agent-tool-tiers.py` | Copilot tool grants match each agent's declared `execution_tier` |
-| 35 | `validate:harness-rules` | `python3 tests/validate-harness-rules.py && python3 -m unittest discover -s tests/harness-rules-suite -p "test_*.py" && node tests/export-skill-references.test.mjs` | Per-harness agent rules and the skill size limit hold as a ratchet; exported agents name skills that exist where the export put them |
-| 36 | `validate:cilium-board` | `python3 tests/validate-cilium-board.py` | Cilium board safety and structure contracts |
-| 37 | `validate:istio-review-suite` | `python3 -m unittest discover -s tests/istio-review-suite -p "test_*.py" -v` | Istio review suite unit tests |
-| 38 | `validate:kyverno-board` | `python3 scripts/gen_kyverno_board.py --check && python3 -m unittest discover -s tests/kyverno-board-suite -p "test_*.py"` | Kyverno board generated-output drift, routing, decision-record validator fixtures and starter-kit contracts |
-| 39 | `validate:agentic-board` | `python3 -m unittest discover -s tests/agentic-board-suite -p "test_*.py"` | Agentic-board handoff contract fixtures, rule coverage, schema parity and board invariants |
-| 40 | `validate:rust-board` | `python3 -m unittest discover -s tests/rust-board-suite -p "test_*.py"` | Rust board artifact, installation and routing contracts (structure only; agent behavior is not evaluated) |
-| 41 | `validate:workflow-catalog` | `node scripts/generate-workflow-catalog.mjs --check` | `catalog/workflows.json` matches the `meta` literal in each `.claude/workflows/*.js` |
-| 42 | `validate:release-notes` | `node tests/validate-release-notes.mjs` | semantic-release renders notes with the configured preset |
-| 43 | `validate:mods` | `python3 tests/validate-mods.py` | Cross-harness mods match their `mod.toml` contract (declared footprint, generated adapters, production-core tests) |
-| 44 | `validate:gpui-ci` | `node --test tests/gpui-ci-contracts.test.mjs && python3 .kiro/specs/gpui-desktop/verify.py --tasks --self-test` | GPUI Desktop and vfa-tui CI workflows keep their pinned contracts; the GPUI spec's task plan matches its approved inputs |
-| 45 | `validate:export-contracts` | `node --test tests/export-plan.test.mjs tests/export-apply.test.mjs tests/export-review-regressions.test.mjs` | Exporter plan and apply contracts, and exporter review regressions |
+| 33 | `validate:eval-tooling` | `python3 tests/validate-eval-tooling.py && node --test tests/eval-harness-capsule.test.mjs` | Eval tooling fails closed and the eval-harness capsule matches its contract |
+| 34 | `validate:frontend-security-detection` | `python3 tests/validate-frontend-security-detection.py` | Frontend security skills still document their sink keywords and detect the fixture corpus |
+| 35 | `validate:agent-tool-tiers` | `python3 tests/validate-agent-tool-tiers.py` | Copilot tool grants match each agent's declared `execution_tier` |
+| 36 | `validate:harness-rules` | `python3 tests/validate-harness-rules.py && python3 -m unittest discover -s tests/harness-rules-suite -p "test_*.py" && node tests/export-skill-references.test.mjs` | Per-harness agent rules and the skill size limit hold as a ratchet; exported agents name skills that exist where the export put them |
+| 37 | `validate:cilium-board` | `python3 tests/validate-cilium-board.py` | Cilium board safety and structure contracts |
+| 38 | `validate:istio-review-suite` | `python3 -m unittest discover -s tests/istio-review-suite -p "test_*.py" -v` | Istio review suite unit tests |
+| 39 | `validate:kyverno-board` | `python3 scripts/gen_kyverno_board.py --check && python3 -m unittest discover -s tests/kyverno-board-suite -p "test_*.py"` | Kyverno board generated-output drift, routing, decision-record validator fixtures and starter-kit contracts |
+| 40 | `validate:agentic-board` | `python3 -m unittest discover -s tests/agentic-board-suite -p "test_*.py"` | Agentic-board handoff contract fixtures, rule coverage, schema parity and board invariants |
+| 41 | `validate:rust-board` | `python3 -m unittest discover -s tests/rust-board-suite -p "test_*.py"` | Rust board artifact, installation and routing contracts (structure only; agent behavior is not evaluated) |
+| 42 | `validate:workflow-catalog` | `node scripts/generate-workflow-catalog.mjs --check` | `catalog/workflows.json` matches the `meta` literal in each `.claude/workflows/*.js` |
+| 43 | `validate:release-notes` | `node tests/validate-release-notes.mjs` | semantic-release renders notes with the configured preset |
+| 44 | `validate:mods` | `python3 tests/validate-mods.py` | Cross-harness mods match their `mod.toml` contract (declared footprint, generated adapters, production-core tests) |
+| 45 | `validate:gpui-ci` | `node --test tests/gpui-ci-contracts.test.mjs && python3 .kiro/specs/gpui-desktop/verify.py --tasks --self-test` | GPUI Desktop and vfa-tui CI workflows keep their pinned contracts; the GPUI spec's task plan matches its approved inputs |
+| 46 | `validate:export-contracts` | `node --test tests/export-plan.test.mjs tests/export-apply.test.mjs tests/export-review-regressions.test.mjs` | Exporter plan and apply contracts, and exporter review regressions |
 
 ### Generation Scripts
 

@@ -28,50 +28,6 @@ This skill orchestrates the field service to cash process (referred to as "servi
 - The matter is a warranty claim or service contract renewal without an active work order — escalate to the Field Service and finance owners.
 - Direct Field Service or Finance configuration is required — route to the relevant specialist agent.
 
-## Participating agents
-- d365-field-service-to-cash-agent — owns work order creation, scheduling, service delivery confirmation, and inventory consumption in Dynamics 365 Field Service
-- d365-finance-close-to-report-agent — owns invoicing, accounts receivable, revenue recognition, and cash application in Dynamics 365 Finance
-
-## Inputs required
-- Work order number and customer account
-- Service type and scope of work
-- Assigned field technician and scheduled date
-- Parts and inventory items required for the work order
-- Applicable service agreement or contract reference
-- Billing method (time and materials, fixed price, or agreement invoice)
-
-## Evidence required
-- Work order completion confirmation from the field technician in Dynamics 365 Field Service
-- Parts consumed and labor time recorded on the work order
-- Customer sign-off or work order closure approval (if required by contract)
-- Inventory adjustment confirmation for parts consumed
-- Invoice draft validated against work order actuals before posting
-
-## Workflow
-1. Receive work order creation trigger; validate that customer account, service scope, and billing method are defined.
-2. Confirm that required parts are available in the assigned inventory location (warehouse or technician's truck stock).
-3. Schedule and dispatch field technician via Dynamics 365 Field Service scheduling board; record assignment.
-4. Monitor work order progress; flag overdue work orders to the field service owner.
-5. Upon service completion, verify that the technician has recorded all labor time and parts consumed on the work order.
-6. Work order verification gate: confirm the work order is marked as "Complete" in Dynamics 365 Field Service; if customer sign-off is required, confirm it is recorded.
-7. Trigger inventory adjustment for consumed parts; confirm inventory levels are updated in the system.
-8. Hand work order actuals (labor, parts, travel) to d365-finance-close-to-report-agent for invoice creation.
-9. Create invoice draft in Dynamics 365 Finance; validate against work order actuals and applicable service contract pricing.
-10. Invoice accuracy gate: surface discrepancies between invoice draft and work order actuals for human resolution before posting.
-11. Post the invoice; open an accounts receivable entry with the correct payment terms.
-12. Monitor payment due date; surface collection activities to the finance owner as needed.
-13. Apply cash receipt to the open invoice; close accounts receivable entry.
-
-## Decision gates
-| Gate | Condition | Action if not met |
-|---|---|---|
-| Parts availability | Required parts in stock at assigned location | Notify d365-field-service-to-cash-agent; arrange parts transfer or order |
-| Work order completion | Work order marked complete in Dynamics 365 Field Service | Do not proceed to invoicing; return to field service agent |
-| Customer sign-off | Sign-off recorded if required by contract | Hold invoice; await confirmation |
-| Inventory adjustment | Consumed parts reflected in inventory system | Hold invoice; resolve inventory discrepancy first |
-| Invoice accuracy | Invoice matches work order actuals and contract pricing | Hold posting; flag for human resolution |
-| Cash application | Payment matched to invoice | Do not auto-close AR entry on partial payment without finance owner approval |
-
 ## Refusal triggers
 - Invoice is requested for a work order that is not yet marked as "Complete" — refuse.
 - Inventory adjustment is requested without a corresponding work order consumption record — refuse.
@@ -85,12 +41,12 @@ This skill orchestrates the field service to cash process (referred to as "servi
 - No invoice is posted without a verified work order completion record.
 - All escalations are logged with trigger, timestamp, and receiving owner.
 
-## KPIs
-- Work order to invoice cycle time
-- First-time fix rate (work orders completed without return visits)
-- Invoice accuracy rate (first-pass match to work order actuals)
-- Days sales outstanding for field service invoices
-- Inventory accuracy rate for field service consumption
+## Detailed references
+
+- [Inputs and evidence](references/inputs-and-evidence.md) — participating agents, inputs required and evidence required. Load when preparing or scoping a run.
+- [Workflow](references/workflow.md) — the numbered procedure with its escalation gates. Load when executing the protocol.
+- [Decision gates and KPIs](references/decision-gates-and-kpis.md) — gate conditions and actions, and the KPI list. Load when a gate may fire or when reporting.
+- [Detailed workflow and output contract](references/workflow-and-output.md) — step-by-step phases and the output contract. Load when producing the deliverable.
 
 ## References
 - [Service to deliver end-to-end overview — Dynamics 365](https://learn.microsoft.com/dynamics365/guidance/business-processes/service-to-cash-areas-overview)
