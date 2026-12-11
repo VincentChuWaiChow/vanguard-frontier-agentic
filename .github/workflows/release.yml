@@ -377,6 +377,11 @@ jobs:
                --provenance 2>&1 | tee "$PUBLISH_LOG"; then
             # Match only npm's own error lines: the tarball file listing
             # above them could contain any of these words in a file name.
+            # Patterns as found in npm 11.21.3: TLOG_CREATE_ENTRY_ERROR in
+            # @sigstore/sign; "You cannot publish over the previously
+            # published versions" in lib/commands/publish.js; EPUBLISHCONFLICT
+            # and ENEEDAUTH in lib/utils/error-message.js; E401/E403/E404 are
+            # npm-registry-fetch's `E${res.status}`.
             NPM_ERRORS="$RUNNER_TEMP/npm-publish-errors.log"
             grep -E '^npm (error|ERR!)' "$PUBLISH_LOG" > "$NPM_ERRORS" || true
             REPUBLISH_HINT="Re-run this workflow on the release commit with republish=true; it publishes $POST_VERSION without a new version bump."
