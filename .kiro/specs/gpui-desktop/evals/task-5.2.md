@@ -203,3 +203,53 @@ Note (2026-12-10): in `tools/vfa-tui/src/engine/export_protocol.rs` the unit tes
 oversized chunk leaves the frame buffer at or below the record limit. It does
 not cover a legal record split across chunks, after which the buffer may keep
 more capacity than one record (still far below the 8 MiB job budget of R9.5).
+
+## A9 correction: an approved plan never widens a default ACL (2026-12-11)
+
+The owner rejected the permission widening reported as A9 (PR #255 decision-table
+row 11). Before this correction, `--apply-plan` created a new file within the
+directory's default ACL and then set the recorded mode with fchmod. Under a
+default ACL that gives a named user `rw-`, mask `r--` and other `---`, at umask
+002, the file ended at mode 664 with ACL mask `rw-` and other `r--`, so the named
+user gained write access and others gained read access.
+
+The fix is in `writeArtifact` (`scripts/export-marketplace-agents.mjs`). A file
+that an approved plan creates (agent or skill, not on Windows) is opened with
+the recorded mode under umask 0, for that one `open` only, and then fstatted. If
+its permission bits differ from the recorded mode, the run refuses before
+writing any content:
+
+- The empty file stays in place with the ACL's mode, and stderr names it and both modes.
+- The summary is `WRITE_FAILED` with `uncertain: true`.
+- A re-apply of the same plan is `PLAN_STALE`.
+
+Legacy runs and overwrites are unchanged. D6 "Modes" records the amended
+contract, and the design hash in tasks.md is updated to match.
+
+Test: "a new agent file under a default ACL gets the ACL's mode, as develop's
+open() gave it; an approved plan never widens it" (`tests/export-plan.test.mjs`).
+It covers three cases:
+
+- ACL 7/0/0 at umask 022: refused.
+- ACL 7/7/5 at umask 077: succeeds with the recorded 600.
+- The reported named-user ACL at umask 002: refused, with ACL mask and other
+  read back unchanged as `r--` and `---`.
+
+Evidence:
+
+- RED: the same test on the pre-fix exporter (detached worktree at the parent
+  commit) failed with apply exit 0 where 1 was expected. A probe of the same tree
+  printed mode 644 with 78 bytes written for ACL 7/0/0. For the named-user ACL it
+  printed mode 664 and ACL `1:6 2:6 4:4 16:6 32:4`, which is mask widened to
+  `rw-` and other to `r--`.
+- GREEN: `npm run -s validate:export-contracts` (`export-plan`, `export-apply`,
+  `export-review-regressions`) gave rc 0 with 100 tests, 100 pass, 0 fail and
+  0 skipped. That includes the cross-umask contract ("apply writes the agent mode
+  the plan recorded, whatever its own umask") and the overwrite and legacy-mode
+  tests.
+- CLI probes:
+  - Approved export under umask 077: rc 0, 7 of 7 written, agent file 600.
+  - `--force` approved overwrite under the named-user default ACL: rc 0, mode 640
+    and ACL `user:12345:rw-` (effective `r--`), `mask::r--` and `other::---`, the
+    same before and after.
+

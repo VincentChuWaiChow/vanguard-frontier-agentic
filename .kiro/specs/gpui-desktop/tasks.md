@@ -72,7 +72,7 @@ implied. Installation and real helper execution remain unauthorized; the later
 explicit commit/push request authorizes publication of this delivered wave only.
 
 - Requirements SHA-256: `490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160`.
-- Design SHA-256: `37c440bb57a96bb3fce70e38b03138eb9ab03334e73bc5a50c6c1a3b98fbe632` (re-approved 2026-12-10; first approved on 2026-11-10 as `33a22ec8`).
+- Design SHA-256: `0da3181852485613c4182f959d0753be89e9c46330e52dccbfb8f761a09d9ddd` (re-approved 2026-12-11 by the owner for the A9 D6 "Modes" amendment, after 2026-12-10's `37c440bb`; first approved on 2026-11-10 as `33a22ec8`).
 
 ## Completed no-install work
 
@@ -844,6 +844,10 @@ Note (2026-12-10): that notice test was removed in `1613089f` (merged via
 (skills are installed and the exported agents name them). Task 5.1's
 seventeen-pass C7 tally was recorded at `1c933119`, when the notice test still
 ran.
+
+Note (2026-12-11): the A9 correction (an approved plan refuses a new file that a
+directory's default ACL keeps narrower than its recorded mode, instead of widening
+it with fchmod) and its RED/GREEN evidence are recorded in evals/task-5.2.md.
 
 ### C8: Complete native workflows and assistive technology
 

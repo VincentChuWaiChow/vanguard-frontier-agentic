@@ -1527,48 +1527,95 @@ test("a new agent file is created under the umask and an overwritten one keeps i
   assert.deepEqual(fileModes(repo), { [agent]: 0o600, ...skillModes });
 });
 
-test("a new agent file under a default ACL gets the ACL's mode, as develop's open() gave it; an approved plan writes its recorded mode", (t) => {
+test("a new agent file under a default ACL gets the ACL's mode, as develop's open() gave it; an approved plan never widens it", (t) => {
   if (process.platform !== "linux") return t.skip("the test sets a default ACL through a Linux extended attribute");
   const contract = contracts.find((item) => item.name === "no-skills");
   const agent = ".claude/agents/alpha-agent.md";
-  // system.posix_acl_default holds acl_ea v2 (linux/posix_acl_xattr.h): a little-endian
-  // version 2, then tag, permission and id per entry, in tag order (user, group, other).
-  const setDefaultAcl = (dir, [user, group, other]) => spawnSync("python3", ["-I", "-c", `import errno, os, struct, sys
-entries = ((0x01, ${user}), (0x04, ${group}), (0x20, ${other}))
-blob = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", tag, perm, 0xFFFFFFFF) for tag, perm in entries)
+  // system.posix_acl_default and system.posix_acl_access hold acl_ea v2
+  // (linux/posix_acl_xattr.h): a little-endian version 2, then tag, permission and id per
+  // entry, in tag order. Tags: user 0x01, named user 0x02, group 0x04, mask 0x10, other 0x20.
+  const xattr = (args) => spawnSync("python3", ["-I", "-c", `import errno, os, struct, sys
+def run():
+    if sys.argv[1] == "set":
+        entries = [tuple(int(part) for part in entry.split(":")) for entry in sys.argv[3:]]
+        blob = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", tag, perm, ident) for tag, perm, ident in entries)
+        os.setxattr(sys.argv[2], "system.posix_acl_default", blob)
+    else:
+        blob = os.getxattr(sys.argv[2], "system.posix_acl_access")
+        print(" ".join("%d:%d" % struct.unpack_from("<HH", blob, 4 + 8 * i) for i in range((len(blob) - 4) // 8)))
 try:
-    os.setxattr(sys.argv[1], "system.posix_acl_default", blob)
+    run()
 except OSError as error:
     sys.exit(3 if error.errno in (errno.EOPNOTSUPP, errno.ENOTSUP) else 1)
-`, dir], { encoding: "utf8" });
-  // A default ACL replaces the umask for a new file: open(0o666) gets 0o666 within the ACL.
-  // One ACL is narrower than the umask, the other wider.
-  for (const [acl, mask, mode] of [[[7, 0, 0], "022", 0o600], [[7, 7, 5], "077", 0o664]]) {
+`, ...args], { encoding: "utf8" });
+  const any = 0xFFFFFFFF;
+  const named = [[0x01, 6, any], [0x02, 6, 12345], [0x04, 4, any], [0x10, 4, any], [0x20, 0, any]];
+  const records = (stdout) => stdout.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  // A default ACL replaces the umask for a new file: open(mode) gets mode within the ACL.
+  // The first ACL and the named-user ACL (the reported case) are narrower than the recorded
+  // mode, the second is wider.
+  const cases = [
+    { acl: [[0x01, 7, any], [0x04, 0, any], [0x20, 0, any]], mask: "022", mode: 0o600, refused: true },
+    { acl: [[0x01, 7, any], [0x04, 7, any], [0x20, 5, any]], mask: "077", mode: 0o664, refused: false },
+    { acl: named, mask: "002", mode: 0o640, refused: true },
+  ];
+  for (const { acl, mask, mode, refused } of cases) {
     const env = setup(t);
     const recorded = 0o666 & ~parseInt(mask, 8);
     const legacy = path.join(env.root, "legacy");
     const approved = path.join(env.root, "approved");
     for (const dir of [legacy, approved]) {
       fs.mkdirSync(dir);
-      const set = setDefaultAcl(dir, acl);
+      const set = xattr(["set", dir, ...acl.map((entry) => entry.join(":"))]);
       if (set.error || set.status === 3) return t.skip("python3 or a default ACL is unavailable here");
       assert.equal(set.status, 0, set.stderr);
     }
-    const label = `default ACL ${acl.join("")} under umask ${mask}`;
+    const label = `default ACL ${acl.map((entry) => entry[1]).join("")} under umask ${mask}`;
     const result = exportTo(env, contract.args, legacy, { mask });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fileModes(legacy)[agent], mode, label);
-    // The plan records 0o666 less the umask, and the outcome record reports that mode, so an
-    // approved plan writes it here too (R8.9): the planner cannot read the ACL.
+    // The plan records 0o666 less the umask: the planner cannot read the ACL.
     const plan = readPlan(exportTo(env, [...contract.args, "--plan-json"], approved, { mask }));
     assert.equal(plan.files[0].final.mode, recorded, label);
     const planFile = path.join(env.root, "plan.json");
     fs.writeFileSync(planFile, canonical(plan) + "\n", { mode: 0o600 });
-    const apply = spawnSync(process.execPath, [...umaskPreload(mask), env.script, "--apply-plan", planFile], {
+    const apply = () => spawnSync(process.execPath, [...umaskPreload(mask), env.script, "--apply-plan", planFile], {
       cwd: env.root, encoding: "utf8", timeout: 30000,
     });
-    assert.equal(apply.status, 0, apply.stderr);
-    assert.equal(fileModes(approved)[agent], recorded, label);
+    const first = apply();
+    const target = path.join(approved, agent);
+    if (!refused) {
+      // The ACL allows the recorded mode, so an approved plan writes it (R8.9).
+      assert.equal(first.status, 0, first.stderr);
+      assert.equal(fileModes(approved)[agent], recorded, label);
+      continue;
+    }
+    // Reaching the recorded mode would take an fchmod that widens the ACL mask and other
+    // entry, so the run refuses before writing any content and leaves the empty file it
+    // created, with the ACL's mode, named on stderr (D6, R8.7).
+    assert.equal(first.status, 1, label);
+    assert.match(first.stderr, /^Refusing to widen permissions: .*alpha-agent\.md was created empty with mode 0o\d{3}, narrower than the approved 0o\d{3}/m, label);
+    assert.match(first.stderr, /\[vfa\] WRITE_FAILED: /, label);
+    // apply-start, then the summary: no outcome record for the refused file.
+    assert.deepEqual(records(first.stdout).map((record) => record.type), ["apply-start", "apply-summary"], label);
+    assert.deepEqual(records(first.stdout).at(-1), {
+      protocol: "vfa-export/1", plan_digest: plan.digest, seq: 2, type: "apply-summary", status: "FAILED",
+      planned: 1, written: 0, failed_index: 0, unattempted: 0, uncertain: true, code: "WRITE_FAILED",
+    }, label);
+    assert.equal(fs.statSync(target).size, 0, label);
+    assert.equal(fileModes(approved)[agent], mode, label);
+    if (acl === named) {
+      // The named user keeps read and write capped by the mask at read, and others get nothing.
+      const read = xattr(["get", target]);
+      assert.equal(read.status, 0, read.stderr);
+      assert.equal(read.stdout.trim(), "1:6 2:6 4:4 16:4 32:0", label);
+    }
+    // The plan no longer matches the destination, so a second apply is stale and leaves it.
+    const second = apply();
+    assert.equal(second.status, 1, label);
+    assert.match(second.stderr, /PLAN_STALE/, label);
+    assert.equal(fs.statSync(target).size, 0, label);
+    assert.equal(fileModes(approved)[agent], mode, label);
   }
 });
 

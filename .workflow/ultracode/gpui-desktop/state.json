@@ -72,6 +72,13 @@
     },
     "design": {
       "decision": "approved",
+      "user_answer": "Explicitly amend the relevant D6 permission contract and affected tests. Do not silently change the existing cross-umask contract.",
+      "sha256": "0da3181852485613c4182f959d0753be89e9c46330e52dccbfb8f761a09d9ddd",
+      "date": "2026-12-11",
+      "scope": "owner-directed amendment of the design.md D6 \"Modes\" bullet for A9 (PR #255 decision-table row 11): an approved plan creates a file with its recorded mode under umask 0 and refuses, before writing content, a file that a directory's default ACL keeps narrower, instead of widening it with fchmod; the rest of design.md is the 2026-12-10 approved text unchanged; implementation and external side effects not authorized by this record"
+    },
+    "design_prior_2026_12_10": {
+      "decision": "approved",
       "user_answer": "Reapprove the design and verify as per the specs original business features implementation intended",
       "sha256": "37c440bb57a96bb3fce70e38b03138eb9ab03334e73bc5a50c6c1a3b98fbe632",
       "date": "2026-12-10",

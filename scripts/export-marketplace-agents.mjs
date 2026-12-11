@@ -482,8 +482,9 @@ function renderArtifact(source, kind, destination, agent = null) {
 // racing other threads that create files; Node documents no safe cross-platform
 // alternative. Here it is read once, synchronously, while planning, when this CLI has no
 // Worker and no asynchronous file operation in flight. The value is recorded in the plan
-// (final.mode), so --apply-plan writes the recorded mode under any umask of its own, and in
-// a directory with a default ACL too; a legacy run lets the kernel decide (writeArtifact).
+// (final.mode), so --apply-plan writes the recorded mode under any umask of its own, and
+// refuses a new file that a directory's default ACL keeps narrower; a legacy run lets the
+// kernel decide (writeArtifact).
 let agentCreateModeValue = null;
 function agentCreateMode() {
   agentCreateModeValue ??= 0o666 & ~process.umask();
@@ -523,12 +524,34 @@ function writeArtifact(artifact, prepareParents = null) {
   // `recordedMode`: its file must end with the recorded mode, which the outcome record
   // reports (R8.9).
   const asCreated = !artifact.recordedMode && file.kind === "agent" && file.action === "create" && process.platform !== "win32";
-  const descriptor = fs.openSync(destination, flags, asCreated ? 0o666 : file.final.mode);
+  // A file an approved plan creates is opened with its recorded mode under umask 0, so the
+  // umask never narrows it (the cross-umask contract) and no fchmod has to widen it. Only a
+  // directory's default ACL can then narrow it: the kernel caps the new file at the ACL,
+  // which replaces the umask (acl(5)). Reaching the recorded mode would then take an fchmod
+  // that sets the ACL mask and other entry from the mode, widening named users, groups and
+  // others beyond what the ACL gave. So the run refuses before writing any content, and
+  // leaves the empty file it created in place, named on stderr, as R8.7 bars rollback.
+  const approvedCreate = artifact.recordedMode && file.action === "create" && process.platform !== "win32";
+  let descriptor;
+  if (approvedCreate) {
+    const umask = process.umask(0);
+    try { descriptor = fs.openSync(destination, flags, file.final.mode); }
+    finally { process.umask(umask); }
+  } else descriptor = fs.openSync(destination, flags, asCreated ? 0o666 : file.final.mode);
   try {
+    if (approvedCreate) {
+      const created = Number(fs.fstatSync(descriptor, { bigint: true }).mode & 0o777n);
+      if (created !== (file.final.mode & 0o777)) {
+        const octal = (mode) => `0o${mode.toString(8).padStart(3, "0")}`;
+        throw new Error(`Refusing to widen permissions: ${destination} was created empty with mode ${octal(created)}, ` +
+          `narrower than the approved ${octal(file.final.mode & 0o777)}, likely by the directory's default ACL; ` +
+          "nothing was written to it and it was left in place.");
+      }
+    }
     fs.writeFileSync(descriptor, artifact.content);
-    // Set the recorded mode only where the written file lacks it: a new file whose mode the
-    // umask or a default ACL masked (a skill file's source mode, as copyFileSync restored
-    // it, or an agent file applied under another umask), or a bit the write left. fchmod
+    // Set the recorded mode only where the written file lacks it: a legacy run's new skill
+    // file whose source mode the umask or a default ACL masked (as copyFileSync restored
+    // it), an approved file's sticky bit, or a bit the write left. fchmod
     // needs ownership, and an overwrite usually changes no bit: an agent file keeps its
     // own, and an unprivileged write has already dropped setuid (and setgid with
     // group-execute). So a file the runner may write but does not own is overwritten as

@@ -545,10 +545,14 @@ develop's flags, output lines, refusal texts and file modes, except as follows.
     exporter leaves a created file owned by the runner and keeps an overwritten file's own owner and group.
   - A new agent file is created as develop created it: opened with mode 0o666, which the umask or the directory's default ACL narrows, and never
     chmodded.
-  - An approved plan records 0o666 less the previewing umask, and `--apply-plan` sets that mode with fchmod even under a default ACL, because the
-    planner cannot read ACLs and the outcome record reports the recorded mode. Under an extended ACL that fchmod also sets the ACL mask to the mode's
-    group bits and the other entry to its other bits, so named users and groups are limited to the group bits and others can get more than the default
-    ACL gave.
+  - An approved plan records 0o666 less the previewing umask. `--apply-plan` creates a new file (agent or skill, not on Windows) with that mode under
+    umask 0 for that one `open`, so its own umask never narrows it. A directory's default ACL can still narrow it, because the kernel then applies the
+    ACL in place of the umask, and the planner cannot read ACLs. Reaching the recorded mode would then take an fchmod that sets the ACL mask and other
+    entry from the mode, widening named users, groups and others beyond what the ACL gave. So when the created file's permission bits differ from the
+    recorded mode, the run refuses before writing any content: it leaves the empty file in place with the ACL's mode, names the file and both modes
+    on stderr, and stops with `WRITE_FAILED`, the failed index and `uncertain: true` (R8.7). A later apply of the same plan is `PLAN_STALE`. An
+    overwritten file keeps its own mode and ACL, as before. A legacy run is unchanged. (Amended 2026-12-11 by the owner's A9 decision; before
+    that, `--apply-plan` set the recorded mode with fchmod under a default ACL and widened it.)
   - No file gets its source's setuid or setgid bit, since a plan mode is at most 0o1777. Develop's `copyFileSync` gave a skill file its source's
     setuid and setgid bits.
 - **Limits**
