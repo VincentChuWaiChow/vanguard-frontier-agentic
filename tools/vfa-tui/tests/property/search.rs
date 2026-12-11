@@ -7,13 +7,22 @@ use proptest::prelude::*;
 use proptest::test_runner::Config as ProptestConfig;
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::OnceLock;
 use vfa_tui::catalog::store::CatalogStore;
 use vfa_tui::search::fuzzy::SearchEngine;
 
-fn workspace_root() -> &'static Path {
-    let manifest_dir = env!("CARGO_MANIFEST_DIR");
-    let p = Path::new(manifest_dir).parent().unwrap().parent().unwrap();
-    Box::leak(Box::new(p.to_path_buf()))
+// The catalog is immutable for these search properties. Load it once per test
+// binary; every generated case still gets an independent SearchEngine and oracle.
+fn catalog() -> &'static CatalogStore {
+    static STORE: OnceLock<CatalogStore> = OnceLock::new();
+    STORE.get_or_init(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        CatalogStore::load(root)
+    })
 }
 
 /// Helper: check if a query fuzzy-matches at least one searchable field of an agent.
@@ -71,7 +80,7 @@ proptest! {
 
     #[test]
     fn fuzzy_search_agents_returns_only_matching(query in "[a-zA-Z0-9]{1,8}") {
-        let store = CatalogStore::load(workspace_root());
+        let store = catalog();
         let mut engine = SearchEngine::new();
         let results = engine.search_agents(&query, &store.agents, None, None);
 
@@ -107,7 +116,7 @@ proptest! {
 
     #[test]
     fn fuzzy_search_skills_returns_only_matching(query in "[a-zA-Z0-9]{1,8}") {
-        let store = CatalogStore::load(workspace_root());
+        let store = catalog();
         let mut engine = SearchEngine::new();
         let results = engine.search_skills(&query, &store.skills);
 
@@ -161,7 +170,7 @@ proptest! {
         use_query in any::<bool>(),
         query in "[a-zA-Z]{0,6}",
     ) {
-        let store = CatalogStore::load(workspace_root());
+        let store = catalog();
         let mut engine = SearchEngine::new();
 
         // Pick a provider filter from the actual catalog data
@@ -265,7 +274,7 @@ proptest! {
         harness_idx in 0usize..4,
         query in "[a-zA-Z]{0,5}",
     ) {
-        let store = CatalogStore::load(workspace_root());
+        let store = catalog();
         let mut engine = SearchEngine::new();
 
         // Use different providers and harnesses to test variety
@@ -330,7 +339,7 @@ proptest! {
 
     #[test]
     fn reverse_lookup_consistent(idx in 0usize..100) {
-        let store = CatalogStore::load(workspace_root());
+        let store = catalog();
         if store.skills.is_empty() {
             return Ok(());
         }

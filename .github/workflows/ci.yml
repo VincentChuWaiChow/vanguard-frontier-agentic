@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  validate-main:
+    name: Validate main (negative shard 0)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -43,9 +44,49 @@ jobs:
       # agent tool tiers, install coverage, maestro routing, skill coherence,
       # board/readme counts, release notes and more — never ran on a pull
       # request. Keeping the job id `validate` preserves the status-check name
-      # that the branch ruleset requires.
-      - name: Validate (full aggregate)
+      # that the branch ruleset requires; the final validate job aggregates workers.
+      - name: Validate (full aggregate, negative matrix shard 0)
+        env:
+          VFA_INVALID_SHARD: "0"
         run: npm run validate
+
+  validate-negative:
+    name: Export rejection shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Validate negative exporter combinations
+        env:
+          VFA_INVALID_SHARD: ${{ matrix.shard }}
+        run: node tests/test-vfa-export-coverage.test.mjs --invalid-only
+
+  # Preserve the existing required CI / validate check. A failed, skipped or
+  # cancelled worker must never be reported as an aggregate success.
+  validate:
+    runs-on: ubuntu-latest
+    needs: [validate-main, validate-negative]
+    if: ${{ always() }}
+    permissions:
+      contents: read
+    steps:
+      - name: Require all validation shards
+        env:
+          MAIN_RESULT: ${{ needs.validate-main.result }}
+          NEGATIVE_RESULT: ${{ needs.validate-negative.result }}
+        run: |
+          test "$MAIN_RESULT" = success
+          test "$NEGATIVE_RESULT" = success
 
   fuzz:
     name: Property-based fuzz tests
