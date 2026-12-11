@@ -1317,11 +1317,21 @@ fn report_integrity(
     };
 
     let results = verify_integrity(manifest, workspace_root);
-    // The verifier reports every failed read as missing; only an absent path is.
+    // Unreadable: a `Missing` row whose path is present (only an absent path is
+    // missing), and a `Fail` row with no hash on a regular file, which the
+    // verifier could not open (its open still failed with `WouldBlock`, as
+    // under a lease). A FIFO or device it refused was observed, so that `Fail`
+    // row is current.
     let unreadable = results
         .iter()
-        .filter(|r| r.status == IntegrityStatus::Missing)
-        .filter(|r| !is_absent(&workspace_root.join(&r.path)))
+        .filter(|r| match r.status {
+            IntegrityStatus::Pass => false,
+            IntegrityStatus::Missing => !is_absent(&workspace_root.join(&r.path)),
+            IntegrityStatus::Fail => {
+                r.actual_hash.is_none()
+                    && std::fs::metadata(workspace_root.join(&r.path)).is_ok_and(|m| m.is_file())
+            }
+        })
         .count();
     *integrity_status = if unreadable == 0 {
         ReportInputStatus::Current

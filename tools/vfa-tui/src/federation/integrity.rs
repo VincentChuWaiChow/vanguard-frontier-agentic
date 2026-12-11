@@ -27,12 +27,14 @@ pub enum IntegrityStatus {
     /// Hash matches the manifest entry.
     Pass,
     /// A regular file whose hash does not match, or, on Unix, a FIFO or
-    /// device that opens, which is never read, or a file that a conflicting
-    /// lease still keeps from being opened when the open's retries end.
+    /// device that opens, which is never read, or a path whose open still
+    /// fails with `WouldBlock` when the open's retries end (on Linux, a
+    /// conflicting lease). The report service counts that last row, a regular
+    /// file with no hash, as unreadable.
     Fail,
     /// No regular file could be read at the path: it is absent, a directory,
-    /// or an entry that cannot be opened (other than under a lease) or read.
-    /// The report service tells these apart by whether the path exists.
+    /// or an entry that cannot be opened (other than with `WouldBlock`) or
+    /// read. The report service tells these apart by whether the path exists.
     Missing,
 }
 
@@ -76,9 +78,9 @@ fn hex_digest(hasher: Sha256) -> String {
 /// Opens through the shared catalog reader's open, which on Unix is
 /// non-blocking, so a FIFO at a listed path is never waited on, and checks the
 /// type on the opened handle. A path that cannot be opened or read, or a
-/// directory, is `Missing`, as when the whole file was read, except a lease
-/// that still holds the open off when its retries end, which is `Fail`. On
-/// Unix, a FIFO or device that opens is `Fail` without being read, whatever
+/// directory, is `Missing`, as when the whole file was read, except an open
+/// that still fails with `WouldBlock` when its retries end, which is `Fail`.
+/// On Unix, a FIFO or device that opens is `Fail` without being read, whatever
 /// its listed hash. A regular file is hashed in chunks, so a file of any size
 /// is hashed without being held in memory and is never capped into `Missing`.
 fn hash_listed_file(path: &Path) -> Result<String, IntegrityStatus> {
@@ -103,9 +105,11 @@ fn hash_listed_file(path: &Path) -> Result<String, IntegrityStatus> {
 }
 
 /// Status of a listed path that cannot be opened: `Missing`, as when the whole
-/// file was read, except a conflicting lease that still holds the open off
-/// when its retries end. That file exists and was kept from being checked, so
-/// it fails closed, where a blocking open waited the lease out and read it.
+/// file was read, except `WouldBlock`, which the shared open returns only once
+/// its retries end. On Linux that is a conflicting lease still held, or
+/// another `EAGAIN` such as a fanotify denial; on macOS, the slave of a locked
+/// pty. The path exists and was kept from being checked, so it fails closed,
+/// where a blocking open waited a lease out and read the file.
 fn unopened_status(error: &std::io::Error) -> IntegrityStatus {
     if error.kind() == std::io::ErrorKind::WouldBlock {
         IntegrityStatus::Fail
