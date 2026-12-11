@@ -72,7 +72,7 @@ implied. Installation and real helper execution remain unauthorized; the later
 explicit commit/push request authorizes publication of this delivered wave only.
 
 - Requirements SHA-256: `490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160`.
-- Design SHA-256: `0da3181852485613c4182f959d0753be89e9c46330e52dccbfb8f761a09d9ddd` (re-approved 2026-12-11 by the owner for the A9 D6 "Modes" amendment, after 2026-12-10's `37c440bb`; first approved on 2026-11-10 as `33a22ec8`).
+- Design SHA-256: `3e4c7c1552c702ae290ce05045902dfeb8d2811c43d6a6f8493e2ec3545181a9` (re-approved 2026-12-11 by the owner for the A9 D6 "Modes" amendment, extended the same day to skill overwrites, after 2026-12-10's `37c440bb`; first approved on 2026-11-10 as `33a22ec8`).
 
 ## Completed no-install work
 

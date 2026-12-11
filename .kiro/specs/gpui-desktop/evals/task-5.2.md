@@ -260,3 +260,36 @@ Evidence:
     and ACL `user:12345:rw-` (effective `r--`), `mask::r--` and `other::---`, the
     same before and after.
 
+### Skill overwrites (2026-12-11, after the owner-account review of `4f207681`)
+
+That review (P1) found that the fix covered creates only. An approved skill
+overwrite records its source's mode, and `writeArtifact` fchmodded to it, so
+it could widen an existing file's access ACL. The earlier D6 sentence "an
+overwritten file keeps its own mode and ACL" was wrong for skill files and is
+replaced. An approved plan now refuses an overwrite whose recorded mode adds a
+permission bit the existing file lacks. The check runs before the file is
+opened, and narrowing and keeping a mode are unchanged. Legacy runs are
+unchanged.
+
+- New test "an approved plan refuses a skill overwrite whose source mode would
+  widen the destination's ACL" (`tests/export-plan.test.mjs`). The skill is
+  0640 with a named user `rw-`, mask `r--`, other `---` and local bytes, and
+  the source is 0644. Apply exits 1. The bytes, mode 640 and ACL
+  `1:6 2:6 4:4 16:4 32:0` are unchanged, and the summary is `WRITE_FAILED`
+  at the skill's index.
+- Amended test "force apply restores fixed legacy bytes/modes"
+  (`tests/export-apply.test.mjs`). It used to pin that an approved apply took
+  0700 skill files to their source 0644, and now pins the refusal at the
+  first such file, which is left as it was. Over 0777 destinations, where the
+  source modes only narrow, the same apply still restores the legacy bytes
+  and modes.
+- RED: both tests fail on `4f207681` (apply exit 0). A probe there shows the
+  0640 skill overwritten with mode 644 and ACL other widened to `r--`
+  (`32:4`).
+- GREEN: `npm run -s validate:export-contracts` gave rc 0 with 101 tests,
+  101 pass, 0 fail and 0 skipped, as root and with `CAP_DAC_OVERRIDE` and
+  `CAP_DAC_READ_SEARCH` dropped.
+- Disclosed: an approved plan now also refuses a plain widening with no ACL,
+  for example a 0644 destination of a 0755 skill script. A legacy run still
+  widens it.
+

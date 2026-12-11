@@ -1621,6 +1621,57 @@ except OSError as error:
   }
 });
 
+test("an approved plan refuses a skill overwrite whose source mode would widen the destination's ACL", (t) => {
+  if (process.platform !== "linux") return t.skip("the test sets an access ACL through a Linux extended attribute");
+  const contract = contracts.find((item) => item.name === "claude");
+  const env = setup(t);
+  const repo = path.join(env.root, "repo");
+  const skill = ".claude/skills/alpha/SKILL.md";
+  assert.equal(exportTo(env, contract.args, repo, { mask: "022" }).status, 0);
+  const target = path.join(repo, skill);
+  assert.equal(fileModes(repo)[skill], 0o644, "precondition: the skill's source mode");
+  // The existing file: 0640 with a named user rw- that the mask r-- limits, other ---.
+  fs.writeFileSync(target, "local edit\n");
+  fs.chmodSync(target, 0o640);
+  const acl = spawnSync("python3", ["-I", "-c", `import errno, os, struct, sys
+any = 0xFFFFFFFF
+entries = ((0x01, 6, any), (0x02, 6, 12345), (0x04, 4, any), (0x10, 4, any), (0x20, 0, any))
+try:
+    os.setxattr(sys.argv[1], "system.posix_acl_access", struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *e) for e in entries))
+    blob = os.getxattr(sys.argv[1], "system.posix_acl_access")
+    print(" ".join("%d:%d" % struct.unpack_from("<HH", blob, 4 + 8 * i) for i in range((len(blob) - 4) // 8)))
+except OSError as error:
+    sys.exit(3 if error.errno in (errno.EOPNOTSUPP, errno.ENOTSUP) else 1)
+`, target], { encoding: "utf8" });
+  if (acl.error || acl.status === 3) return t.skip("python3 or an access ACL is unavailable here");
+  assert.equal(acl.status, 0, acl.stderr);
+  const before = acl.stdout.trim();
+  assert.equal(before, "1:6 2:6 4:4 16:4 32:0");
+  const plan = readPlan(exportTo(env, [...contract.args, "--force", "--plan-json"], repo, { mask: "022" }));
+  const index = plan.files.findIndex((file) => file.destination.relative === skill);
+  assert.equal(plan.files[index].action, "overwrite");
+  assert.equal(plan.files[index].final.mode, 0o644, "the plan records the source mode");
+  const planFile = path.join(env.root, "plan.json");
+  fs.writeFileSync(planFile, canonical(plan) + "\n", { mode: 0o600 });
+  const apply = spawnSync(process.execPath, [env.script, "--apply-plan", planFile], { cwd: env.root, encoding: "utf8", timeout: 30000 });
+  // An fchmod to 0644 would set the mask from the group bits and other to r--: others would
+  // gain read. The run refuses before opening the file, which keeps its bytes, mode and ACL.
+  assert.equal(apply.status, 1, apply.stderr);
+  assert.match(apply.stderr, /^Refusing to widen permissions: .*SKILL\.md has mode 0o640; the approved 0o644 would add 0o004/m);
+  const records = apply.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(records.at(-1), {
+    protocol: "vfa-export/1", plan_digest: plan.digest, seq: index + 2, type: "apply-summary", status: "FAILED",
+    planned: plan.files.length, written: index, failed_index: index, unattempted: plan.files.length - index - 1, uncertain: true, code: "WRITE_FAILED",
+  });
+  assert.equal(fs.readFileSync(target, "utf8"), "local edit\n");
+  assert.equal(fileModes(repo)[skill], 0o640);
+  const after = spawnSync("python3", ["-I", "-c", `import os, struct, sys
+blob = os.getxattr(sys.argv[1], "system.posix_acl_access")
+print(" ".join("%d:%d" % struct.unpack_from("<HH", blob, 4 + 8 * i) for i in range((len(blob) - 4) // 8)))
+`, target], { encoding: "utf8" });
+  assert.equal(after.stdout.trim(), before);
+});
+
 test("a re-export without --force reports every existing destination as develop did, in normal and dry-run modes", (t) => {
   const contract = contracts.find((item) => item.name === "provider");
   const env = setup(t);

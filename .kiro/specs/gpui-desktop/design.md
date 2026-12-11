@@ -550,9 +550,15 @@ develop's flags, output lines, refusal texts and file modes, except as follows.
     ACL in place of the umask, and the planner cannot read ACLs. Reaching the recorded mode would then take an fchmod that sets the ACL mask and other
     entry from the mode, widening named users, groups and others beyond what the ACL gave. So when the created file's permission bits differ from the
     recorded mode, the run refuses before writing any content: it leaves the empty file in place with the ACL's mode, names the file and both modes
-    on stderr, and stops with `WRITE_FAILED`, the failed index and `uncertain: true` (R8.7). A later apply of the same plan is `PLAN_STALE`. An
-    overwritten file keeps its own mode and ACL, as before. A legacy run is unchanged. (Amended 2026-12-11 by the owner's A9 decision; before
-    that, `--apply-plan` set the recorded mode with fchmod under a default ACL and widened it.)
+    on stderr, and stops with `WRITE_FAILED`, the failed index and `uncertain: true` (R8.7). A later apply of the same plan is `PLAN_STALE`.
+  - An approved plan never widens an existing file either. An overwritten agent file records and keeps its own mode. A skill overwrite records
+    its source's mode, and where that mode adds a permission bit the existing file lacks, an fchmod to it would also set an access ACL's mask and
+    other entry from the mode. So `--apply-plan` refuses such an overwrite before opening the file: its bytes, mode and ACL stay as they were,
+    stderr names it with both modes and the added bits, and the run stops with `WRITE_FAILED` as above. A skill overwrite whose source mode keeps
+    or narrows the existing mode still takes the source mode. This also refuses a plain widening with no ACL, such as a 0o644 destination of a
+    0o755 skill script; a legacy run, which keeps develop's `copyFileSync` modes, still widens it. (Both bullets amended 2026-12-11 by the owner's
+    A9 decision and the owner-account review of `4f207681`; before that, `--apply-plan` set the recorded mode with fchmod on a created file under
+    a default ACL and on a skill overwrite, and could widen either.)
   - No file gets its source's setuid or setgid bit, since a plan mode is at most 0o1777. Develop's `copyFileSync` gave a skill file its source's
     setuid and setgid bits.
 - **Limits**

@@ -213,11 +213,31 @@ test("force apply restores fixed legacy bytes/modes; no-force conflict plans are
   const blocked = env.preview(contract.args);
   assert.equal(blocked.confirmable, false);
   rejectedWithoutEffects(env);
-  const plan = env.preview([...contract.args, "--force"]);
-  assert.ok(plan.files.every((file) => file.action === "overwrite"));
-  // An overwritten agent file keeps its permission bits, as develop's O_TRUNC write did;
+  const isAgent = (relative) => /^\.[^/]+\/agents\//.test(relative);
+  // An approved plan never widens an existing file (D6, A9): a skill file's source mode
+  // 0o644 would give group and others read on a 0o700 file, so the apply stops before the
+  // first such file and leaves it and every later file as it was.
+  const widening = env.preview([...contract.args, "--force"]);
+  assert.ok(widening.files.every((file) => file.action === "overwrite"));
+  const index = widening.files.findIndex((file) => (file.final.mode & 0o777 & ~0o700) !== 0);
+  assert.ok(index > 0 && !isAgent(widening.files[index].destination.relative), "precondition: an agent file, then a widening skill file");
+  const refused = env.run(["--apply-plan=" + env.planFile]);
+  const output = records(refused, widening, false);
+  assert.deepEqual(output.at(-1), {
+    protocol: "vfa-export/1", plan_digest: widening.digest, seq: index + 2, type: "apply-summary", status: "FAILED",
+    planned: widening.files.length, written: index, failed_index: index, unattempted: widening.files.length - index - 1, uncertain: true, code: "WRITE_FAILED",
+  });
+  assert.match(refused.stderr, /^Refusing to widen permissions: .* has mode 0o700; the approved 0o644 would add 0o044\. Nothing was written to it\.$/m);
+  for (const file of widening.files.slice(index)) {
+    assert.equal(fs.readFileSync(file.destination.path, "utf8"), "old destination bytes\r\n", file.destination.relative);
+    assert.equal(fs.statSync(file.destination.path).mode & 0o7777, 0o700, file.destination.relative);
+  }
+  // Where the source modes only narrow, a forced apply restores the legacy bytes and modes:
+  // an overwritten agent file keeps its permission bits, as develop's O_TRUNC write did;
   // skill files take their source mode, as develop's copyFileSync did.
-  for (const [relative, value] of Object.entries(expected)) if (/^\.[^/]+\/agents\//.test(relative)) value.mode = 0o700;
+  for (const relative of Object.keys(expected)) fs.chmodSync(path.join(env.target, relative), 0o777);
+  const plan = env.preview([...contract.args, "--force"]);
+  for (const [relative, value] of Object.entries(expected)) if (isAgent(relative)) value.mode = 0o777;
   assertSuccess(env.run(["--apply-plan=" + env.planFile]), plan, expected);
   assertFiles(env, expected);
 });

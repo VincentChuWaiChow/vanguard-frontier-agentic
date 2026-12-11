@@ -37580,7 +37580,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "57b809f24019193f45b15ce8a6572949e13fe2632cd1dfa4120126c86b0a559a",
+      "aggregate_sha256": "408f6e28baeabfebca174e59e76d337a80fa03d031512bbd0ff7b17c38f8b33c",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37709,8 +37709,8 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "8451f6b16f7947f49025d8bd58d4169177365cd4c4bd88e93836f9291e05de53",
-          "bytes": 106593
+          "sha256": "262a2ddf22e0810474ef39f444d352632881face0b0072a7d7ddc78a56da16ec",
+          "bytes": 107533
         },
         {
           "path": "scripts/gen_agentic_board.py",
@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "d1292c4b36b2456d7a643c5e77363f8d8204b9c1a4dc142c4ab4c66ee8c9f016",
+      "aggregate_sha256": "c59d502cf9caba96528d7dc8076a5f96b2d3330459ef74dd62125ffa8b9cf438",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39996,13 +39996,13 @@
         },
         {
           "path": "tests/export-apply.test.mjs",
-          "sha256": "a6cf67251f88b5102355a69f70fc96506aa750b49a6f96c835d177b47ee375d4",
-          "bytes": 86700
+          "sha256": "dc431a2664074ad6b8c160cd67dc8ce9e3e889085ec36720d9403102cdfd564a",
+          "bytes": 88358
         },
         {
           "path": "tests/export-plan.test.mjs",
-          "sha256": "20b007e7c75b91b0fab0496969b94266e90f35c83c8f49d43a67ef07acc30268",
-          "bytes": 103812
+          "sha256": "deeda6c4efb70949e03c11397686f490ecb0097d450ac2529d37da78de06c014",
+          "bytes": 107251
         },
         {
           "path": "tests/export-review-regressions.test.mjs",
@@ -54339,5 +54339,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "f002028509b4688a87605334c7e398084c4bad9c19944ad6de1f6ed52c4b2ac5"
+  "aggregate_sha256": "9af8a73a8c07f97a3006735d50bb98b63c6cc70f178311b25be68f440e27edbd"
 }

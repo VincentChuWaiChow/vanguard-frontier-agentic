@@ -511,6 +511,19 @@ function writeArtifact(artifact, prepareParents = null) {
   if (canonicalJson(currentDestination) !== canonicalJson({ exists: expected.exists, identity: expected.identity, sha256: expected.sha256 })) {
     throw new Error(`Destination changed before write: ${destination}`);
   }
+  const octal = (mode) => `0o${mode.toString(8).padStart(3, "0")}`;
+  // An approved plan never widens an existing file: a skill overwrite records its source's
+  // mode, and an fchmod that adds a bit would also set an access ACL's mask and other entry
+  // from the mode, widening named users, groups and others. Such an overwrite is refused
+  // before the file is opened, so its bytes, mode and ACL stay as they were. Narrowing and
+  // keeping a mode are not refused, and a legacy run keeps develop's copyFileSync modes.
+  if (artifact.recordedMode && file.action !== "create" && process.platform !== "win32") {
+    const added = file.final.mode & 0o777 & ~expected.identity.mode;
+    if (added !== 0) {
+      throw new Error(`Refusing to widen permissions: ${destination} has mode ${octal(expected.identity.mode & 0o777)}; ` +
+        `the approved ${octal(file.final.mode & 0o777)} would add ${octal(added)}. Nothing was written to it.`);
+    }
+  }
   if (prepareParents) prepareParents(destination);
   else fs.mkdirSync(path.dirname(destination), { recursive: true });
   checkPath(destination, "file", "write destination", artifact.refuse);
@@ -542,7 +555,6 @@ function writeArtifact(artifact, prepareParents = null) {
     if (approvedCreate) {
       const created = Number(fs.fstatSync(descriptor, { bigint: true }).mode & 0o777n);
       if (created !== (file.final.mode & 0o777)) {
-        const octal = (mode) => `0o${mode.toString(8).padStart(3, "0")}`;
         throw new Error(`Refusing to widen permissions: ${destination} was created empty with mode ${octal(created)}, ` +
           `narrower than the approved ${octal(file.final.mode & 0o777)}, likely by the directory's default ACL; ` +
           "nothing was written to it and it was left in place.");
@@ -551,7 +563,8 @@ function writeArtifact(artifact, prepareParents = null) {
     fs.writeFileSync(descriptor, artifact.content);
     // Set the recorded mode only where the written file lacks it: a legacy run's new skill
     // file whose source mode the umask or a default ACL masked (as copyFileSync restored
-    // it), an approved file's sticky bit, or a bit the write left. fchmod
+    // it), an approved skill overwrite's narrower source mode, an approved file's sticky
+    // bit, or a bit the write left. fchmod
     // needs ownership, and an overwrite usually changes no bit: an agent file keeps its
     // own, and an unprivileged write has already dropped setuid (and setgid with
     // group-execute). So a file the runner may write but does not own is overwritten as
