@@ -1,3 +1,966 @@
+## 🛡️ v4.0.0-alpha.1 — *Provenance · Policy · Portability*
+_Released 2026-12-11_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ⚠ BREAKING CHANGES
+
+* **desktop:** shared TUI integrity and configuration checks now reject specified non-regular, leased or invalid inputs that previously succeeded, skipped or hung. Consumers must handle the documented fail-closed exit behavior; see .kiro/specs/gpui-desktop/ for approved R11.3 compatibility changes. The Desktop remains an incomplete alpha foundation, not native platform acceptance.
+
+### ✨ Features
+
+* **desktop:** add Linux foreground report bridge ([`75bc8a1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/75bc8a1c679876801bd1f5a129bbd6efe9288ace))
+* **desktop:** introduce GPUI desktop alpha ([`4b916cc`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4b916ccd7d2066d230a454a878af6c150529db4b))
+* **engine:** add governance, evidence recovery and owned watchers ([`34fbb1c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/34fbb1c781e78ecfa743d61c84bfe29214bbf105))
+  Implement the approved engine-only preparations for tasks 3.4, 4.3 and the 3.2 watcher continuation. Preserve full native task dependencies and completion gates.
+
+  Verify 1,204 default and 982 engine-only tests, strict clippy, package/source parity, and full source-only npm validation. Retain the known checkout cache-scan failure and unverified native/documentation-lint checks.
+* **engine:** add redaction, catalog freshness and safe findings ([`cc6d01b`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/cc6d01b71d23adc5c7b1fa03b284e1cd9248fadf))
+* **engine:** prepare persistent report host ([`68f9d9e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/68f9d9ef88e9884f50c890fa3ce8de1a5bf922e6))
+* **engine:** prepare typed native process launches ([`6522379`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/6522379330ed4ac56ec802e2380d37d0f6356dbc))
+* **export:** add authoritative final-artifact plans ([`1c93311`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1c9331192d7294b62fae6435d5b57774e408bfbf))
+* **export:** add verified plan apply protocol ([`97407ea`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/97407ea7fc8193cc6f5c008ca5919e01eddc0b91))
+* **rules:** add reusable Rust safety guardrails ([`6952fde`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/6952fde7c338a4b6ba92b3f272e476133bf58ab8))
+* **vfa-tui:** add isolated operation journal receipts ([`43e86c9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/43e86c9ec27d44566e8448439739eedc5ed1cab6))
+* **vfa-tui:** add optional terminal feature ([`58cca6f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/58cca6f28c6aaa40168ea3c4c01b09565c63aa45))
+  Complete task 1.2 with presentation-free no-default library builds, narrow adapter test gates and an engine dependency-boundary checker. Preserve the documented existing 17 default / 11 no-default baseline failures without relabeling regression gates green.
+* **vfa-tui:** add private profile ownership ([`5bbe9bf`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5bbe9bf921f9799e9e6a62fa2403a1a45845de91))
+* **vfa-tui:** extract shared report service ([`bedd0bb`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/bedd0bb5d024f626255164d543a6977bab622302))
+
+### 🐛 Bug Fixes
+
+* **deps:** clear RustSec advisories in TUI and Desktop lock graphs ([`e41c81e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e41c81efd40822275f17e847e2a6840c07b92168))
+  cargo-deny's advisory gate fails on the vfa-tui lock (inherited from
+  develop) and newer advisories also hit both lock graphs:
+
+  - rusqlite 0.32 -> 0.41 (libsqlite3-sys 0.30.1 -> 0.39.1, bundled
+    SQLite 3.54.1) for RUSTSEC-2026-0459 / CVE-2026-119375. rusqlite 0.41
+    needs Rust 1.89, so vfa-tui rust-version moves 1.75 -> 1.89 (the old
+    value was declared, never measured). No call-site API changes needed.
+  - tokio 1.52.3 -> 1.54.1 (RUSTSEC-2026-0386), matching Desktop's lock;
+    the resolver also requires thiserror 2.0.21.
+  - anyhow -> 1.0.105 (RUSTSEC-2026-0190), serde_json -> 1.0.157
+    (RUSTSEC-2026-0649/0650/0659), yanked pin-project-lite -> 0.2.19, and
+    url -> 2.5.9 in the Desktop graph (RUSTSEC-2026-0592).
+
+  The MSRV bump arms clippy's MSRV-gated unnecessary_map_or lint, so four
+  map_or(true, f) calls in engine/catalog.rs become the equivalent
+  is_none_or(f).
+* **desktop:** re-pin provenance lockfile hash after dependency refresh ([`c15c551`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c15c5515bbf78eec2a7c7bb3092390e6d50076bb))
+  The RustSec refresh and the master merge moved tools/vfa-desktop/Cargo.lock
+  (rusqlite chain, notify 8, time, vfa-tui 0.0.32) without updating
+  provenance/toolkit.json, so the static bootstrap contract failed on
+  "Lock hash drift". All 27 pinned toolkit packages keep their recorded
+  version, source and checksum; only the whole-lock digest changes.
+* **desktop:** unblock Linux GPUI bootstrap verification ([`40e3cc8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/40e3cc8b671707240e181a6b32749de0deca3e22))
+* **exporter:** bind destination directories once per plan and split plan paths natively ([`23a4196`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/23a4196b6bf9d55df3b9b20ea4df494adbe8ec9e))
+  Two Codex P2 findings on approved plans that --plan-json printed as
+  confirmable but --apply-plan could not use.
+
+  Full-install refresh plans: every file repeated the identity of its
+  whole existing parent chain, so a full Kiro refresh (6,219 files)
+  exceeded the 8 MiB plan cap and printed no plan. The plan now carries
+  one table, destination.directories, that binds each existing destination
+  ancestor once; files no longer carry parent_chain, and the pass that
+  builds the table lstats each distinct ancestor once (planning still
+  walks each destination's own path to check it). The validator accepts
+  only what a planner emits: normalized absolute paths in strictly
+  ascending order, closed under parent, each an ancestor of some
+  destination, with every destination's filesystem root bound. It decides
+  "ancestor of some destination" with one sort of the distinct parents and
+  a binary search per entry, so a re-signed destination path 20,000 levels
+  deep is refused (PLAN_STALE) instead of exhausting the heap, as building
+  every ancestor string would.
+
+  Measured on Linux with the shipped catalog: after a full Kiro install at a
+  51-character root, the --all --force refresh plan is 7,224,570 bytes
+  (6,219 files, 1,727 table entries), and --apply-plan of it ends SUCCEEDED
+  with 6,219 files written; the parent commit stops with PLAN_LIMIT. The plan
+  still holds the absolute root about 7,941 times, so each further byte of
+  root adds about 7.9 KB and the cap is reached again near a 197-byte root
+  (197 ASCII characters, fewer multi-byte ones). Keeping both paths absolute
+  was a deliberate choice.
+
+  Native separators: the validator split missing root components and source
+  paths on both / and \ on every platform, so on POSIX a not-yet-created
+  directory such as "missing\suffix" planned as confirmable, then failed
+  PLAN_INVALID. Components are now split by the platform's own separators
+  (\ and / on Windows, / elsewhere) and may not be empty, ".", ".." or hold
+  NUL, and a source path's absoluteness is the platform's own. Skill file
+  names holding a backslash, and an adapter path such as "./C:/x", plan and
+  apply on POSIX; a traversal stays invalid on every platform.
+
+  design.md records both: step 2 names the platform's own separators, and
+  the limits paragraph says the plan binds each directory once.
+
+  Tests cover the table's shape and order, one binding inspection per
+  ancestor, binding stopping at a destination's first missing component, an
+  ancestor replaced by a file before its binding refused PLAN_STALE with no
+  plan printed, a shared directory replaced after preview staling the plan
+  before any write, backslash names in missing components, skill files and
+  adapter paths, malformed tables (a non-array table and a non-string path
+  included) and traversals staying PLAN_INVALID, and the deep path refused
+  under a 256 MB heap (the ancestor-building check runs out of heap there in
+  under 5 s). Each of those binding and shape tests fails against a mutant
+  that drops the check it pins. Windows was not run.
+* **exporter:** bound an existing destination by the renderer limit, not the source limit ([`f997d2b`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f997d2b9f69220d292d9e06caa40a2c5c2912400))
+  A rendered agent artifact may exceed the 64 MiB source bound by what
+  rendering adds (the export marker, rewritten skill paths), up to the
+  256 MiB the renderer and the Rust plan validator allow. destinationState
+  still refused any existing destination over 64 MiB, so re-exporting the
+  exporter's own output failed with "PLAN_LIMIT: destination file exceeds
+  64 MiB" even with --force, and a plan without --force could not report
+  the collision. Existing destinations are now bounded by MAX_RENDER_BYTES,
+  and anything larger is still refused before it is read.
+
+  The new test renders past a lowered source bound, then re-plans without
+  --force (a conflict, not PLAN_LIMIT), re-exports with --force, and checks
+  that a destination over the lowered renderer bound is refused unread. It
+  fails on the previous head.
+* **exporter:** plan device and inode numbers at or above 2^63 as unsigned ids ([`5dbe5a4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5dbe5a4a3ed531f55d0804f6abc87b2a7e9e8c7e))
+  Node 18.7 and later read bigint stats through a BigInt64Array (18.6 and
+  earlier used a BigUint64Array; src/node_file.h at those tags), so a
+  filesystem id at or above 2^63 comes back negative. One example is an NTFS
+  file id whose 16-bit sequence number, in its top bits, reaches 0x8000
+  (MS-FSCC Appendix B, note 10). --plan-json wrote that signed value into a
+  confirmable plan, and --apply-plan then rejected the exporter's own plan as
+  PLAN_INVALID, because the validators accept only digits for device and inode.
+
+  identity() now serializes device and inode with BigInt.asUintN(64, ...): the
+  unsigned value libuv's uv_stat_t holds and Rust's MetadataExt::dev()/ino()
+  return, whichever typed array Node uses. The mapping is one-to-one on 64
+  bits, so every identity comparison is unchanged. Ids below 2^63 keep their
+  spelling, so plans on ordinary filesystems are unchanged apart from the
+  exporter's own source record. The validators stay strict.
+
+  Tests (tests/export-apply.test.mjs) use an import hook that sets the top bit
+  of every bigint dev and ino:
+  - Create and --force overwrite plans hold only unsigned ids at or above 2^63,
+    and both apply.
+  - A signed spelling in a directory or file identity is rejected as an invalid
+    plan shape. The re-signed digest is checked to match, so the rejection
+    cannot be a digest mismatch.
+  - The source/destination alias check fires with and without the hook.
+  The create/overwrite test fails on the previous head. Loosening any of three
+  validators, or removing the alias check, fails a test; before, two of those
+  validator loosenings passed the whole file.
+
+  Also documents beside the directory bindings that they are only as unique as
+  the volume's file ids. FAT and exFAT ids are neither stable nor unique, and
+  ReFS reports an id with no 64-bit form as all ones (MS-FSCC Appendix B,
+  note 10). Such an all-ones id used to make every plan PLAN_INVALID; it now
+  applies, and on those volumes a replaced parent with the same mode is not
+  detected.
+* **exporter:** read an approved plan through the links in its directory's path ([`728039d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/728039dca6e7c8d3f976ed13377f5c8db267621f))
+  --apply-plan refused a plan file whenever its path held a symbolic link, so
+  a plan kept where macOS puts temporary files (/tmp and the default TMPDIR
+  under /var/folders are links into /private) failed with an opaque
+  PLAN_INVALID. The Rust protocol test keeps its plan in tempfile::tempdir(),
+  which is under TMPDIR. Neither was run on macOS here; the cause is read
+  from the code and reproduced with a linked directory on Linux.
+
+  The plan's directory is now resolved once, as the destination root is
+  (R15.4): resolveDestinationRoot, labelled "read approved plan", follows its
+  links and checks that the result is the directory the kernel reached.
+  checkPath then vets the resolved path and refuses a link it finds there,
+  and the plan file itself must still be a regular, non-aliased file. A link
+  put in after checkPath has looked at a component is a same-user race, out
+  of scope as it is for every path checkPath vets. parseArgs still makes the
+  path absolute as text first, so a ".." in it is applied to the text, as it
+  is for --repo. Like --repo, the directory is resolved with fs.realpathSync
+  here, which can loop on a contrived Linux layout (a link to a name that is
+  not valid UTF-8, beside a link at that name's U+FFFD spelling); a later
+  commit in this series moves both to the C library's realpath.
+
+  Two cases the new path reaches are closed. A plan path that names no file
+  in a directory is refused: on Windows, dirname and basename of a share root
+  (\\server\share) or of a \\?\ drive root name a file inside it, so the
+  plan would have been read from \\server\share\share. Windows was not run;
+  the rule is a pure function, planFileLocation, tested with path.win32 on
+  every platform. The plan is opened with openVetted (O_NONBLOCK), so a FIFO
+  put at its path after the check is refused by the fstat that follows
+  instead of blocking forever. The blocking open predates this commit, but
+  plans in linked directories now reach it.
+
+  The pinned "parent symlink" refusal in the bounded plan reader test becomes
+  a positive test that applies the plan, and a hook test puts a link in place
+  of the plan's directory right after resolution and expects PLAN_INVALID
+  with nothing written. New tests cover the location rule for Windows share
+  and drive roots and the POSIX root, and a hook that replaces the plan with
+  a FIFO right after checkPath's lstat of it. Mutants checked: without the
+  change the positive test fails; resolving the leaf too (following a
+  symlinked plan file) fails the reader test; a blocking open fails the FIFO
+  test (killed at its timeout); dropping the rebuild check, or the whole
+  rule, fails the location test.
+* **exporter:** read harness profiles through the vetted reader and keep Codex skill paths intact ([`4ebce99`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4ebce996fd690a940673e4a5c8e8d4a8fb624279))
+  Harness profiles: catalog/harness-profiles.json was read at module load with
+  fs.readFileSync. A FIFO there hung every mode (install, --dry-run,
+  --plan-json, --apply-plan, --help, --list), a symlink was followed, a
+  malformed file crashed --apply-plan with a stack trace instead of a
+  PLAN_INVALID refusal, and the hash recorded in the plan came from a second
+  read that could differ from the bytes used to render. The exporter now
+  reads the file lazily, once, through readSource (single O_NOFOLLOW
+  descriptor, non-regular files refused), resolves it with the new
+  resolveHarnessProfiles(document), and records that same read as the plan
+  input within the manifest bound. A bad profile is one line naming the file
+  ("catalog/harness-profiles.json: not valid JSON (...)", "... harnesses must
+  be an object", "... <name>: must be an object", "... composite platform
+  <p> needs harness <h>") and never a stack trace.
+
+  Behaviour changes: --help and the usage text after an argument error now
+  need a readable, regular, non-symlinked profile; --list, --list-roles and
+  --list-providers no longer read it.
+
+  Codex skill paths: rewriteSkillReferences ran over the absolute
+  [[skills.config]] path that rewriteCodexSkillConfigPaths had just written,
+  so a target directory whose own name spells skills/<provider>/<name>/
+  pointed Codex at a directory the export never created. The two rewrites now
+  run in one pass that leaves each rewritten config line alone; output for
+  every ordinary target is byte-identical.
+* **exporter:** read sources and destinations through one O_NOFOLLOW descriptor ([`c5ea384`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c5ea3841a7b4ff941022230a1483ff4058813602))
+  Master's 21f6d9e0 (a CodeQL file-system-race finding) read export sources
+  through a single O_NOFOLLOW descriptor. The merge kept the branch planner's
+  readSource, which used the shape master had removed: lstat walk, then
+  readFileSync by path, then a second lstat identity check. A rename plus a
+  symlink between check and read, renamed back before the second check,
+  passed every identity field. --plan-json then recorded, and --dry-run
+  rendered, an outside file. destinationState hashed existing destinations
+  the same way.
+
+  Both now go through readVetted. It opens once with O_NOFOLLOW|O_NONBLOCK,
+  proves with fstat that the descriptor is the inode checkPath vetted, and
+  re-proves that after a bounded read. ELOOP maps to checkPath's existing
+  "Refusing to read source: symbolic link" wording.
+
+  The regression test replays the swap deterministically with an --import
+  lstat hook. Against the merged exporter, --plan-json exits 0 with the
+  outside file's digest in the plan; it now exits 1 with nothing recorded.
+* **exporter:** refuse an approved overwrite whose recorded mode would widen the file ([`f11fab1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f11fab120edf6cc638c23bfd2daa71f573e0cf27))
+  The A9 fix covered creates only. An approved skill overwrite records its
+  source's mode, and the fchmod to it could add bits, which also sets an access
+  ACL's mask and other entry and widens named users, groups and others. An
+  approved plan now refuses, before opening the file, an overwrite whose recorded
+  mode adds a permission bit the existing file lacks; its bytes, mode and ACL
+  stay as they were. Keeping or narrowing a mode is unchanged, and legacy runs
+  keep develop's copyFileSync modes.
+
+  The force-apply test that pinned a 0700 skill file widened to its source 0644
+  now pins the refusal, and still pins the restore over 0777 files. D6 "Modes"
+  drops the wrong claim that every overwritten file keeps its own mode, and the
+  design hash and its approval scope are updated.
+* **exporter:** refuse an approved-plan create that a default ACL keeps narrower ([`0b5c52f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0b5c52f43b18dab93979e2a129deaaeecbfd2d96))
+  --apply-plan created a new file within the directory's default ACL and then
+  fchmodded it to the recorded mode, which rewrote the ACL mask and other entry
+  and widened named users, groups and others (A9). An approved plan now opens a
+  new file with its recorded mode under umask 0 for that one open, so its own
+  umask never narrows it, and refuses before writing any content when a default
+  ACL kept it narrower. The empty file stays in place with the ACL's mode, named
+  on stderr, and the run stops with WRITE_FAILED; a re-apply is PLAN_STALE.
+  Legacy runs and overwrites are unchanged.
+
+  The owner directed the D6 "Modes" amendment; design.md's hash and its
+  approval record are updated, and evals/task-5.2.md holds the RED/GREEN
+  evidence.
+* **exporter:** refuse colliding exports in --dry-run as master's contract requires ([`84bc5b7`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/84bc5b76159e7c92ead73036e88eede14433be59))
+  Master (9d970af0) made --dry-run run the same collision check as a real
+  run, and scripts/install-codex-home.mjs relies on that: its preflight runs
+  the exporter with --dry-run before touching marketplace state. The merged
+  planner returned from --dry-run before checking plan.confirmable, so a
+  colliding reinstall passed the preflight, ran `codex plugin marketplace
+  add/upgrade`, and only then failed the real export.
+
+  Check confirmability before previewing. The branch test that pinned the
+  merge-base "legacy preview" behaviour now expects the refusal, and a new
+  regression test drives the real installer against the fixture package with
+  a fake codex launcher: a clean target updates the marketplace and exports,
+  a colliding reinstall exits before any marketplace call and changes no file.
+  Both tests fail against the previous exporter.
+* **exporter:** resolve a linked root as the kernel does; refuse an unplannable one in one line ([`88ba3eb`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/88ba3eb20235327c1d80c6b89e9034b0f76762ef))
+  Follow-up to 11927c8d, from two adversarial reviews of that port and one of
+  the plan-file change before this commit.
+
+  A --repo link whose target climbs with ".." out of another link (base/link
+  -> "a/../target" with base/a -> "../elsewhere/deep/dir") was refused with
+  "leads to a directory whose path cannot be spelled as UTF-8 text, or it
+  changed while it was resolved", and neither cause was true. fs.realpathSync
+  applies ".." to the text, so it named base/target, or nothing, while the
+  kernel reached elsewhere/deep/target, where develop wrote. On Linux and
+  macOS the root is now resolved by the C library's realpath
+  (fs.realpathSync.native), which follows the links in the kernel's order;
+  the dev/ino check against the directory the kernel reached stays, so a
+  name that is not valid UTF-8 is still refused. Windows keeps
+  fs.realpathSync, unchanged (not run here). The plan file's directory is
+  resolved by the same function, so --apply-plan reads a plan there too.
+
+  The same change ends a hang. fs.realpathSync keys its cache of visited
+  links by dev:ino, decodes readlink output as UTF-8 and resolves targets as
+  text, so with w/sub -> deep/inner and w/l -> sub/../l, or with a link at
+  the U+FFFD spelling of a name that is not valid UTF-8, it never returned:
+  a legacy run, --dry-run, --plan-json, --list --repo and --apply-plan (also
+  through the plan file's directory, since the commit before this) spun at
+  full CPU with no output. Now the first layout is written where develop
+  wrote, and the second is refused in one line, as D6 says.
+
+  A root reached through short links whose full path is longer than the
+  system allows got the same false UTF-8 refusal. It now gets its own
+  one-line refusal. develop wrote there one link at a time; the planner
+  needs an absolute path, so D6 lists this as a legacy-mode difference.
+
+  A link loop above the root (--repo loop/child) failed with a raw ELOOP,
+  though D6 says a loop is refused in one line. The walk that finds the
+  existing prefix now stops at ELOOP as it does at ENOENT and ENOTDIR, so the
+  loop is named in the usual one-line refusal.
+
+  The umask tests ran the exporter through `sh -c "umask ..."`, which CodeQL
+  flags as a shell command built from environment values (four alerts). They
+  now preload a module given as a data: URL with node --import, which sets
+  the umask: no shell, and nothing written to disk.
+* **exporter:** resolve the working directory in kernel order; walk destination ancestors lazily ([`69d9722`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/69d972206ccf51c789b7873abfa9159ee5e5e7f4))
+  Follow-up to 88ba3eb2, from an adversarial review of 728039dc..88ba3eb2
+  (its protocol and security lenses; the tests and disclosure lenses did
+  not finish).
+
+  88ba3eb2 resolved the root and the plan file's directory in the kernel's
+  order but left the working directory on fs.realpathSync. Started in a
+  directory whose name is not valid UTF-8, with a link at its U+FFFD
+  spelling leading back to it, a run read the working directory back as
+  that spelling, followed the link to the same text forever and never
+  exited, whatever its arguments: --list, every mode with the default
+  root, and --repo naming another directory (each killed at 10 s here).
+  Develop, given the same layout, listed the catalog and wrote through the
+  link. The working directory, which is the default root and which the
+  outside-root warning compares with, now goes through the same
+  kernelRealpath as the root, hoisted to module level (Windows keeps
+  fs.realpathSync, unchanged, not run here). From there, --list lists the
+  catalog, --repo elsewhere exports with the outside-root warning, and the
+  directory as the default root is refused in one line by --plan-json,
+  --dry-run and a legacy run, which write nothing.
+
+  A re-signed plan whose destination.requested lies 20,000 levels below
+  the consumer exhausted the heap in the re-plan before its comparison
+  could refuse it: parentPaths built every ancestor's string for each
+  destination, quadratic in the depth, and a 256 MB heap ran out after
+  2.3 s (SIGABRT). It is now a generator, so bindDirectories stops building
+  at the first missing component, and the same plan is refused with
+  PLAN_STALE in 383 ms, nothing created. A full Kiro plan (6,219 files)
+  re-signed 200 and 1,000 levels deep is refused in 2.0 s and 3.9 s (the
+  review measured 402 s at 1,000 levels on 88ba3eb2), and --plan-json for
+  a missing root 20,000 levels deep finishes in 0.4 s (the review saw
+  88ba3eb2 abort there after about 91 s near 8 GB). The walk yields the
+  same paths in the same order, so plans do not change.
+* **exporter:** restore develop's legacy-mode behavior for linked roots, modes and refusals ([`11927c8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/11927c8d12fd6d3c15edb02c8d83167a624776bb))
+  Textual dry-run and normal export had drifted from develop's direct writer.
+  This restores develop's behavior where the planner can, and design D6 lists
+  every difference that remains.
+
+  Destination root (R15.4):
+  - A --repo reached through a symbolic link (macOS /tmp and /var/folders) is
+    resolved once instead of refused. Plans, refusals, the Codex
+    [[skills.config]] path and the outside-the-working-directory warning
+    (tested against the physical working directory) name the resolved root.
+    The plan records the request as destination.requested; --apply-plan
+    resolves it again, so a link re-pointed after preview is PLAN_STALE.
+  - A dangling link, a link loop, a link through a non-directory, a --repo
+    below a regular file, and a link whose target name is not valid UTF-8 are
+    each refused in one line instead of a raw ENOENT, ELOOP or ENOTDIR (or, for
+    the UTF-8 case, a write to a different spelling of the path). A link put
+    above the resolved root afterwards is still refused.
+
+  Modes (Codex P2 on legacy agent exports):
+  - A new agent file is opened with 0o666 and never chmodded, so the umask or
+    a default ACL narrows it as develop's open() did: under umask 077 it is now
+    0o600, where this branch chmodded it to 0o644. An approved plan records
+    0o666 less the previewing umask, and --apply-plan writes that mode.
+  - An overwritten agent file keeps its permission and sticky bits; setuid and
+    setgid are dropped, including for a privileged runner, where develop kept
+    them. fchmod runs only when the written file lacks the planned mode, so a
+    file the runner may write but does not own is overwritten as develop did.
+
+  Messages:
+  - Without --force, every existing destination is listed in develop's
+    collision message. Refusals below the root name the link and the fix in
+    develop's words. An unknown, empty or malformed --role lists the valid
+    roles, with the value JSON-quoted when it is not a role id.
+  - Everything on stderr shows C0/DEL/C1 controls (except tab and newline) and
+    bidirectional formatting characters as \uXXXX, so a path from a link target
+    cannot put terminal escapes on screen; develop printed them raw.
+
+  Differences from develop that remain are documented in design D6: stricter
+  selection, all checks before the first write, raw EACCES on an unreadable
+  existing destination, EACCES naming open for a skill file, raw ELOOP/EEXIST
+  for a destination swapped in the instant before its open, and no
+  setuid/setgid from sources or overwrites.
+
+  Tests pin each behavior against develop's outputs. Mutants checked: the
+  special-bit mask (0o7777 to 0o777), the ancestor-link check, the
+  non-directory ancestor check and the absolute-path check on
+  destination.requested; each fails its test, as root and without
+  CAP_FSETID.
+* **exporter:** retry lease-refused opens and map every O_NOFOLLOW refusal ([`7496449`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7496449996e12c7f57f1bb94e3b7ed8277a5de24))
+  - O_NONBLOCK turns a conflicting Linux file lease into an immediate
+    EWOULDBLOCK; vetted reads now retry on a fixed schedule (10 ms doubling
+    to 500 ms) until the kernel's 45 s lease-break-time has passed, instead
+    of failing at once with a raw EAGAIN.
+  - O_NOFOLLOW refusals read as the symlink refusal on every platform:
+    ELOOP (Linux, macOS), EMLINK (FreeBSD) and EFTYPE (NetBSD).
+  - Tests cover the bounded retry schedule, a real F_SETLEASE holder, the
+    per-platform errnos, and an existing destination swapped for a symlink
+    between its check and its read, so reverting the destination half of the
+    single-descriptor read fails the suite.
+* **gpui-desktop:** close the branch review findings and re-approve the amended design ([`6ec1c37`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/6ec1c37bf5edb75a6b3474f363ef29db4791f362))
+  Fixes from a maximum-effort review of c8c6f97d...69d97220 and a
+  conformance check against the gpui-desktop spec, each refuted
+  independently with a red check (the pinning test fails on the old code
+  or under a mutant) and a green run.
+
+  Streaming redaction and display (vfa-tui security):
+  - Any `-----END <label>-----` line now ends PEM suppression, so a
+    certificate before a key no longer hides the rest of the stream, and
+    a bundled key's body stays hidden.
+  - A JWT followed by `.`, and a JWT or base64 credential cut off at the
+    end of input, no longer pass the streaming redactor.
+  - Zero-width, bidirectional and other default-ignorable characters are
+    dropped from the streaming display before redaction, so they cannot
+    split a credential.
+  - Plain last words such as `Done in 3s` are no longer replaced by the
+    incomplete-output marker at the end of a stream.
+  - Probed through the public API before and after: 69d97220 showed the
+    key body, a JWT beside a dot and a credential split by U+200B at
+    every byte split, and printed a JWT cut off at the end; the new build
+    hides each of them.
+
+  Operation journal (vfa-tui persistence):
+  - An open no longer closes descriptors of the store while another
+    handle's request is in flight: close(2) drops every POSIX lock the
+    process holds on the file, SQLite's included. Opens take a
+    process-wide fence that requests share, so an open pauses the
+    requests of every journal in this process while it runs.
+  - The torn-header heuristic no longer plays a rollback journal into a
+    foreign file. A file shorter than the SQLite header is refused, and
+    an all-zero header is played back only beside the journal of a first
+    commit. Probed on Linux before and after: a 24-byte foreign file and
+    a 1.6 MB foreign file with a zeroed header, each beside a hot
+    journal, were rewritten into 32 KB stores by 69d97220 and are now
+    refused untouched; a store killed mid-transaction still recovers.
+    Residual: a file with a zeroed 100-byte header and foreign content
+    beside the journal of a first commit is still played back.
+  - serde_json's float_roundtrip feature: a float payload read back one
+    ULP off made the first append fail with "noncanonical persisted
+    payload" (probed: 0.49649365599282835); it now appends and an
+    identical retry is accepted.
+  - Not fixed: a populated store truncated to zero bytes outside SQLite
+    reopens as a new empty store. The fixes that close it are a
+    staging-name create or a separate durable marker, both
+    creation-protocol changes; it conflicts with D8 "never reset data"
+    and is left for a decision.
+
+  Engine and subprocesses (vfa-tui):
+  - The engine host no longer exits on an empty queue while a try_send
+    is in flight, and a host-thread panic still drains and fails pending
+    requests closed.
+  - A bounded child leads its own process group on Unix; a stop or
+    timeout kills the group as well as the root, and a 2 s drain grace
+    bounds the wait when a descendant holds the pipes.
+  - Integrity manifests are bound to their declared tree and scope, and
+    the scanner reads each file through one bounded, type-checked handle,
+    so a FIFO swapped in after its check cannot block the scan and an
+    oversized file is a failed input, not an unbounded read. Probed: a
+    100 MiB agent file in a federated workspace was read whole by
+    69d97220 (128 MiB peak RSS) and is now refused as too large (31 MiB).
+    The coverage report and its exit code do not change; only a warning
+    names the refused file.
+  - `fetch_update` is renamed `try_update` (same semantics, checked on
+    1.97.0 and 1.99.1), so vfa-desktop builds under its 1.99.1 pin with
+    deny(warnings).
+
+  Desktop (vfa-desktop): on Linux a quit requested from the launch
+  callback is issued from the event loop, where it is no longer lost, so
+  run() returns; and a start with neither WAYLAND_DISPLAY nor DISPLAY set
+  is refused with a diagnostic instead of running headless forever
+  (R12.4). Probed here: with no display server, `cargo run` exits 1 with
+  that diagnostic.
+
+  Exporter:
+  - Started in a directory whose name is not valid UTF-8, the default
+    root and a relative --repo or --apply-plan path are refused instead
+    of naming whatever the U+FFFD spelling names. Probed before and
+    after: 69d97220 wrote 7 files through a look-alike link and applied
+    a look-alike directory's plan; both are now refused with nothing
+    written. A working directory below an unsearchable directory fails
+    with the raw EACCES, as a --repo there does.
+  - An apply's WRITE_FAILED cause goes to stderr, never to the protocol
+    stream.
+
+  Tests and CI: new pins for each fix above, including a mid-apply source
+  or destination change (R8.9), a link under an unselected agent, the
+  open fence, exact governance and relationship-integrity results, and
+  the export frame-buffer bound. The CI contract test no longer
+  hard-pins action SHAs that Dependabot bumps. vfa-tui CI also runs
+  clippy without the terminal feature and the live feature-boundary
+  check, and its deny.toml bans GPUI, GPU and window-system crates
+  (R12.6). CLAUDE.md, the definition-of-done skill and the vfa-tui CI
+  comment say that Desktop is built only locally, per its README. The
+  harness-profile loader refuses an `extends` that names an inherited
+  object key such as `constructor`, and compares composite skill exports
+  by content.
+* **gpui-desktop:** close the review's remaining desktop, CI and docs candidates ([`23022aa`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/23022aad5eb00d27cafc36cfb33f271edea36177))
+  Desktop (macOS paths compiled and linted on Linux only; not run on macOS):
+  - Quit when the last window closes. GPUI's macOS default is Explicit, so
+    closing the bootstrap window left the process running with no window.
+  - Report a window-open failure before quitting on macOS, where cx.quit()
+    ends in -[NSApplication terminate:] and run() never returns the error.
+  - bridge.rs: the join_off_foreground comment now says the test thread still
+    blocks on the wrapper's join.
+
+  CRLF (autocrlf) checkouts:
+  - validate:gpui-ci normalises the workflow text it indexes. Probe on a CRLF
+    copy: 15 of 31 tests failed before, 31 of 31 pass now; dropping the
+    schemas/** trigger from the CRLF workflow still fails.
+  - check_bootstrap.py's CRLF self-test mutant no longer doubles a CR, so the
+    grader passes on CRLF checkouts. A raw-bytes lock hash still fails.
+
+  vfa-tui dependency graph:
+  - Only a rule kept in rules/<harness>/ configures that harness's agents.
+    --report dependencies linked the Rust language rule (rules/rust/) to all
+    768 Codex agents; it now links none, cloud-provenance-rule keeps its 768
+    edges, and every other edge and node is unchanged (3168 to 2400 edges).
+    The new unit test failed (768, expected 0) before the fix.
+
+  Tests and docs:
+  - test-rust-safety-rule: the mirrored drift case also drifts the rule's own
+    author line, so only the field check can raise. Deleting the author
+    assertion now fails the suite; before, it passed.
+  - test_board.py: the companion-skill comment names what it checks (the
+    canonical AGENT.md, Cursor and Kiro adapters); HR-SKILL checks no adapter.
+  - docs/configuration.md: the gate table lists all 45 validate steps in
+    order. It gains the atlassian-capsule, harness-rules, cilium-board and
+    rust-board rows (also missing on develop) and the export-contracts
+    regression file.
+  - GPUI spec: tasks.md notes that the 3.1 compatibility fix cleared the 1.5
+    baseline failures; requirements-analysis.md points to the approvals in
+    state.json. requirements.md stays at its approved bytes.
+* **vfa-tui:** count a lease-held integrity row as unreadable in report quality ([`24bc78e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/24bc78e72f12add25e10260744e856be044f2b4b))
+  From 34794744 a listed regular file whose open still fails with
+  WouldBlock when the shared open's retries end (on Linux, a lease that
+  another process keeps taking again) is a Fail row with no hash. The
+  report service counted as unreadable only a Missing row whose path is
+  present, so that row left integrity quality Current, contrary to task
+  3.4's Negative (an unreadable input is UNAVAILABLE or PARTIAL).
+
+  report_integrity now also counts a Fail row with no hash on a regular
+  file. A FIFO or device row, which the verifier opened and refused, stays
+  Current. The comments in federation/integrity.rs now name WouldBlock
+  rather than a lease alone: on Linux a fanotify listener's EAGAIN denial
+  takes the same path, and on macOS, by XNU's source and not run, so does
+  the slave of a locked pty.
+
+  Verified at the public API: ReportService::generate, driven from a
+  scratch crate built against d02c2995 and against this tree, with
+  README.md under a lease taken again. Alone, quality was Current and is
+  now Unavailable; beside a passing file, Current and now Partial. A FIFO
+  or a /dev/null symlink stays Current, an unreadable file Partial and an
+  absent one Current. Exit codes and rows are the same on both builds;
+  the CLI JSON has no quality field.
+* **vfa-tui:** count gate configuration in governance report quality ([`379bc53`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/379bc537fdd409ddfd9cc6d581d2840fc87ee279))
+  A gates report whose gates.toml or package.json fallback could not be read
+  was reported Current, so a governance snapshot replaced its last-good gate
+  set with an empty or inferred one. Gate configuration is now observed once
+  per run through the checked catalog reader and is a quality input of the
+  gates report (and so of All): a present source that cannot be read or
+  parsed is Unavailable and the snapshot keeps its last good gates as Stale.
+
+  - gates.toml: only NotFound (nothing there, or a dangling link) falls back
+    to package.json inference; a loop, permission error or non-regular file
+    is a failed present source, as for every other catalog input.
+  - package.json inference: an unreadable or malformed file is Unavailable
+    rather than a current zero-gate result, and a gates run names the cause
+    on stderr ("[vfa-tui] gate inference error: ..."). The legacy payload,
+    findings and exit codes are unchanged.
+  - A FIFO at either path no longer blocks report generation or TUI startup.
+
+  Disclosed behaviour changes: both reads now carry the checked reader's
+  20 MiB cap (an oversized gates.toml now fails closed with exit 2); an
+  unreadable gates.toml's error text reads "not a regular file" where it
+  read the OS error; a gates.toml link that fails with ENOTDIR is a failed
+  source, not absent. Every report run now reads the gate configuration,
+  though only Gates and All use it.
+
+  Not fixed here (pre-existing): the Integrity report reports a present but
+  unreadable file as missing and blocks on a FIFO; the policy and registry
+  loaders still block on a FIFO.
+* **vfa-tui:** fail a listed FIFO or device in integrity without reading it ([`22dac7d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/22dac7d9e2bd3c08e6c6bc7cfa9538ddce500be1))
+  A refuter found that 49bb9d2c changed the headless integrity report for a
+  listed path that holds a device, such as a symlink to /dev/null. 42c3bcd3
+  read it whole and reported Fail, exit 1. 49bb9d2c refused it as not a
+  regular file and reported Missing, exit 0. That exit change fails open and
+  was undisclosed: 49bb9d2c's message says any other file type is Missing and
+  names no integrity exit change.
+
+  Integrity now opens a listed path with the catalog loader's non-blocking
+  open and checks the type on the opened handle:
+
+  - A regular file is hashed in chunks as before, with no size cap.
+  - A FIFO or device is Fail with no actual_hash and is never read. For a
+    device this restores 42c3bcd3's exit 1. Its actual_hash is now null,
+    where 42c3bcd3 gave the hash of what it read (empty input for
+    /dev/null). A FIFO, which hung 42c3bcd3 and which 49bb9d2c reported
+    Missing, now fails too.
+  - An absent, unreadable or socket path, or a directory, stays Missing
+    with exit 0, as on 42c3bcd3.
+
+  The shared engine case integrity_classifies_special_files_without_blocking
+  runs under both the TUI and the Desktop consumer. It gains a /dev/null
+  symlink row and a socket row, and now expects Fail for the FIFO. On the
+  previous code it failed: the FIFO and the device were Missing. It now
+  passes in both TUI feature modes and under the Desktop lock.
+
+  The headless CLI probe matches 42c3bcd3's exit code for every shape that
+  build finished without running out of memory.
+* **vfa-tui:** fail a listed file closed when a lease holds its open off ([`3479474`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/347947441bbc7949c5f679b1810a886a727a0b7b))
+  Integrity opens a listed path through the shared non-blocking open,
+  which retries a conflicting file lease for 46 s and then returns
+  WouldBlock. Since 49bb9d2c integrity mapped every open error to Missing,
+  so a tampered file whose write lease another process keeps taking again
+  reported missing with exit 0, where 42c3bcd3's blocking open waited for
+  the lease to be given up and failed the file with exit 1. A WouldBlock
+  open error is now Fail with no hash; every other open error stays
+  Missing. Registry and policy loads already failed closed (exit 2) under
+  such a lease.
+
+  Probed with the headless CLI, capabilities dropped: a tampered leased
+  file exits 1 again (fail, no hash, after 47 s). An untampered file under
+  the same lease goes from exit 0 (pass on 42c3bcd3) to exit 1, a
+  fail-closed change recorded for owner approval under R11.3. A new unit
+  test fails on the previous rule and passes now. It runs in the TUI graph
+  only; a shared case under the Desktop lock would need a real lease and
+  a libc dev-dependency, and is recorded as an R11.6 gap for the owner.
+* **vfa-tui:** keep the cause of present-but-unusable catalog files ([`fe97988`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/fe97988178a724dc51852c567007bc1e5683fa85))
+  Routing mods.json through the TUI's checked reader made a directory,
+  FIFO or unreadable file there report "catalog file not found" and lose
+  the OS cause that the mods loader used to report. read_catalog_bytes now
+  returns CatalogNotFound only for NotFound; any other failure is a
+  CatalogParse that names its cause (not a regular file, could not open,
+  could not read, not valid UTF-8). Report and snapshot consumers treat
+  both variants as a failed collection, so exit codes are unchanged.
+
+  Also correct two doc claims found by the same review: the hot-journal
+  recovery refuses a foreign store byte-for-byte only when the on-disk
+  header is already foreign (a torn header is rewritten to its committed
+  state before the re-inspection refuses it), and canonical_rfc3339 also
+  refuses U+2212 offset signs that chrono accepted, now pinned by a test.
+* **vfa-tui:** make canonical_rfc3339 total and fail closed after the chrono port ([`30d2afd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/30d2afd0b708b0585a2edfaf663dbfc33c01d109))
+  The merge ported evidence and journal timestamps from chrono to time with a
+  new canonical_rfc3339 that broke its own contract:
+  - it called to_offset, which panics once the UTC instant passes year 9999
+    (for example 9999-12-31T23:30:00-01:00), on caller input and on re-read
+    persisted journal rows;
+  - it emitted a three-digit negative year that it could not parse back;
+  - it took any byte as the date/time separator, because time's Rfc3339
+    parser does;
+  - it smeared leap seconds into :59.999999999, which aliases a real instant.
+
+  It now uses checked_to_offset, refuses UTC years outside 0000-9999, accepts
+  only T, t or a space as the separator, and refuses :60. Every Some value is
+  a fixed point. A differential run against chrono 0.4.45 over 63,360
+  generated inputs found differences only in the two documented refusals.
+* **vfa-tui:** publish a new operation journal whole and never reset an existing one ([`39ab6e1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/39ab6e10a9625b4e254934d7e64a04dd6f76f663))
+  On the previous code an empty operations.sqlite was initialized as a new
+  journal, a store cut inside its last page was opened as if whole, a torn first
+  commit was opened instead of refused, and a new store was created beside an
+  orphan rollback journal, against D8 "never reset data" (R10.4, task 4.2).
+
+  A new store is now built and committed under the private same-directory
+  staging name operations.sqlite.new, then published with a hard link, which
+  fails rather than replace a file, and the directory is synced, all under the
+  existing profile lock. A file at the journal path is therefore a published
+  store or is refused. Hot rollback-journal recovery and transactional
+  migration are unchanged; foreign, newer and malformed stores stay refused.
+  Creating a journal now needs hard links on the profile volume; there is no
+  fallback. Off Unix, a crash between the link and the unlink leaves the staging
+  name as a second link that no open reads (reasoned from the code, not run on
+  Windows).
+* **vfa-tui:** read catalog files through one checked reader ([`1da390e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1da390e76909b2bc201f16632ef6bb3365eb2ea5))
+  - A dangling symlink at an optional catalog name counts as absent, as the
+    public loaders already treat it, instead of failing with exit 3.
+  - Hot reload (reload_file, reload_mods) uses the same checked reader as a
+    full load, so a FIFO at a catalog name no longer freezes the event loop
+    and symlink handling matches.
+  - The reader opens once with O_NONBLOCK and checks the handle's metadata,
+    closing the check-then-open window in which a FIFO could be swapped in;
+    lease refusals are retried on a bounded schedule.
+  - Every mods.json error, including reader errors, is sanitized before it
+    reaches headless stderr.
+* **vfa-tui:** read catalog, registry and policy files through one bounded reader ([`49bb9d2`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/49bb9d2c3d4a2a40e6a6d224a446868de9387803))
+  A FIFO at the registry or policy path hung the process, and a FIFO listed for
+  integrity hung the report (task 1.6). The registry and policy loaders checked
+  path.exists(), which counts every metadata error as absent, then read the path
+  with a blocking read and no file-type check; integrity read each listed file
+  with a blocking read.
+
+  The registry and policy loaders now use the catalog loader's bounded reader:
+  it opens without blocking on a FIFO, checks the type on the opened handle,
+  caps the size at 20 MiB and separates absent, unreadable, invalid and
+  successful reads. A missing path, or a path under a regular file, is still
+  absent. Integrity hashing streams a listed regular file with bounded memory
+  and no size cap; any other file type is Missing. --validate-config reports a
+  registry or policies path that cannot be opened. Symlinks are still followed.
+
+  Compatibility (R11.3, owner approval requested): /dev/null, a pipe or process
+  substitution as the registry or policies file, a policies file over 20 MiB, a
+  policies path that loops, cannot be searched or is too long, and such a
+  registry path under --validate-config now exit 2 where they exited 0. A
+  directory's error text is now "not a regular file". Four shared engine cases
+  cover the change under both consumer lock graphs (R11.6); on the previous code
+  three of them block on a FIFO until the tests' 10-second bound.
+* **vfa-tui:** read optional catalog files through the caller's checked reader ([`633bfc7`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/633bfc7a1282db77f09adb5a154ef37ce7ddb169))
+  The merge folded master's model-assignments, model-registry, workflows and
+  mods loads into CatalogStore::load_with_reader, but called them directly
+  instead of through the caller's reader, and then hashed the three JSON files
+  with a second, unbounded std::fs::read. Desktop's source session passes a
+  reader that refuses symlinks and non-regular files (O_NOFOLLOW|O_NONBLOCK)
+  and enforces a size cap. Those four files skipped it, so a selected source
+  could follow a link out of its root and hang on a FIFO. The hashes also
+  described a second read rather than the parsed bytes.
+
+  An optional file is now absent only when nothing exists at its name.
+  Anything present there goes through the reader and is hashed from the
+  captured bytes. Mods keep their own snapshot hash, cached only when valid
+  and keyed by absolute path as reload_mods expects. The public load_*
+  wrappers are unchanged.
+
+  The regression test drives SourceSession::select. Against the merged code
+  it fails twice: the out-of-root symlink was loaded, and a FIFO at mods.json
+  blocked past a 10 s timeout.
+* **vfa-tui:** recover hot rollback journals before the read-only journal preflight ([`ebf828f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ebf828f5a7639cadf1c4ba2bdf44dd2957c04a8f))
+  A crash mid-commit leaves the DELETE-mode operation journal with a hot
+  rollback journal. The read-only preflight could not replay it, so every
+  read failed with SQLITE_READONLY_ROLLBACK and OperationJournal::open never
+  reached the writer: persisted operations became unrecoverable.
+
+  Once the header identifies the store as ours, and the -journal sidecar
+  passes the same private-file rules as the database (user-owned, 0600,
+  single-link, not a symlink), a writable connection lets SQLite play the
+  journal back. Every identity and schema check then runs again on the
+  recovered bytes, because playback rewrites page 1. Foreign stores with a
+  hot journal are still refused byte-for-byte.
+
+  An empty file, left by a crash between reserving the store and the first
+  commit, is now initialized like a new store instead of failing forever
+  with "missing SQLite header".
+
+  Tests build the crash state the way SQLite's own crash tests do (copying
+  the database and journal pair mid-transaction). Mutants that skip the
+  re-inspection or the sidecar check each fail a test.
+* **vfa-tui:** restore 0600 on a new operation journal under a narrow umask ([`42c3bcd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/42c3bcd3c7d59b12d0566e78a9829f941c41e83b))
+  OperationJournal::open reserves operations.sqlite with mode 0600, and
+  the process umask filters that mode. Under umask 0277 the store was
+  created 0400. As root the first open still worked and every reopen was
+  refused, because the preflight requires exactly 0600. Without DAC
+  override the first open already failed ("attempt to write a readonly
+  database") and left the 0400 file behind, so the journal could not be
+  opened again until someone removed it.
+
+  Set 0600 through the handle that reserved the file, as profile.rs
+  already does for the owner lock. The profile-ownership umask test now
+  opens and closes the journal in both of its child runs and checks the
+  store's mode. It failed before this change: as root with InvalidStore
+  on the second run, and without DAC override with the read-only error
+  on the first.
+
+  A probe against the library showed the same failures before the change
+  and clean opens after it. It also showed that a writer killed
+  mid-transaction under umask 0277 leaves its hot rollback journal at
+  0600, because SQLite gives that file the store's exact mode, and that
+  the next open recovers it.
+
+  Only tests call OperationJournal::open so far, so no existing profile
+  holds a 0400 store.
+
+  Residual, not new: under a umask that clears owner bits, a crash in the
+  two syscalls between creating the file and restoring 0600 still leaves
+  an empty 0400 store that later opens refuse until it is removed. Before
+  this change every such open ended that way. Closing the window needs a
+  staging-name create, the creation-protocol change left for a decision
+  in 6ec1c37b.
+
+  Reported by the Codex review of b4db57af (P2).
+* **vfa-tui:** vet journal sidecars before SQLite can open the store ([`2b30185`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2b30185b6011f3478402efeb73dc38979efd2d6d))
+  OperationJournal::open now inspects the -wal, -shm and -journal sidecars
+  before any SQLite open:
+  - a -wal or -shm beside the store is refused (WAL stores are not admitted),
+    so a stray WAL can no longer be merged into the store and deleted;
+  - an existing -journal must be a private regular file, checked through an
+    O_NOFOLLOW|O_NONBLOCK descriptor, so a FIFO can no longer block open and
+    an unvetted journal can no longer be played back or unlinked, including
+    beside a zero-length store;
+  - a torn first commit (zeroed or short header plus a private hot journal)
+    is rolled back instead of being refused as an invalid header forever;
+  - recovery re-checks the journal's identity against the vetted descriptor
+    and labels playback failures as playback, at SQLite's default FULL sync.
+* **workflows:** spell the finding-key separator as an escape, not raw NULs ([`128f13f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/128f13ffe766b990f1bf6b858d915be312eb6076))
+  findingKey joined its parts with two literal NUL bytes. The Workflow tool
+  refuses to launch a script file that contains a control character an
+  approval prompt cannot show, so plugin-security-scan could not start. The
+  \u0000 escape yields the same string at runtime.
+
+### ♻️ Refactor
+
+* **rules:** group Rust guidance by language ([`090bf2e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/090bf2e48cfdb920d825799a1a573247084637b0))
+
+### 📚 Documentation
+
+* **gpui-desktop:** correct the Desktop lock and provenance history ([`dee9141`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/dee9141428006318b9b736700813fa8a07ec94ff))
+  The task list credited the RustSec refresh e41c81ef and the merge d963bacb
+  with changing the toolkit provenance. Only the provenance re-pin c15c5515 did,
+  and 8ead01f2 changed the lock and the provenance again. The task-1.6
+  continuation skipped the committed intermediate lock 3619ae14, and the
+  task-1.5 status block stopped at 49bc2b3f.
+
+  Correction to 49bb9d2c: its compatibility paragraph names only a policies
+  file over 20 MiB. A registry file over 20 MiB also exits 2 where it exited 0,
+  in the headless report and under --validate-config; evals/task-1.6.md already
+  records both.
+* **gpui-desktop:** correct the round-8 record and note a catalog FIFO hung develop ([`5a994cf`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5a994cff01e55faba924d93a1cc82f1651db1b1d))
+  Under a lease taken again, any catalog file the report loads exits 3 since
+  1da390e7, not only catalog/asset-integrity.json: a leased
+  catalog/skills.json exits 0 on develop in 0.8 s and 3 on 42c3bcd3 after
+  47 s and on the final tree after 93 s, because the manifest also lists it.
+  A FIFO at catalog/skills.json hung develop until killed at 15 s and exits
+  3 at once on 42c3bcd3 and the final tree. Both are recorded in the R11.3
+  list, tasks.md and evals/task-3.2.md.
+
+  Correct the record: round 7's builds each had their own target directory,
+  but 49bb9d2c, ba72fede and the RED runs shared one scratch worktree, and
+  the final tree was built incrementally in the main checkout; the logs name
+  the tree compiled, so the results stand. Narrow the quality rule to a
+  hashless Fail on a regular file, disclose that the reporter's stat runs
+  after the verifier, and fix row references, timings and the lease case's
+  stated precondition.
+* **gpui-desktop:** disclose the integrity fail-closed exit changes ([`ba72fed`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ba72fede4a43441da328f3e53059af3d5261caf0))
+  The integrity follow-up evidence overclaimed parity with 42c3bcd3. Its
+  fail-open fix holds for a device 42c3bcd3 read to its end in place of a
+  non-empty listed file. Other shapes now exit 1 where 42c3bcd3 exited 0, in
+  the fail-closed direction: a device or FIFO for an empty listed file, a
+  FIFO whose writer streams the listed bytes, a device that fails on read
+  (/dev/loop-control, /dev/fuse, /dev/net/tun), and an endless device under
+  a memory limit. Each was reproduced on 42c3bcd3, 49bb9d2c and the current
+  tree. evals/task-1.6.md lists them for owner approval under R11.3 and
+  relabels the CLI parity row. No entry of this repository's manifest
+  records empty content (0 of 10,844).
+
+  Also corrected there: 42c3bcd3 hung only on a FIFO with no writer;
+  rust-tui-v2 R4.6 makes an absent file missing but does not reserve
+  missing for it; the RED log came from a pre-format draft, re-run by a
+  refuter on the committed test. Recorded, not changed: report quality is
+  Current for a FIFO or device row, the engine findings classifier reports
+  such rows Unavailable, and task 3.3's approved sentence that the legacy
+  verifier's path handling is unchanged no longer holds as a fact. The
+  pins in e80b0a39 get their RED and GREEN rows.
+
+  tasks.md narrows the restored exit to such devices and names the
+  fail-closed changes; no checkbox changes. task-8.2 records CI on
+  1f5c8fa5 restoring the Desktop cache and passing every step.
+* **gpui-desktop:** record round 7 and correct the integrity record ([`d0d83fa`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/d0d83fac81f1c800ad08a3563200214380644d75))
+  Records the report-quality fix and the shared lease case in task 1.6's
+  eval, the task 3.2 and 3.4 evals and tasks.md, and corrects the record:
+
+  - Every cell of the three CLI probe tables was run again on fresh
+    builds of develop (c8c6f97d), 42c3bcd3, 49bb9d2c, ba72fede and the
+    final tree, each in its own worktree and target directory. develop
+    matches 42c3bcd3 in every cell but a leased catalog file; 42c3bcd3 is
+    a commit of this PR, 65 commits after develop.
+  - More fail-closed exit changes for the owner's R11.3 decision: a file
+    whose opens a fanotify listener denies with EAGAIN; a FIFO whose
+    writer streams without end, which round 6 listed as a hang but which
+    ran 42c3bcd3 out of memory under a 3 GiB address-space limit; a
+    registry or policies file under a lease taken again, exit 2 since
+    49bb9d2c; and catalog/asset-integrity.json under one, exit 3 since
+    1da390e7, where develop exits 0.
+  - Overclaims corrected: "never read" (the tests pin only that a FIFO
+    or device is not read to its end); registry and policy loads
+    "already" failing closed under a lease; a shared case "needing" a
+    libc dependency; rows 12 to 15 "reproduced on all three builds"; an
+    eleven-shape log that was a copy of the ba72fede run; and quality
+    Current for a leased row, which contradicted task 3.4's Negative.
+
+  No task changes state; task 1.6 stays unchecked, and task 3.3's
+  Positive is still not met.
+* **gpui-desktop:** record the first Desktop CI run and the journal RED count ([`925b11c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/925b11cca3ba9c48343f1d46897dde6ac634b422))
+  The linux-x64-compile job's first run, at 49671f8a (Actions run 48635213485),
+  passed every step: header packages on a fresh runner, toolchain 1.99.1 for
+  fmt, both clippy steps and the tests (20 passed), and cargo-deny 0.22.2, the
+  action's pinned release, with no error. Inside the action's Rust 1.85 image,
+  rustup installed 1.99.1 because the Desktop rust-toolchain.toml overrides it.
+  The task-8.2 rows that waited on this run now record it. Task 8.2 stays
+* **gpui-desktop:** record the integrity FIFO and device follow-up ([`1f5c8fa`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1f5c8fa54dfc95b3339fbc02e96e8871e2d53599))
+  evals/task-1.6.md gains a follow-up section. It covers the refuter's
+  finding, the new rule, RED and GREEN under both consumers, and an
+  old-versus-new CLI probe table. It also qualifies the earlier claim of no
+  regression across 16 row shapes.
+
+  tasks.md records the follow-up under task 1.6. No checkbox changes.
+
+  evals/task-8.2.md corrects the history of the cargo-deny action's
+  toolchain row: it was marked PASS from source reading, then read NOT RUN
+  until the first CI run passed it.
+* **gpui-desktop:** record the lease fix and correct the integrity record ([`d02c299`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/d02c2995dc09033f83a7d7416b0a0c5cc814f7bd))
+  evals/task-1.6.md adds the lease fix with its probe table and pins, and
+  round 6's probe rows on all three builds: FIFO writer shapes, a pty or
+  loop device holding the listed bytes, /dev/ptmx, and /dev/tty with a
+  controlling terminal. It corrects earlier claims of this file and of
+  e80b0a39 and ba72fede. The restored exit 1 holds only where the bytes
+  read differ from the listed ones. 42c3bcd3 also hung on writer-held or
+  endless FIFOs, /dev/ptmx and a controlling /dev/tty. "No probed shape
+  goes from exit 1 to exit 0" held only for the shapes probed then. 13
+  listed sizes are whole 512-byte sectors. The CLI pin has no FIFO row.
+  It records, unchanged, that report quality is unpinned, that the
+  report-level exit is pinned in the TUI graph only, and that the lease
+  rule's test does not run under the Desktop lock (R11.6, for the owner).
+
+  tasks.md rewords the task 1.6 integrity bullet and adds a dated note
+  under task 3.3 that its Positive is not met until the owner approves the
+  R11.3 change or it is reverted; the Positive itself and every checkbox
+  are unchanged. evals/task-3.4.md says a FIFO, device or leased-file row
+  fails with exit 1 and leaves quality CURRENT.
+* **gpui-desktop:** record the owner's R11.3 approval and task 3.3 amendment ([`f3c0bd4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f3c0bd4627c724e0558011f35405e20f9897c439))
+  The owner approved the specific R11.3 fail-closed compatibility changes
+  enumerated in evals/task-1.6.md, including the round-8 catalog-file
+  disclosures (PR #255 rows 4 and 26). This is not a blanket R11.3 waiver:
+  CLI flags, report schemas and unlisted compatibility behavior are
+  unchanged. The about 93 s double lease wait for a leased catalog file
+  that integrity also lists is recorded as a non-blocking performance
+  follow-up.
+
+  The same decision amends only task 3.3's legacy-verifier Positive
+* **gpui-desktop:** record this round's evidence and keep native acceptance open ([`49671f8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/49671f8a86fb2093a1e0f486b92b7ecb54ce75ff))
+  Evidence for the journal, special-file and compile-gate changes made in the
+  three commits before this one, the lock history and the cargo-deny scope
+  probes. Task 1.5's X11 and Wayland runs are relabeled historical: they were
+  made for 75bc8a1c and were not repeated at a later lock. Exporter latency
+  against master is recorded with its baseline, workloads and the finding that
+  no R14 budget applies; optimization is deferred. No task changes state.
+* **gpui:** add desktop specs and task plan ([`8355411`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/8355411c07b40f1c78637dce9e38de7d90cda082))
+* **gpui:** add portable visual review tasks ([`5cbad03`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5cbad031669edee38c80a81eca9d268a1fd31f45))
+* **skills:** name the missing policy file as the cause of exit 2 ([`a4158db`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a4158db4d421276ed64790c982cdc6bf8023657c))
+  The verify recipe blamed an empty registry; the headless run exits 2
+  because no policy file exists under $HOME/.config/vfa, which is what
+  --allow-empty-policy waives.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@4.0.0-alpha.1
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.27.1...v4.0.0-alpha.1
+
 ## 🛡️ v3.27.1 — *Provenance · Policy · Portability*
 _Released 2026-12-11_
 

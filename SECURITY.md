@@ -7,9 +7,9 @@ The table below shows which versions of `@raishin/vanguard-frontier-agentic`
 
 | Version range | Supported          |
 | ------------- | ------------------ |
-| 3.27.x        | Yes — current minor |
-| 3.26.x        | Yes — previous minor |
-| < 3.26.0     | No                 |
+| 4.0.x         | Yes — current minor |
+| 3.x           | Yes — previous minor |
+| < 4.0.0      | No                 |
 
 Fixes are back-ported to the previous minor only when the vulnerability is
 rated high or critical. Older versions receive no patches; upgrade to a
