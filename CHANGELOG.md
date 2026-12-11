@@ -1,3 +1,51 @@
+## 🛡️ v3.27.1 — *Provenance · Policy · Portability*
+_Released 2026-12-11_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** Maintenance & hardening.
+
+### 🐛 Bug Fixes
+
+* **release:** name the real cause when npm publish fails ([`c9d0f9e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c9d0f9e052dfeaa262209c091c5740c5e8a7602a))
+  The v3.27.0 publish failed with TLOG_CREATE_ENTRY_ERROR: the Sigstore
+  transparency log returned 500 after OIDC authentication had succeeded.
+  The step still printed its single message blaming the trusted-publisher
+  configuration, which pointed at the wrong fix.
+
+  The publish step now tees npm's output (pipefail keeps the exit status)
+  and classifies only npm's own error lines, so a file name in the tarball
+  listing cannot match:
+
+  - transparency log failure: not an auth problem; republish=true
+  - version already on npm: nothing was published
+  - E401/E403/E404/ENEEDAUTH/OIDC: trusted publisher or empty _authToken
+  - anything else: read the npm error lines, then republish
+
+  Probed with a fake npx for success and all four failure classes, each
+  with a decoy file-listing line carrying every keyword. The incident and
+  recovery are recorded in docs/npm-oidc-trusted-publishing.md.
+
+### 📚 Documentation
+
+* **release:** cite the npm source of each publish error pattern ([`fe59323`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/fe593230db2a42845b8ceda3c99eaa7fee2a7bff))
+  Each pattern the publish step matches was checked against the npm
+  11.21.3 package the workflow resolves for npm@^11.5.1. actionlint 1.7.12
+  with shellcheck 0.11.0 reports nothing on release.yml.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.27.1
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.27.0...v3.27.1
+
 ## 🛡️ v3.27.0 — *Provenance · Policy · Portability*
 _Released 2026-12-11_
 

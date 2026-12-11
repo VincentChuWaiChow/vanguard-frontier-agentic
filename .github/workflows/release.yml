@@ -365,14 +365,44 @@ jobs:
           # owner=vincentchuwaichow (LOWERCASE — verify exact casing matches OIDC sub claim!)
           # repo=vanguard-frontier-agentic workflow=release.yml
           # environment=npm-deployment-master.
+          # Keep npm's output so the error below names the step that failed
+          # instead of always blaming the trusted publisher. pipefail keeps
+          # npm's exit status through tee.
+          PUBLISH_LOG="$RUNNER_TEMP/npm-publish.log"
+          set -o pipefail
           if ! npx --yes npm@^11.5.1 publish \
                --registry https://registry.npmjs.org \
                --tag "$NPM_DIST_TAG" \
                --access public \
-               --provenance; then
-            echo "::error::npm publish failed. Confirm npmjs.com trusted publisher is configured:" \
-              "owner=vincentchuwaichow repo=vanguard-frontier-agentic workflow=release.yml environment=npm-deployment-master." \
-              "See docs/npm-oidc-trusted-publishing.md"
+               --provenance 2>&1 | tee "$PUBLISH_LOG"; then
+            # Match only npm's own error lines: the tarball file listing
+            # above them could contain any of these words in a file name.
+            # Patterns as found in npm 11.21.3: TLOG_CREATE_ENTRY_ERROR in
+            # @sigstore/sign; "You cannot publish over the previously
+            # published versions" in lib/commands/publish.js; EPUBLISHCONFLICT
+            # and ENEEDAUTH in lib/utils/error-message.js; E401/E403/E404 are
+            # npm-registry-fetch's `E${res.status}`.
+            NPM_ERRORS="$RUNNER_TEMP/npm-publish-errors.log"
+            grep -E '^npm (error|ERR!)' "$PUBLISH_LOG" > "$NPM_ERRORS" || true
+            REPUBLISH_HINT="Re-run this workflow on the release commit with republish=true; it publishes $POST_VERSION without a new version bump."
+            if grep -q "TLOG_CREATE_ENTRY_ERROR\|transparency log" "$NPM_ERRORS"; then
+              # Seen in run 48758844579: the Sigstore transparency log
+              # (Rekor) returned 500 after OIDC auth had succeeded.
+              echo "::error::npm publish failed while recording provenance in the Sigstore transparency log (Rekor)." \
+                "Authentication had already succeeded; this is not a trusted-publisher problem." \
+                "npm did not publish $POST_VERSION. $REPUBLISH_HINT"
+            elif grep -q "cannot publish over\|EPUBLISHCONFLICT" "$NPM_ERRORS"; then
+              echo "::error::npm already has $POST_VERSION; nothing was published. Check npm view before republishing."
+            elif grep -q "E401\|E403\|E404\|ENEEDAUTH\|OIDC\|trusted publish" "$NPM_ERRORS"; then
+              echo "::error::npm publish was refused (authentication or permission). Confirm npmjs.com trusted publisher is configured:" \
+                "owner=vincentchuwaichow repo=vanguard-frontier-agentic workflow=release.yml environment=npm-deployment-master." \
+                "Also check that the active .npmrc has no empty _authToken (it turns OIDC into a 404)." \
+                "See docs/npm-oidc-trusted-publishing.md"
+            else
+              echo "::error::npm publish failed; see the npm error lines above for the cause." \
+                "If $POST_VERSION is not on npm, fix the cause and: $REPUBLISH_HINT" \
+                "See docs/npm-oidc-trusted-publishing.md"
+            fi
             exit 1
           fi
 

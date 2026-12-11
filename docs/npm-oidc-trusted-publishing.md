@@ -245,6 +245,32 @@ This is a low-priority backfill since users were blocked from using 2.4.x anyway
 due to the registry gap. Focus should remain on keeping 2.5.0+ releases flowing
 to npm without interruption.
 
+## Known Issue: v3.27.0 Sigstore transparency log failure
+
+**Status:** Workflow error message fixed (December 2026).
+
+On 2026-12-11 the Release run for v3.27.0 created the tag and GitHub Release,
+then `npm publish --provenance` failed with `TLOG_CREATE_ENTRY_ERROR` and
+`(500) unexpected result from transparency log`. OIDC authentication had
+already succeeded. The Sigstore transparency log (Rekor) refused to record the
+provenance attestation, so npm did not publish the version.
+
+The workflow printed its only error message, which blamed the trusted-publisher
+configuration. The publish step now keeps npm's output and picks the message
+from npm's own error lines:
+
+| npm error lines contain | Message |
+|---|---|
+| `TLOG_CREATE_ENTRY_ERROR` or `transparency log` | Sigstore log failure; not an auth problem; republish |
+| `cannot publish over` or `EPUBLISHCONFLICT` | Version already on npm; nothing to do |
+| `E401`, `E403`, `E404`, `ENEEDAUTH`, `OIDC` or `trusted publish` | Trusted publisher or empty `_authToken` |
+| anything else | Read the npm error lines; republish once fixed |
+
+**Recovery:** run the Release workflow on the release commit with
+`republish=true`. It skips semantic-release and publishes the version already in
+`package.json`. npm refuses a version it already has, so a repeat run cannot
+publish twice.
+
 ## References
 
 - [npm Trusted Publishers docs](https://docs.npmjs.com/trusted-publishers)
