@@ -399,7 +399,8 @@ async fn cancel_terminates_running_process() {
 async fn cancel_terminates_process_group_descendants() {
     let tmp = tempfile::TempDir::new().unwrap();
     let pid_file = tmp.path().join("child.pid");
-    let script = "sleep 60 & echo $! > child.pid; wait";
+    // Publish the complete PID atomically; existence alone is not a write barrier.
+    let script = "sleep 60 & echo $! > child.pid.tmp && mv child.pid.tmp child.pid; wait";
 
     let mut handle = SubprocessExecutor::spawn(
         "sh",
@@ -410,17 +411,22 @@ async fn cancel_terminates_process_group_descendants() {
     .await
     .unwrap();
 
-    for _ in 0..20 {
+    // Wait at most five seconds for the readiness acknowledgment, not a fixed
+    // startup delay. On failure, still cancel the owned process group.
+    for _ in 0..100 {
         if pid_file.exists() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let child_pid: i32 = std::fs::read_to_string(&pid_file)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
+    let child_pid = std::fs::read_to_string(&pid_file)
+        .ok()
+        .and_then(|pid| pid.trim().parse::<i32>().ok())
+        .filter(|pid| *pid > 0);
+    if child_pid.is_none() {
+        handle.cancel().await.unwrap();
+    }
+    let child_pid = child_pid.expect("descendant did not publish a valid PID");
 
     handle.cancel().await.unwrap();
 
