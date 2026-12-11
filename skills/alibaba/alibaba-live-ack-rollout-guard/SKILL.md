@@ -22,6 +22,9 @@ Use this skill when:
 - An ACK cluster version upgrade is requested (Kubernetes minor or patch version bump)
 - A node pool is being scaled up or down (especially when removing nodes)
 - A Deployment or DaemonSet rollout is being executed against a production workload
+- Node pool configuration changes are planned (instance type, image version, count)
+- An operator needs to audit PodDisruptionBudgets before a disruptive node pool operation
+- An emergency rollback of a broken rollout is required
 
 ## When NOT to Use
 
@@ -63,5 +66,5 @@ The operator must explicitly state all of the following before any mutation is e
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

@@ -36,7 +36,7 @@ Each section must include an evidence level label. Do not proceed past any step 
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Execution Steps
 
@@ -69,10 +69,3 @@ The sections below were moved here unchanged from SKILL.md: execution steps, pos
 - **Reserved Instances** lock capacity for 1 or 3 years. Partial/all-upfront payment options exist. RI purchases cannot be refunded.
 - **Budget threshold reduction below current spend** triggers immediate service suspension in Alibaba Cloud BSS. Services are suspended within minutes of the billing threshold being breached. Restoration requires manual re-enabling of suspended services and can cause data loss in stateful workloads.
 - **All three actions** require the 6-step live-guard gate: (1) identity confirm, (2) current inventory capture, (3) blast radius assessment, (4) financial authority confirm, (5) explicit written approval, (6) post-action verification.
-
-## Further Triggers
-
-Use this skill when:
-
-- An operator needs to audit current budgets, alert thresholds, and active commitments
-- A budget anomaly or unexpected billing spike needs investigation and remediation

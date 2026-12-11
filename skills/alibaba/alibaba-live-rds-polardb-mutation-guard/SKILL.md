@@ -22,6 +22,8 @@ Use this skill when:
 - An RDS or PolarDB instance deletion is being requested
 - A spec downgrade (instance type reduction) is being planned for an RDS or PolarDB instance
 - A backup policy is being removed or modified to reduce retention period or disable automated backups
+- An operator needs to verify backup status and restore readiness before any destructive database operation
+- A database endpoint or high-availability configuration change is being made during business hours
 
 ## When NOT to Use
 
@@ -64,5 +66,5 @@ The operator must explicitly state all of the following before any mutation is e
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

@@ -22,6 +22,8 @@ Use this skill when:
 - A Cost Manager budget alert threshold needs to be increased or decreased
 - A Savings Plan purchase (compute-based or ECS-instance) is being requested
 - A Reserved Instance commitment (zone or regional, 1-year or 3-year) is being submitted
+- An operator needs to audit current budgets, alert thresholds, and active commitments
+- A budget anomaly or unexpected billing spike needs investigation and remediation
 
 ## When NOT to Use
 
@@ -64,5 +66,5 @@ The operator must explicitly state all of the following before any mutation is e
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

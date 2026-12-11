@@ -687,12 +687,12 @@
     {
       "id": "alibaba-live-ack-rollout-guard",
       "path": "skills/alibaba/alibaba-live-ack-rollout-guard",
-      "aggregate_sha256": "332a350a4c3fe4cf9e74276b981036435ee1b8ca3eddc27223c24ea420b30d6f",
+      "aggregate_sha256": "56a59678eadb5c952f3177d48664557eb3662d1c16dd8f1226a8671cdb76f57b",
       "files": [
         {
           "path": "skills/alibaba/alibaba-live-ack-rollout-guard/SKILL.md",
-          "sha256": "1e094f65b60ee8d5931e6c32f82b6482c078661a3f156a0efa27d049da6b0b76",
-          "bytes": 4239
+          "sha256": "b221c28712b9aabf8faac638c5afe9e4810c5275481ea6d9e194a45c7686cac6",
+          "bytes": 4446
         },
         {
           "path": "skills/alibaba/alibaba-live-ack-rollout-guard/metadata.json",
@@ -706,20 +706,20 @@
         },
         {
           "path": "skills/alibaba/alibaba-live-ack-rollout-guard/references/workflow-and-output.md",
-          "sha256": "7f48fcee216e5f0ac3c4c7d838069466d25c03261e3b54a305515c3bf268e807",
-          "bytes": 5813
+          "sha256": "71d4deae62611ba82f15af58df8f602adac4e7d06d76687f281e2f6099d1b43f",
+          "bytes": 5516
         }
       ]
     },
     {
       "id": "alibaba-live-cost-budget-action-guard",
       "path": "skills/alibaba/alibaba-live-cost-budget-action-guard",
-      "aggregate_sha256": "3ee3ca4ce46a751c64eede39b7fb01841d42b5dd608c073ed99151fc5192487a",
+      "aggregate_sha256": "f647fe2f6d9f2bf46cdb56e691746a5a28f076f661c7dfb4b100b6252d8befa2",
       "files": [
         {
           "path": "skills/alibaba/alibaba-live-cost-budget-action-guard/SKILL.md",
-          "sha256": "e30cf6f97ec68ff9d99b5ac381b24125e7cad3310023c6f255487919318b7a5a",
-          "bytes": 4755
+          "sha256": "24e7fad97fefb2e552b6f8b8db23000198c0c4f50c5014abb2ae53758c6603d2",
+          "bytes": 4902
         },
         {
           "path": "skills/alibaba/alibaba-live-cost-budget-action-guard/metadata.json",
@@ -733,20 +733,20 @@
         },
         {
           "path": "skills/alibaba/alibaba-live-cost-budget-action-guard/references/workflow-and-output.md",
-          "sha256": "7a78b11445136e1e6546feebc4b7072549184a90389f7cbf505fc38ab863593d",
-          "bytes": 4148
+          "sha256": "f4b282c64ef445d5bf456562ca32d0ebc9322f0c5bf5c882617e10a50a713247",
+          "bytes": 3911
         }
       ]
     },
     {
       "id": "alibaba-live-kms-key-mutation-guard",
       "path": "skills/alibaba/alibaba-live-kms-key-mutation-guard",
-      "aggregate_sha256": "7ae224bcc78b396287411365e5a1ba79c29936dd19717c1551ecf50c0bdb29cf",
+      "aggregate_sha256": "f9b033507b12899d75e691104eabbf27bf82df8e7b3e6d5f56935c1687e3eea6",
       "files": [
         {
           "path": "skills/alibaba/alibaba-live-kms-key-mutation-guard/SKILL.md",
-          "sha256": "5c5d7dd851c046616555bbb572502c8ced4222e60c7926d2570217b7ab995223",
-          "bytes": 4120
+          "sha256": "32204da25bb84ba98df7211f5aed278cc6021e0f0702d63f40d1bd2d5980643b",
+          "bytes": 4447
         },
         {
           "path": "skills/alibaba/alibaba-live-kms-key-mutation-guard/metadata.json",
@@ -760,20 +760,20 @@
         },
         {
           "path": "skills/alibaba/alibaba-live-kms-key-mutation-guard/references/workflow-and-output.md",
-          "sha256": "5053aef78531fd10a4b51cbb067cf25412fdae173fa3aa43cef1d355456b6bff",
-          "bytes": 7005
+          "sha256": "052318891862037f0085637e6f4fbdea3298cded323f6c29eeaec6f7a9523837",
+          "bytes": 6758
         }
       ]
     },
     {
       "id": "alibaba-live-oss-bucket-policy-guard",
       "path": "skills/alibaba/alibaba-live-oss-bucket-policy-guard",
-      "aggregate_sha256": "29daebf402cb848e7e51a022e6ddc4c9fee46ec6e67560957a49118fcf9ea229",
+      "aggregate_sha256": "f88e8d85a0db7401d82e199abcc272b5ace16e54e5d78623366416524480a2c9",
       "files": [
         {
           "path": "skills/alibaba/alibaba-live-oss-bucket-policy-guard/SKILL.md",
-          "sha256": "b3d73c4bf68622d798680ed1d6a0eaf6896047f106bee41f63ff6a05dc289246",
-          "bytes": 4175
+          "sha256": "1ae4f1e98a4ca5e06335a6fed0b6a735e9dbe54e9780492a6ac21ff2e22c9850",
+          "bytes": 4448
         },
         {
           "path": "skills/alibaba/alibaba-live-oss-bucket-policy-guard/metadata.json",
@@ -787,20 +787,20 @@
         },
         {
           "path": "skills/alibaba/alibaba-live-oss-bucket-policy-guard/references/workflow-and-output.md",
-          "sha256": "1f327dbe54206392dd6d1ca5e5e4c136723053e11a33241e0c58aa73757458d6",
-          "bytes": 4497
+          "sha256": "c09e7143f7b4c887de571ab263fd38dcef99b4a20e83350b47b90175e51f7d8d",
+          "bytes": 4188
         }
       ]
     },
     {
       "id": "alibaba-live-ram-policy-change-guard",
       "path": "skills/alibaba/alibaba-live-ram-policy-change-guard",
-      "aggregate_sha256": "762cbef0a805332251a66d1edce6aab314187590a806dc645e87ffded1e0d613",
+      "aggregate_sha256": "c88beec2ec22a61ec649ccffb751bdac01c238841804b187d48a084c463816dc",
       "files": [
         {
           "path": "skills/alibaba/alibaba-live-ram-policy-change-guard/SKILL.md",
-          "sha256": "30e11de3f1664755e81157452e33f2d90b551cf4be7186e5a9537fbeb29b29de",
-          "bytes": 4641
+          "sha256": "8da128564c21320423a391f3c6c8ad765d8c1e290eb4eb2cd3034a8cc88a4315",
+          "bytes": 4981
         },
         {
           "path": "skills/alibaba/alibaba-live-ram-policy-change-guard/metadata.json",
@@ -814,20 +814,20 @@
         },
         {
           "path": "skills/alibaba/alibaba-live-ram-policy-change-guard/references/workflow-and-output.md",
-          "sha256": "d31332adf32a1b8ad5b50c945fa8d113094d559af3e3c53c91cff67cd61948f0",
-          "bytes": 6106
+          "sha256": "a7fb19968e0376e49da330215726fbb9e1aeb68b4e9cc87afc77203efdaaea31",
+          "bytes": 5674
         }
       ]
     },
     {
       "id": "alibaba-live-rds-polardb-mutation-guard",
       "path": "skills/alibaba/alibaba-live-rds-polardb-mutation-guard",
-      "aggregate_sha256": "80ee9e3932eecb962056b833658eef3abe82f81c0b9b34116e2d3906b28ea8a6",
+      "aggregate_sha256": "e4fb7b66aa1d247eaa9599ca2616a47e6d0486d62c57976ed63c34cabb80b5a9",
       "files": [
         {
           "path": "skills/alibaba/alibaba-live-rds-polardb-mutation-guard/SKILL.md",
-          "sha256": "f1ce6be65fa824047bbfdcb2104bc89c5f4262de1a0c9f991fe18ceb55343151",
-          "bytes": 4653
+          "sha256": "4c4ffe8f9f908184912af33874f338d17f03cefb26d018180a2ee5d22912467d",
+          "bytes": 4838
         },
         {
           "path": "skills/alibaba/alibaba-live-rds-polardb-mutation-guard/metadata.json",
@@ -841,8 +841,8 @@
         },
         {
           "path": "skills/alibaba/alibaba-live-rds-polardb-mutation-guard/references/workflow-and-output.md",
-          "sha256": "97dfb0cc5f7a0b83d69b427d6e802f2e72f1ecd7b3a9a75ffa8756677000b8d6",
-          "bytes": 4564
+          "sha256": "5a9465b92ba8030f04b43cb1a510f3c9dd5bd29ac79b3ad50a8d57c13faba992",
+          "bytes": 4289
         }
       ]
     },
@@ -11058,12 +11058,12 @@
     {
       "id": "gcp-bigquery-cost-performance-analyst",
       "path": "skills/gcp/gcp-bigquery-cost-performance-analyst",
-      "aggregate_sha256": "7c657789381b59755570d51dae5c36af7ca14a95310420edb5c653ca980c8e1b",
+      "aggregate_sha256": "272ee2f4a4ff2975102ff96f34fcb40fe8e4689914eabebd49af3b9da4c98176",
       "files": [
         {
           "path": "skills/gcp/gcp-bigquery-cost-performance-analyst/SKILL.md",
-          "sha256": "5faedfcfcb89bab64e801b9b6fd04d52c253296577024f84597f4a2479fe7a48",
-          "bytes": 4291
+          "sha256": "ff9574fd9b4cbf14787f9f5e02f0720c1196b3723ae0d23a254eee1d25a43403",
+          "bytes": 4489
         },
         {
           "path": "skills/gcp/gcp-bigquery-cost-performance-analyst/metadata.json",
@@ -11562,12 +11562,12 @@
     {
       "id": "gcp-gke-platform-operator",
       "path": "skills/gcp/gcp-gke-platform-operator",
-      "aggregate_sha256": "95d675b3b189ecee13c7e6fc272c9a6d208e878f3b61ce70fbb941bb9d91cf5d",
+      "aggregate_sha256": "50d98a58e404ea8b1a3586c76aa7576618a9d627c0ee799f1a7ef6fad11de852",
       "files": [
         {
           "path": "skills/gcp/gcp-gke-platform-operator/SKILL.md",
-          "sha256": "b241d7f96f25f07faaf2a71aba7e36ef9039d84dc24df3e1446bb872422de06a",
-          "bytes": 3294
+          "sha256": "09776e0466caf932f3d108b74821cb2c06d4bf6b52035dd260b5129f9baa5396",
+          "bytes": 3657
         },
         {
           "path": "skills/gcp/gcp-gke-platform-operator/assets/default-deny-netpol.yaml",
@@ -11601,8 +11601,8 @@
         },
         {
           "path": "skills/gcp/gcp-gke-platform-operator/references/directory-and-day0-decisions.md",
-          "sha256": "2fb6f083a0b0a90c5629c4361479d32ef563d3d4376a2fd1a465287bb042f1f0",
-          "bytes": 2679
+          "sha256": "482a095990abd280fa8815210055141329dbf151f3ad5d89034f939b598203d3",
+          "bytes": 2733
         },
         {
           "path": "skills/gcp/gcp-gke-platform-operator/references/official-sources.md",
@@ -13441,12 +13441,12 @@
     {
       "id": "huawei-live-cce-rollout-guard",
       "path": "skills/huawei/huawei-live-cce-rollout-guard",
-      "aggregate_sha256": "d75d26ad70b2614ad71fb3f6d9702a81302e6136df04b6cb08d6237cce0e881c",
+      "aggregate_sha256": "ce9094291acc552ce02da916eb3d51dce22eb81573ed0ad96bffff2e82e9a19b",
       "files": [
         {
           "path": "skills/huawei/huawei-live-cce-rollout-guard/SKILL.md",
-          "sha256": "763e0b051a10ad904a03233731cfd45042dc0eb53c8140e689fb1147ddd66297",
-          "bytes": 3679
+          "sha256": "219c6b07e55e00d078ed55daa9495e0ab5e8a3f7eb80412f60a5f2e0959cb74d",
+          "bytes": 3948
         },
         {
           "path": "skills/huawei/huawei-live-cce-rollout-guard/metadata.json",
@@ -13465,20 +13465,20 @@
         },
         {
           "path": "skills/huawei/huawei-live-cce-rollout-guard/references/workflow-and-output.md",
-          "sha256": "efc8f87f1fdc570e8c411022d2f9b46dbe5a2eaad6299cffe052b3dc50135e18",
-          "bytes": 6439
+          "sha256": "36e55977193a4884a9444b0db135bf09183640d5e1b6be939ec2379383dad567",
+          "bytes": 6080
         }
       ]
     },
     {
       "id": "huawei-live-cost-budget-action-guard",
       "path": "skills/huawei/huawei-live-cost-budget-action-guard",
-      "aggregate_sha256": "8113a3161059d0a79f616e2d97c0ad37653a37cd530bbbfd3aab78a22fac8d05",
+      "aggregate_sha256": "5ed5cc3af2f86f6a3d3bcc8d05a9cb7dd8a4f9540a2419e95098202458cacf71",
       "files": [
         {
           "path": "skills/huawei/huawei-live-cost-budget-action-guard/SKILL.md",
-          "sha256": "eb272882455f2b123af0fbf573e4578d3c392eed677a5807f27736be8f732638",
-          "bytes": 3939
+          "sha256": "4ebff1e7ae97d1e0e0e38d4acc9706c4ac0281f2e3e1c067edb624b7da3b4bdf",
+          "bytes": 4221
         },
         {
           "path": "skills/huawei/huawei-live-cost-budget-action-guard/metadata.json",
@@ -13497,20 +13497,20 @@
         },
         {
           "path": "skills/huawei/huawei-live-cost-budget-action-guard/references/workflow-and-output.md",
-          "sha256": "a03537dd12da343b48671e1fe9abf46b507487b2099d808b6fa999013b0e3b4e",
-          "bytes": 3360
+          "sha256": "5399b81f8b0c70df9109f89f404f2e1052aa9f89cad0e55b729d20c07328cc31",
+          "bytes": 2988
         }
       ]
     },
     {
       "id": "huawei-live-gaussdb-mutation-guard",
       "path": "skills/huawei/huawei-live-gaussdb-mutation-guard",
-      "aggregate_sha256": "a7bbbcb26d0f8e06439615e7bca2b0a8a3b013194402423de5e30694610be191",
+      "aggregate_sha256": "367a45450556aa633261304fbd4d21163e727b7d1e67fada6d52d3df2129d7da",
       "files": [
         {
           "path": "skills/huawei/huawei-live-gaussdb-mutation-guard/SKILL.md",
-          "sha256": "af1fbd0c67d0691178f9675e75d7b95ac9cb375a01ed392b15c38ace2fac93ab",
-          "bytes": 3935
+          "sha256": "90c775cd28d8c30cc0d394c0ccbbb797c0a537a4c21dc1c17dbf30fbf2de5a9e",
+          "bytes": 4244
         },
         {
           "path": "skills/huawei/huawei-live-gaussdb-mutation-guard/metadata.json",
@@ -13537,12 +13537,12 @@
     {
       "id": "huawei-live-iam-policy-change-guard",
       "path": "skills/huawei/huawei-live-iam-policy-change-guard",
-      "aggregate_sha256": "5cc3e5ad48034ac69bf56fa0ba9866716f5cc9fb5d82cc60d4b12c39fdd0c318",
+      "aggregate_sha256": "97bc5d8544bff640575b1408c745cd2b4da6f5a31231d93c4547ffdebec1bd4d",
       "files": [
         {
           "path": "skills/huawei/huawei-live-iam-policy-change-guard/SKILL.md",
-          "sha256": "7f1dbf925b47d079e2cb1bdbdd44a56c1a0eaf2c868719580660dbd93acd9ad1",
-          "bytes": 3746
+          "sha256": "d45e176d682ac4917b6adfa8410c28f221bad538c9181f9b83a6b3583a2adad1",
+          "bytes": 3992
         },
         {
           "path": "skills/huawei/huawei-live-iam-policy-change-guard/metadata.json",
@@ -13561,20 +13561,20 @@
         },
         {
           "path": "skills/huawei/huawei-live-iam-policy-change-guard/references/workflow-and-output.md",
-          "sha256": "644b1f07dc87af323912632e9f5d286647c85dca7c380eeb66111b42b57d1d29",
-          "bytes": 5976
+          "sha256": "8f4bcf540227f4b8cc730a4a4684c8ea3af2f1b97b4475b4c30d0d7e92603d63",
+          "bytes": 5640
         }
       ]
     },
     {
       "id": "huawei-live-kms-key-destruction-guard",
       "path": "skills/huawei/huawei-live-kms-key-destruction-guard",
-      "aggregate_sha256": "b5431b078a9c58250593541f0a4892daa50b999603f469193d1a3f137092aa22",
+      "aggregate_sha256": "49a86a4a0229b10c36b239f0b6bd0f55bfdcce35d410c170503cff5514931cf6",
       "files": [
         {
           "path": "skills/huawei/huawei-live-kms-key-destruction-guard/SKILL.md",
-          "sha256": "db9fbbb82fb3fa56b97eb74e1b46104e2229a8fdfb78f622c9713a745654df01",
-          "bytes": 4091
+          "sha256": "a9c23bf8d02510e7c29601c65a11297125c35cfee031d38833e92ad11804a1f7",
+          "bytes": 4359
         },
         {
           "path": "skills/huawei/huawei-live-kms-key-destruction-guard/metadata.json",
@@ -13601,12 +13601,12 @@
     {
       "id": "huawei-live-obs-bucket-policy-guard",
       "path": "skills/huawei/huawei-live-obs-bucket-policy-guard",
-      "aggregate_sha256": "e6857fc035845c6ca5b8eec10e3e115ee49445ebf29af396e3ad6632d88df91b",
+      "aggregate_sha256": "bc4210de83acc4e9d6b8ac74ab2af74c096e6a3829f3c243cb0273e685ef62e2",
       "files": [
         {
           "path": "skills/huawei/huawei-live-obs-bucket-policy-guard/SKILL.md",
-          "sha256": "b8de6ccc0523bd6c0e9b5dd76f2490c9c5eaf60dd91e17a463dfa53983424dae",
-          "bytes": 4135
+          "sha256": "c5066ca6c241311111035fc248fa3a6b556281026ba5f07908bb230bdcf05f00",
+          "bytes": 4398
         },
         {
           "path": "skills/huawei/huawei-live-obs-bucket-policy-guard/metadata.json",
@@ -24947,7 +24947,7 @@
     {
       "id": "revenue-recognition-advisor",
       "path": "skills/accounting/revenue-recognition-advisor",
-      "aggregate_sha256": "307b2c2599f68c0f0552b64ce81aa6694add6b5ab74dde4346d07ef8d43c3363",
+      "aggregate_sha256": "dfc6665675e1b1fc0999c24e95b66763dfed46954f8da1f3a0be9e40dec19101",
       "files": [
         {
           "path": "skills/accounting/revenue-recognition-advisor/README.md",
@@ -24956,8 +24956,8 @@
         },
         {
           "path": "skills/accounting/revenue-recognition-advisor/SKILL.md",
-          "sha256": "05adcb64415f0960830134fc86f797d899cf032edcc953469f3f0f87ed4fdef8",
-          "bytes": 2318
+          "sha256": "0920160e9a1aec45f07b66d6341762958f5437ad42db5bd5c08cb78e1a6250f5",
+          "bytes": 2750
         },
         {
           "path": "skills/accounting/revenue-recognition-advisor/metadata.json",
@@ -24966,8 +24966,8 @@
         },
         {
           "path": "skills/accounting/revenue-recognition-advisor/references/confidence-enforcement-and-restatements.md",
-          "sha256": "5c535096da5288d762fa86d07897ae2919e405f56361ab7f8755f6a7444ac762",
-          "bytes": 3449
+          "sha256": "4e4218b4327dc4411ce5ae1ddd49227ac7fb6b2efa8f766e2eb7876014a69cfd",
+          "bytes": 3498
         },
         {
           "path": "skills/accounting/revenue-recognition-advisor/references/five-step-model.md",
@@ -28024,12 +28024,12 @@
     {
       "id": "sap-guarded-btp-entitlement-change",
       "path": "skills/sap/sap-guarded-btp-entitlement-change",
-      "aggregate_sha256": "161b4844081b7df85d0c3a3a51f278e250152cb4e49547df24367887036f49ec",
+      "aggregate_sha256": "47af6ccca46c0d1e831364eb71650502dbc197080ded55cd7332754113b9a02f",
       "files": [
         {
           "path": "skills/sap/sap-guarded-btp-entitlement-change/SKILL.md",
-          "sha256": "fc670b029dd50a135ae1ef2c111521239f2e2fc495ae7a8d360460d9dca3d33d",
-          "bytes": 5215
+          "sha256": "83f9cdbb42695da7059515ca330a535107cac756569519456f109842d1bd7f01",
+          "bytes": 5548
         },
         {
           "path": "skills/sap/sap-guarded-btp-entitlement-change/agents/openai.yaml",
@@ -28225,12 +28225,12 @@
     {
       "id": "sap-guarded-transport-import",
       "path": "skills/sap/sap-guarded-transport-import",
-      "aggregate_sha256": "4396cff19eb9cf89032b6579e14ba44ba6cc7d9358dd5a421baa91f9d6cfa440",
+      "aggregate_sha256": "f228ab6aa4569a7e6082cde03f99f5ec1a1948e5a583dcd8e537a9da9bc97e99",
       "files": [
         {
           "path": "skills/sap/sap-guarded-transport-import/SKILL.md",
-          "sha256": "5fe4e61e5ba5c9a44d573d823dc1841753ffbafaad39be400054e7975b8f3eae",
-          "bytes": 4319
+          "sha256": "e454d254ecf9f704b44563bda26fe87a2966f8555ee72389a67251c113ba6f4e",
+          "bytes": 4667
         },
         {
           "path": "skills/sap/sap-guarded-transport-import/agents/openai.yaml",
@@ -29093,12 +29093,12 @@
     {
       "id": "sap-procurement-license-finops-vendor-protocol",
       "path": "skills/sap/sap-procurement-license-finops-vendor-protocol",
-      "aggregate_sha256": "9f8f2060a1907014559de43cbd309564c1e8f4d7025480673b9f97093d5a9c0e",
+      "aggregate_sha256": "63662ee16acd75ffd6a0d266d777c396881982bdc37c2c38078a2a652a6621af",
       "files": [
         {
           "path": "skills/sap/sap-procurement-license-finops-vendor-protocol/SKILL.md",
-          "sha256": "92b353c59a51884b98774bf859a9ec9e1e9b93ca945627d1be60db3c491bdea1",
-          "bytes": 4488
+          "sha256": "daf0511131f1f541bb79c672ef30078085911e9b8d851a29252032608f783a0c",
+          "bytes": 4841
         },
         {
           "path": "skills/sap/sap-procurement-license-finops-vendor-protocol/agents/openai.yaml",
@@ -29112,8 +29112,8 @@
         },
         {
           "path": "skills/sap/sap-procurement-license-finops-vendor-protocol/references/approvals-and-gates.md",
-          "sha256": "e554a73438dec66d573ab54e73ee38fc034e152a0cd7239cb33e8908e92b7ac8",
-          "bytes": 2405
+          "sha256": "fe05f51eedb096fe90c8f39c3bf255083186aa7252411a67821bc7659441f6fb",
+          "bytes": 2432
         },
         {
           "path": "skills/sap/sap-procurement-license-finops-vendor-protocol/references/evidence-and-audit.md",
@@ -32963,7 +32963,7 @@
     {
       "id": "working-capital-advisor",
       "path": "skills/finance/working-capital-advisor",
-      "aggregate_sha256": "e9f29ee4eaf45ba03095fa473dd7381e8702efe65e7a258a55fab27f5eb84f73",
+      "aggregate_sha256": "794afcc752f656f1f2f2b26ce0c1393002dd12e62a18b4951617b1ffbc3a5d2d",
       "files": [
         {
           "path": "skills/finance/working-capital-advisor/README.md",
@@ -32972,8 +32972,8 @@
         },
         {
           "path": "skills/finance/working-capital-advisor/SKILL.md",
-          "sha256": "f95e0981dcc842ca0d101bc94e8785ccfdeded47f5d0c591b57a0ea923aad670",
-          "bytes": 4146
+          "sha256": "f9a5450734d5b5421db7ca3e81f06926f764c07a28476519e8fbaa5fbd9f8d7b",
+          "bytes": 4272
         },
         {
           "path": "skills/finance/working-capital-advisor/metadata.json",

@@ -23,7 +23,12 @@ Load only the reference that matches the question; detail lives there, not here.
 - [The Five-Step Model](references/five-step-model.md) — Load when you are applying the ASC 606 / IFRS 15 five-step model.
 - [Official Documentation](references/official-documentation.md) — Load when you need official standards URLs.
 - [Judgment Areas and GAAP vs. IFRS 15 Differences](references/judgment-areas-and-gaap-ifrs-differences.md) — Load when the question involves high-risk judgment areas or GAAP/IFRS 15 deltas.
-- [Confidence Scoring, Enforcement Calibration and Restatement Triggers](references/confidence-enforcement-and-restatements.md) — Load when you are scoring confidence, calibrating enforcement cost, or checking restatement triggers.
+- [Confidence Scoring, Enforcement Calibration and Restatement Triggers](references/confidence-enforcement-and-restatements.md) — Load when you are analyzing any arrangement (every analysis needs confidence scores and a restatement-trigger check), or calibrating enforcement cost.
+
+## Always-On Rules
+
+- Score every step conclusion High, Medium or Low and attach the mandatory flag that score requires, per the [confidence-scoring framework](references/confidence-enforcement-and-restatements.md); load it for every analysis.
+- On every analysis, check the facts against the common restatement triggers in that reference and raise each one present as a risk flag.
 
 ## Safety — Mandatory Advisory Note
 

@@ -116,7 +116,7 @@ VERIFICATION
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Execution Steps
 
@@ -170,11 +170,3 @@ Before any key deletion or disable, audit ALL of the following:
 - **PolarDB TDE**: PolarDB clusters with TDE using this CMK.
 - **SLB/ALB HTTPS Certificates**: Certificates stored in KMS used by load balancers.
 - **Secrets Manager (SSM)**: Secrets encrypted with this CMK.
-
-## Further Triggers
-
-Use this skill when:
-
-- A key rotation is being configured or triggered
-- An operator needs to audit CMK-dependent resources before a key operation
-- A key is being re-enabled after a disable operation

@@ -111,7 +111,7 @@ VERIFICATION
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Execution Steps
 
@@ -142,12 +142,3 @@ The sections below were moved here unchanged from SKILL.md: execution steps, pos
 5. Approval status
 6. Applied change
 7. Post-change access verification
-
-## Further Triggers
-
-Use this skill when:
-
-- AdministratorAccess or any system policy with broad permissions is being assigned
-- A Resource Directory Control Policy constraint is being created, modified, or deleted for an OU
-- An operator needs to audit the current RAM policy and role inventory before making changes
-- Detecting and remediating over-privileged RAM users, roles, or stale policy attachments

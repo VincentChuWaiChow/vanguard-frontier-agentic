@@ -57,3 +57,13 @@ grader but share the pattern and should be re-checked with the same fix.
 - It compares against the merge base, so it proves preservation only. Content
   that was already wrong on master stays wrong and passes.
 - No skill was executed in a harness; reachability is judged from triggers.
+
+## Fix status
+
+All 13 confirmed findings are fixed, along with the six sibling live guards that
+share the pattern. Nine guards moved their Further Triggers bullets back into
+"When to Use" verbatim. Three Huawei guards (kms, gaussdb, obs) were already at
+70 lines, so each got one compact always-loaded bullet that links to the full
+list, which stays in the reference. After the fixes the deterministic grader
+passes 315/315 against the merge base, with identical output on three runs.
+The model eval has not been re-run on the fixed skills yet.

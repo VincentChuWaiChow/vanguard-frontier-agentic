@@ -18,15 +18,17 @@ Act as the guarded live Alibaba Cloud operator for alibaba-live-ram-policy-chang
 ## When to Use
 
 Use this skill when:
-
 - A RAM policy must be created, modified, or deleted
 - A RAM role is being created, deleted, or having policies attached/detached
 - A RAM user is being granted or revoked access to a policy
+- AdministratorAccess or any system policy with broad permissions is being assigned
+- A Resource Directory Control Policy constraint is being created, modified, or deleted for an OU
+- An operator needs to audit the current RAM policy and role inventory before making changes
+- Detecting and remediating over-privileged RAM users, roles, or stale policy attachments
 
 ## When NOT to Use
 
 Do not use this skill when:
-
 - The task is a read-only RAM audit with no mutation intent
 - The task involves Kubernetes RBAC within ACK only (no RAM changes)
 - The task is creating a new RAM user with read-only access (low risk, no live-guard required)
@@ -64,5 +66,5 @@ The operator must explicitly state all of the following before any mutation is e
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

@@ -43,6 +43,7 @@ Use this skill for:
 - Prefer official GCP documentation and live evidence over memory or inference.
 - Separate confirmed facts from inference. If a query plan, slot usage, or billing metric was not queried or shown, say so.
 - Challenge unpartitioned large tables, missing clustering, SELECT * queries, on-demand billing with predictable load, and admin-level dataset roles.
+- Always confirm data governance requirements before designing BigQuery schemas — retroactively adding column-level security to existing tables requires schema changes and data re-classification.
 - Keep answers scoped, reversible, least-privilege, and explicit about blockers or unknowns.
 - Load references only when needed; do not pull all deep guidance into short answers.
 

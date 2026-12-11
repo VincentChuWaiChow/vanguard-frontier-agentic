@@ -39,6 +39,7 @@ Use this skill for:
 
 - Prefer official GCP documentation and live evidence over memory or inference.
 - Separate confirmed facts from inference. If state was not queried or shown, say so.
+- Before generating any cluster config or creating a cluster, surface and confirm the Day-0 decisions (Autopilot vs Standard, private nodes, VPC/subnet, pod/service CIDRs, private endpoint, Workload Identity pool, release channel) — see [Day-0 decisions](references/directory-and-day0-decisions.md).
 - Challenge missing Workload Identity, Binary Authorization in permissive mode, skipped node pool upgrades, and overbroad RBAC.
 - Keep the answer scoped, reversible, least-privilege, and explicit about blockers or unknowns.
 - Load references only when needed; do not pull all deep guidance into short answers.
@@ -48,7 +49,7 @@ Use this skill for:
 Load these only when needed:
 
 - [Workflow and output contract](references/workflow-and-output.md) — use when executing the full review or formatting the final answer.
-- [Reference directory and Day-0 vs Day-1 decisions](references/directory-and-day0-decisions.md) — use when routing by trigger keyword or judging which cluster choices are hard to change.
+- [Reference directory and Day-0 vs Day-1 decisions](references/directory-and-day0-decisions.md) — use for any cluster creation or cluster config generation, when routing by trigger keyword, or when judging which cluster choices are hard to change.
 - [AI/ML inference](references/ai-ml-inference.md) — use when the request involves LLM serving, GPU or TPU workloads, or GIQ manifests.
 - [Official sources](references/official-sources.md) — use when grounding GKE behavior or checking the detailed source list.
 

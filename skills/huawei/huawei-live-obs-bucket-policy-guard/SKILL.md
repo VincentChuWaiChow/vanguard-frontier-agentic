@@ -18,9 +18,9 @@ Act as the guarded live Huawei Cloud operator for huawei-live-obs-bucket-policy-
 ## When to Use
 
 Use this skill when:
-
 - An OBS bucket ACL is being changed to public-read or public-read-write
 - An OBS bucket policy is being added, modified, or deleted
+- Also gated (full list in [Workflow and Output](references/workflow-and-output.md#further-triggers)): OBS cross-region replication (especially from CN-* regions); disabling SSE-KMS bucket encryption; disabling versioning on a production bucket; deleting a bucket
 
 ## When NOT to Use
 

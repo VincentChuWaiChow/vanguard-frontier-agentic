@@ -22,6 +22,10 @@ Use this skill when:
 - An IAM fine-grained custom policy is being created, modified, or deleted
 - A system policy (e.g., ECS FullAccess, OBS FullAccess) is being attached to or detached from a user, group, or agency
 - An SCP (Service Control Policy) is being created, modified, or applied at the Organizations level
+- An agency trust relationship is being created or modified (cross-account access grants)
+- Enterprise project IAM permission bindings are being changed
+- A user or group is being added to a privileged IAM group
+- An MFA policy is being changed for privileged accounts
 
 ## When NOT to Use
 
@@ -61,6 +65,6 @@ For SCP mutations, additionally require:
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Safety Rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

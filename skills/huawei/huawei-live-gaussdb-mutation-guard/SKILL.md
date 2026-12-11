@@ -18,9 +18,9 @@ Act as the guarded live Huawei Cloud operator for huawei-live-gaussdb-mutation-g
 ## When to Use
 
 Use this skill when:
-
 - A GaussDB or RDS instance is being deleted
 - A GaussDB or RDS instance flavor is being downgraded (spec reduction)
+- Also gated (full list in [Workflow and Output](references/workflow-and-output.md#further-triggers)): removing, reducing or disabling a GaussDB/RDS backup policy; disabling PITR log backup; deleting or changing a database CBR vault; any integrity- or availability-affecting change to an MLPS Level 3 database
 
 ## When NOT to Use
 

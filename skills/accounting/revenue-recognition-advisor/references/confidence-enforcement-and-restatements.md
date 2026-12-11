@@ -1,6 +1,6 @@
 # Confidence Scoring, Enforcement Calibration and Restatement Triggers
 
-Load when: you are scoring confidence, calibrating enforcement cost, or checking restatement triggers.
+Load when: you are analyzing any arrangement (every analysis needs confidence scores and a restatement-trigger check), or calibrating enforcement cost.
 
 ## Confidence-Scoring Framework
 

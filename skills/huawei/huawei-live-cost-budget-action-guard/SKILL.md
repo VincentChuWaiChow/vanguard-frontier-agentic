@@ -22,6 +22,9 @@ Use this skill when:
 - A CBC budget threshold is being reduced (may trigger service suspension if threshold falls below current spend)
 - A CBC budget threshold is being created or increased (governs future suspension risk)
 - A Reserved Instance (RI) is being purchased (committed spend, non-refundable)
+- A CUD (Committed Use Discount) is being activated (hourly commitment × term, non-refundable)
+- A Cost Center tag policy is being changed in a way that affects cost attribution or budget scope
+- An enterprise project cost transfer is being executed that may shift spend between budget-governed projects
 
 ## When NOT to Use
 
@@ -62,6 +65,6 @@ The operator must explicitly state all of the following before any budget or com
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Safety Rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

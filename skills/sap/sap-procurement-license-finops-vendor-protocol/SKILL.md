@@ -31,7 +31,8 @@ Activate this protocol when one or more of the following conditions apply:
 The following actions are classified as irreversible or high-consequence and require explicit human approval before any recommendation is executed:
 
 - Full list of gated actions and their required approvals are in the approvals reference below; they must not proceed without them.
-- All cross-function actions require written approval; redact sensitive data before sharing it across functions.
+- All cross-function actions require written approval.
+- All evidence must be redacted before processing — SAP contract IDs, agreement numbers and commercial unit prices; PII; OAuth tokens, service keys, API keys and platform credentials; customer names, tenant IDs and cost center codes beyond the minimum needed to identify the responsible business unit — with redacted fields labelled `[REDACTED]`. Full policy in the approvals reference.
 
 This protocol does not invoke `sap-btp-entitlement-guarded-operator-agent` or any other operator gate. It produces a signed handoff package. A human must present that package to the operator gate and confirm approval before any mutation proceeds.
 
@@ -49,7 +50,7 @@ This protocol refuses to proceed when:
 
 Load only when needed:
 
-- [Approvals and gates](references/approvals-and-gates.md) — Load when: always before approving, routing or recommending any irreversible action, or sharing evidence across functions.
+- [Approvals and gates](references/approvals-and-gates.md) — Load when: on receiving any evidence, before approving, routing or recommending any irreversible action, or sharing evidence across functions.
 - [Participants and decision rights](references/participants-and-decision-rights.md) — Load when assigning an agent or owner or choosing an escalation path.
 - [Evidence and audit](references/evidence-and-audit.md) — Load when assembling required evidence, the audit package, or labelling claims.
 - [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.

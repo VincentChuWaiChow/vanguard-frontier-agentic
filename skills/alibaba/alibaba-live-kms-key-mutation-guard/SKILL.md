@@ -22,6 +22,9 @@ Use this skill when:
 - A KMS CMK (Customer Master Key) deletion is requested or scheduled
 - A KMS CMK is being disabled
 - A pending key deletion needs to be cancelled
+- A key rotation is being configured or triggered
+- An operator needs to audit CMK-dependent resources before a key operation
+- A key is being re-enabled after a disable operation
 
 ## When NOT to Use
 
@@ -39,6 +42,7 @@ Before executing any KMS key mutation, verify all of the following:
 1. **Key identity confirmed** — confirm the exact key ID (not alias). Run `aliyun kms DescribeKey --KeyId <KEY_ID>` to confirm key metadata, current state, and region.
 2. **Active RAM principal confirmed** — confirm the identity has `AliyunKMSFullAccess` assumed via STS for this specific operation.
 3. **CMK dependency audit complete** — enumerate all OSS buckets, ECS disks, RDS instances, PolarDB clusters, and SSM secrets using this key. This audit must be complete before any mutation.
+   Also enumerate ECS snapshots and SLB/ALB HTTPS certificates stored in KMS — all seven categories are in the [workflow reference](references/workflow-and-output.md).
 4. **Key state assessed** — confirm whether the key is Enabled, Disabled, or already in PendingDeletion state.
 5. **Disable vs. delete decision** — if the operator is uncertain about dependencies, recommend disable first. Only proceed to deletion after all dependencies are migrated or confirmed non-critical.
 6. **Deletion window confirmed** — if proceeding with deletion, confirm the scheduled deletion window (7–30 days). Default is 30 days.
@@ -62,5 +66,5 @@ The operator must explicitly state all of the following before any mutation is e
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

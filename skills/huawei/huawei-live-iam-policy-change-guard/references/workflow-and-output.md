@@ -102,7 +102,7 @@ VERIFICATION
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Execution Steps
 
@@ -134,12 +134,3 @@ The sections below were moved here unchanged from SKILL.md: execution steps, pos
 5. Approval status
 6. Applied change
 7. Post-change access verification
-
-## Further Triggers
-
-Use this skill when:
-
-- An agency trust relationship is being created or modified (cross-account access grants)
-- Enterprise project IAM permission bindings are being changed
-- A user or group is being added to a privileged IAM group
-- An MFA policy is being changed for privileged accounts

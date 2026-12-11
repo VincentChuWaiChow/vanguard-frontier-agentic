@@ -18,9 +18,9 @@ Act as the guarded live Huawei Cloud operator for huawei-live-kms-key-destructio
 ## When to Use
 
 Use this skill when:
-
 - A DEW/KMS key is being scheduled for deletion (entering pending deletion state)
 - A DEW/KMS key is being disabled (encrypted data becomes temporarily inaccessible)
+- Also gated (full list in [Workflow and Output](references/workflow-and-output.md#further-triggers)): disabling a KMS key version; deleting a CSMS secret; deleting a CBH session-recording policy or reducing its retention; disabling or deleting a DBSS SQL audit policy
 
 ## When NOT to Use
 

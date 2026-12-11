@@ -38,6 +38,8 @@ Use this skill when:
 - Refuse before step 13. Never reach the execution step (step 14) without documented dual approval (platform owner + FinOps) on record in this session.
 - FinOps approval is mandatory for all entitlement increases. Any change that adds billable capacity or enables a paid service plan requires explicit FinOps approval documented in step 13. Technical justification alone does not clear this gate.
 - Segregation of duties enforced. The person who requests the entitlement change (step 4) must not be the same person who approves it (step 12). If SoD is violated, refuse execution.
+- If post-change verification (step 15) reveals application disruption or unexpected billing events, stop immediately and execute the rollback plan before escalating to the platform owner and FinOps.
+- Do not attempt self-recovery changes without a new 17-step sequence.
 
 ## Live-environment rules (digest)
 
@@ -54,6 +56,7 @@ Load only when needed:
 
 - [Workflow and output contract](references/workflow-and-output.md) — 17-step execution details, command patterns, output format.
 - [Safety checklist](references/safety-checklist.md) — non-negotiables, SoD rules, refusal triggers.
+  Load before every step, and unconditionally before step 14.
 - [Official sources](references/official-sources.md) — SAP BTP entitlements, quotas, subscriptions, Entitlements API docs.
 - [Live environment access](references/live-environment-access.md) — credential setup, role requirements, audit log format.
 - [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.

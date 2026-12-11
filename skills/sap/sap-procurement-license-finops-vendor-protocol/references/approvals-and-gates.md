@@ -1,6 +1,6 @@
 # Approvals, redaction and irreversible-action gate — SAP Procurement / License / FinOps / Vendor Protocol
 
-Load when: always before approving, routing or recommending any irreversible action, or before sharing evidence across functions.
+Load when: on receiving any evidence, always before approving, routing or recommending any irreversible action, or before sharing evidence across functions.
 
 ## Irreversible-action gate
 

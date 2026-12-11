@@ -76,7 +76,7 @@ VERIFICATION
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Response Shape
 
@@ -87,11 +87,3 @@ The sections below were moved here unchanged from SKILL.md: execution steps, pos
 5. Approval status
 6. Executed action
 7. Post-action verification
-
-## Further Triggers
-
-Use this skill when:
-
-- A CUD (Committed Use Discount) is being activated (hourly commitment × term, non-refundable)
-- A Cost Center tag policy is being changed in a way that affects cost attribution or budget scope
-- An enterprise project cost transfer is being executed that may shift spend between budget-governed projects

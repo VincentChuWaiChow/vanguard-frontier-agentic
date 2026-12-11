@@ -36,7 +36,7 @@ Each section must include an evidence level label. Do not proceed past any step 
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Execution Steps
 
@@ -73,11 +73,3 @@ The sections below were moved here unchanged from SKILL.md: execution steps, pos
 - **Cross-border replication from CN-* to international regions** requires a completed CAC Data Security Law (DSL) Article 31 security assessment. Initiating replication without a completed assessment violates Chinese law.
 - **Bucket policy deletion** removes all fine-grained access controls, potentially expanding access to all authenticated Alibaba Cloud users depending on ACL settings.
 - **All mutations** require the 6-step live-guard gate.
-
-## Further Triggers
-
-Use this skill when:
-
-- Object ownership settings or CORS policies are being changed on production buckets
-- A bucket lifecycle policy is being modified in ways that affect object access
-- An operator needs to audit current bucket ACL and policy before a mutation

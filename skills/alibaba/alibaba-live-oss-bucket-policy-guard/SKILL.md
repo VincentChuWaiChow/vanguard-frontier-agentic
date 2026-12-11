@@ -22,6 +22,9 @@ Use this skill when:
 - An OSS bucket ACL is being changed (private → public-read, public-read-write, or any permissive setting)
 - An OSS bucket policy is being created, modified, or deleted
 - Cross-region replication rules are being configured or modified for CN-* buckets
+- Object ownership settings or CORS policies are being changed on production buckets
+- A bucket lifecycle policy is being modified in ways that affect object access
+- An operator needs to audit current bucket ACL and policy before a mutation
 
 ## When NOT to Use
 
@@ -33,6 +36,7 @@ Do not use this skill when:
 
 ## Pre-Flight Checklist
 
+**All mutations** require the 6-step live-guard gate.
 Before executing any OSS bucket ACL or policy mutation, verify all of the following:
 
 1. **Bucket identity confirmed** — confirm the exact bucket name, region, and owner account. Run `aliyun oss stat oss://<BUCKET>` or use the OSS Console to confirm bucket metadata.
@@ -62,5 +66,5 @@ The operator must explicitly state all of the following before any mutation is e
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

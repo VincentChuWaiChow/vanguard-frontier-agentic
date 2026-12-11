@@ -22,6 +22,10 @@ Use this skill when:
 - A CCE node pool upgrade is requested (Kubernetes minor or patch version bump)
 - A CCE cluster version change is planned
 - A Deployment or DaemonSet rollout is being executed against a production CCE workload
+- A node pool is being scaled down and drain verification is required
+- An addon upgrade (CoreDNS, NGINX Ingress, others) is requested
+- An operator needs to audit workload disruption budgets before a disruptive node pool operation
+- An emergency rollback of a broken CCE rollout is required
 
 ## When NOT to Use
 
@@ -58,6 +62,6 @@ The operator must explicitly state all of the following before any mutation is e
 
 ## References
 
-- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
 - [Safety Rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
 - [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

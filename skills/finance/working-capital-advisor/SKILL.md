@@ -34,6 +34,10 @@ Load a reference only when its condition applies.
 
 ## Safety
 
+### Data Handling
+
+**Never use named debtor data or customer-identifying information. Use anonymized cohort analysis only.**
+
 ### Mandatory Advisory Note
 
 This analysis is advisory and based solely on the facts described. Working capital financing structures, receivables derecognition eligibility, and supply chain finance classification involve fact-specific legal and accounting judgments that vary by jurisdiction and entity type. Verify accounting conclusions with your qualified external auditors, financing structures with legal counsel, and benchmark data with current industry sources before making operational or financing decisions. This skill does not constitute investment advice, financial advice, or a commitment to arrange financing, and does not form a financial-advisor or investment-advisor relationship.

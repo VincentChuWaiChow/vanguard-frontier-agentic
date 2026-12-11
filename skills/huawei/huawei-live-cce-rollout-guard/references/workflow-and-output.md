@@ -124,7 +124,7 @@ VERIFICATION
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Execution Steps
 
@@ -157,12 +157,3 @@ The sections below were moved here unchanged from SKILL.md: execution steps, pos
 5. Approval status
 6. Executed action
 7. Post-rollout verification
-
-## Further Triggers
-
-Use this skill when:
-
-- A node pool is being scaled down and drain verification is required
-- An addon upgrade (CoreDNS, NGINX Ingress, others) is requested
-- An operator needs to audit workload disruption budgets before a disruptive node pool operation
-- An emergency rollback of a broken CCE rollout is required

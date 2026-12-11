@@ -1,6 +1,6 @@
 # GKE Reference Directory and Day-0 vs Day-1 Decisions
 
-Load when: routing by trigger keyword or deciding which cluster settings are fixed at creation.
+Load when: creating a cluster or generating any cluster config, routing by trigger keyword, or deciding which cluster settings are fixed at creation.
 
 ## Reference Directory
 

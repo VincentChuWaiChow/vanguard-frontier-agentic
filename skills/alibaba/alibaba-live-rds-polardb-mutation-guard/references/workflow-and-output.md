@@ -36,7 +36,7 @@ Each section must include an evidence level label. Do not proceed past any step 
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Execution Steps
 
@@ -73,10 +73,3 @@ The sections below were moved here unchanged from SKILL.md: execution steps, pos
 - **Spec downgrade during peak hours** causes connection resets and query timeouts during the instance resize window. Downgrading to an instance type that cannot handle current load causes cascading failures in dependent applications.
 - **Backup policy removal** leaves the database unprotected for the period between the last backup and the next backup cycle. If the instance fails during this window, data from that period is lost.
 - **All three actions** require the 6-step live-guard gate: (1) identity confirm, (2) backup verification, (3) blast radius assessment, (4) explicit approval, (5) execution, (6) post-change verification.
-
-## Further Triggers
-
-Use this skill when:
-
-- An operator needs to verify backup status and restore readiness before any destructive database operation
-- A database endpoint or high-availability configuration change is being made during business hours

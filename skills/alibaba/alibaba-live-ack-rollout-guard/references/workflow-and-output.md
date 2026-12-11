@@ -111,7 +111,7 @@ VERIFICATION
 
 ## Moved From SKILL.md
 
-The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape and service-specific facts.
 
 ## Execution Steps
 
@@ -149,11 +149,3 @@ ACK supports three cluster types — mutation procedures differ per type:
 - **Serverless cluster (ASK)**: No node pool concept. Pod-level scaling only — ECI instances are provisioned on demand. Version upgrades are less common but follow the same approval gate.
 
 Always confirm cluster type before recommending a mutation path.
-
-## Further Triggers
-
-Use this skill when:
-
-- Node pool configuration changes are planned (instance type, image version, count)
-- An operator needs to audit PodDisruptionBudgets before a disruptive node pool operation
-- An emergency rollback of a broken rollout is required
