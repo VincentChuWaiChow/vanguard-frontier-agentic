@@ -1,0 +1,169 @@
+[
+  {
+    "name": "Desktop suite",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/desktop-suite-final.log",
+    "log_sha256": "c72903168838a0bd4bfe18576d49c6c6ff82f39def0982e995bd4bdc0aca9314"
+  },
+  {
+    "name": "Strict all-target and explicit-native clippy",
+    "command": "rtk proxy cargo +stable clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline --all-targets --test native_smoke -j 4 -- -D warnings",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/desktop-clippy-final.log",
+    "log_sha256": "6c9b34adbcce123a2d700753986a5806e9bd0a294b14989575d2aaa0bfcb1a07"
+  },
+  {
+    "name": "Production normal binary",
+    "command": "rtk proxy cargo +stable check --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline --bin vfa-desktop -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/desktop-production-check.log",
+    "log_sha256": "cf145c2c5c17c94c8a249e0ccdfcf319a4b6e4bc67789a7d60e70a1efeef0c5e"
+  },
+  {
+    "name": "Explicit native target compilation",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline --test native_smoke --no-run -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/native-compile-final.log",
+    "log_sha256": "170080ecff02dc7178f4c518a040a2d7d2e0d0a4b609705f63207014a6175738"
+  },
+  {
+    "name": "Initial RED API absence",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-desktop/Cargo.toml --locked --offline --test bridge -j 4",
+    "exit_code": 101,
+    "expected_exit_code": 101,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/bridge-red.log",
+    "log_sha256": "a5c2bc75b901ffe608db7a7934dfba9fa0912807eb3bbe796784a8d69082a477"
+  },
+  {
+    "name": "Relocated positive",
+    "command": "rtk proxy cargo +stable test --manifest-path '/tmp/vfa bridge \u03a9 space lzwkptly/tools/vfa-desktop/Cargo.toml' --locked --offline --test bridge owned_reports_reach_foreground_and_release_explicitly -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/relocated-bridge-positive.log",
+    "log_sha256": "94dda9fade76fd22b94622ca227ad8d7551693589c6e4e6913d745f4f1a25311",
+    "actual_command_argv": [
+      "cargo",
+      "+stable",
+      "test",
+      "--manifest-path",
+      "/tmp/vfa bridge \u03a9 space lzwkptly/tools/vfa-desktop/Cargo.toml",
+      "--locked",
+      "--offline",
+      "--test",
+      "bridge",
+      "owned_reports_reach_foreground_and_release_explicitly",
+      "-j",
+      "4"
+    ],
+    "working_directory": "/tmp",
+    "temporary_copy_removed": true
+  },
+  {
+    "name": "Unwired foreground mutation",
+    "command": "rtk proxy cargo +stable test --manifest-path '/tmp/vfa bridge \u03a9 space lzwkptly/tools/vfa-desktop/Cargo.toml' --locked --offline --test bridge owned_reports_reach_foreground_and_release_explicitly -j 4",
+    "exit_code": 101,
+    "expected_exit_code": 101,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/foreground-delivery-mutant.log",
+    "log_sha256": "e9012014e9858f24798b1cb9c5ffa7c1f540075b61a34924095a30b2f2749c6e",
+    "actual_command_argv": [
+      "cargo",
+      "+stable",
+      "test",
+      "--manifest-path",
+      "/tmp/vfa bridge \u03a9 space lzwkptly/tools/vfa-desktop/Cargo.toml",
+      "--locked",
+      "--offline",
+      "--test",
+      "bridge",
+      "owned_reports_reach_foreground_and_release_explicitly",
+      "-j",
+      "4"
+    ],
+    "working_directory": "/tmp",
+    "temporary_copy_removed": true
+  },
+  {
+    "name": "Bootstrap provenance",
+    "command": "rtk proxy python3 tools/vfa-desktop/tests/check_bootstrap.py --manifest-path tools/vfa-desktop/Cargo.toml --toolchain stable --self-test",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/bootstrap-check.log",
+    "log_sha256": "962805a96233d3fa290955a20feb9d3192eaf2413f2c9929ef0fec56c3ceb662"
+  },
+  {
+    "name": "Desktop engine graph",
+    "command": "rtk proxy python3 tools/vfa-tui/tests/check_feature_boundary.py --manifest-path tools/vfa-tui/Cargo.toml --consumer-manifest tools/vfa-desktop/Cargo.toml --self-test",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/engine-boundary.log",
+    "log_sha256": "be3b5eb90f136d251e75cb3db4d4475a034c219d7431f4ebdebcd53ea67f611c"
+  },
+  {
+    "name": "TUI engine graph",
+    "command": "rtk proxy python3 tools/vfa-tui/tests/check_feature_boundary.py --manifest-path tools/vfa-tui/Cargo.toml --self-test",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/tui-boundary.log",
+    "log_sha256": "be3b5eb90f136d251e75cb3db4d4475a034c219d7431f4ebdebcd53ea67f611c"
+  },
+  {
+    "name": "Spec and DAG",
+    "command": "rtk proxy python3 .kiro/specs/gpui-desktop/verify.py --tasks --self-test",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/spec-check.log",
+    "log_sha256": "0a40523a6623cba52f75e60ab8751b598d399f371edfb81f563c168852c9b2d3"
+  },
+  {
+    "name": "Engine runtime unit default",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --lib engine::runtime::tests -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/engine-unit-default.log",
+    "log_sha256": "03fa08a8457eada6f4c6d27ed42eb23de3c6be423f12e02944e15748dda8d276"
+  },
+  {
+    "name": "Engine runtime integration default",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --test runtime_bridge -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/engine-bridge-default.log",
+    "log_sha256": "bf467dc1291f6a677a1b06b51ab9968491ec3d1c92c80f70b27791a187d1f882"
+  },
+  {
+    "name": "Engine runtime unit no-default",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-default-features --lib engine::runtime::tests -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/engine-unit-no-default.log",
+    "log_sha256": "79e6fccea7fa42b65fb288391dec759dce06deb9ac58ad605e12319a8097552d"
+  },
+  {
+    "name": "Engine runtime integration no-default",
+    "command": "rtk proxy cargo +stable test --manifest-path tools/vfa-tui/Cargo.toml --locked --offline --no-default-features --test runtime_bridge -j 4",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "status": "PASS",
+    "log": ".workflow/ultracode/gpui-linux-foreground-bridge/results/engine-bridge-no-default.log",
+    "log_sha256": "a99f4f6e29fd550a28cccb0166379dcbf514ce3486a48cb4ddca846c9a6851c8"
+  }
+]

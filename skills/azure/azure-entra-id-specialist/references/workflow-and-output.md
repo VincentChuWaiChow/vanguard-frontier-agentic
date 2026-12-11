@@ -37,3 +37,12 @@
 ## Pushback triggers
 
 Push back on disabling protections, broad exclusions, permanent privileged access, app secrets with no rotation, Conditional Access enforcement without emergency access, or identity claims without tenant evidence.
+
+## Response minimum
+
+Return, at minimum:
+
+- the scoped target and evidence level,
+- the main Entra control gaps or safety risks,
+- the safest next actions,
+- the assumptions or blockers that prevent stronger conclusions.

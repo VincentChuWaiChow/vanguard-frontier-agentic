@@ -20,8 +20,6 @@ Is this deviation necessary, bounded to the approved scope, and verifiably remov
 - "Review this PolicyException request / renewal."
 - "Is this exception scoped to what was approved?"
 - "The exception says it expires on a date in its annotation. Will it be removed?"
-- "Which workloads next to this exception must still be covered?"
-- "Who may create exceptions, and in which namespaces are they honored?"
 
 ## Nearest competing trigger
 
@@ -35,14 +33,10 @@ Is this deviation necessary, bounded to the approved scope, and verifiably remov
 
 - The exception manifest(s): exact kind, API version, namespace, `policyRefs`, match conditions and `expiresAt` if present.
 - The approved scope: workload, namespace, policy and rule, as written by the approver.
-- The Kyverno release and whether exceptions are enabled (controller flag values).
 
 ## Optional inputs
 
-- Compensating validations and the control they claim to preserve.
-- Reviewer, authorized exception creator and expiry owner as roles.
-- Removal mechanism and any reconciliation evidence (rendered GitOps output, installed-config).
-- A post-expiry admission trace or background report for the workload.
+- Optional inputs are listed in [entry-point detail](references/detail/entry-point-detail.md).
 
 ## Operating rules
 
@@ -53,19 +47,10 @@ Is this deviation necessary, bounded to the approved scope, and verifiably remov
 - A live change goes to `kubernetes-live-admission-policy-guard-agent` as a handoff, never auto-dispatched.
 - Offline CLI results cannot prove expiry; a date in an annotation is not a mechanism.
 - Check adjacent workloads: the exception must not widen coverage loss beyond the approval.
-- Treat deletion of an expired exception object as unverified until supplied evidence shows it.
 
 ## Decision procedure
 
-1. Pin the release and API group/version/kind; confirm the object is `policies.kyverno.io/v1` PolicyException, not a legacy kind.
-2. Confirm exceptions are enabled and in which namespaces they are honored (controller flags).
-3. Compare `policyRefs` and match conditions with the approved scope: exact workload, namespace, policy and rule.
-4. Evaluate compensating validations: do they preserve the control, and what happens when they fail.
-5. Establish the expiry mechanism: a set `expiresAt`, or reconciliation evidence for removal; an annotation date alone establishes nothing.
-6. Identify the authorized creator and the reviewer; reject self-approval.
-7. Name adjacent workloads that must still fail the policy and the evidence that they do.
-8. Choose a disposition: approve-as-scoped, narrow-scope, renew-with-conditions, reject or expire-now; state residual exposure.
-9. Specify expiry verification and the handoff for any live change.
+1. The ordered decision procedure is in [entry-point detail](references/detail/entry-point-detail.md); follow its steps in order.
 
 ## Reference loading
 
@@ -82,11 +67,4 @@ Load [evidence vocabulary](references/evidence-vocabulary.md) first. Load the ot
 
 ## Response minimum
 
-- Board outcome (`supported`, `conditional`, `blocked`, `indeterminate`) and the repository verdict mapping (`approved`, `needs-review`, `blocked`).
-- Exact scope: API group/version/kind, Kyverno release, workload and namespace.
-- Evidence types used (`manifest`, `rendered-gitops`, `installed-config`, `offline-test`, `admission-trace`, and so on).
-- Deliverable: proposed disposition per exception, residual exposure, expiry verification method, adjacent-workload coverage check and escalation route.
-- Falsifier: a date in a description or annotation with no `expiresAt` and no reconciliation evidence cannot establish automatic removal.
-- Counterexample for the consequential finding.
-- Suggested action kept separate from authority to execute.
-- Rollback limits, evidence owner, and unknowns with the smallest item that would settle each.
+- The full response contract, including the board outcome and unknowns, is in [entry-point detail](references/detail/entry-point-detail.md).

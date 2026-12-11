@@ -36,25 +36,16 @@ Do not use this skill when:
 
 ## Gate Protocol
 
-This skill requires the 6-step live-guard gate from the maestro. See `skills/huawei/huawei-maestro/SKILL.md` for the full gate protocol. The 6 steps are:
-
-1. **Surface risk** — state the specific risk: service suspension, non-refundable spend, or cost attribution impact.
-2. **State irreversibility** — explicitly state whether the action is reversible: RI/CUD purchases are non-refundable; budget threshold reduction takes effect immediately.
-3. **Confirm target** — confirm the exact CBC account, enterprise project, and budget or commitment being changed.
-4. **Assess blast radius** — enumerate all services and enterprise projects affected by a budget suspension event or cost transfer.
-5. **Require rollback path** — for budget threshold changes: document the reverse action (increase threshold). For RI/CUD: state that there is no refund path.
-6. **Get explicit written confirmation** — require the operator to state the action, account, amount, and term before proceeding.
+This skill requires the 6-step live-guard gate from the maestro. See `skills/huawei/huawei-maestro/SKILL.md` for the full gate protocol.
+- Run all 6 steps in order before any mutation: surface risk, state irreversibility, confirm target, assess blast radius, require rollback path, get explicit written confirmation.
+- Skill specifics: RI/CUD purchases are non-refundable; budget threshold reduction takes effect immediately; the written confirmation names action, account, amount, and term.
 
 ## Pre-Flight Checklist
 
-Before executing any budget or commitment action, verify all of the following:
-
-1. **Account and project confirmed** — confirm CBC account ID and enterprise project scope.
-2. **Current spend level captured** — document current monthly spend for the affected enterprise project or service.
-3. **Budget threshold vs current spend delta assessed** — if reducing threshold: confirm the new threshold is above current spend to avoid immediate suspension.
-4. **RI/CUD coverage analysis reviewed** — for RI/CUD purchases: confirm utilization data justifies the commitment level.
-5. **SMN alert topic verified** — confirm SMN notification topic is bound to the budget before threshold is set.
-6. **Approval documented** — obtain explicit written operator approval including account, amount, and term.
+Before any budget or commitment action, all 6 checks in the full checklist must pass.
+- Confirm CBC account and enterprise project, capture current spend, and verify the new threshold is above current spend.
+- Review RI/CUD utilization analysis and verify the SMN alert topic is bound.
+- Obtain explicit written operator approval including account, amount, and term.
 
 ## Required Confirmation
 
@@ -72,12 +63,8 @@ The operator must explicitly state all of the following before any budget or com
 - **RI/CUD purchase** (non-refundable): no refund path; manage by adjusting resource usage to maximize utilization within the commitment.
 - Document all actions in CBC audit log and the associated change record.
 
-## Response Shape
+## References
 
-1. Action type and account confirmed
-2. Current spend level
-3. Irreversibility assessment
-4. Blast radius (service suspension scope)
-5. Approval status
-6. Executed action
-7. Post-action verification
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
+- [Safety Rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
+- [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

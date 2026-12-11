@@ -1,0 +1,119 @@
+name: Desktop CI—not native acceptance
+
+# static-contracts: installation-free document, fixture and workflow contracts.
+# It does not compile Desktop or inspect live dependency graphs.
+# linux-x64-compile: on Linux x86_64 only, compiles Desktop with the toolchain
+# pinned in tools/vfa-desktop/rust-toolchain.toml and its committed lockfile,
+# runs rustfmt, clippy (every target, native_smoke by name: linted, never run)
+# and the ordinary headless tests (which include the shared engine contracts
+# under the Desktop lock graph), then cargo-deny over that graph.
+# Neither job launches a native window, runs native_smoke, or establishes native
+# or platform acceptance on any OS (R12.1, R12.2); a pass here is compile-only
+# and headless-only evidence for Linux x64 (R12.5).
+on:
+  pull_request:
+    paths:
+      - 'tools/vfa-desktop/**'
+      - 'tools/vfa-tui/**'
+      - 'scripts/**'
+      - 'schemas/**'
+      - 'catalog/**'
+      - 'package.json'
+      - 'tests/export-plan.test.mjs'
+      - 'tests/fixtures/export-plan/**'
+      - 'tests/gpui-ci-contracts.test.mjs'
+      - '.github/workflows/vfa-tui-ci.yml'
+      - '.github/workflows/gpui-desktop-ci.yml'
+  push:
+    branches: [master, develop]
+    paths:
+      - 'tools/vfa-desktop/**'
+      - 'tools/vfa-tui/**'
+      - 'scripts/**'
+      - 'schemas/**'
+      - 'catalog/**'
+      - 'package.json'
+      - 'tests/export-plan.test.mjs'
+      - 'tests/fixtures/export-plan/**'
+      - 'tests/gpui-ci-contracts.test.mjs'
+      - '.github/workflows/vfa-tui-ci.yml'
+      - '.github/workflows/gpui-desktop-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gpui-desktop-static-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-contracts:
+    name: Desktop static contracts—not native acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Declared bootstrap contracts (documents only)
+        run: python3 tools/vfa-desktop/tests/check_bootstrap.py --manifest-path tools/vfa-desktop/Cargo.toml --documents-only --self-test
+
+      - name: Feature-boundary negative fixtures (offline self-test)
+        run: python3 tools/vfa-tui/tests/check_feature_boundary.py --self-test
+
+      - name: Workflow trigger and static-command contracts
+        run: node --test tests/gpui-ci-contracts.test.mjs
+
+  linux-x64-compile:
+    name: Desktop Linux x64 compile, lint, headless tests and cargo-deny—not native acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      # Only what the Linux graph links at build time (nothing is launched):
+      # libxkbcommon-dev and libxkbcommon-x11-dev for xkbcommon's
+      # #[link(name = "xkbcommon")] and #[link(name = "xkbcommon-x11")]; the
+      # latter also pulls libxcb1-dev for x11rb's #[link(name = "xcb")].
+      # libfontconfig-dev and libfreetype-dev for the pkg-config probes of
+      # yeslogic-fontconfig-sys and freetype-sys. Wayland is dlopen-ed, so no
+      # Wayland headers are needed; SQLite is bundled.
+      - name: Linux build prerequisites (headers only)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev
+
+      # The numeric pin from rust-toolchain.toml, never a floating channel.
+      - name: Pinned Rust toolchain
+        run: compiler=$(python3 -c 'import pathlib,sys,tomllib; print(tomllib.loads(pathlib.Path(sys.argv[1]).with_name("rust-toolchain.toml").read_text())["toolchain"]["channel"])' tools/vfa-desktop/Cargo.toml) && rustup toolchain install "$compiler" --profile minimal --component rustfmt,clippy && echo "compiler=$compiler" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/vfa-desktop
+
+      - name: Format check
+        run: cargo "+$compiler" fmt --manifest-path tools/vfa-desktop/Cargo.toml --check
+
+      - name: Clippy (all targets, committed lockfile)
+        run: cargo "+$compiler" clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --all-targets -- -D warnings
+
+      # The native acceptance harness is test = false, which --all-targets
+      # skips, so it is linted by name here. It is never run.
+      - name: Clippy (native_smoke by name, not run)
+        run: cargo "+$compiler" clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke -- -D warnings
+
+      # Ordinary headless tests only; native_smoke is test = false and not run.
+      - name: Headless tests (committed lockfile)
+        run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked
+
+      # Docker action: manifest-path is repo-root-relative, and cargo-deny reads
+      # tools/vfa-desktop/deny.toml next to it. Its entrypoint installs the
+      # toolchain from rust-toolchain.toml beside the manifest, and cargo
+      # metadata runs in that directory, so the image's own Rust is not used.
+      - name: License, advisory, ban, and source check (cargo deny)
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: tools/vfa-desktop/Cargo.toml
+          log-level: warn
+          command: check
+          arguments: --all-features

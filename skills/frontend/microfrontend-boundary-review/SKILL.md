@@ -31,14 +31,6 @@ Do not use this skill for:
 - component-level React architecture (props, composition, state placement) inside one remote or host — that is `react-component-architecture-review`,
 - approving micro-frontends as a default architectural choice; this skill's default posture is to make the team justify the distributed-coupling trade-off, not to assume it is warranted.
 
-## Context7 Documentation Protocol
-
-- Resolve `/reactjs/react.dev` with `resolve-library-id` before evaluating any same-runtime composition pattern (module federation without iframes, build-time composition, or any design where a host and one or more remotes mount into the same page) that puts multiple React roots on one page or that requires the host and a remote to interoperate at runtime.
-- Query the resolved docs for `createRoot` and `useId` behavior before approving that pattern. Official React docs confirm `createRoot` is designed to be called multiple times on one page — "a page that uses 'sprinkles' of React for parts of the page may have as many separate roots as needed" — so multiple independently-mounted roots is a supported pattern, not a hack. Docs also confirm that independent React applications sharing a page must pass a distinct `identifierPrefix` to `createRoot` (or `hydrateRoot`) to prevent `useId`-generated identifier collisions between them; a same-runtime composition with two or more `createRoot` calls and no distinct `identifierPrefix` per root is a concrete, checkable defect, not a style preference.
-- React's official docs do not state a cross-major-version compatibility guarantee for multiple React copies coexisting in one page (e.g., a host on React 18 and a remote on React 19 sharing a runtime). Treat any claim that "different React versions across remotes is safe because each root is independent" as `documentation-based, unconfirmed` — flag it as a required verification item rather than asserting it is safe or unsafe from memory.
-- Where a claim depends on module-federation-tooling behavior specifically (Webpack Module Federation shared-scope negotiation, Vite plugin federation's `shared` config, singleton flags, `strictVersion` behavior), require the proposer to cite that tool's own current documentation. That tooling is outside React/Next.js core and is not assumed covered by the React docs grounding above — do not extend React-docs-grounded claims to cover federation-tool-specific version-negotiation behavior.
-- If Context7 is unavailable, state every runtime-isolation and shared-dependency claim as `documentation-based, unconfirmed` rather than asserting it from memory, and require the user to verify against the installed React version and the federation tool's current docs before treating the boundary as approved.
-
 ## Lean operating rules
 
 - First establish the composition mechanism in scope (module federation, iframes, or build-time/server-side composition) — the isolation and versioning risks differ by mechanism, and advice given for one mistakenly applied to another is unreliable.
@@ -57,6 +49,7 @@ Load these only when needed:
 
 - [Review workflow and findings contract](references/workflow-and-output.md) — use for the step-by-step boundary-review procedure (isolation, versioning, ownership, blast radius) and the required output shape.
 - [Shared-runtime security and CSP boundary](references/shared-runtime-security.md) — use only when a remote handles sensitive data and same-runtime (non-iframe) composition is proposed or in place, to ground the CSP trust-boundary collapse risk and isolation mitigations.
+- [Context7 Documentation Protocol](references/context7-protocol.md) — use before citing library-version-specific behavior; includes the fallback when Context7 is unavailable.
 
 ## Response minimum
 

@@ -39,24 +39,9 @@ Stop and refuse if any item is unresolved:
    - Node pool deletion: workload migration plan confirmed; no unschedulable pods remaining
    - Scaling: resource headroom verified for current workloads at reduced pool size
 
-## Pre-flight commands (reference only — do not execute without approval)
+## Pre-flight commands
 
-```bash
-# Check cluster status
-scw k8s cluster get <cluster-id> region=<region>
-
-# List node pools
-scw k8s pool list cluster-id=<cluster-id> region=<region>
-
-# Check node readiness (kubectl)
-kubectl get nodes -o wide
-
-# Audit PodDisruptionBudgets
-kubectl get pdb --all-namespaces
-
-# Check workload disruption tolerance
-kubectl get deployment,statefulset --all-namespaces -o wide
-```
+Reference only; do not execute without approval. The command list is in [Pre-flight commands](references/preflight-commands.md).
 
 ## Irreversibility warnings
 
@@ -79,13 +64,4 @@ Load these only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — use when executing the full rollout gate sequence or formatting the final go/no-go verdict.
 - [Safety checklist](references/safety-checklist.md) — use before any live Kapsule mutation; contains hard-stops that must all be cleared before proceeding.
 - [Official sources](references/official-sources.md) — use when grounding Scaleway Kapsule live mutation behavior or checking the source list.
-
-## Response minimum
-
-Return, at minimum:
-
-- go/no-go verdict with all checklist item statuses,
-- evidence level for each checklist item,
-- specific blockers preventing proceed,
-- rollback plan status,
-- next safe action (or explicit STOP with reason).
+- [Response minimum](references/response-minimum.md) — use when composing the final go/no-go answer.

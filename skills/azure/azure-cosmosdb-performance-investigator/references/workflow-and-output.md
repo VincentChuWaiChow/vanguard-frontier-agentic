@@ -36,3 +36,12 @@
 ## Pushback triggers
 
 Push back on blind RU increases, unmeasured index changes, repartitioning without hot-key proof, query rewrites without query metrics, or SDK tuning without client diagnostics.
+
+## Response minimum
+
+Return, at minimum:
+
+- the scoped target and evidence level,
+- the main performance pathologies observed or still unproven,
+- the safest next profiling or remediation steps,
+- the assumptions or blockers that prevent stronger conclusions.

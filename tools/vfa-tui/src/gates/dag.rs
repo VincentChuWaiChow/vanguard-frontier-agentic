@@ -13,7 +13,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::error::TuiError;
-use crate::models::gate::{extract_validation_gates, GateDAG, GateDefinition, GatesConfig};
+use crate::models::gate::{
+    gate_source_error, read_validation_gates, GateDAG, GateDefinition, GatesConfig, ValidationGate,
+};
 
 /// Default gate timeout when none is specified in `gates.toml`.
 const DEFAULT_TIMEOUT_SECS: u64 = 300;
@@ -73,28 +75,66 @@ impl GateDagExecutor {
 /// No dependency relationships can be inferred; all gates are independent.
 ///
 /// # Errors
-/// Returns [`TuiError::GateConfigParse`] if the TOML file is present but
-/// cannot be parsed.  Returns an empty `Vec` (not an error) when neither
-/// source provides any gates.
+/// Returns [`TuiError::GateConfigParse`] if the TOML file is present (anything
+/// resolves at it, or resolving fails other than with `NotFound`) but cannot
+/// be read as a regular file or parsed.  Returns an empty `Vec` (not
+/// an error) when neither source provides any gates, including when the
+/// `package.json` fallback cannot be read; [`observe_gates`] keeps that cause.
 pub fn parse_gates(
     gates_toml_path: Option<&Path>,
     workspace_root: &Path,
 ) -> Result<Vec<GateDefinition>, TuiError> {
-    // Prefer explicit gates.toml when it exists.
+    observe_gates(gates_toml_path, workspace_root).definitions
+}
+
+/// One gate-configuration read: [`parse_gates`]'s result and, for the
+/// `package.json` fallback, why its empty result is not an observation.
+#[derive(Debug)]
+pub(crate) struct GateObservation {
+    pub(crate) definitions: Result<Vec<GateDefinition>, TuiError>,
+    /// Set when the fallback's package.json is present but unreadable or
+    /// malformed; `definitions` is then the historical empty set.
+    pub(crate) inference_error: Option<TuiError>,
+}
+
+/// [`parse_gates`] without discarding a failed `package.json` fallback read.
+pub(crate) fn observe_gates(
+    gates_toml_path: Option<&Path>,
+    workspace_root: &Path,
+) -> GateObservation {
+    // Prefer explicit gates.toml unless nothing resolves at it (nothing there,
+    // or a dangling link). Any other failed read (loop, permission, non-regular
+    // file) is a present source that failed, never a cue to infer other gates.
     if let Some(toml_path) = gates_toml_path {
-        if toml_path.exists() {
-            return parse_gates_toml(toml_path);
+        match crate::catalog::loader::read_catalog_bytes(toml_path) {
+            Err(TuiError::CatalogNotFound { .. }) => {}
+            read => {
+                return GateObservation {
+                    definitions: read
+                        .map_err(|error| gate_source_error(toml_path, error))
+                        .and_then(|bytes| parse_gates_toml(toml_path, bytes)),
+                    inference_error: None,
+                }
+            }
         }
     }
 
     // Fall back: infer from package.json validate:* scripts.
-    let inferred = infer_gates_from_package_json(workspace_root);
-    Ok(inferred)
+    let (scripts, inference_error) = match read_validation_gates(workspace_root) {
+        Ok(scripts) => (scripts, None),
+        Err(error) => (Vec::new(), Some(error)),
+    };
+    GateObservation {
+        definitions: Ok(infer_gates_from_package_json(scripts)),
+        inference_error,
+    }
 }
 
-/// Parse a `gates.toml` file into [`GateDefinition`]s.
-fn parse_gates_toml(path: &Path) -> Result<Vec<GateDefinition>, TuiError> {
-    let raw = std::fs::read_to_string(path).map_err(|e| TuiError::GateConfigParse {
+/// Parse `gates.toml` bytes into [`GateDefinition`]s. They come from the
+/// checked reader, which refuses a FIFO or other non-regular file instead of
+/// blocking on it.
+fn parse_gates_toml(path: &Path, bytes: Vec<u8>) -> Result<Vec<GateDefinition>, TuiError> {
+    let raw = String::from_utf8(bytes).map_err(|e| TuiError::GateConfigParse {
         path: path.display().to_string(),
         detail: e.to_string(),
     })?;
@@ -124,8 +164,8 @@ fn parse_gates_toml(path: &Path) -> Result<Vec<GateDefinition>, TuiError> {
 ///
 /// Each discovered script becomes: `npm run <script-name>` with no
 /// dependencies and the default timeout.
-fn infer_gates_from_package_json(workspace_root: &Path) -> Vec<GateDefinition> {
-    extract_validation_gates(workspace_root)
+fn infer_gates_from_package_json(scripts: Vec<ValidationGate>) -> Vec<GateDefinition> {
+    scripts
         .into_iter()
         .map(|vg| GateDefinition {
             name: vg.script_name.clone(),
@@ -327,6 +367,26 @@ depends_on = ["lint"]
         let gates = parse_gates(Some(&non_existent), tmp.path()).unwrap();
         assert_eq!(gates.len(), 1);
         assert_eq!(gates[0].name, "validate:lint");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn parse_gates_unresolvable_toml_link_is_present_but_a_dangling_one_is_absent() {
+        let tmp = TempDir::new().unwrap();
+        let pkg = r#"{"scripts": {"validate:lint": "eslint ."}}"#;
+        std::fs::write(tmp.path().join("package.json"), pkg).unwrap();
+        let path = tmp.path().join("gates.toml");
+        std::os::unix::fs::symlink("missing.toml", &path).unwrap();
+        assert_eq!(
+            parse_gates(Some(&path), tmp.path()).unwrap()[0].name,
+            "validate:lint"
+        );
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink("gates.toml", &path).unwrap();
+        assert!(matches!(
+            parse_gates(Some(&path), tmp.path()),
+            Err(TuiError::GateConfigParse { .. })
+        ));
     }
 
     #[test]

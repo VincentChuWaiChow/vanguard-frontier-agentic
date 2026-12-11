@@ -23,37 +23,6 @@ AlloyDB AI is a collection of features built into AlloyDB for PostgreSQL that en
 4. **Model endpoint management** — register Vertex AI model endpoints or Gemini models as AlloyDB model resources; control access via IAM
 5. **AlloyDB Omni** — run AlloyDB (including AlloyDB AI) on-premises or at the edge in a container
 
-## Quick Start (pgvector + hybrid search)
-
-```sql
--- Enable extensions
-CREATE EXTENSION vector;
-CREATE EXTENSION google_ml_integration;
-
--- Create table with embedding column
-CREATE TABLE documents (
-  id BIGSERIAL PRIMARY KEY,
-  content TEXT,
-  embedding vector(768)
-);
-
--- Generate embeddings using AlloyDB AI function
-UPDATE documents
-SET embedding = google_ml.embedding('text-embedding-004', content);
-
--- Vector similarity search
-SELECT id, content, embedding <=> $1 AS distance
-FROM documents
-ORDER BY distance LIMIT 10;
-
--- Hybrid search (vector + BM25 full-text)
-SELECT id, content,
-  (1 - (embedding <=> $1)) * 0.7 + ts_rank(to_tsvector(content), query) * 0.3 AS score
-FROM documents, to_tsquery($2) query
-WHERE to_tsvector(content) @@ query
-ORDER BY score DESC LIMIT 10;
-```
-
 ## Reference Directory
 
 Load only when needed:
@@ -65,6 +34,7 @@ Load only when needed:
 | Hybrid search | hybrid, BM25, full-text, combined search | references/hybrid-search.md |
 | Model endpoints | Vertex AI model, custom model, endpoint, model registry | references/model-endpoints.md |
 | AlloyDB Omni | on-premises, edge, container, Omni | references/alloydb-omni.md |
+| Quick start SQL | CREATE EXTENSION, embedding column, first query | [Quick start](references/quick-start.md) |
 | IAM & security | auth, service account, IAM, private IP, PSC | references/iam-security.md |
 
 ## Key Rules

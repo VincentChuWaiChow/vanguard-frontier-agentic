@@ -38,17 +38,10 @@ Do not use this skill when:
 
 ## Pre-Flight Checklist
 
-Before executing any CCE mutation, verify all of the following:
-
-1. **Cluster identity confirmed** — describe the target cluster via CCE console or hcloud CLI and confirm the cluster name, version, and region match the intended target.
-2. **Enterprise project confirmed** — confirm the cluster belongs to the correct enterprise project and the active principal has the required CCE FullAccess in that enterprise project.
-3. **Active principal confirmed** — confirm the active Huawei Cloud IAM user or agency token has the required CCE FullAccess policy bound.
-4. **Current node pool version and target version captured** — document both before proceeding; confirm the target version is supported by Huawei CCE.
-5. **Workload PDB audit complete** — list all PodDisruptionBudgets across all namespaces and confirm no PDB has `DISRUPTIONS ALLOWED: 0` for workloads on the affected node pool.
-6. **Node pool drain posture confirmed** — for scale-down operations, confirm all pods on the target nodes can be rescheduled and no pods have `nodeName` hard pinning.
-7. **Addon compatibility verified** — if upgrading cluster version, check addon compatibility table for CoreDNS, NGINX Ingress, and any other installed addons against the target Kubernetes version.
-8. **Rollback posture acknowledged** — CCE cluster version downgrades are not supported; operator must explicitly acknowledge this is one-way.
-9. **Maintenance window confirmed** — confirm the upgrade is within the approved maintenance window and any required change tickets are approved.
+Before any CCE mutation, all 9 checks in the full checklist must pass.
+- Confirm cluster, enterprise project, active principal, current and target versions, addon compatibility, and maintenance window.
+- Complete the PDB audit (no PDB with `DISRUPTIONS ALLOWED: 0` on the affected pool) and confirm node drain posture.
+- The operator must acknowledge that cluster version downgrades are unsupported (one-way).
 
 ## Required Confirmation
 
@@ -60,18 +53,6 @@ The operator must explicitly state all of the following before any mutation is e
 - "I have verified addon compatibility with the target cluster version."
 - "I approve this rollout action."
 
-## Execution Steps
-
-1. Capture pre-change state: cluster version, node pool version, all PDB states, addon versions.
-2. Confirm active principal and IAM policy (CCE FullAccess scoped to target enterprise project for mutation).
-3. Present the planned change and its blast radius to the operator for explicit approval.
-4. Execute the mutation via CCE console or hcloud CLI:
-   - Node pool upgrade: Update node pool version via CCE console > Cluster > Node Pools > Upgrade.
-   - Cluster version upgrade: CCE console > Cluster > Upgrade or hcloud cce cluster-upgrade.
-   - Deployment rollout: `kubectl set image deployment/<NAME> <CONTAINER>=<IMAGE> -n <NAMESPACE>`.
-5. Monitor rollout progress: `kubectl rollout status deployment/<NAME> -n <NAMESPACE>`.
-6. Verify all nodes reach `Ready` status and all workloads are running post-upgrade.
-
 ## Rollback Procedure
 
 - **Deployment rollback** (reversible): `kubectl rollout undo deployment/<NAME> -n <NAMESPACE>`
@@ -79,22 +60,8 @@ The operator must explicitly state all of the following before any mutation is e
 - **Cluster version upgrade** (NOT reversible): Cluster version cannot be rolled back. Address issues on the upgraded version or contact Huawei Cloud support.
 - Document the incident and open a Huawei Cloud Support ticket if node pool corruption is suspected.
 
-## Post-Change Verification
+## References
 
-1. Describe the cluster — confirm current version matches target.
-2. List node pools — confirm version matches target.
-3. Run `kubectl get nodes` — confirm all nodes show `Ready` with the new version.
-4. Run `kubectl get pods --all-namespaces` — confirm no pods in `CrashLoopBackOff` or `Pending` state.
-5. Run `kubectl get pdb --all-namespaces` — confirm all PDBs still show healthy disruption budgets.
-6. Verify addon health: `kubectl get pods -n kube-system` — confirm CoreDNS, NGINX Ingress pods are running.
-7. Verify application health via CES (Cloud Eye Service) alarms and LTS error rate metrics.
-
-## Response Shape
-
-1. Cluster version confirmed
-2. Node pool inventory
-3. Workload PDB audit
-4. Addon version compatibility
-5. Approval status
-6. Executed action
-7. Post-rollout verification
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow or service-specific facts.
+- [Safety Rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
+- [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

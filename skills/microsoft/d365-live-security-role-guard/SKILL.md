@@ -56,16 +56,6 @@ Act as the live read-only Dataverse security posture guard. Authenticate as an a
 
 This skill operates at `read-only-runtime`. It authenticates as a Dataverse application user with a custom read-only security role and performs Dataverse Web API GET/query calls only. Any proposed change must be reviewed and approved by a human operator before Phase-B execution. This skill is never auto-dispatched by a maestro; explicit human confirmation is required.
 
-## Critical IAM constraint
-
-The Power Platform management SPN path (`pac admin create-service-principal`) grants Power Platform Administrator privileges that cannot be scoped down — it is treated as a tenant-wide admin. This skill explicitly forbids that path. The application user must be created manually in the target Dataverse environment and bound to a custom read-only security role with only the table-level Read privileges needed for posture discovery.
-
-## Credential posture
-
-- App registration: use a certificate credential or managed identity — never a long-lived client secret.
-- Credentials are referenced by environment variable name only (`DATAVERSE_CLIENT_ID`, `DATAVERSE_ENV_URL`). Never print, echo, or log credential values.
-- The application user must be created in the target Dataverse environment and associated with the custom read-only security role before this skill runs.
-
 ## Lean operating rules
 
 - Prefer Microsoft Learn documentation through the configured documentation MCP for Dataverse and Power Platform service behavior.
@@ -74,27 +64,7 @@ The Power Platform management SPN path (`pac admin create-service-principal`) gr
 - If the request implies role assignment, role creation, or user modification, push back — that is Phase-B gated work.
 - State what is unknown; documentation proves service behavior, not the environment's deployed state.
 
-## Discovery targets
+## References
 
-1. Security roles — all roles in the environment, their privilege matrix (table/scope/access-level)
-2. System Administrator assignments — users and teams with System Administrator; flag permanent assignments for remediation
-3. Application users — enumerate SystemUser rows with ApplicationId set; verify each is NOT bound to System Administrator
-4. Team role assignments — owner teams and access teams with broad roles
-5. Business unit structure — BU hierarchy and which BUs have broad role assignments
-6. SoD-relevant privilege combos — Read + Export on Finance/HR/PII tables; Append-To on sensitive tables
-
-## Response minimum
-
-- confirmed environment URL and application user identity
-- discovery summary per target above
-- hardening proposals: what, why, blast-radius, affected users/teams
-- rollback contract for each proposal (Phase-B)
-- open questions and evidence gaps
-
-## Official sources
-
-- https://learn.microsoft.com/power-apps/developer/data-platform/use-multi-tenant-server-server-authentication
-- https://learn.microsoft.com/power-platform/admin/database-security
-- https://learn.microsoft.com/power-apps/developer/data-platform/build-web-applications-server-server-s2s-authentication
-- https://learn.microsoft.com/power-platform/admin/powerplatform-api-create-service-principal
-- https://learn.microsoft.com/azure/azure-sovereign-clouds/public/access-controls-dataverse-power-platform
+- [Credential and IAM safety rules](references/safety-rules.md) - Load when: always before authenticating or acting on a finding.
+- [Discovery targets, response minimum and official sources](references/discovery-and-response.md) - Load when: planning discovery, shaping the report or citing Dataverse documentation.

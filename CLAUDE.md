@@ -36,6 +36,7 @@ If you touched the catalog (agents/skills/roles/providers), run `npm run manifes
 - `docs/` — governance, taxonomy, compatibility, and quality guidance (Jekyll site)
 - `scripts/` — generators and the model-policy engine; `tests/` — the validation gates behind `npm run validate`
 - `tools/vfa-tui/` — Rust terminal UI over the catalog (see its section below)
+- `tools/vfa-desktop/` — GPUI desktop crate; its build and test gates are in `tools/vfa-desktop/README.md`; CI checks its static contracts and, on Linux x64 only, compiles, lints and runs its headless tests and cargo-deny, but native acceptance stays local
 - `plugins/`, `powers/`, `templates/` — harness plugin bundles, Kiro Powers, and contribution templates (generated or scaffolding; regenerate, don't hand-edit generated output)
 - `.claude/skills/` — project skills that codify how to work here (`agentic-delegation`, `model-registry-refresh`)
 
@@ -87,7 +88,7 @@ Work is finished only when ALL of these hold — in this order, since the integr
 2. `npm run asset-integrity:write` run **last, on its own** if anything it hashes changed (agents/, scripts/, tests/, catalog/, plugins/, the named root files incl. package.json — full list in the canonical section below; workflows are not hashed).
 3. `npm run validate` — zero failures.
 4. `npm run lint:spell` and `npx --yes markdownlint-cli2 "**/*.md" "#node_modules"` — zero failures.
-5. `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in `tools/vfa-tui` — required whenever `tools/vfa-tui/**` changed.
+5. `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in `tools/vfa-tui` — required whenever `tools/vfa-tui/**` changed. Whenever `tools/vfa-desktop/**` changed, also run the build-and-test commands in `tools/vfa-desktop/README.md`; CI compiles Desktop and runs its headless tests on Linux x64 only, never native acceptance.
 6. `git status` clean; changes committed with a conventional-commit message and pushed to the working branch.
 
 A change that passes locally but was never pushed, or that leaves the tree dirty, is not done.
@@ -180,6 +181,7 @@ Per-harness model/reasoning-effort assignment is policy-driven, not hand-edited.
 
 ## tools/vfa-tui (Rust TUI)
 
+- Rust work → `rules/rust/rust-safety-rule.md`
 - **Read-first principle:** the TUI never duplicates business logic. It reads generated catalog files for display and shells out to the Node/Python scripts for every mutation (dry-run first, then real run). Rust-side validation is injection-safety only (`security/validate.rs`); semantics live in the scripts. If you find yourself re-implementing script logic in Rust, stop.
 - **Toolchain:** `Cargo.toml` pins `rust-version = "1.97"` — the real dependency floor (`libsqlite3-sys` uses `cfg_select`). If the build fails on unstable-feature errors, run `rustup update stable` rather than downgrading dependencies, and bump the pin if a dependency raises the floor again.
 - **Serde contracts are strict:** catalog-facing structs use `deny_unknown_fields`. Any new key emitted into a generated JSON (e.g. `catalog/model-assignments.json`) requires the matching struct field (use `#[serde(default)]` for optional additions) plus updates to every struct-literal in tests/fixtures — the compiler will point at them.

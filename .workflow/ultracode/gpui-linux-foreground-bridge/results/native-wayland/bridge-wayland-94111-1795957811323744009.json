@@ -1,0 +1,29 @@
+{
+  "scenario": "bridge",
+  "outcome": "PASS",
+  "requested_backend": "wayland",
+  "observation": {
+    "observed_backend": "wayland",
+    "native_frame_progress_observed": true,
+    "painted_quads": 10,
+    "foreground_report_delivered": true,
+    "runtime_stopped": true,
+    "engine_host_joined_off_foreground": true,
+    "foreground_thread": "ThreadId(1)",
+    "join_owner_thread": "ThreadId(2)",
+    "request_id": 1,
+    "event_loop_returned": true
+  },
+  "timed_out": false,
+  "child_exit_code": 0,
+  "elapsed_ms": 366,
+  "binary_sha256": "3b0b055643d8f9519791544bd34275177ed9ece84f6ebf2dc306188b600a5be5",
+  "lockfile_sha256": "e3cf2952b825307b739c17a5abb88571e565a5b83af65e3b892719dd25b31aa5",
+  "bootstrap_source_sha256": "145474eb45989068845c0e826e0504eb3f8eccbedf4b1174036c0702ff2be6a4",
+  "bridge_source_sha256": "5d24c05e1602ba51ab42d822363f9b98ea7b6761483c6e9038b18b5549154bc4",
+  "toolkit_provenance_sha256": "6ecf254c071533eaed810b5e7353a3391051f617055cbe5b22b52a4af13665ed",
+  "platform_os": "linux",
+  "platform_arch": "x86_64",
+  "observed_at_unix_ns": 1795957811323744009,
+  "limits": "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"
+}

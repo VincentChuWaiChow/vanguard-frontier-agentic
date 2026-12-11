@@ -1,0 +1,12 @@
+{
+  "tools/vfa-tui/src/subprocess/program.rs": "6e3e8ba4b6de8acead9f1109eb1f0df3d7d835c7acdb338df6ee93927a3e7e66",
+  "tools/vfa-tui/src/subprocess/executor.rs": "4732d8978c6253b91fc449f731742bf21868cb70779ed4f0e3974047068027b0",
+  "tools/vfa-tui/src/engine/runtime.rs": "271b405577baefc8e0c748620bc0c652e091e3294676909c6cd35ece771f95e4",
+  "tools/vfa-tui/tests/support/process_helper.rs": "ca04b34970e7c33b8cf07f926acd9299aeb18578391030f80126bfb2b5074bd0",
+  "tools/vfa-tui/Cargo.toml": "4d6465d57528f96c878b3036381df2336ae3988c384d3107ce65bc508d59b256",
+  "tools/vfa-tui/Cargo.lock": "a64b4b039631d720e18399746c0294ad1640c22364185c0edfd7a3a24fffabcb",
+  "tools/vfa-desktop/Cargo.toml": "911db4f0cb3d9392ffae8701bc9808ff2115f15ff6e77cdc65f87e37ad823135",
+  "tools/vfa-desktop/Cargo.lock": "e3cf2952b825307b739c17a5abb88571e565a5b83af65e3b892719dd25b31aa5",
+  ".kiro/specs/gpui-desktop/requirements.md": "490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160",
+  ".kiro/specs/gpui-desktop/design.md": "33a22ec84e2c376dd1e6aa627b72bf1a209a1773832c7fc3e417e2aa583699d0"
+}

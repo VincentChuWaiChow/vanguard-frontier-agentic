@@ -13,23 +13,35 @@
 //! [`WatcherHandle::reestablish`] explicitly.
 
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 
 use notify_debouncer_full::{
-    new_debouncer, notify::RecursiveMode, DebounceEventResult, Debouncer, RecommendedCache,
+    file_id::{get_file_id, FileId},
+    new_debouncer,
+    notify::RecursiveMode,
+    DebounceEventResult, Debouncer, RecommendedCache,
 };
-use tokio::sync::mpsc;
-use tracing::{debug, warn};
+use tokio::sync::{mpsc, watch, Notify};
+use tokio::task::JoinHandle;
+use tracing::warn;
 
 use crate::error::TuiError;
 
 // ── Debounce window (Req 1.6) ─────────────────────────────────────────────────
 const DEBOUNCE_TIMEOUT: Duration = Duration::from_millis(500);
 /// How often the re-establish task retries failed watch paths (Req 1.4 / 25.5).
+#[cfg(not(test))]
 const REESTABLISH_INTERVAL: Duration = Duration::from_secs(30);
+/// Unit tests observe several retry periods without waiting minutes.
+#[cfg(test)]
+const REESTABLISH_INTERVAL: Duration = Duration::from_millis(200);
 
 // ── Public types ──────────────────────────────────────────────────────────────
 
@@ -40,7 +52,8 @@ pub enum WatcherEvent {
     Catalog(PathBuf),
     /// The workspace registry file changed.
     Registry,
-    /// A file under one of the watched workspace paths changed.
+    /// A watched workspace changed, or a whole-root rescan is required after
+    /// overflow/backend error. Consumers must refresh the complete observation.
     Workspace(PathBuf),
 }
 
@@ -52,13 +65,24 @@ pub struct WatchConfig {
     pub workspace_paths: Vec<PathBuf>,
 }
 
+type NativeDebouncer =
+    Debouncer<notify_debouncer_full::notify::RecommendedWatcher, RecommendedCache>;
+/// The file identity of each root when it was last watched.
+type RootIds = Mutex<HashMap<PathBuf, FileId>>;
+
 /// Opaque handle that keeps the debouncer alive and exposes shutdown /
 /// re-establish operations.
 pub struct WatcherHandle {
     /// The debouncer **must** stay alive for the duration of watching.
     /// Wrapped in `Arc<Mutex<…>>` so the re-establish task can borrow it.
-    debouncer:
-        Arc<Mutex<Debouncer<notify_debouncer_full::notify::RecommendedWatcher, RecommendedCache>>>,
+    debouncer: Arc<Mutex<Option<NativeDebouncer>>>,
+    root_ids: Arc<RootIds>,
+    cancel: watch::Sender<bool>,
+    worker: Option<JoinHandle<Result<(), String>>>,
+    completion: Option<Result<(), String>>,
+    dirty: Arc<DirtySignal>,
+    #[cfg(all(test, unix))]
+    ingress: mpsc::Sender<WatcherEvent>,
     config: WatchConfig,
 }
 
@@ -67,75 +91,69 @@ impl WatcherHandle {
     ///
     /// Silently ignores paths that do not exist yet (they will be retried on
     /// the next periodic call).  Logs a warning for any path that exists but
-    /// cannot be watched.
+    /// cannot be watched. Requests one rescan only when a root was re-added
+    /// or now names another directory.
     pub fn reestablish(&self) {
-        let mut guard = match self.debouncer.lock() {
-            Ok(g) => g,
-            Err(e) => {
-                warn!("watcher mutex poisoned during reestablish: {e}");
-                return;
-            }
-        };
-        let cfg = &self.config;
-
-        // Catalog dir
-        if cfg.catalog_dir.exists() {
-            if let Err(e) = guard.watch(&cfg.catalog_dir, RecursiveMode::Recursive) {
-                warn!(
-                    path = %cfg.catalog_dir.display(),
-                    "failed to re-watch catalog dir: {e}"
-                );
-            } else {
-                debug!(path = %cfg.catalog_dir.display(), "re-established catalog watch");
-            }
-        }
-
-        // Registry file
-        if let Some(reg) = &cfg.registry_path {
-            if reg.exists() {
-                // Watch the parent directory so we catch temp-then-rename writes
-                if let Some(parent) = reg.parent() {
-                    if let Err(e) = guard.watch(parent, RecursiveMode::NonRecursive) {
-                        warn!(
-                            path = %parent.display(),
-                            "failed to re-watch registry parent: {e}"
-                        );
-                    } else {
-                        debug!(path = %parent.display(), "re-established registry watch");
-                    }
-                }
-            }
-        }
-
-        // Workspace paths
-        for ws in &cfg.workspace_paths {
-            if ws.exists() {
-                if let Err(e) = guard.watch(ws, RecursiveMode::Recursive) {
-                    warn!(
-                        path = %ws.display(),
-                        "failed to re-watch workspace path: {e}"
-                    );
-                } else {
-                    debug!(path = %ws.display(), "re-established workspace watch");
-                }
-            }
+        if reestablish_roots(&self.debouncer, &self.root_ids, &self.config) {
+            self.dirty.mark();
         }
     }
 
-    /// Consume the handle and stop the debouncer gracefully.
+    /// Request shutdown without waiting. Kept for legacy callers; this does not
+    /// acknowledge cleanup. Use `shutdown_async` when completion matters.
     pub fn shutdown(self) {
-        match Arc::try_unwrap(self.debouncer) {
-            Ok(mutex) => {
-                if let Ok(debouncer) = mutex.into_inner() {
-                    debouncer.stop_nonblocking();
-                }
-            }
-            Err(_arc) => {
-                // Re-establish task still holds a reference; the debouncer will
-                // be stopped when all Arc clones are dropped.
-                debug!("watcher shutdown deferred – re-establish task still active");
-            }
-        }
+        self.cancel.send_replace(true);
+    }
+
+    /// Cancel and observe retry-worker exit and notification resource shutdown.
+    /// The join stays in `self` while awaited: cancelling this future cannot
+    /// lose ownership of cleanup, and a later call can observe its completion.
+    pub async fn shutdown_async(&mut self) -> Result<(), String> {
+        self.cancel.send_replace(true);
+        self.wait_stopped().await
+    }
+
+    /// Observe completion after receiver closure or a shutdown request.
+    pub async fn wait_stopped(&mut self) -> Result<(), String> {
+        let Some(worker) = self.worker.as_mut() else {
+            return self.completion.clone().unwrap_or(Ok(()));
+        };
+        let result = worker
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|result| result);
+        self.worker = None;
+        self.completion = Some(result.clone());
+        result
+    }
+}
+
+impl Drop for WatcherHandle {
+    fn drop(&mut self) {
+        // Dropping a legacy owner requests finite cleanup rather than leaving
+        // an unowned infinite retry task. Async callers must observe completion.
+        self.cancel.send_replace(true);
+    }
+}
+
+/// One bit retains all overflow, independent of the number of changed paths.
+/// Notify is only a wakeup; the atomic bit is the authoritative pending state.
+#[derive(Default)]
+struct DirtySignal {
+    pending: AtomicBool,
+    wake: Notify,
+}
+
+impl DirtySignal {
+    fn mark(&self) {
+        self.pending.store(true, Ordering::Release);
+        self.wake.notify_one();
+    }
+}
+
+fn deliver(tx: &mpsc::Sender<WatcherEvent>, dirty: &DirtySignal, event: WatcherEvent) {
+    if matches!(tx.try_send(event), Err(mpsc::error::TrySendError::Full(_))) {
+        dirty.mark();
     }
 }
 
@@ -233,6 +251,8 @@ pub fn spawn_watcher(
     let cb_registry = config.registry_path.clone();
     let cb_workspace_paths = config.workspace_paths.clone();
     let cb_tx = tx.clone();
+    let dirty = Arc::new(DirtySignal::default());
+    let cb_dirty = Arc::clone(&dirty);
 
     let debouncer = new_debouncer(
         DEBOUNCE_TIMEOUT,
@@ -240,6 +260,9 @@ pub fn spawn_watcher(
         move |result: DebounceEventResult| {
             match result {
                 Ok(events) => {
+                    if events.iter().any(|event| event.need_rescan()) {
+                        cb_dirty.mark();
+                    }
                     let batch = classify_batch(
                         events
                             .iter()
@@ -251,12 +274,13 @@ pub fn spawn_watcher(
                     for watcher_event in batch {
                         // Use try_send to avoid blocking the notify
                         // callback thread (Req 1.7).
-                        if cb_tx.try_send(watcher_event).is_err() {
-                            debug!("watcher channel full or closed, dropping event");
-                        }
+                        deliver(&cb_tx, &cb_dirty, watcher_event);
                     }
                 }
                 Err(errors) => {
+                    // An error invalidates the prior observation as surely as a
+                    // change. Retain a rescan even when the event queue is full.
+                    cb_dirty.mark();
                     for e in errors {
                         warn!("filesystem watcher error: {e}");
                     }
@@ -269,7 +293,8 @@ pub fn spawn_watcher(
         reason: e.to_string(),
     })?;
 
-    let debouncer_arc = Arc::new(Mutex::new(debouncer));
+    let debouncer_arc = Arc::new(Mutex::new(Some(debouncer)));
+    let mut root_ids = HashMap::new();
 
     // Establish initial watches.
     {
@@ -277,7 +302,13 @@ pub fn spawn_watcher(
             path: "watcher-mutex".to_string(),
             reason: e.to_string(),
         })?;
+        let guard = guard.as_mut().ok_or_else(|| TuiError::LogDestination {
+            path: "watcher-mutex".into(),
+            reason: "watcher already stopped".into(),
+        })?;
+
         if catalog_dir.exists() {
+            record_id(&mut root_ids, catalog_dir);
             guard
                 .watch(catalog_dir, RecursiveMode::Recursive)
                 .map_err(|e| TuiError::LogDestination {
@@ -295,6 +326,7 @@ pub fn spawn_watcher(
             // Watch parent dir (non-recursive) to catch atomic/rename writes.
             if let Some(parent) = reg.parent() {
                 if parent.exists() {
+                    record_id(&mut root_ids, parent);
                     if let Err(e) = guard.watch(parent, RecursiveMode::NonRecursive) {
                         warn!(
                             path = %parent.display(),
@@ -307,6 +339,7 @@ pub fn spawn_watcher(
 
         for ws in workspace_paths {
             if ws.exists() {
+                record_id(&mut root_ids, ws);
                 if let Err(e) = guard.watch(ws, RecursiveMode::Recursive) {
                     warn!(path = %ws.display(), "could not watch workspace path: {e}");
                 }
@@ -319,24 +352,172 @@ pub fn spawn_watcher(
         }
     }
 
-    let handle = WatcherHandle {
-        debouncer: debouncer_arc.clone(),
-        config: config.clone(),
-    };
-
-    // ── Background re-establish task (Req 1.4 / 25.5) ────────────────────────
-    let reestablish_handle = WatcherHandle {
-        debouncer: debouncer_arc,
-        config,
-    };
-    tokio::spawn(async move {
+    let (cancel, mut cancelled) = watch::channel(false);
+    let root_ids = Arc::new(Mutex::new(root_ids));
+    let resources = Arc::clone(&debouncer_arc);
+    let worker_ids = Arc::clone(&root_ids);
+    let worker_config = config.clone();
+    let cleanup_config = config.clone();
+    let worker_dirty = Arc::clone(&dirty);
+    #[cfg(all(test, unix))]
+    let ingress = tx.clone();
+    let worker = tokio::spawn(async move {
+        let dirty = worker_dirty;
+        let mut retry = tokio::time::interval(REESTABLISH_INTERVAL);
+        // A worker blocked on a full queue must not replay every missed tick.
+        retry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // interval's first tick is immediate; initial watches already exist.
+        retry.tick().await;
         loop {
-            tokio::time::sleep(REESTABLISH_INTERVAL).await;
-            reestablish_handle.reestablish();
+            tokio::select! {
+                biased;
+                _ = cancelled.changed() => break,
+                _ = tx.closed() => break,
+                _ = dirty.wake.notified() => {
+                    if !dirty.pending.swap(false, Ordering::AcqRel) { continue; }
+                    // Overflow loses path detail, never the final invalidation.
+                    // One full-source invalidation is bounded independently of event rate.
+                    // Workspace is already the legacy full-refresh signal.
+                    // Catalog(directory) would instead attempt a single-file
+                    // reload in existing consumers and silently miss the rescan.
+                    tokio::select! {
+                        biased;
+                        _ = cancelled.changed() => {},
+                        result = tx.send(WatcherEvent::Workspace(worker_config.catalog_dir.clone())) => {
+                            if result.is_err() { break; }
+                        }
+                    }
+                    if *cancelled.borrow() || tx.is_closed() { break; }
+                }
+                _ = retry.tick() => {
+                    // Only a re-added or replaced root can have missed
+                    // changes; an idle tree must not be reloaded every period.
+                    if reestablish_roots(&resources, &worker_ids, &worker_config) {
+                        dirty.mark();
+                    }
+                }
+            }
         }
+        // stop() joins the debouncer thread. Never perform this blocking join
+        // on the async executor, and do not report completion before it returns.
+        tokio::task::spawn_blocking(move || {
+            let debouncer = resources.lock().unwrap_or_else(|e| e.into_inner()).take();
+            let mut failure = None;
+            if let Some(mut debouncer) = debouncer {
+                // notify 9 (inotify) unwatch waits for the event-loop response:
+                // acknowledge removal of subscriptions before joining callbacks.
+                let mut roots = vec![cleanup_config.catalog_dir];
+                if let Some(parent) = cleanup_config
+                    .registry_path
+                    .as_deref()
+                    .and_then(Path::parent)
+                {
+                    roots.push(parent.to_path_buf());
+                }
+                roots.extend(cleanup_config.workspace_paths);
+                for root in roots {
+                    if let Err(error) = debouncer.unwatch(&root) {
+                        if !matches!(
+                            error.kind,
+                            notify_debouncer_full::notify::ErrorKind::WatchNotFound
+                        ) {
+                            failure = Some(error.to_string());
+                        }
+                    }
+                }
+                debouncer.stop();
+            }
+            failure.map_or(Ok(()), Err)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
+        Ok(())
     });
 
-    Ok((handle, rx))
+    Ok((
+        WatcherHandle {
+            debouncer: debouncer_arc,
+            root_ids,
+            config,
+            cancel,
+            worker: Some(worker),
+            completion: None,
+            dirty,
+            #[cfg(all(test, unix))]
+            ingress,
+        },
+        rx,
+    ))
+}
+
+/// Record `path`'s identity before it is watched: a swap in between then
+/// shows as a mismatch on the next retry rather than being missed.
+fn record_id(ids: &mut HashMap<PathBuf, FileId>, path: &Path) {
+    if let Ok(id) = get_file_id(path) {
+        ids.insert(path.to_path_buf(), id);
+    }
+}
+
+/// Re-watch every existing root. A root may stay listed while its watch
+/// follows a moved-away or link-replaced directory, so listed roots are
+/// re-watched too, and one whose identity changed is watched afresh.
+/// Returns whether a root was re-added or replaced.
+fn reestablish_roots(
+    resources: &Mutex<Option<NativeDebouncer>>,
+    root_ids: &RootIds,
+    config: &WatchConfig,
+) -> bool {
+    let mut guard = resources.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(debouncer) = guard.as_mut() else {
+        return false;
+    };
+    let mut ids = root_ids.lock().unwrap_or_else(|e| e.into_inner());
+    // A backend that cannot list its watches requests a rescan, as before.
+    let watched = debouncer.watched_paths().ok();
+    let mut re_added = false;
+    // Watch through the debouncer so its file-ID cache tracks each root.
+    let watcher = debouncer;
+    let mut roots = vec![(config.catalog_dir.as_path(), RecursiveMode::Recursive)];
+    if let Some(parent) = config.registry_path.as_deref().and_then(Path::parent) {
+        roots.push((parent, RecursiveMode::NonRecursive));
+    }
+    roots.extend(
+        config
+            .workspace_paths
+            .iter()
+            .map(|p| (p.as_path(), RecursiveMode::Recursive)),
+    );
+    for (path, mode) in roots {
+        let lost = watched
+            .as_ref()
+            .is_none_or(|watched| !watched.iter().any(|entry| entry.path == path));
+        if path.exists() {
+            // An unreadable identity never counts as a replacement, so it
+            // cannot request a rescan every period.
+            let current = get_file_id(path).ok();
+            let replaced = !lost
+                && current.is_some()
+                && ids
+                    .get(path)
+                    .is_some_and(|known| Some(known) != current.as_ref());
+            if replaced {
+                // Drop the watches that follow the old directory.
+                let _ = watcher.unwatch(path);
+            }
+            match watcher.watch(path, mode) {
+                Ok(()) => {
+                    if let Some(id) = current {
+                        ids.insert(path.to_path_buf(), id);
+                    }
+                    re_added |= lost || replaced;
+                }
+                Err(error) => {
+                    warn!(path = %path.display(), "failed to re-establish watch: {error}")
+                }
+            }
+        }
+    }
+    re_added
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -346,6 +527,328 @@ mod tests {
     use std::time::Duration;
     use tempfile::TempDir;
     use tokio::time::timeout;
+
+    #[tokio::test]
+    async fn closed_receiver_releases_retry_owned_resources() {
+        let dir = TempDir::new().unwrap();
+        let (handle, rx) = spawn_watcher(dir.path(), None, &[]).unwrap();
+        let resources = Arc::downgrade(&handle.debouncer);
+        drop(rx);
+        handle.shutdown();
+        timeout(Duration::from_secs(3), async {
+            while resources.upgrade().is_some() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("closed receiver/shutdown retained retry-owned resources");
+    }
+
+    #[cfg(unix)] // SourceSession native identity oracle is intentionally Unix-only.
+    #[tokio::test]
+    async fn overflow_coalesces_final_change_into_bounded_root_rescan() {
+        let dir = TempDir::new().unwrap();
+        std::fs::create_dir(dir.path().join("catalog")).unwrap();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
+        )
+        .unwrap();
+        let agents = dir.path().join("catalog/agents.json");
+        std::fs::write(
+            &agents,
+            include_bytes!("../../tests/fixtures/compatibility/core/catalog/agents.json"),
+        )
+        .unwrap();
+        let mut session = crate::engine::session::SourceSession::new();
+        let first = session.select(dir.path()).unwrap();
+        assert_eq!(first.catalog().agents.len(), 3);
+        // A separate watched root isolates the deterministic callback-injection
+        // grader from incidental native event scheduling during fixture writes.
+        let notifications = TempDir::new().unwrap();
+        let (mut handle, mut events) = spawn_watcher(notifications.path(), None, &[]).unwrap();
+        // No await: on this current-thread executor the worker cannot drain the
+        // channel while the callback delivery path is deterministically flooded.
+        for index in 0..10_000 {
+            deliver(
+                &handle.ingress,
+                &handle.dirty,
+                WatcherEvent::Catalog(dir.path().join(format!("{index}.json"))),
+            );
+        }
+        // Final bytes differ from the acquired observation. The final callback
+        // was dropped from the full queue; only its retained dirty signal remains.
+        std::fs::write(&agents, "[]").unwrap();
+        assert_eq!(events.len(), 256);
+        assert!(handle.dirty.pending.load(Ordering::Acquire));
+        // Handshake: let the supervisor take the first dirty bit while its
+        // rescan send is blocked by the full queue. A later final invalidation
+        // must survive this in-flight send (a wake-only design loses it).
+        timeout(Duration::from_secs(3), async {
+            while handle.dirty.pending.load(Ordering::Acquire) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        deliver(
+            &handle.ingress,
+            &handle.dirty,
+            WatcherEvent::Catalog(agents.clone()),
+        );
+        assert!(handle.dirty.pending.load(Ordering::Acquire));
+        for _ in 0..256 {
+            events.recv().await.unwrap();
+        }
+        assert_eq!(
+            timeout(Duration::from_secs(3), events.recv())
+                .await
+                .unwrap(),
+            Some(WatcherEvent::Workspace(notifications.path().to_path_buf()))
+        );
+        assert_eq!(
+            timeout(Duration::from_secs(3), events.recv())
+                .await
+                .unwrap(),
+            Some(WatcherEvent::Workspace(notifications.path().to_path_buf()))
+        );
+        assert!(
+            events.try_recv().is_err(),
+            "overflow must not retain an unbounded path queue"
+        );
+        let refreshed = session.refresh_external(first.context()).unwrap().unwrap();
+        assert!(refreshed.catalog().agents.is_empty());
+        assert_eq!(refreshed.revision(), first.revision() + 1);
+        handle.shutdown_async().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn retry_ticks_on_an_idle_tree_send_nothing() {
+        let dir = TempDir::new().unwrap();
+        let (mut handle, mut events) = spawn_watcher(dir.path(), None, &[]).unwrap();
+        // Five retry periods pass with nothing changed on disk.
+        let got = timeout(REESTABLISH_INTERVAL * 5, events.recv()).await;
+        assert!(got.is_err(), "idle retry tick sent {got:?}");
+        handle.shutdown_async().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn retry_readds_a_lost_root_and_requests_one_rescan() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().join("catalog");
+        std::fs::create_dir(&root).unwrap();
+        let (mut handle, mut events) = spawn_watcher(&root, None, &[]).unwrap();
+        // An intact root is not rescanned.
+        assert!(!reestablish_roots(
+            &handle.debouncer,
+            &handle.root_ids,
+            &handle.config
+        ));
+        std::fs::remove_dir(&root).unwrap();
+        // The deletion is reported, and the backend drops the root's watch.
+        assert_eq!(
+            timeout(Duration::from_secs(5), events.recv())
+                .await
+                .unwrap(),
+            Some(WatcherEvent::Catalog(root.clone()))
+        );
+        let watching = |handle: &WatcherHandle| {
+            let guard = handle.debouncer.lock().unwrap();
+            let watched = guard.as_ref().unwrap().watched_paths().unwrap();
+            watched.iter().any(|entry| entry.path == root)
+        };
+        assert!(!watching(&handle));
+        std::fs::create_dir(&root).unwrap();
+        // Changes made while unwatched surface as one full rescan.
+        assert_eq!(
+            timeout(Duration::from_secs(5), events.recv())
+                .await
+                .unwrap(),
+            Some(WatcherEvent::Workspace(root.clone()))
+        );
+        assert!(watching(&handle));
+        let extra = timeout(REESTABLISH_INTERVAL * 5, events.recv()).await;
+        assert!(extra.is_err(), "re-added root kept sending {extra:?}");
+        handle.shutdown_async().await.unwrap();
+    }
+
+    /// Receives until `wanted` arrives within `within`, skipping other events.
+    async fn expect_event(
+        events: &mut mpsc::Receiver<WatcherEvent>,
+        wanted: &WatcherEvent,
+        within: Duration,
+    ) {
+        let mut seen = Vec::new();
+        let found = timeout(within, async {
+            while let Some(event) = events.recv().await {
+                if &event == wanted {
+                    return true;
+                }
+                seen.push(event);
+            }
+            false
+        })
+        .await;
+        assert!(
+            matches!(found, Ok(true)),
+            "{wanted:?} not received; saw {seen:?}"
+        );
+    }
+
+    /// Lets debounced events of earlier changes arrive, and returns them.
+    async fn settle(events: &mut mpsc::Receiver<WatcherEvent>) -> Vec<WatcherEvent> {
+        tokio::time::sleep(DEBOUNCE_TIMEOUT * 2).await;
+        let mut drained = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            drained.push(event);
+        }
+        drained
+    }
+
+    /// Ten retry periods pass in silence, though `stale` is written to.
+    async fn expect_quiet(events: &mut mpsc::Receiver<WatcherEvent>, stale: &Path) {
+        std::fs::write(stale.join("stale.json"), "[]").unwrap();
+        let extra = timeout(REESTABLISH_INTERVAL * 10, events.recv()).await;
+        assert!(extra.is_err(), "after recovery the watcher sent {extra:?}");
+    }
+
+    #[tokio::test]
+    async fn retry_rescans_a_root_swapped_by_rename() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().join("catalog");
+        std::fs::create_dir(&root).unwrap();
+        let (mut handle, mut events) = spawn_watcher(&root, None, &[]).unwrap();
+        let staged = dir.path().join("new");
+        std::fs::create_dir(&staged).unwrap();
+        std::fs::write(staged.join("agents.json"), "[]").unwrap();
+        // The backend keeps listing the root while its watch follows the
+        // moved-away directory; only the root's identity shows the swap.
+        let old = dir.path().join("old");
+        std::fs::rename(&root, &old).unwrap();
+        std::fs::rename(&staged, &root).unwrap();
+        let rescan = WatcherEvent::Workspace(root.clone());
+        expect_event(&mut events, &rescan, REESTABLISH_INTERVAL * 5).await;
+        let late = settle(&mut events).await;
+        assert!(!late.contains(&rescan), "swap rescanned twice: {late:?}");
+        let agents = root.join("agents.json");
+        std::fs::write(&agents, "[{}]").unwrap();
+        expect_event(
+            &mut events,
+            &WatcherEvent::Catalog(agents),
+            Duration::from_secs(5),
+        )
+        .await;
+        expect_quiet(&mut events, &old).await;
+        handle.shutdown_async().await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn retry_rescans_a_root_whose_link_was_retargeted() {
+        let dir = TempDir::new().unwrap();
+        let (first, second) = (dir.path().join("a"), dir.path().join("b"));
+        std::fs::create_dir(&first).unwrap();
+        std::fs::create_dir(&second).unwrap();
+        std::fs::write(second.join("agents.json"), "[]").unwrap();
+        let root = dir.path().join("catalog");
+        std::os::unix::fs::symlink(&first, &root).unwrap();
+        let (mut handle, mut events) = spawn_watcher(&root, None, &[]).unwrap();
+        // Retarget the link atomically, as `ln -s b tmp && mv -T tmp catalog`.
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&second, &link).unwrap();
+        std::fs::rename(&link, &root).unwrap();
+        let rescan = WatcherEvent::Workspace(root.clone());
+        expect_event(&mut events, &rescan, REESTABLISH_INTERVAL * 5).await;
+        let late = settle(&mut events).await;
+        assert!(
+            !late.contains(&rescan),
+            "retarget rescanned twice: {late:?}"
+        );
+        let agents = root.join("agents.json");
+        std::fs::write(&agents, "[{}]").unwrap();
+        expect_event(
+            &mut events,
+            &WatcherEvent::Catalog(agents),
+            Duration::from_secs(5),
+        )
+        .await;
+        expect_quiet(&mut events, &first).await;
+        handle.shutdown_async().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn retry_recovers_a_swapped_workspace_that_holds_the_catalog() {
+        let dir = TempDir::new().unwrap();
+        let workspace = dir.path().join("ws");
+        let catalog = workspace.join("catalog");
+        std::fs::create_dir_all(&catalog).unwrap();
+        let (mut handle, mut events) =
+            spawn_watcher(&catalog, None, std::slice::from_ref(&workspace)).unwrap();
+        let staged = dir.path().join("new");
+        std::fs::create_dir_all(staged.join("catalog")).unwrap();
+        std::fs::write(staged.join("catalog/agents.json"), "[]").unwrap();
+        // Both overlapping roots now name directories they did not watch.
+        let old = dir.path().join("old");
+        std::fs::rename(&workspace, &old).unwrap();
+        std::fs::rename(&staged, &workspace).unwrap();
+        let rescan = WatcherEvent::Workspace(catalog.clone());
+        expect_event(&mut events, &rescan, REESTABLISH_INTERVAL * 5).await;
+        let late = settle(&mut events).await;
+        assert!(!late.contains(&rescan), "swap rescanned twice: {late:?}");
+        let agents = catalog.join("agents.json");
+        std::fs::write(&agents, "[{}]").unwrap();
+        expect_event(
+            &mut events,
+            &WatcherEvent::Catalog(agents),
+            Duration::from_secs(5),
+        )
+        .await;
+        let notes = workspace.join("notes.txt");
+        std::fs::write(&notes, "x").unwrap();
+        expect_event(
+            &mut events,
+            &WatcherEvent::Workspace(notes),
+            Duration::from_secs(5),
+        )
+        .await;
+        std::fs::write(old.join("catalog/stale.json"), "[]").unwrap();
+        expect_quiet(&mut events, &old).await;
+        handle.shutdown_async().await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn stalled_worker_does_not_replay_missed_retry_ticks() {
+        let dir = TempDir::new().unwrap();
+        let (mut handle, mut events) = spawn_watcher(dir.path(), None, &[]).unwrap();
+        for index in 0..256 {
+            deliver(
+                &handle.ingress,
+                &handle.dirty,
+                WatcherEvent::Catalog(dir.path().join(format!("{index}.json"))),
+            );
+        }
+        // The next change does not fit, so the worker blocks on one rescan
+        // send while ten retry periods pass.
+        deliver(
+            &handle.ingress,
+            &handle.dirty,
+            WatcherEvent::Catalog(dir.path().join("final.json")),
+        );
+        tokio::time::sleep(REESTABLISH_INTERVAL * 10).await;
+        for _ in 0..256 {
+            events.recv().await.unwrap();
+        }
+        assert_eq!(
+            timeout(Duration::from_secs(3), events.recv())
+                .await
+                .unwrap(),
+            Some(WatcherEvent::Workspace(dir.path().to_path_buf()))
+        );
+        let extra = timeout(REESTABLISH_INTERVAL * 3, events.recv()).await;
+        assert!(extra.is_err(), "missed retry ticks replayed as {extra:?}");
+        handle.shutdown_async().await.unwrap();
+    }
 
     // ── Pure classification tests (no filesystem, no timing) ─────────────────
 

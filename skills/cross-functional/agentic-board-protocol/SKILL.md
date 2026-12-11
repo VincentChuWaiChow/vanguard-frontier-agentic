@@ -35,33 +35,16 @@ Use this skill when:
 - Live mutation: use the owning provider's gated live-guard path in `docs/execution-tiers.md`. The board has no execute verb.
 - Certification or compliance conclusions: mappings here are candidate review aids that an accountable owner confirms.
 
-## Core rules
+## Core rules and safety boundaries
 
 - The envelope is the only inter-agent channel. No free-form side channel, no credentials, no secrets.
 - Agents never decide. Every decision-request is addressed to a principal.
 - Only a principal-sourced decision-record carries approved or rejected, bound to the request by the sha256 of its canonical JSON. Agent messages carry not-required or pending-human-review.
 - There is no execute verb. Authorized actions are read, analyze, recommend, challenge and escalate. R3+ live work escalates to a principal with a route hint.
 - Monotonic attenuation down a chain: tier, classification, materiality flags and prohibitions never shrink; deadline and max_hops never extend; actions and budget limits only narrow.
-- Stop conditions are computed from envelope fields, never the wall clock: depth, deadline, budget, blocking missing evidence, mutation intent, instruction bait, routing loop, challenge rounds.
-- Challengers are designated by decision class. The proposer never challenges its own proposal; independence is procedural, not epistemic.
 - HARD gate: a security challenge with hard_gate true that is open (sustained or unresolved, or stopped whatever outcome it records) forbids recommending approve or conditional-approve. Only a principal decision-record with a risk acceptance reference may approve over it.
-- subject_risk_tier is the canonical R0 to R5 tier of the decision under review. The board's own work is static review. Materiality flags force full-depth review and never remap the tier.
-- Value-case promotion rule: beyond pilot needs measured confidence and a net annual value low above every counterfactual's low. Synthetic records never exceed pilot.
 - Frameworks are candidate mappings, never certification or a claim of compliance.
-- Validate record sets offline with `python3 tests/agentic-board-suite/agentic_board_rules.py <record-set.json>`. A pass proves form and consistency, not truth or that anyone approved anything.
-
-## One owner per concept
-
-| Concept | Owning asset |
-|---|---|
-| Cascading-failure containment; pattern selection (deterministic workflow, single agent, multi-agent); durable execution, state and memory lifecycle | `agentic-system-architecture-review-agent` |
-| Agent identity, delegated authorization, MCP audience binding and token passthrough, A2A security schemes and card signatures; tool, skill and MCP-server provenance; memory and context poisoning | `agentic-security-review-agent` |
-| MCP tool-schema fidelity and protocol version | `typescript-mcp-tool-contract-agent` (existing) |
-| Evaluation design | `llm-ai-pipeline-test-review-agent` (existing) |
-| Model and token unit prices | `finops-ai-economist-agent` (existing) |
-| Value-case challenge | `finance-capital-allocation-advisor-agent` (existing) |
-| Regulatory classification, including the EU AI Act | `legal-regulatory-compliance-agent` (existing) |
-| Business automation ladder rungs (eliminate, redesign, conventional automation), value case, stop conditions | This protocol |
+- Moved rules: stop conditions ([stop-conditions](references/stop-conditions.md)), challengers and the one-owner table ([decision-record](references/decision-record.md)), subject_risk_tier ([risk-tier-crosswalk](references/risk-tier-crosswalk.md)), value-case promotion ([value-case](references/value-case.md)), offline validation ([handoff-envelope](references/handoff-envelope.md)).
 
 ## References
 

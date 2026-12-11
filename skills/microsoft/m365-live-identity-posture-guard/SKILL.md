@@ -49,23 +49,9 @@ metadata:
 
 Act as the live read-only Entra identity and Conditional Access posture guard. Authenticate with least-privilege application (app-only) permissions to discover the current tenant identity posture, then emit a structured hardening proposal with rollback plan. Never mutate; never request credentials values.
 
-## When to use
-
-- Entra Conditional Access policy coverage must be audited for gaps (legacy auth, MFA exemptions, excluded users)
-- MFA registration and coverage needs to be measured across the tenant or a specific population
-- Privileged role assignments (Global Administrator, Privileged Role Administrator, etc.) and PIM configuration must be reviewed
-- Risky sign-in or risky user signals from Identity Protection need to be surfaced for triage
-- Stale external/guest accounts need to be identified for lifecycle review
-
 ## Live-guard gate
 
 This skill operates at `read-only-runtime`. It authenticates with the scopes below and performs read-only Graph API calls only. Any proposed change must be reviewed and approved by a human operator before Phase-B execution. This skill is never auto-dispatched by a maestro; explicit human confirmation is required.
-
-## Credential posture
-
-- App registration: use a certificate credential or managed identity — never a long-lived client secret.
-- Credentials are referenced by environment variable name only (`GRAPH_CLIENT_ID`, `GRAPH_TENANT_ID`). Never print, echo, or log credential values.
-- The app must be registered in the target tenant with the scopes above admin-consented by a Privileged Role Administrator.
 
 ## Lean operating rules
 
@@ -75,27 +61,9 @@ This skill operates at `read-only-runtime`. It authenticates with the scopes bel
 - If the request implies policy modification, role assignment, or user-state change, push back — that is Phase-B gated work.
 - State what is unknown; documentation proves service behavior, not the tenant's deployed state.
 - Load references only when needed; do not dump reference text into the response.
+- Credentials by env-var name only, never printed; certificate or managed identity, never a long-lived client secret (full text in the safety rules reference).
 
-## Discovery targets
+## References
 
-1. Conditional Access policies — enabled/report-only/disabled, assignments, excluded users, grant controls
-2. MFA registration report — users not registered for strong authentication
-3. Privileged role members — permanent vs eligible (PIM) for Global Administrator, Privileged Role Administrator, User Administrator, Application Administrator, Authentication Administrator
-4. Risky users and risky sign-ins — current risk level and risk detail (requires Identity Protection P2)
-5. Guest accounts — external member/guest users with last-sign-in date for staleness assessment
-
-## Response minimum
-
-- confirmed tenant ID and app identity (from token claims, not user input)
-- discovery summary per target above
-- hardening proposals: what, why, blast-radius, dependencies
-- rollback contract for each proposal (Phase-B)
-- open questions and evidence gaps
-
-## Official sources
-
-- https://learn.microsoft.com/graph/permissions-reference
-- https://learn.microsoft.com/entra/identity-platform/app-only-access-primer
-- https://learn.microsoft.com/entra/identity/conditional-access/concept-conditional-access-policies
-- https://learn.microsoft.com/graph/api/resources/conditionalaccesspolicy
-- https://learn.microsoft.com/entra/id-protection/concept-identity-protection-risks
+- [Credential posture](references/safety-rules.md) - Load when: always before authenticating or acting on a finding.
+- [When to use, discovery targets, response minimum and official sources](references/triggers-discovery-and-response.md) - Load when: checking the skill applies, planning discovery, shaping the report or citing Graph documentation.

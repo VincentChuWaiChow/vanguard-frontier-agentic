@@ -18,8 +18,6 @@ metadata:
 
 # NetSuite Live Operation Safety Skill
 
-## Purpose
-
 Act as the mandatory approval gate for all live-org mutation paths in the NetSuite domain. Evaluate the proposed change against the authorized live-op protocol, document the blast-radius, identify the named human decision owner, and either clear the change for execution by a qualified human or issue a structured refusal with remediation steps. T0 static review — no NetSuite account connection required; output is a draft for human review.
 
 ## When This Skill Owns the Task
@@ -30,19 +28,14 @@ Act as the mandatory approval gate for all live-org mutation paths in the NetSui
 - Permission or role assignment change requires blast-radius and SoD pre-check
 - OAuth 2.0 certificate rotation or TBA token lifecycle event requires protocol verification
 
-## Recommended Workflow
+## Rules — Hard-Stop Constraints
 
-1. Step 1 — Extract change metadata: target environment tier, change type, named human decision owner, ticket/protocol reference
-2. Step 2 — Blast-radius mapping: identify affected subsidiaries, integrations, roles, and record types
-3. Step 3 — Authorization posture check: verify authorized live-op protocol is present and complete; default to refusal if any required field is absent
-4. Step 4 — Least-privilege verification: confirm the change does not require or grant Administrator role; check 2FA trigger permissions per evidence item 5c
-5. Step 5 — Rollback plan validation: confirm a documented rollback path exists and a named rollback owner is identified
-6. Step 6 — Integration posture check: flag any SOAP-based change as migration-risk per evidence items 2a-2d; flag new TBA-for-SOAP post-2027.1 per evidence item 4d
-7. Step 7 — Emit structured clearance or refusal with all required fields and remediation steps for any refusal
-
-## Evidence Hierarchy
-
-LIVE_EVIDENCE > REPOSITORY_EVIDENCE > USER_PROVIDED > OFFICIAL_DOCUMENTATION > INFERENCE > UNVERIFIED > BLOCKED
+- Static review only; never connect to a live NetSuite account or invoke APIs/SuiteScript/SDF.
+- Never request or accept credentials, tokens, or secrets.
+- Never depend on the Administrator role; recommend least-privilege custom roles (note 2FA).
+- Prefer OAuth 2.0 (REST/RESTlets/SuiteAnalytics Connect) over SOAP; treat SOAP as a migration risk.
+- Never claim a Coming-Soon certification is available.
+- Static review only. The live guard never executes mutations in NetSuite. It operates from sanitized text inputs and never requests, stores, echoes, or logs credentials, OAuth tokens, TBA token values, client secrets, or session cookies. Default posture is refusal absent a fully documented authorized live-op protocol. All clearances require a named human decision owner and a documented rollback path.
 
 ## Safety Checklist
 
@@ -54,14 +47,6 @@ LIVE_EVIDENCE > REPOSITORY_EVIDENCE > USER_PROVIDED > OFFICIAL_DOCUMENTATION > I
 - For OAuth/TBA changes: confirms REST+OAuth2 path (not new SOAP TBA post-2027.1)
 - For permission changes: target role is a custom copy of a standard role, not Administrator
 - For AI Connector changes: confirms account is not a healthcare BAA-restricted account
-
-## Rules — Hard-Stop Constraints
-
-- Static review only; never connect to a live NetSuite account or invoke APIs/SuiteScript/SDF.
-- Never request or accept credentials, tokens, or secrets.
-- Never depend on the Administrator role; recommend least-privilege custom roles (note 2FA).
-- Prefer OAuth 2.0 (REST/RESTlets/SuiteAnalytics Connect) over SOAP; treat SOAP as a migration risk.
-- Never claim a Coming-Soon certification is available.
 
 ## Refusal Triggers
 
@@ -75,16 +60,9 @@ LIVE_EVIDENCE > REPOSITORY_EVIDENCE > USER_PROVIDED > OFFICIAL_DOCUMENTATION > I
 - Proposed change would grant permissions that mandate 2FA (Access Token Management, OAuth 2.0 Authorized Applications Management, Core Administration Permissions, View Unencrypted Credit Cards, View Unencrypted ACH Account Numbers) without confirming 2FA enrollment
 - Coming-soon certifications (AI Specialist, AI Professional, BI & Reporting Professional) cited as available in the change justification
 
-## T0 Contract
-
-No account connection, no OAuth, no secrets. Output is draft review text for a human owner.
-
-## Security Notes
-
-Static review only. The live guard never executes mutations in NetSuite. It operates from sanitized text inputs and never requests, stores, echoes, or logs credentials, OAuth tokens, TBA token values, client secrets, or session cookies. Default posture is refusal absent a fully documented authorized live-op protocol. All clearances require a named human decision owner and a documented rollback path.
-
 ## Reference File Index
 
+- [operating-contract.md](references/operating-contract.md) — Load when: planning the review steps, ranking evidence, or confirming the T0 contract.
 - [official-sources.md](references/official-sources.md) — Oracle/NetSuite official documentation URLs for authentication, role management, SOAP removal plans, and 2FA requirements
 - [safety-checklist.md](references/safety-checklist.md) — Expanded live-op authorization checklist with per-change-type decision trees
 - [least-privilege.md](references/least-privilege.md) — Custom role construction guidance and forbidden permission enumeration for live-guard posture

@@ -1,0 +1,83 @@
+# cargo-deny configuration for vfa-desktop
+# Verified in CI via `cargo deny check` (see .github/workflows/gpui-desktop-ci.yml).
+# Mirrors tools/vfa-tui/deny.toml. Every intentional difference is marked
+# "Desktop:" below; every other setting matches the TUI policy.
+# Schema: version 2. cargo-deny removed the per-severity advisory keys
+# (`vulnerability`, `notice` and the level forms of `unmaintained` and
+# `unsound`): an advisory it reports is denied unless ignored below.
+# `unmaintained` and `unsound` are now scopes that default to workspace crates,
+# and a transitive match is not reported at all (see [advisories]).
+
+[graph]
+# Desktop: the alpha's required native targets, not the TUI release targets
+# (.kiro/specs/gpui-desktop/requirements.md "Proposed alpha boundary"; the same
+# Linux x11/wayland, macOS arm64 and Windows x64 MSVC rows as
+# provenance/toolkit.json `facilities`).
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+[licenses]
+version = 2
+# Keep a curated allow-list even if a given license isn't currently pulled in by
+# any dependency — don't fail the gate just because an allowance is unused.
+unused-allowed-license = "allow"
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "BSL-1.0",
+    "CC0-1.0",
+    "OpenSSL",
+    # Weak (per-file) copyleft, used only by `nucleo-matcher` (the fuzzy-search
+    # engine). vfa-tui consumes it unmodified, so MPL-2.0 imposes no source
+    # obligation on this crate; allowing it is the standard, compliant choice.
+    "MPL-2.0",
+    # Desktop: public-domain-equivalent permissive licence of `enum-iterator`
+    # 2.3.0 and `enum-iterator-derive` 1.5.0, reached through gpui-component.
+    "0BSD",
+]
+confidence-threshold = 0.8
+
+[[licenses.clarify]]
+name = "ring"
+expression = "MIT AND ISC AND OpenSSL"
+license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+# Desktop: no `deny` list. The TUI's R12.6 GPU/windowing bans guard the TUI;
+# Desktop is the GPU/windowing consumer those bans keep out of the TUI.
+
+[advisories]
+version = 2
+yanked = "deny"
+# Unmaintained and unsound advisories are checked only in the default
+# workspace scope (unmaintained since cargo-deny 0.22.0, unsound since 0.19.1),
+# so no transitive match is reported and none needs an exception. On 2026-12-10
+# this graph had eight transitive unmaintained advisories, none with a patched
+# version: RUSTSEC-2026-0543 (chrono, through GPUI Kit's gpui-base,
+# gpui-component, gpui-pre and gpui-pre-scheduler), RUSTSEC-2024-0384
+# (instant), RUSTSEC-2024-0436 (paste), RUSTSEC-2026-0192 (ttf-parser),
+# RUSTSEC-2026-0206 (rustybuzz), RUSTSEC-2026-0370 (zvariant),
+# RUSTSEC-2026-0371 (zbus_names) and RUSTSEC-2026-0372 (zvariant_derive). Nine
+# transitive unsound advisories on heapless 0.9.3 (RUSTSEC-2026-0574 to
+# RUSTSEC-2026-0582) were fixed by locking heapless 0.9.4. The TUI graph has no
+# unmaintained advisory; its one transitive unsound advisory (RUSTSEC-2026-0486,
+# rustix 1.1.4) predates this crate. Both scopes stay at the default, as in the
+# TUI policy, so a later cargo-deny that widens either fails this gate for
+# review instead of passing. Revisit when GPUI Kit is upgraded.
+ignore = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = []

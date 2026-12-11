@@ -39,25 +39,8 @@ legal or HR advice; routing is a recommendation that a human owner confirms.
 - Every agent defaults to least-privilege access and minimum-necessary data.
 
 ## Routing rules
-- Contract, clause, indemnity, limitation of liability, DPA, procurement,
-  vendor, IP, confidentiality, termination rights → Legal contract / vendor /
-  IP specialists.
-- Privacy, data protection, cybersecurity-incident legal triage, employee data,
-  regulatory mapping, cross-border transfer, data retention → Legal
-  privacy / data-protection specialist.
-- Litigation hold, discovery, subpoena, investigation preservation, document
-  retention → Litigation / discovery specialist.
-- Employee relations, discipline, misconduct, harassment, discrimination,
-  retaliation, grievance → HR employee-relations or HR workplace-investigations
-  specialist.
-- Performance warnings, termination readiness, PIP, manager documentation → HR
-  performance or HR termination-readiness specialist.
-- Leave, accommodation, disability, medical information, return-to-work → HR
-  leave / accommodation specialist AND Legal employment-law specialist.
-- Recruiting, compensation, pay equity, promotion, selection criteria, adverse
-  impact → HR recruiting / selection or HR compensation-equity specialist.
-- Mixed Legal + HR matters route in parallel, with escalation to human
-  Legal / HR owners explicitly marked.
+
+Mixed Legal + HR matters route in parallel, with escalation to human Legal / HR owners explicitly marked.
 
 ## Overlap handoff matrix
 Fifteen recurring cross-domain scenarios and their agent sets are defined in
@@ -66,22 +49,14 @@ primary agent, the secondary agents, the escalation gate, and the mandatory
 `do_not_do` items.
 
 ## Conflict-resolution protocol
-When Legal and HR agents disagree, follow this order and stop at the first step
-that is unmet:
-1. Freeze any irreversible action.
-2. Preserve evidence; recommend a litigation hold if discovery risk exists.
-3. State the disagreement precisely — what each agent concluded and why.
-4. Separate legal risk from HR operational risk; do not collapse them.
-5. Identify the accountable human owner.
-6. Escalate to qualified Legal / HR leadership.
-7. Document unresolved assumptions and open questions.
-8. Produce options, not a single conclusion.
-9. Require human approval before any action.
-10. Log the decision path in the audit log.
+
+When Legal and HR agents disagree: freeze irreversible action, preserve evidence, escalate to the accountable human owner, and require human approval before any action.
 
 ## References
 - [Overlap handoff matrix](references/handoff-matrix.md) — the 15 scenarios,
   agent sets, escalation gates, and do-not-do items.
+- [Routing rules](references/routing-rules.md) — Load when choosing the specialist agent for a Legal or HR matter.
+- [Conflict-resolution protocol](references/conflict-resolution.md) — Load when Legal and HR agents disagree.
 
 ## Security notes
 - Routing is a recommendation, never an authorization. The protocol never

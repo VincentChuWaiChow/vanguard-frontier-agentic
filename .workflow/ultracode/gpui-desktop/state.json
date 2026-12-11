@@ -1,0 +1,1403 @@
+{
+  "objective": "Cross-platform GPUI Kit desktop alpha reusing vfa-tui, through requirements, analysis, design, tasks and evaluated implementation",
+  "branch": "feature/gpui-desktop-alpha",
+  "baseline": "6dda992a3dedd845731d795aaaed20d49346f57c",
+  "spec_directory": ".kiro/specs/gpui-desktop",
+  "phase": "review_fixes_and_design_reapproval_2026_12_10",
+  "status": "in_progress_see_tasks_md_checklist",
+  "requirements_approval": "approved",
+  "revision_basis": "User requested revision before design, then explicitly requested Context7 MCP; no functional scope changes specified",
+  "design": "approved",
+  "task_breakdown": "revised_tasks_authorized_individually_see_task_authorizations",
+  "implementation": "prior_scoped_tasks_complete_and_installation_free_engine_cases_ci_prepared",
+  "native_platform_verification": "wslg_x11_wayland_scoped_only_native_linux_windows_macos_not_run",
+  "checks": {
+    "requirements_structure_and_negative_mutants": "PASS",
+    "scope_local_links_and_whitespace": "PASS",
+    "manual_analysis_known_findings_dispositioned": "PASS",
+    "post_repair_npm_validate": "PASS_current_Context7_revision",
+    "context7_revision_structure_and_scope": "PASS",
+    "spell_check": "PASS_pre_push_repository_default_and_owned_hidden_files_temporary_codespell_2.4.3",
+    "markdown_lint": "PASS_pre_push_existing_CI_exclusions_plus_owned_hidden_specs",
+    "formal_smt_analysis": "UNVERIFIED_not_exposed"
+  },
+  "workers": {
+    "research_runs": 2,
+    "review_runs": 1,
+    "repair_passes": 1,
+    "max_concurrent": 3,
+    "max_depth": 1,
+    "design_research_runs": 2,
+    "design_review_runs": 1,
+    "design_repair_passes": 1,
+    "task_review_runs": 1,
+    "task_repair_passes": 1,
+    "task_drafting_runs": 3,
+    "task_revision_review_runs": 1
+  },
+  "next_action": "Finish and push the 2026-12-10 review fixes and the design re-approval on feature/gpui-desktop-alpha (user requests: '/code-review And fix all issues' and 'Reapprove the design and verify as per the specs original business features implementation intended'). Continue unchecked tasks only on an explicit request; native Windows and macOS verification has not been run.",
+  "validation_snapshot": {
+    "command": "npm run validate",
+    "wrapper": "rtk proxy bash",
+    "exit_code": 0,
+    "log": "/tmp/vfa-gpui-context7-validate.log",
+    "sha256": {
+      "evals.md": "4c931a13d6f5979cf309d0da8aaa97f369ecc4dc427637cc86269d7581302d90",
+      "requirements-analysis.md": "adfd3d59f8084c78bbeb6d3c4179fdd6ee156543cf44aedf1f19f8d880fc7b9a",
+      "requirements.md": "490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160",
+      "research.md": "9ec4225da826276d31955eda6f119970945c8356fb87ba28ef3617dd2a7dec08",
+      "verify.py": "9d252c6c12dc83f7d73f384511964800067bec9e77a8febbaeb2faeb8178a511"
+    }
+  },
+  "approval_block_audit": {
+    "condition": "Explicit user approval of revised requirements has not been received",
+    "consecutive_goal_turns": 3,
+    "evidence": [
+      "Context7 revision turn ended with requirements awaiting approval",
+      "Following continuation completed full validation and requested reapproval; none received",
+      "Current continuation confirmed unchanged validated hashes, no live job and no approval"
+    ],
+    "previous_turn_classification": "progress: closed full-validation gap",
+    "current_turn_classification": "no further safe progress without user decision",
+    "resolved_by": "Explicit user approval of revised requirements; proceed to design",
+    "active": false
+  },
+  "approvals": {
+    "requirements": {
+      "decision": "approved",
+      "user_answer": "Approve revised requirements; proceed to design",
+      "sha256": "490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160",
+      "date": "2026-11-10",
+      "scope": "design only; no design approval, task planning or implementation implied"
+    },
+    "design": {
+      "decision": "approved",
+      "user_answer": "Explicitly amend the relevant D6 permission contract and affected tests. Do not silently change the existing cross-umask contract.",
+      "sha256": "3e4c7c1552c702ae290ce05045902dfeb8d2811c43d6a6f8493e2ec3545181a9",
+      "date": "2026-12-11",
+      "scope": "owner-directed amendment of the design.md D6 \"Modes\" bullet for A9 (PR #255 decision-table row 11): an approved plan creates a file with its recorded mode under umask 0 and refuses, before writing content, a file that a directory's default ACL keeps narrower, instead of widening it with fchmod, and (extended the same day after the owner-account review of 4f207681) refuses, before opening it, an existing file whose recorded mode would add a permission bit; the rest of design.md is the 2026-12-10 approved text unchanged; implementation and external side effects not authorized by this record"
+    },
+    "design_prior_2026_12_10": {
+      "decision": "approved",
+      "user_answer": "Reapprove the design and verify as per the specs original business features implementation intended",
+      "sha256": "37c440bb57a96bb3fce70e38b03138eb9ab03334e73bc5a50c6c1a3b98fbe632",
+      "date": "2026-12-10",
+      "scope": "re-approval of design.md with the amendments made after the 2026-11-10 approval: D6 exporter (11927c8d, 728039dc, 23a4196b, 88ba3eb2, 69d97220 and their 2026-12-10 corrections, including the R15.4 refusal of a working directory whose spelling does not name it); and the 2026-12-10 review and conformance corrections to D2 (search matching and order), D3 (client submission never waits for queue space), D8 (Linux XDG data root and the effective-user HOME requirement) and D9 (stderr order); the scope of the 2026-11-10 approval is otherwise unchanged: task breakdown only; implementation and external side effects not authorized by this record"
+    },
+    "design_prior": {
+      "decision": "approved",
+      "user_answer": "Approve design; proceed to task breakdown",
+      "sha256": "33a22ec84e2c376dd1e6aa627b72bf1a209a1773832c7fc3e417e2aa583699d0",
+      "date": "2026-11-10",
+      "scope": "task breakdown only; implementation and external side effects not authorized"
+    }
+  },
+  "native_goal_status_at_design_start": "blocked; resumption controlled by client/user, not update_goal",
+  "design_checks": {
+    "approved_requirements_hash": "PASS",
+    "structural_traceability_and_negative_mutants": "PASS",
+    "independent_review": "PASS_process_five_findings_dispositioned_no_rereview",
+    "repository_validation": "PASS",
+    "native_runtime_proof": "UNVERIFIED",
+    "scope_links_json": "PASS"
+  },
+  "design_approval": "approved",
+  "design_validation_snapshot": {
+    "command": "npm run validate",
+    "wrapper": "rtk proxy bash",
+    "exit_code": 0,
+    "log": "/tmp/vfa-gpui-design-validate.log",
+    "sha256": {
+      "design-review.md": "2e22f46d1f18aacb2f5cd86f3fb3d7b98e7dff0dea053e56a491554260d3eb57",
+      "design.md": "33a22ec84e2c376dd1e6aa627b72bf1a209a1773832c7fc3e417e2aa583699d0",
+      "evals.md": "8808286dacde9164f4b903e6b95b2edeb0c1a79ec4a63fec962c4f8183d673af",
+      "requirements-analysis.md": "adfd3d59f8084c78bbeb6d3c4179fdd6ee156543cf44aedf1f19f8d880fc7b9a",
+      "requirements.md": "490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160",
+      "research.md": "3f640812c260a90fbbbe2a1ea7d81b02b64758dda338aac01590110331bee14b",
+      "verify.py": "aff76b417afc4deb6772d7d72d2a3724c4d94ec6ce679adc56ddf5e9098f17b0"
+    }
+  },
+  "design_approval_block_audit": {
+    "condition": "Explicit user approval of design.md has not been received",
+    "consecutive_goal_turns": 3,
+    "previous_turn_classification": "no progress: unchanged validated design awaiting approval",
+    "current_turn_classification": "no progress: hashes unchanged, no live job or new user approval",
+    "next_safe_action": "User approves design or specifies revisions; do not start task-breakdown without approval",
+    "evidence": [
+      "Design delivery turn requested explicit approval",
+      "First continuation verified pending approval and unchanged hashes",
+      "Second continuation confirms same condition and no safe next phase without approval"
+    ],
+    "resolved_by": "Explicit user approval of design; proceed to task breakdown",
+    "active": false
+  },
+  "task_checks": {
+    "approved_input_hashes": "PASS",
+    "dag_and_all_criteria_anchors": "PASS",
+    "negative_mutants": "PASS",
+    "independent_review": "PASS_process_four_findings_dispositioned_no_rereview",
+    "repository_validation": "PASS",
+    "scope_links_json": "PASS",
+    "runtime_implementation": "UNVERIFIED"
+  },
+  "task_plan_approval": "no_whole_plan_approval_recorded_tasks_authorized_individually",
+  "task_validation_snapshot": {
+    "command": "npm run validate",
+    "wrapper": "rtk proxy bash",
+    "exit_code": 0,
+    "log": "/tmp/vfa-gpui-visual-plan-validate.log",
+    "spec_command": "rtk proxy python3 .kiro/specs/gpui-desktop/verify.py --tasks --self-test",
+    "spec_log": "/tmp/vfa-gpui-visual-plan-spec.log",
+    "sha256": {
+      "design-review.md": "2e22f46d1f18aacb2f5cd86f3fb3d7b98e7dff0dea053e56a491554260d3eb57",
+      "design.md": "33a22ec84e2c376dd1e6aa627b72bf1a209a1773832c7fc3e417e2aa583699d0",
+      "evals.md": "6a7717192734e3eb4a5abb78be774a49a0ddf673edb1543dc7794ce407d7a6ee",
+      "requirements-analysis.md": "adfd3d59f8084c78bbeb6d3c4179fdd6ee156543cf44aedf1f19f8d880fc7b9a",
+      "requirements.md": "490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160",
+      "research.md": "3f640812c260a90fbbbe2a1ea7d81b02b64758dda338aac01590110331bee14b",
+      "tasks-review.md": "ddc10a6a8275f9209e01c4e5d42b2a80bdec0e83a4598c300b5118045e9ff2f3",
+      "tasks.md": "dbd447abb2a1e2c8e8b598311824db5413147ec8a49e4a7957baa2ef98eb3709",
+      "verify.py": "f9b2fa62dc616a2464c3d88971801bf76c959d853fca743c6daf8f8916f4cd7e"
+    }
+  },
+  "task_revision_request": {
+    "user_answer": "Revise task plan before implementation",
+    "reviewed_task_sha256": "028344627d1c4d170c5e4cb68f4eb1123e035f950a4b6e75802dfcdedaf21eba",
+    "specific_changes": "Expose the existing unchecked checklist near the top; add Impeccable native visual audit and scoped refinement tasks; discover skill, checkout, manifest and evidence locations rather than embed machine-specific paths"
+  },
+  "delivery_authorization": {
+    "status": "local_per_task_commits_authorized_no_push",
+    "user_request": "go ahead and git commit frequently per task",
+    "identity": {
+      "name": "Raishin",
+      "email": "15792229+Raishin@users.noreply.github.com"
+    },
+    "scope": [
+      "pending-native task1.4 checkpoint",
+      "verified task4.1",
+      "verified task5.1",
+      "task4.2 after task4.1 passes"
+    ]
+  },
+  "task_revision_checks": {
+    "red_baseline": "PASS_new_checker_rejected_old_plan_missing_portable_visual_workflow",
+    "unchecked_checkbox_visibility": "PASS_52_boxes_first_main_section_no_fences",
+    "dag_criteria_and_visual_dependency": "PASS_44_tasks_121_criteria",
+    "negative_mutants": "PASS_14_task_mutants_plus_10_existing_requirement_design_mutants",
+    "approved_input_bytes": "PASS_byte_identical_to_checkpoint_and_approval_hashes",
+    "relocated_spec_grader": "PASS_unrelated_CWD_Unicode_space_containing_root",
+    "native_runtime_path_portability": "UNVERIFIED_future_implementation",
+    "impeccable_context": "PASS_no_product_or_visual_implementation_found_no_audit_claimed",
+    "bounded_specialist_review": "PASS_mobile_native_scope_limitation_identified_and_addressed",
+    "repository_validation": "PASS_npm_run_validate_exit_0_QA_cluster_eval_green",
+    "spell_markdown": "PASS_owned_revision_scope",
+    "implementation_visual_AT_performance": "UNVERIFIED_not_started",
+    "commit_push": "authorized_pending_identity_correction_and_guarded_delivery"
+  },
+  "task_authorizations": {
+    "1.1": {
+      "user_request": "do the first task 1.1",
+      "scope": "Compatibility tests/fixtures and evaluation/workflow evidence only; no production/dependency change or commit/push",
+      "additional_request": "Per-task evaluation folder for lazy loading",
+      "eval": "evals/task-1.1.md",
+      "status": "complete_user_accepted_known_baseline_failures",
+      "checkbox": "checked_by_explicit_user_request",
+      "checks": {
+        "core_contracts": "PASS_5",
+        "headless_reports": "PASS_14",
+        "fmt": "PASS",
+        "clippy": "PASS",
+        "npm_validate": "PASS",
+        "C1_full_Rust": "MISS_17_baseline_library_failures_identically_reproduced_from_clean_HEAD",
+        "remaining_checks": "complete_except_global_C1_baseline_failure",
+        "remaining_rust_targets": "PASS_binary_unit_10_core_5_integration_102_property_173; existing_ignored_doctest_1",
+        "golden_mutation_kill": "PASS_corrupted_golden_causes_runtime_failure_then_exact_restoration_passes",
+        "baseline_failure_set_comparison": "PASS_same_17_test_names_in_working_tree_and_clean_HEAD_control",
+        "scope_links_json_lazy_eval": "PASS",
+        "spell_markdown": "PASS_owned_scope",
+        "graphify_AST_update": "PASS_generated_local_graph; visualization_not_produced_size_limit",
+        "production_fix": "not_authorized_not_started",
+        "commit_push": "PASS_prior_delivery_0addce73_remotely_verified_with_no_reply_identity",
+        "checked_completion": "PASS_user_explicitly_accepted_scoped_work_with_C1_baseline_exception"
+      },
+      "scope_limits": [
+        "Known SAP provider mismatch is not repaired",
+        "Known Unicode registry byte-expansion defect is not repaired",
+        "Only native Linux execution observed"
+      ],
+      "logs": {
+        "baseline": "/tmp/vfa-task-1-1-baseline.log",
+        "library_contracts": "/tmp/vfa-task-1-1-core.log",
+        "CLI_contracts": "/tmp/vfa-task-1-1-reports.log",
+        "fmt": "/tmp/vfa-task-1-1-fmt.log",
+        "clippy": "/tmp/vfa-task-1-1-clippy.log",
+        "full_regression": "/tmp/vfa-task-1-1-full-test.log",
+        "clean_HEAD_control": "/tmp/vfa-task-1-1-clean-control.log",
+        "golden_mutant": "/tmp/vfa-task-1-1-golden-mutant.log",
+        "golden_restored": "/tmp/vfa-task-1-1-golden-restored.log",
+        "repository_validation": "/tmp/vfa-task-1-1-npm-validate.log",
+        "spec": "/tmp/vfa-task-1-1-spec.log",
+        "spell": "/tmp/vfa-task-1-1-spell.log",
+        "markdown": "/tmp/vfa-task-1-1-markdown.log",
+        "graph": "/tmp/vfa-task-1-1-graphify.log"
+      },
+      "artifact_sha256": {
+        "tools/vfa-tui/tests/core_contracts.rs": "3c156a1729d0238e990361e23a125f3db6c9b6c640d6c2ec0123745e2860860a",
+        "tools/vfa-tui/tests/integration/headless_reports.rs": "c891163a04e60593e3457e30891a5103f462b9c818b0eb10982695c6e156551d",
+        ".kiro/specs/gpui-desktop/evals/task-1.1.md": "ac78c79846d4ba0cbe9c549b45358878fc8addcc6bfdc149ffd81eecfc6de6fd",
+        "tools/vfa-tui/tests/fixtures/compatibility/core/catalog/agents.json": "ef1c5aebaf24d78c8524e85e17e6410fd83d62586cf337e47b4416e3b6aa826f",
+        "tools/vfa-tui/tests/fixtures/compatibility/core/catalog/asset-integrity.json": "867431e5833f70598597635245480ded3fee6731503940138a1b8ee0cc39afbf",
+        "tools/vfa-tui/tests/fixtures/compatibility/core/catalog/install-roles.json": "8da42a53f16e3757bd16a280bd95a93b54cb2f86c6f7a79ceabba5ab0196cd15",
+        "tools/vfa-tui/tests/fixtures/compatibility/core/catalog/mcp-references.json": "fbdd3ed19cc097fc16fc4b7a8962a4c10fd0b68882036d63efce410ba7e73f45",
+        "tools/vfa-tui/tests/fixtures/compatibility/core/catalog/rules.json": "42577fd93d1b6ee8434aff7464a6965a5fea931aaf06a319a2a973741ad373e9",
+        "tools/vfa-tui/tests/fixtures/compatibility/core/catalog/skills.json": "c4c3c258cc3ebba96420e3629906ae1a9abfe61a2f5e9a068808e494b8cfa12f",
+        "tools/vfa-tui/tests/fixtures/compatibility/core/expected.json": "bf428e9c23303bd4d2ae91f28a3fd6750fe8711e95650eda8577703df7128240",
+        "tools/vfa-tui/tests/fixtures/compatibility/reports/golden.json": "56afb6c1eb8555115ffb64aa33fb48ff1cd0516609ebc53f54b83547cf86a3d5"
+      },
+      "completion_acceptance": {
+        "user_request": "mark it as done and git commit and git push",
+        "meaning": "Scoped fixture work accepted; seventeen reproduced existing C1 failures remain MISS, not a green gate; no production repair or other task approval"
+      }
+    },
+    "1.2": {
+      "user_request": "go for next phase",
+      "interpreted_scope": "Next unchecked task 1.2, as explicitly stated before work; no task 1.3 or GPUI implementation",
+      "eval": "evals/task-1.2.md",
+      "status": "complete_scoped_capabilities_verified_no_new_failures",
+      "scope": [
+        "Cargo optional/default terminal feature and binary requirement",
+        "Presentation-only module/CLI entry-point cfg gates",
+        "Narrow integration/property adapter test gates",
+        "Dependency-subtree checker and negative fixtures",
+        "Per-task evaluation/workflow evidence"
+      ],
+      "forbidden": [
+        "Task1.3 ReportRequest/ReportService extraction",
+        "Production provider/Unicode behavior fixes",
+        "Task1.1 golden expectation changes",
+        "Catalog/root workspace changes",
+        "System/global installs",
+        "Commit/push/remote CI"
+      ],
+      "checks": {
+        "no_default_library_check": "PASS",
+        "engine_dependency_boundary": "PASS_live_and_31_deterministic_self_tests",
+        "auto_discovered_bin_negative": "PASS_actual_Cargo_metadata_probe_rejected",
+        "default_test_inventory": "PASS_exact_1032_test_identities_unchanged",
+        "no_default_domain_inventory": "PASS_812_tests_only_presentation_adapters_removed",
+        "default_full_regression": "MISS_exact_same_17_baseline_failures",
+        "no_default_full_regression": "MISS_exact_remaining_11_domain_baseline_failures_no_new_failures",
+        "fmt_default_and_no_default_clippy": "PASS",
+        "package_verification": "PASS_exact_candidate_snapshot_no_dirty_bypass",
+        "packaged_no_default_check": "PASS",
+        "bin_without_terminal": "PASS_expected_Cargo_rejection",
+        "repository_validation": "PASS",
+        "extra_strict_documentation": "MISS_pre_existing_broken_links_confirmed_unmodified_HEAD_control",
+        "review": "PASS_process_autobin_oracle_gap_fixed_in_one_parent_repair",
+        "scope_links_json_spelling_markdown": "PASS",
+        "native_Desktop_graph": "UNVERIFIED_not_implemented",
+        "commit_push": "PASS_historical_delivery_58cca6f28c6aaa40168ea3c4c01b09565c63aa45"
+      },
+      "baseline": "Seventeen existing SAP-provider library failures were reproduced and accepted separately during task1.1; never relabel full regression green",
+      "checkbox": "checked_scoped_work_complete_not_full_suite_green",
+      "logs": {
+        "boundary": "/tmp/vfa-task-1-2-boundary.log",
+        "autobin-mutant": "/tmp/vfa-task-1-2-autobin-mutant.log",
+        "no-default-check": "/tmp/vfa-task-1-2-no-default-check.log",
+        "default-full": "/tmp/vfa-task-1-2-default-full.log",
+        "no-default-full": "/tmp/vfa-task-1-2-no-default-full.log",
+        "default-clippy": "/tmp/vfa-task-1-2-default-clippy.log",
+        "no-default-clippy": "/tmp/vfa-task-1-2-no-default-clippy.log",
+        "fmt": "/tmp/vfa-task-1-2-fmt.log",
+        "package": "/tmp/vfa-task-1-2-package.log",
+        "packaged-core": "/tmp/vfa-task-1-2-packaged-core.log",
+        "bin-rejection": "/tmp/vfa-task-1-2-bin-rejection.log",
+        "no-default-doc": "/tmp/vfa-task-1-2-no-default-doc.log",
+        "clean-doc-control": "/tmp/vfa-task-1-2-clean-doc-control.log",
+        "npm-validate": "/tmp/vfa-task-1-2-npm-validate.log",
+        "spell": "/tmp/vfa-task-1-2-spell.log",
+        "markdown": "/tmp/vfa-task-1-2-markdown.log",
+        "graphify": "/tmp/vfa-task-1-2-graphify.log"
+      },
+      "artifact_sha256": {
+        ".kiro/specs/gpui-desktop/evals.md": "347ec3b1b26e19c9c1cc0f218bf2da1f41516c3c89d60e646eadb9410f64fff3",
+        ".kiro/specs/gpui-desktop/evals/task-1.2.md": "442047cf45fcad6194befa7736389cc041a8c0f0a8506adfcf030529448b860f",
+        ".kiro/specs/gpui-desktop/tasks.md": "211c9dcbdafbf27567c0c6717d29255709ca9f96307ac21e067654dc86bb4f01",
+        ".workflow/ultracode/gpui-desktop/final-report.md": "121a397f33e426bd52611f49b4412e6ba9d7d83cf8d43a7289c985c85b0410ce",
+        ".workflow/ultracode/gpui-desktop/plan.md": "a8723878d28d36dfee4163c6366326561e1f3336815e36d54ff3b032fc723289",
+        "tools/vfa-tui/Cargo.toml": "3eacc450f9cc0529183caf34436df5103b44308efb090c31af2ef0b2d6f5f876",
+        "tools/vfa-tui/src/headless/reporter.rs": "71ded89894c1dfac44face227c042c86a80f2cd3236af7228d9f0f02a667bf8d",
+        "tools/vfa-tui/src/lib.rs": "ace050748e681644c93b19c4d851c71e2b5c6ced701852344faf7970b64ba765",
+        "tools/vfa-tui/tests/check_feature_boundary.py": "6e2a2447443bb45ede30baed8dcd23bbc74ea3cec6707321617ca92c861a4f3c",
+        "tools/vfa-tui/tests/integration/mod.rs": "d0ce18cd54da819c073b84e14249134612b24da06d96fe71250f30db95febabc",
+        "tools/vfa-tui/tests/property/mod.rs": "da25e3a56c7ef1de08ba9d2b9cb50893aaca98fd4b729bfa416f67abafa676b2"
+      },
+      "completion_basis": "Authorized task1.2 boundary/compatibility criteria pass; exact default failing identities equal the recorded accepted baseline and no-default failures equal its retained domain subset. No blanket failure waiver or later-task authorization."
+    },
+    "1.3": {
+      "user_request": "let go for next task",
+      "interpreted_scope": "Next unchecked task 1.3 only, stated before work; no task1.4 or other implementation",
+      "eval": "evals/task-1.3.md",
+      "status": "complete_scoped_capabilities_verified_no_new_failures",
+      "scope": [
+        "Owned ReportRequest/ReportService and producer/result evidence models",
+        "Legacy CLI adapter printing/cache boundary",
+        "New fixed-oracle/effect integration contracts",
+        "Per-task evaluation and workflow records"
+      ],
+      "forbidden": [
+        "Task1.4 or Desktop implementation",
+        "Production provider/registry Unicode fixes",
+        "Manifest/dependency/lockfile or catalog changes",
+        "Task1.1 golden expectation changes",
+        "System/global installs",
+        "Commit/push/history rewrite/remote CI"
+      ],
+      "team": {
+        "implementation": "existing rust_beast_mode; configured gpt-6.1-sol/medium",
+        "review": "existing rust_reviewer; configured gpt-6.1-sol/high",
+        "integration": "parent; serialized Cargo; disjoint test/evidence writes",
+        "runtime_identity": "UNVERIFIED_unobservable",
+        "recursive_fanout": false,
+        "repair_passes": 1
+      },
+      "checks": {
+        "owned_api_and_explicit_producer": "PASS_default_11_no_default_10_contracts",
+        "legacy_cli_and_persistence": "PASS_existing_14_headless_report_2_persistence_5_core_contracts",
+        "negative_oracles": "PASS_9_mutations",
+        "direct_stdio_and_global_subscriber": "PASS_reexecuted_process_success_and_invalid_All_inputs_caller_tracing_remains_caller_owned",
+        "read_only_index": "PASS_absent_parent_and_existing_index_with_live_WAL_SHM_bytes",
+        "quality": "PASS_scoped_input_and_registry_resolution_not_complete_scanner_read_evidence",
+        "default_inventory": "PASS_1032_original_identities_unchanged_plus_11_service_cases",
+        "no_default_inventory": "PASS_812_original_identities_unchanged_plus_10_service_cases",
+        "default_full_regression": "MISS_exact_same_17_baseline_failures",
+        "no_default_full_regression": "MISS_exact_same_11_baseline_failures",
+        "engine_boundary": "PASS_actual_closure_and_31_deterministic_self_tests",
+        "fmt_and_both_all_target_clippy": "PASS",
+        "package_and_packaged_no_default": "PASS_candidate_source_snapshot_without_dirty_or_no_verify_bypass",
+        "repository_validation": "PASS",
+        "spec_scope_json_links_spelling_markdown": "PASS",
+        "graphify": "PASS_AST_update_only_HTML_size_limit_not_visual_proof",
+        "review": "PASS_bounded_source_review_no_blocking_defect_caller_tracing_caveat_documented",
+        "desktop_consumer_native_full_quality": "UNVERIFIED_not_implemented",
+        "git_delivery": "explicitly_authorized_actual_result_reported_after_delivery"
+      },
+      "checkbox": "checked_scoped_work_complete_not_full_suite_green",
+      "logs": {
+        "default-full": "/tmp/vfa-task-1-3-default-full.log",
+        "no-default-full": "/tmp/vfa-task-1-3-no-default-full.log",
+        "default-contracts": "/tmp/vfa-task-1-3-default-contracts.log",
+        "no-default-contracts": "/tmp/vfa-task-1-3-no-default-contracts.log",
+        "default-clippy": "/tmp/vfa-task-1-3-default-clippy.log",
+        "no-default-clippy": "/tmp/vfa-task-1-3-no-default-clippy.log",
+        "fmt": "/tmp/vfa-task-1-3-fmt.log",
+        "boundary": "/tmp/vfa-task-1-3-boundary.log",
+        "regression-comparison": "/tmp/vfa-task-1-3-regression-comparison.json",
+        "package": "/tmp/vfa-task-1-3-package.log",
+        "package-evidence": "/tmp/vfa-task-1-3-package-evidence.json",
+        "npm-validate": "/tmp/vfa-task-1-3-npm-validate.log",
+        "spec": "/tmp/vfa-task-1-3-spec.log",
+        "spell": "/tmp/vfa-task-1-3-spell.log",
+        "markdown": "/tmp/vfa-task-1-3-markdown.log",
+        "graphify": "/tmp/vfa-task-1-3-graphify.log",
+        "scope": "/tmp/vfa-task-1-3-scope.json"
+      },
+      "completion_basis": "All scoped task1.3 capabilities pass. Exact original test and failure identities match task1.2 in each feature mode. Full C1/C2 remain non-green; no new failure waiver or later-task/delivery authorization.",
+      "artifact_sha256": {
+        ".kiro/specs/gpui-desktop/evals.md": "6da18b229267fa91d87d493f9af2979eacdaede33e2857eef27ea0a28fc9a626",
+        ".kiro/specs/gpui-desktop/evals/task-1.3.md": "4d847b1153c6abc2690cb7a179df374f181574f60d3eaa31cb6173bcb05e829c",
+        ".kiro/specs/gpui-desktop/tasks.md": "497c024204a5943e2cdfdd3db43c4284a4377c9f1eddad640b7abc251c36ccc0",
+        ".workflow/ultracode/gpui-desktop/final-report.md": "cbcd3e76bcf6a1f6d1235c0b582c55fc8a4d7bb29329ff9f0d6542f26a9813f7",
+        ".workflow/ultracode/gpui-desktop/plan.md": "216300628bb22c97d3c5496f1f9eaaf010326d2203207928dba975c3a0a19cf7",
+        "tools/vfa-tui/src/headless/mod.rs": "9c73cea0f6092f715ad55428c1adab2fb45e80884a7b53bf321f9d03c5e68160",
+        "tools/vfa-tui/src/headless/reporter.rs": "3060fa2eb00937b03c5791641729f10f9b3efb37a29d10fd95b9ce2c7675329c",
+        "tools/vfa-tui/src/models/report.rs": "f05a72424a95e41972cccbed6066c1b7c1ece88e1e77f3179be3810a4dcce1f6",
+        "tools/vfa-tui/tests/report_service_contracts.rs": "eb3bcb1ea6dc61817bfe841ea913e292b40e8636a1ffa38a409412ee91d08097"
+      },
+      "delivery_exception": "Subsequent explicit git commit and git push request authorizes normal task1.3 delivery only; original implementation exclusions otherwise remain."
+    },
+    "1.4": {
+      "user_request": "go on for task 1.4 with ultracode and codex-agent-teams",
+      "eval": "evals/task-1.4.md",
+      "status": "blocked_native_compile_ui_and_runtime_incomplete",
+      "checkbox": "unchecked",
+      "scope": [
+        "Standalone private Desktop crate/lock/toolchain",
+        "Pinned Kit/bootstrap/UI/native targets",
+        "Actual source provenance and feature graders",
+        "Existing spec/workflow progress records"
+      ],
+      "forbidden": [
+        "Task1.5 or later workflows",
+        "Root Cargo workspace",
+        "TUI manifest/lock/source changes",
+        "Frozen requirements/design changes",
+        "Commit/push/publication/remote CI dispatch"
+      ],
+      "team": {
+        "parent": "all implementation/integration and serialized Cargo checks",
+        "specialist": "rust_reviewer; checked user profile Sol/high; bounded research and independent source review",
+        "serving_identity": "UNVERIFIED",
+        "recursive_fanout": false,
+        "repair_passes": 1
+      },
+      "host_packages": {
+        "authorization": "User explicitly approved required build tools and Fontconfig/Wayland/XKB/X11 libraries, no WebKit/speech",
+        "attempt": "sudo -n apt-get update followed by approved install list",
+        "result": "MISS_sudo_policy_refused_before_apt_execution_no_packages_changed",
+        "next": "Host-side install requested; no privilege workaround"
+      },
+      "checks": {
+        "registry_archive_vcs_immutable_facade_agreement": "PASS",
+        "provenance_and_feature_target_mutants": "PASS_18_deterministic_cases",
+        "actual_compiler_archive_normal_graph": "PASS",
+        "engine_boundary": "PASS_engine_and_Desktop_graphs_31_self_tests",
+        "engine_core_and_report_regressions": "PASS_5_core_both_modes_11_default_10_no_default_report_contracts",
+        "desktop_compile": "MISS_missing_pkg_config_build_dependency",
+        "desktop_ui_callbacks": "UNVERIFIED_not_compiled",
+        "desktop_strict_all_target_clippy": "UNVERIFIED_not_compiled",
+        "native_bootstrap": "UNVERIFIED_no_launch",
+        "other_native_hosts_pixels_AT_IME_clipboard": "UNVERIFIED",
+        "task_completion": "UNVERIFIED_incomplete",
+        "relocation": "PASS_actual_provenance_and_consumer_boundary_from_unrelated_CWD_Unicode_space_root",
+        "fmt": "PASS_all_new_Rust_targets_parse_and_format_not_type_check",
+        "spec_spelling_markdown": "PASS",
+        "repository_validation": "PASS_QA_cluster_green",
+        "graphify": "PASS_AST_updated_HTML_size_limit_not_native_evidence",
+        "scope_approvals_git": "PASS_frozen_existing_engine_and_approvals_no_Git_mutation"
+      },
+      "review": {
+        "findings": [
+          "First frame callback precedes draw/present; native source now waits through intervening turn with nonempty scene/Linux renderer",
+          "Provenance accepted false facade claim/wrong GPUI source commit/redirected native target; checks and mutants added"
+        ],
+        "result": "Parent repaired source/grader findings; actual Rust/native verification still owed"
+      },
+      "logs": {
+        "lock": "/tmp/vfa-task-1-4-lock.log",
+        "check": "/tmp/vfa-task-1-4-check.log",
+        "provenance": "/tmp/vfa-task-1-4-provenance.log",
+        "engine-boundary": "/tmp/vfa-task-1-4-engine-boundary.log",
+        "engine-contracts": "/tmp/vfa-task-1-4-engine-contracts.log",
+        "host-prerequisites": "/tmp/vfa-task-1-4-host-prerequisites.log",
+        "npm-validate": "/tmp/vfa-task-1-4-npm-validate.log",
+        "graphify": "/tmp/vfa-task-1-4-graphify.log",
+        "relocation": "/tmp/vfa-task-1-4-relocation.log",
+        "spec": "/tmp/vfa-task-1-4-spec.log",
+        "spell": "/tmp/vfa-task-1-4-spell.log",
+        "markdown": "/tmp/vfa-task-1-4-markdown.log",
+        "scope": "/tmp/vfa-task-1-4-scope.json",
+        "prerequisite-recheck-2": "/tmp/vfa-task-1-4-recheck-2.log"
+      },
+      "goal_block_audit": {
+        "blocking_condition": "Required host build prerequisites absent; approved installation refused by sudo policy",
+        "consecutive_goal_turns": 3,
+        "previous_goal_turn": "no_progress_same_external_prerequisites_absent",
+        "current_goal_turn": "no_progress_same_verified_blocker_threshold_met",
+        "authoritative_recheck": "pkg-config/clang/cmake absent; candidate hashes and HEAD unchanged; approved sudo install refused; last locked compile exit101",
+        "live_processes": "none; native build ended exit101 and specialist completed",
+        "next_safe_action": "Host installs the already-approved prerequisites; no sudo retry or privilege workaround",
+        "threshold_met": true
+      },
+      "artifact_sha256": {
+        ".kiro/specs/gpui-desktop/evals.md": "40091abeac1fed5c9c82f67ca0fe48ced5c9d63e07c0ec6f2bdbe6686d1e1e73",
+        ".kiro/specs/gpui-desktop/evals/task-1.4.md": "4f0cc18040ce7b5b19608ccf3c81ed90136857c62e86cf7c7ee99aaba7550af8",
+        ".kiro/specs/gpui-desktop/tasks.md": "8392ee091aaa5d30d10d90536864408aae1916e6ebcd636d79fb06d999e7ec1f",
+        ".workflow/ultracode/gpui-desktop/final-report.md": "c796016926df9b22d2974050d88562dc9d51f14b677221f1098822c3afb0144a",
+        ".workflow/ultracode/gpui-desktop/plan.md": "13a3538a682334f3d390bf265d8102910d35ba212e06c1f76ddc45ee6e5ed0ef",
+        "tools/vfa-desktop/Cargo.lock": "ad0d4636a673227c70b22165b354e2ff6d6f7fd77c47a68e6b3c8029317b2b75",
+        "tools/vfa-desktop/Cargo.toml": "911db4f0cb3d9392ffae8701bc9808ff2115f15ff6e77cdc65f87e37ad823135",
+        "tools/vfa-desktop/README.md": "42b1d177088b9c44d55659b613b9cb943628e9a5464e6621a1fac29882802788",
+        "tools/vfa-desktop/provenance/toolkit.json": "005bba072e67cdd15d699aed140c304580aae0553b9c8e5a6bd8ea900496d566",
+        "tools/vfa-desktop/rust-toolchain.toml": "d13306be0ecda81ce779baa290ffb417380d525928477f16200884b5169cca33",
+        "tools/vfa-desktop/src/lib.rs": "4212aeb66be0fcaa4d73470e7b74dce5a9e65a7ff253677331b282a9ea4369a5",
+        "tools/vfa-desktop/src/main.rs": "cd50179bed27a0715f752509358055fc7f780839778f2106c0428b0a9c14af9b",
+        "tools/vfa-desktop/tests/check_bootstrap.py": "9c9443ce2b9f2e572d803fd07a958936469974222d81872c643f1e50beb5f543",
+        "tools/vfa-desktop/tests/native_smoke.rs": "95a368150aa899c5c53a5c57a1ab3bce70ed7154e21f9d615a920cf2dad800f1",
+        "tools/vfa-desktop/tests/ui.rs": "0b5d6b63ba116fd39e3d97860a05926c8768799ac7c2c3962562e372de1cf33d"
+      }
+    },
+    "4.1": {
+      "status": "complete_scoped_Linux_checks",
+      "eval": "evals/task-4.1.md",
+      "checks": {
+        "profile": "PASS_8_each_feature_mode",
+        "core_report": "PASS_5_core_11_default_10_no_default_reports",
+        "fmt_clippy_boundaries_package": "PASS",
+        "repository_validation": "PASS_controlled_task_only_snapshot_exit_0",
+        "baseline": "MISS_unchanged_17_default_11_no_default_library_failures",
+        "other_native_and_MSRV": "UNVERIFIED"
+      },
+      "review": "Configured rust_reviewer Sol/high read-only; parent repaired Windows second-handle test assumption and bounded child waits",
+      "worker": "builtin worker inherited serving model and effort unobservable",
+      "logs": [
+        "/tmp/vfa-task-4-1-validation-snapshot.json",
+        "/tmp/vfa-task-4-1-baseline-comparison.json",
+        "/tmp/vfa-task-4-1-package-evidence.json"
+      ]
+    },
+    "5.1": {
+      "status": "complete_scoped_checks",
+      "eval": "evals/task-5.1.md",
+      "checks": {
+        "plan_contracts": "PASS_14",
+        "C7": "PASS_17_aggregate_codex_marketplace_E2E_skipped_UNVERIFIED",
+        "legacy_independent_oracle": "PASS_original_exporter_executed_eight_scenarios_and_seven_forced_overwrites",
+        "syntax": "PASS",
+        "integrity": "PASS_41_covered_files_only",
+        "repository_validation": "PASS_exit_0",
+        "apply_or_native_install": "UNVERIFIED"
+      },
+      "review": "Configured TypeScript reviewer Sol/high; parent RED reproduced hard-link and plan-help findings, then fixed and reran",
+      "worker": "builtin worker inherited serving model and effort unobservable",
+      "logs": [
+        "/tmp/vfa-task-5-1-c7.log",
+        "/tmp/vfa-task-5-1-legacy-evidence.json",
+        "/tmp/vfa-task-5-1-npm-validate.log"
+      ]
+    },
+    "4.2": {
+      "status": "complete_scoped_Linux_checks",
+      "eval": "evals/task-4.2.md",
+      "checks": {
+        "journal": "PASS_13_each_feature_mode",
+        "profile_core_reports": "PASS_both_modes_8_profile_5_core_11_default_10_no_default_reports",
+        "actual_SQL_COMMIT_migration_failures": "PASS_real_transactions_rollback",
+        "projection_consistency": "PASS_parent_RED_then_eight_SQL_mutation_classes",
+        "legacy_and_foreign_preservation": "PASS_actual_populated_v4_WAL_sidecar_hashes",
+        "fmt_strict_clippy_boundaries_package": "PASS",
+        "repository_validation": "PASS_exit_0",
+        "full_regression": "MISS_exact_existing_17_default_11_no_default_failure_names",
+        "native_action_recovery_redaction_lifecycle_MSRV": "UNVERIFIED"
+      },
+      "review": "Reused configured rust_reviewer Sol/high read-only; parent repaired projection retry/read consistency and Windows lock-file snapshot oracle",
+      "worker": "Reused builtin implementation worker, inherited serving model and effort unobservable",
+      "environment_control": "Original task4.1 binary reproduced extra workspace failures under in-checkout temp root; final full suites restored baseline outside-checkout root with no assertion or production waiver",
+      "logs": [
+        "/tmp/vfa-task-4-2-grade-evidence.json",
+        "/tmp/vfa-task-4-2-review-red.log",
+        "/tmp/vfa-task-4-2-temp-context-control.log",
+        "/tmp/vfa-task-4-2-npm-validate.log"
+      ]
+    }
+  },
+  "delivery_history": {
+    "1.2": {
+      "user_request": "git commit and git push",
+      "branch": "feature/gpui-desktop-alpha",
+      "remote": "origin",
+      "scope": [
+        "Task1.2 Cargo feature/module/test wiring and dependency-boundary checker",
+        "Per-task eval/index and task/workflow evidence"
+      ],
+      "excluded": [
+        "graphify-out/",
+        "Task1.3 or other implementation",
+        "Provider/Unicode repairs",
+        "Dependency version updates",
+        "develop mutation"
+      ],
+      "commit_identity": {
+        "name": "Raishin",
+        "email": "15792229+Raishin@users.noreply.github.com"
+      },
+      "meaning": "Normal feature-branch commit/push of completed task1.2; existing 17 default/11 no-default baseline failures remain documented and non-green",
+      "verification": "Historical task1.2 delivery: 58cca6f28c6aaa40168ea3c4c01b09565c63aa45; prior-turn remote readback verified. This turn verifies unchanged local HEAD and origin tracking only, not fresh remote state. No new task1.3 delivery authorized.",
+      "status": "historical_complete_task_1_2_only"
+    },
+    "1.3": {
+      "user_request": "git commit and git push",
+      "branch": "feature/gpui-desktop-alpha",
+      "remote": "origin",
+      "scope": [
+        "Completed task1.3 shared report service, owned models and new contract tests",
+        "Per-task eval/index, task checkbox and workflow records"
+      ],
+      "excluded": [
+        "graphify-out/",
+        "Unrelated files",
+        "Task1.4 or later implementation",
+        "develop mutation",
+        "History rewriting",
+        "Publication or remote CI dispatch"
+      ],
+      "commit_identity": {
+        "name": "Raishin",
+        "email": "15792229+Raishin@users.noreply.github.com"
+      },
+      "meaning": "Normal feature-branch delivery of task1.3; known 17/11 baseline failures remain non-green",
+      "verification": "bedd0bb5d024f626255164d543a6977bab622302; preceding delivery turn verified both no-reply identities, remote SHA, clean worktree and unchanged develop.",
+      "status": "historical_complete"
+    },
+    "4.1": {
+      "status": "local_commit_verified_not_pushed",
+      "sha": "5bbe9bf921f9799e9e6a62fa2403a1a45845de91",
+      "identity": "Raishin <15792229+Raishin@users.noreply.github.com> author and committer",
+      "scope": "14 task4.1 files only; no journal/export files"
+    },
+    "5.1": {
+      "status": "local_commit_verified_not_pushed",
+      "sha": "1c9331192d7294b62fae6435d5b57774e408bfbf",
+      "identity": "Raishin <15792229+Raishin@users.noreply.github.com> author and committer",
+      "scope": "48 task5.1 files only; journal excluded"
+    }
+  },
+  "ready_wave": {
+    "user_request": "go ahead and git commit frequently per task",
+    "tasks": [
+      "4.1",
+      "5.1",
+      "4.2 after 4.1 passes"
+    ],
+    "push": false,
+    "task_1_4": "pending_user_requested_no_package_retry",
+    "checkpoint": "4b8111110a3bffd12e283577e753a6039b2ba93a",
+    "checkpoint_meaning": "WIP saved; not task1.4 completion",
+    "status": "scoped_tasks_complete_local_commits_only"
+  },
+  "installation_free_slices": {
+    "authorization": "go ahead for these which deos not need installation",
+    "tasks": [
+      "1.5 engine preparation",
+      "1.6 shared cases preparation",
+      "8.2 static CI preparation"
+    ],
+    "full_task_checkboxes": "remain unchecked",
+    "push": false,
+    "install": false,
+    "status": "scoped_preparation_verified_not_full_task_completion",
+    "results": {
+      "1.6": {
+        "status": "preparation_verified_full_task_pending",
+        "tests": "5 default and 5 no-default; both crate formats; both engine subtrees",
+        "desktop_execution": "unverified",
+        "commit": "3425d4f9cf18977bc4a83ee7c7980d2e2eee5341"
+      },
+      "8.2": {
+        "status": "static_preparation_verified_full_task_pending",
+        "tests": "27 Node checks; 18 bootstrap documents mutants; 31 boundary self-tests",
+        "native_execution": "unverified",
+        "repository_gate": "npm run validate exit 0; final integrity readback exit 0",
+        "commit": "5f57ac4d237c34910cc6693801337a27e133ac16"
+      },
+      "1.5": {
+        "status": "engine_preparation_verified_full_task_pending",
+        "unit_tests_per_mode": 8,
+        "integration_tests_per_mode": 2,
+        "full_suite": "exact existing 17/11 failures; non-green",
+        "package_sha256": "300ea70e0b6e9349248e8c4b13d73c679381fc59e7417a5b539911802b8c8c34",
+        "native_execution": "unverified",
+        "poison_cleanup": "initially unverified; fail-closed cleanup PASS in offline follow-up"
+      }
+    }
+  },
+  "offline_scenario_followup": {
+    "user_request": "run next scenarios",
+    "scope": "tests only; no installs or full task completion",
+    "eval": ".kiro/specs/gpui-desktop/evals/task-1.5-scenarios.md",
+    "status": "test_scenarios_verified_full_native_tasks_pending",
+    "push": false,
+    "results": {
+      "runtime_per_feature_mode": 10,
+      "new_runtime_cases": 2,
+      "export_plan": 14,
+      "static_ci": 27,
+      "cursor_kiro_notice_groups": 4,
+      "relocated_core_per_feature_mode": 5,
+      "full_regression": "MISS exact existing 17/11 failures; sole failed Cargo target --lib",
+      "native_install": "UNVERIFIED",
+      "production": "byte-identical; only two unit tests appended"
+    },
+    "review": "configured Rust reviewer source review: no blockers"
+  },
+  "next_implementation_wave": {
+    "user_request": "run next tasks that we can do; Ultracode and Codex Agent Teams",
+    "full_ready": [
+      "1.4"
+    ],
+    "host_missing": [
+      "pkg-config",
+      "clang",
+      "cmake"
+    ],
+    "partial_slices": [
+      "2.1 process/helper",
+      "5.2 Node apply/protocol"
+    ],
+    "full_dependencies": "unchanged; full checkboxes pending",
+    "status": "scoped_process_and_node_preparations_verified_full_tasks_pending",
+    "push": false,
+    "install": false,
+    "limits": {
+      "implementation_waves": 1,
+      "review_waves": 1,
+      "integrated_repair_passes": 1,
+      "parallel_writers": 2
+    },
+    "results": {
+      "2.1": {
+        "status": "scoped_preparation_verified_full_task_pending",
+        "process_tests_per_mode": 6,
+        "legacy_process_tests_per_mode": 3,
+        "runtime_tests_per_mode": 10,
+        "full_rust": "exact existing17/11 failures; sole --lib target",
+        "package_sha256": "e7d904a45d8cd0e8906b90f76ee9d2cd157d56488ad166b2881eff1bb8185fd4",
+        "native": "unverified",
+        "commit": "6522379330ed4ac56ec802e2380d37d0f6356dbc"
+      },
+      "5.2": {
+        "status": "node_producer_preparation_verified_full_task_pending",
+        "apply_tests": 15,
+        "combined_node_tests": 30,
+        "root_export_gate_tests": 29,
+        "repository_gate": "npm run validate exit0",
+        "integrated_production_repair_lines": 2,
+        "native_and_consumer": "unverified"
+      }
+    }
+  },
+  "rust_consumer_preparation": {
+    "date": "2026-11-19",
+    "request": "Focus on executable GPUI tasks using Ultracode, Codex Agent Teams, TDD and Context7",
+    "source_tasks": ".kiro/specs/gpui-desktop/tasks.md",
+    "supplied_path_note": "tasks.mda does not exist; used existing tasks.md",
+    "scope": "Task5.2 isolated Rust byte-framing/expected-plan consumer only; full task unchecked",
+    "eval": "evals/task-5.2-consumer.md",
+    "contract": ".workflow/ultracode/gpui-desktop/eval-contract.md",
+    "implementation_owner": "parent",
+    "team": {
+      "role": "rust_reviewer",
+      "configured_model": "gpt-6.1-sol",
+      "configured_effort": "high",
+      "configured_sandbox": "read-only",
+      "effective_inherited_sandbox": "workspace-write",
+      "serving_identity": "UNVERIFIED",
+      "discovery_runs": 1,
+      "review_runs": 1,
+      "parent_repair_passes": 1,
+      "total_tokens": null
+    },
+    "checks": {
+      "tdd_missing_module_red": "PASS_exit101_E0432_before_production_edits",
+      "initial_offline_attempt": "setup_failure_not_TDD_RED",
+      "review_filename_red": "PASS_real_Node_apply_then_InvalidPlan_exit101",
+      "parser_default": "PASS_15",
+      "parser_no_default": "PASS_15",
+      "focused_contracts_default": "PASS_60",
+      "focused_contracts_no_default": "PASS_59",
+      "full_library_default": "MISS_baseline_only_735_pass_17_fail_exact_preproduction_identities",
+      "full_library_no_default": "MISS_baseline_only_558_pass_11_fail_exact_preproduction_identities",
+      "clippy_both_modes": "PASS_exit0",
+      "fmt": "PASS_exit0",
+      "node_regressions": "PASS_30_exit0",
+      "spec_structure": "PASS_exit0",
+      "repository_validation": "PASS_npm_run_validate_exit0",
+      "coverage": "UNVERIFIED_no_installed_tooling_no_80_percent_claim",
+      "native_and_integrated_acceptance": "UNVERIFIED",
+      "asset_integrity": "PASS_read_only_verifier_exit0_no_regeneration_needed",
+      "graphify": "PASS_AST_update_exit0_HTML_size_limit_not_runtime_evidence",
+      "local_links_state_scope_whitespace": "PASS_exact10_files_exit0",
+      "frozen_inputs_locks_and_producer": "PASS_unchanged"
+    },
+    "context7": {
+      "library_id": "/serde-rs/json",
+      "topic": "Strict from_slice end-of-input, UTF-8 and schema validation",
+      "use": "read-only documentation, no configuration change"
+    },
+    "artifacts": "tools/vfa-tui/target/export-consumer-wave/",
+    "forbidden_changes_preserved": [
+      "dependency and lock changes",
+      "Node producer changes",
+      "launcher/UI/journal/configuration changes",
+      "installation",
+      "commit",
+      "push",
+      "remote CI"
+    ],
+    "status": "READY_FOR_REVIEW_scoped_parser_only"
+  },
+  "next_wave_discovery": {
+    "previous_goal_turn": "progress_verified_parser_implementation_and_graders",
+    "current_goal_turn": "progress_read_only_discovery_confirmed_current_prerequisite_absence_and_next_scope",
+    "native_prerequisites": "UNAVAILABLE_command_v_pkg_config_cmake_clang_returns_no_paths",
+    "coverage_tools": "UNAVAILABLE_command_v_and_usr_lib_search_found_no_llvm_cov_profdata",
+    "candidate": "task3.1_engine_source_session_snapshot_preparation_not_full_task_completion",
+    "owned_candidate_paths": [
+      "tools/vfa-tui/src/engine/session.rs",
+      "tools/vfa-tui/src/engine/snapshot.rs",
+      "tools/vfa-tui/src/engine/mod.rs",
+      "tools/vfa-tui/tests/session_contracts.rs"
+    ],
+    "implementation": "not_started_awaiting_fresh_wave_approval",
+    "complexity": "provisional_B_native_identity_and_operation_state_boundary",
+    "approval_question": "Approve scoped task3.1 engine preparation, resolve native prerequisites first, or review current parser?",
+    "consecutive_impasse_goal_turns": 0,
+    "no_live_build_or_worker": true
+  },
+  "next_wave_approval_audit": {
+    "condition": "Fresh user approval required before a second Ultracode implementation/review wave; specific task3.1 preparation approval not received",
+    "previous_goal_turn": "no_progress_revalidated_same_approval_boundary",
+    "current_goal_turn": "no_progress_third_consecutive_impasse_confirmed",
+    "consecutive_impasse_goal_turns": 3,
+    "evidence": [
+      "Specific next-wave approval requested; no user decision received",
+      "Native collaboration inventory confirms reviewer completed; no live delegated work",
+      "Candidate session/snapshot/test files remain absent",
+      "Third consecutive impasse: specific approval still absent, candidate files absent, reviewer terminal, pkg-config still unavailable"
+    ],
+    "next_safe_action": "User approves scoped task3.1 preparation or selects native-prerequisite/review path",
+    "active": false,
+    "resolution": "Mark active goal blocked pending explicit next-wave approval; do not mark complete",
+    "resolved_by": "Explicit user approval: Approve task 3.1 engine preparation (Recommended)"
+  },
+  "task3_1_preparation": {
+    "authorization": "explicit_user_approval_of_task3_1_engine_preparation",
+    "full_task_completion": "pending_native_and_full_dependencies",
+    "eval": "evals/task-3.1.md",
+    "implementation_owner": "parent",
+    "review_role": "rust_reviewer",
+    "discovery_runs": 1,
+    "review_runs": 1,
+    "repair_passes": 1,
+    "additional_loader_store_scope": "approved_by_explicit_user_reply_Approve_the_two_file_consistency_fix",
+    "checks": {
+      "identity_compile_time_red": "PASS_E0432_missing_session_before_production_exit101",
+      "identity_default": "PASS_5",
+      "identity_no_default": "PASS_5",
+      "focused_default": "PASS_79_serial_test_threads_1",
+      "focused_no_default": "PASS_78_serial_test_threads_1",
+      "clippy_both_modes": "PASS_exit0",
+      "fmt": "PASS_exit0",
+      "prior_parser_bytes": "PASS_unchanged",
+      "snapshot_and_operation_coordination": "PASS_scoped_models_not_real_lifecycle_or_authorization",
+      "final_wave_review": "PASS_process_one_blocker_reproduced_repaired_by_parent_no_rereview_claim",
+      "full_library_and_npm_for_complete_wave": "SEE_exact_baseline_MISS_and_root_npm_PASS",
+      "coverage": "UNVERIFIED_no_tooling",
+      "native_other_platforms": "UNVERIFIED",
+      "spec_structure": "PASS_exit0",
+      "asset_integrity": "PASS_exit0_no_regeneration",
+      "scope_links_state_whitespace": "PASS_exact16_cumulative_files",
+      "graphify": "PASS_final_AST_exit0_HTML_size_limit_not_native_evidence",
+      "capture_compile_time_red": "PASS_E0599_before_loader_store_production_edits",
+      "capture_reader_consistency": "PASS_actual_replace_after_capture_one_read_per_file_both_modes",
+      "snapshot_session_compile_time_red": "PASS_missing_APIs_before_implementation",
+      "session_default": "PASS_19_ordinary_parallel_harness",
+      "session_no_default": "PASS_19_ordinary_parallel_harness",
+      "full_library_default": "MISS_baseline_only_737_pass_17_fail_exact_old_failure_names",
+      "full_library_no_default": "MISS_baseline_only_560_pass_11_fail_exact_old_failure_names",
+      "parallel_profile_attempt": "MISS_one_observed_failure_in_unchanged_two_process_exclusion_test",
+      "profile_isolated": "PASS_exact_test_alone_and_full_serial_runs",
+      "parallel_profile_stability": "UNVERIFIED_root_cause_not_established",
+      "review_fifo_runtime_red": "PASS_real_child_timeout_kill_reap_before_repair",
+      "review_fifo_green": "PASS_actual_FIFO_rejected_promptly",
+      "npm_validation": "PASS_exit0",
+      "immutability_doctest": "PASS_new_compile_fail_one_preexisting_ignored_MockRunner_case",
+      "loader_store_scope": "PASS_explicitly_approved_two_file_extension",
+      "reload_body_preserved": "PASS_exact_HEAD_bytes"
+    },
+    "preserved_parser_sha256": {
+      "tools/vfa-tui/src/engine/export_protocol.rs": "01e7ba79eeb78b2e3a26afe6fe5feca7b699002fb89462fb501511c31566b918",
+      "tools/vfa-tui/tests/export_protocol.rs": "47e110b855aeb68b6a4b1f69494a1c14c54b56f847e9bec553be094ba5d54a78"
+    },
+    "status": "READY_FOR_REVIEW_engine_preparation_only_with_regression_limits",
+    "context7": {
+      "library": "/websites/doc_rust-lang_stable_std",
+      "sources": [
+        "Unix MetadataExt dev/ino",
+        "Windows MetadataExt windows_by_handle unstable"
+      ],
+      "implementation_limit": "Unix native backend; explicit IdentityUnavailable elsewhere"
+    },
+    "publication": {
+      "authorization": "git commit and git push when task 3.1 is marked and verified as done",
+      "condition": "full_task3_1_verified_and_marked_done_under_existing_criteria",
+      "condition_met": false,
+      "current_delivery_state": "held_until_full_verified_completion",
+      "scope": "task3.1-owned changes only; preserve earlier uncommitted task5.2 work",
+      "branch": "feature/gpui-desktop-alpha",
+      "origin": "git@github.com:VincentChuWaiChow/vanguard-frontier-agentic.git",
+      "completion_blockers": [
+        "tasks1.5_and2.1_full_dependencies_unchecked",
+        "Desktop_native_test_compilation_blocked_by_pkg_config_fontconfig_prerequisites",
+        "Windows_native_identity_unavailable",
+        "coverage_and_historical_parallel_profile_stability_unverified"
+      ],
+      "future_preflight": [
+        "verify_all_full_completion_criteria_before_checking_task",
+        "isolate_mixed_module_and_evidence_hunks_from_task5.2",
+        "verify_exact_staged_and_committed_snapshot",
+        "recheck_branch_identity_outgoing_history_and_remote",
+        "ordinary_fast_forward_push_only"
+      ],
+      "user_decision": "Wait for full task 3.1 completion (Recommended)",
+      "preparation_only_publication": "not_authorized_user_explicitly_chose_to_wait",
+      "resolved_previous_blockers": [
+        "17_default_11_engine_only_library_failures_fixed_by_catalog_SAP_compatibility"
+      ]
+    }
+  },
+  "task3_1_catalog_compatibility": {
+    "user_request": "goal resumed active; focus on the work continue",
+    "scope": "accept existing canonical sap provider via one enum variant; shared consumer and actual-catalog regressions",
+    "production_paths": [
+      "tools/vfa-tui/src/models/provider.rs"
+    ],
+    "test_paths": [
+      "tools/vfa-tui/tests/support/engine_cases.rs",
+      "tools/vfa-tui/tests/core_contracts.rs",
+      "tools/vfa-desktop/tests/engine_contracts.rs",
+      "tools/vfa-tui/tests/session_contracts.rs"
+    ],
+    "eval": "evals/task-3.1-catalog-compatibility.md",
+    "checks": {
+      "known_provider_runtime_RED": "PASS_unknown_variant_sap_exit101_before_production",
+      "real_snapshot_runtime_RED": "PASS_Unavailable_instead_of_Current_exit101_before_production",
+      "shared_and_real_snapshot_GREEN": "PASS_6_core_and20_session_engine_only",
+      "independent_review": "PASS_no_blockers_source_only",
+      "full_default": "PASS_exit0_1121_pass_0_fail_1_preexisting_ignored_754_library",
+      "full_no_default": "PASS_exit0_900_pass_0_fail_1_preexisting_ignored_571_library",
+      "clippy_default": "PASS_exit0",
+      "clippy_no_default": "PASS_exit0",
+      "root_npm_validation": "PASS_exit0",
+      "native_prerequisites": "MISSING_current_tool_header_and_alternative_executable_checks",
+      "desktop_lock_graph_execution": "MISS_build_exit101_yeslogic_fontconfig_sys_missing_pkg_config_no_test_execution",
+      "coverage": "UNVERIFIED_no_tooling",
+      "previous_17_11_failures": "RESOLVED_all_previous_failure_identities_pass",
+      "fmt_both_manifests": "PASS_exit0",
+      "engine_boundary": "PASS_engine_and_desktop_lock_normal_subtrees_31_self_tests",
+      "bootstrap_provenance": "PASS_actual_compiler_cached_archive_VCS_normal_features_18_mutants",
+      "desktop_initial_cache_attempt": "FAIL_missing_offline_gpui_cache_then_resolved_by_locked_cache_restore",
+      "prior_profile_parallel_case": "PASS_in_current_full_parallel_suites_historical_stability_unverified"
+    },
+    "team": {
+      "implementation": "parent",
+      "reviewer": "rust_reviewer",
+      "configured_model_effort": "gpt-6.1-sol/high",
+      "serving_identity": "UNVERIFIED",
+      "review_runs": 1,
+      "repair_passes": 0,
+      "total_tokens": null
+    },
+    "publication": "HELD_user_explicitly_chose_full_task_completion_not_preparation_publication",
+    "status": "REVIEWED_local_catalog_and_regressions_closed_native_prerequisites_pending",
+    "native_host_setup_decision": "User explicitly declined installation: skip we cant install. No native prerequisite installation attempted; native execution gate remains unmet, not waived.",
+    "evidence_artifact": "tools/vfa-tui/target/session-preparation-wave/catalog-compatibility/final-results.json"
+  },
+  "task2_1_finite_tree": {
+    "authority": "continued no-install goal; existing task2.1 eval explicitly admits finite fully joined self-spawn trees",
+    "eval": "evals/task-2.1-finite-tree.md",
+    "owned_source_paths": [
+      "tools/vfa-tui/tests/support/process_helper.rs",
+      "tools/vfa-tui/tests/process_contracts.rs"
+    ],
+    "production_changes": false,
+    "installs": false,
+    "full_task_checked": false,
+    "checks": {
+      "runtime_RED": "PASS_unknown_helper_mode_exit64_vs_expected0",
+      "targeted_GREEN_default": "PASS_8",
+      "targeted_GREEN_engine_only": "PASS_8",
+      "independent_review": "PASS_no_blockers_source_only",
+      "spec_integrity_graph": "PASS_structural_AST_only",
+      "cargo_helper_target": "PASS_none",
+      "full_default": "PASS_1123_failed0_ignored1_preexisting",
+      "full_engine_only": "PASS_902_failed0_ignored1_preexisting",
+      "strict_clippy_both_modes": "PASS_exit0",
+      "formats_and_helper_warnings": "PASS_exit0",
+      "source_scope": "PASS_all_existing10186_files_preserved_outside_admitted_test_evidence_set",
+      "closed_output_fault_injection": "UNVERIFIED",
+      "coverage": "UNVERIFIED"
+    },
+    "team": {
+      "implementation": "parent",
+      "reviewer": "rust_reviewer",
+      "configured_model_effort": "gpt-6.1-sol/high",
+      "serving_identity": "UNVERIFIED",
+      "review_runs": 1,
+      "repair_passes": 0,
+      "total_tokens": null
+    },
+    "remaining_gates": [
+      "native Desktop compilation and foreground bridge",
+      "Unix/macOS/Windows owned descendant cancellation",
+      "bounded production output/redaction",
+      "full tasks2.1 and3.1 remain incomplete"
+    ],
+    "publication": "HELD_user_requires_full3.1_verified_done",
+    "status": "REVIEWED_fixture_verified_not_full_task",
+    "evidence_artifact": "tools/vfa-tui/target/finite-tree-wave/final-results.json"
+  },
+  "no_install_readiness_audit": {
+    "previous_goal_turn": "PROGRESS_finite_helper_and_regressions_verified",
+    "full_tasks_examined": 44,
+    "completed_tasks": 6,
+    "full_ready_tasks": [
+      "1.4"
+    ],
+    "current_missing_executables": [
+      "pkg-config",
+      "pkgconf",
+      "cmake",
+      "clang",
+      "ninja"
+    ],
+    "user_install_decision": "skip we cant install; no retry or workaround",
+    "candidate": "task2.4 additive bounded engine output; not unused primitives or replacement legacy capture",
+    "candidate_admission": "APPROVED_explicit_user_reply_Approve_task2.4_engine_output_wave",
+    "candidate_review": "Rust reviewer confirms meaningful additive no-install path, but outside exhausted finite2.1 scope; no implementation before admission",
+    "candidate_required_checks": [
+      "shared8MiB peak accounting across both pipes/readers/queues/framing/tail",
+      "real64MiB unterminated dual-pipe fixture",
+      "slow/disconnected display keeps draining with loss counters",
+      "protocol before display loss; reliable terminal/status",
+      "retained readers joined before completion",
+      "unchanged legacy capture"
+    ],
+    "publication": "HELD_full3.1_condition_not_met",
+    "fresh_blocked_audit": {
+      "consecutive_goal_turns": 3,
+      "condition": "native prerequisite environment unavailable and further no-install implementation requires new bounded scope admission",
+      "threshold_met": true,
+      "previous_goal_turn": "NO_PROGRESS_same_native_and_scope_admission_blocker",
+      "current_goal_turn": "NO_PROGRESS_same_condition_current_tools_headers_DAG_and_source_hashes_revalidated",
+      "retired_by": "new_explicit_task2.4_scope_admission; fresh blocker audit only if later genuinely required"
+    },
+    "implementation_started": false
+  },
+  "task2_4_engine_output": {
+    "approval": "Approve task 2.4 engine-output wave (Recommended)",
+    "full_task_dependencies": "unchanged; full2.4 and3.1 stay unchecked",
+    "installs": false,
+    "publication": false,
+    "status": "READY_FOR_REVIEW_verified_engine_preparation_full_task_unchecked",
+    "scope": [
+      "additive bounded output path",
+      "tests/output_budget.rs",
+      "controlled finite helper output fixtures",
+      "existing spec/workflow evidence"
+    ],
+    "limits": {
+      "implementation_waves": 1,
+      "independent_review_waves": 1,
+      "repair_passes_max": 1,
+      "integrated_repair_passes_used": 1
+    },
+    "team": {
+      "implementation": "rust_beast_mode /root/bounded_output",
+      "configured_writer_model_effort": "gpt-6.1-sol/medium",
+      "writer_sandbox": "workspace-write",
+      "reviewer": "rust_reviewer /root/feasibility_review",
+      "configured_reviewer_model_effort": "gpt-6.1-sol/high",
+      "reviewer_read_only": "behavioral under inherited workspace-write",
+      "serving_identity": "UNVERIFIED",
+      "parent": "contract/integration/independent graders",
+      "maximum_depth": 1,
+      "writer_count": 1,
+      "review_runs": 1
+    },
+    "checks": {
+      "initial_runtime_RED": "PASS_8_failures_exit101_before_implementation",
+      "final_contracts": "PASS_10_output_and8_process_each_mode",
+      "review": "MISS_counter_overlap_then_one_verified_repair",
+      "review_runtime_RED": "PASS_67104768_truncated_instead_of0_before_repair",
+      "full_default": "PASS_1133_failed0_preexisting_ignored1",
+      "full_engine": "PASS_912_failed0_preexisting_ignored1",
+      "strict_clippy_formats_helper": "PASS_both_modes_and_manifests",
+      "normal_boundaries": "PASS_TUI_and_Desktop_lock_subtrees_31_negative_self_tests",
+      "normal_package": "PASS_locked_offline_normal_verify_96_exact_sources_packaged_engine_check",
+      "root_npm_checkout": "MISS_ignored_Cargo_cache_workflow_secret_pattern",
+      "root_npm_source_snapshot_restricted": "MISS_32_CLI_checks_direct_probe_EPERM",
+      "root_npm_source_snapshot_tool_approved": "PASS_exit0_no_scanner_changes",
+      "checkout_exporter_control": "PASS_later_exit0_transient_restriction_not_claimed_fixed",
+      "spec_integrity_graph": "PASS_structural_AST_only",
+      "coverage": "UNVERIFIED",
+      "native_descendant_redaction_UI_audit_full_tasks": "UNVERIFIED"
+    },
+    "artifacts": "tools/vfa-tui/target/output-budget-wave/final-results.json"
+  },
+  "no_install_three": {
+    "approval": "go ultracode codex-agent-teams for these 3 tasks",
+    "scope": [
+      "2.5 engine redaction",
+      "3.2 engine search/reload freshness",
+      "3.3 engine dependency/integrity findings"
+    ],
+    "baseline": "d3a45cd6d9bc807b7d52f441c080dbd3e43d5890",
+    "implementation_runs": 3,
+    "review_runs": 1,
+    "repair_used": 0,
+    "max_concurrent_workers": 3,
+    "started_epoch": 1795157490.9525008,
+    "contract_leaves": [
+      "evals/task-2.5.md",
+      "evals/task-3.2.md",
+      "evals/task-3.3.md"
+    ],
+    "full_tasks_completed": false,
+    "installs_authorized": false,
+    "git_publication_authorized": true,
+    "checks": {
+      "redaction": "PASS_10_targeted_each_mode_and_full_regressions",
+      "catalog_freshness": "PASS_10_new_plus20_session_each_mode_and_full_regressions",
+      "findings": "PASS_14_targeted_each_mode_plus_library_error_classification",
+      "full_default": "PASS_1168_0_failed_1_preexisting_ignored",
+      "full_engine": "PASS_947_0_failed_1_preexisting_ignored",
+      "clippy": "PASS_both_modes_all_targets_Dwarnings",
+      "boundary": "PASS_engine_31_mutants_and_Desktop_lock_metadata_only",
+      "package": "PASS_normal_verify_engine_check_98_Rust_sources_exact",
+      "npm_checkout": "MISS_ignored_Cargo_zruntime_workflow_secret_scanner",
+      "npm_source": "PASS_same_pipeline_exact_source_snapshot_exit0_no_escalation",
+      "spec": "PASS_structural_selftests_only",
+      "asset_integrity": "PASS_unchanged",
+      "graph": "PASS_AST_update",
+      "scope": "PASS_implementation_checkpoint_exact21_paths; publication rechecks staged tree and source hashes"
+    },
+    "implementation_status": "three_workers_complete_sources_frozen_for_parent_graders_and_independent_review",
+    "worker_targeted_checks": {
+      "2.5": "PASS 10 tests each mode",
+      "3.2": "PASS 10 catalog plus20 session each mode",
+      "3.3": "PASS 14 each mode"
+    },
+    "worker_claims_verified_by_parent": true,
+    "elapsed_seconds_before_review": 540,
+    "independent_review": "PASS_static_no_actionable_findings_one_run",
+    "source_frozen": true,
+    "status": "READY_FOR_REVIEW_scoped_engine_slices_verified_full_tasks_pending",
+    "artifact_root": "tools/vfa-tui/target/no-install-three",
+    "elapsed_seconds_at_handoff": 1185,
+    "remaining_unverified": [
+      "Full_native_task_dependencies_and_UI",
+      "macOS_Windows_behavior_and_nonUnix_safe_file_backend",
+      "Actual_declared_Rust1.75_build",
+      "Coverage_percentage_and_allocator_RSS_measurement",
+      "Native_performance_and_concurrent_filesystem_race_stress"
+    ],
+    "publication": "AUTHORIZED_latest_user_request_for_current_three_slice_wave_only",
+    "permission_exceptions": "none_requested_no_install_no_new_privileged_context",
+    "completed_preparations": [
+      "2.5",
+      "3.2",
+      "3.3"
+    ],
+    "publication_authorization": {
+      "request": "git commit and git push - dont forget to mark the tasks as done",
+      "branch": "feature/gpui-desktop-alpha",
+      "scope": "Exact reviewed 21-file engine-preparation wave; mark delivered slices done, retain native/full-task limitations",
+      "not_authorized": "Force push, history rewrite, unrelated files or false native/full-task completion"
+    }
+  },
+  "continuation_wave": {
+    "user_request": "go ahead for these",
+    "scope": [
+      "3.4 governance scan quality",
+      "4.3 evidence-only admission and recovery",
+      "3.2 owned watcher continuation"
+    ],
+    "baseline": "cc6d01b71d23adc5c7b1fa03b284e1cd9248fadf",
+    "status": "complete_verified_preparations_full_native_gates_pending",
+    "contract": ".kiro/specs/gpui-desktop/evals/no-install-continuation.md",
+    "full_tasks_complete": false,
+    "installs_commits_pushes_authorized": false,
+    "implementation_runs": 3,
+    "review_runs": 1,
+    "repair_batches": 1,
+    "baseline_checks": {
+      "default": {
+        "passed": 1168,
+        "failed": 0,
+        "ignored": 1,
+        "log": "baseline-default.log"
+      },
+      "engine": {
+        "passed": 947,
+        "failed": 0,
+        "ignored": 1,
+        "log": "baseline-engine.log"
+      }
+    },
+    "review_findings": [
+      "empty registered workspace configuration must be NOT_CONFIGURED, unlike no-match filter",
+      "unlistable but traversable workspace must retain independently readable assets",
+      "strict clippy rejects needless borrowed probe closure"
+    ],
+    "final_checks": {
+      "postreview-fmt": {
+        "command": [
+          "cargo",
+          "+stable",
+          "fmt",
+          "--manifest-path",
+          "tools/vfa-tui/Cargo.toml",
+          "--check"
+        ],
+        "exit_code": 0,
+        "seconds": 0.33,
+        "log": "tools/vfa-tui/target/no-install-continuation/postreview-fmt.log"
+      },
+      "postreview-clippy-default": {
+        "command": [
+          "cargo",
+          "+stable",
+          "clippy",
+          "--manifest-path",
+          "tools/vfa-tui/Cargo.toml",
+          "--all-targets",
+          "--locked",
+          "--offline",
+          "--",
+          "-D",
+          "warnings"
+        ],
+        "exit_code": 0,
+        "seconds": 2.89,
+        "log": "tools/vfa-tui/target/no-install-continuation/postreview-clippy-default.log"
+      },
+      "postreview-clippy-engine": {
+        "command": [
+          "cargo",
+          "+stable",
+          "clippy",
+          "--manifest-path",
+          "tools/vfa-tui/Cargo.toml",
+          "--all-targets",
+          "--locked",
+          "--offline",
+          "--no-default-features",
+          "--",
+          "-D",
+          "warnings"
+        ],
+        "exit_code": 0,
+        "seconds": 2.03,
+        "log": "tools/vfa-tui/target/no-install-continuation/postreview-clippy-engine.log"
+      },
+      "postreview-default": {
+        "command": [
+          "cargo",
+          "+stable",
+          "test",
+          "--manifest-path",
+          "tools/vfa-tui/Cargo.toml",
+          "--locked",
+          "--offline",
+          "--no-fail-fast"
+        ],
+        "exit_code": 0,
+        "seconds": 143.01,
+        "log": "tools/vfa-tui/target/no-install-continuation/postreview-default.log",
+        "passed": 1204,
+        "failed": 0,
+        "ignored": 1
+      },
+      "postreview-engine": {
+        "command": [
+          "cargo",
+          "+stable",
+          "test",
+          "--manifest-path",
+          "tools/vfa-tui/Cargo.toml",
+          "--locked",
+          "--offline",
+          "--no-default-features",
+          "--no-fail-fast"
+        ],
+        "exit_code": 0,
+        "seconds": 110.63,
+        "log": "tools/vfa-tui/target/no-install-continuation/postreview-engine.log",
+        "passed": 982,
+        "failed": 0,
+        "ignored": 1
+      }
+    },
+    "regression_identities": {
+      "default": {
+        "baseline_pass_identities": 1168,
+        "current_pass_identities": 1204,
+        "new": 36,
+        "missing": [],
+        "ignored_unchanged": [
+          "Doc-tests vfa_tui::src/gates/executor.rs - gates::executor::MockRunner (line 187)"
+        ]
+      },
+      "engine": {
+        "baseline_pass_identities": 947,
+        "current_pass_identities": 982,
+        "new": 35,
+        "missing": [],
+        "ignored_unchanged": [
+          "Doc-tests vfa_tui::src/gates/executor.rs - gates::executor::MockRunner (line 187)"
+        ]
+      }
+    },
+    "npm_source": {
+      "command": [
+        "npm",
+        "run",
+        "validate"
+      ],
+      "exit_code": 0,
+      "source_snapshot": "final-source-snapshot.json",
+      "execution_context": "separately tool-approved outside sandbox after sandbox-only Node spawnSync EPERM probe",
+      "log": "npm-final-source-approved.log",
+      "installs": false,
+      "validator_changes": false
+    },
+    "package": {
+      "package": {
+        "command": [
+          "cargo",
+          "+stable",
+          "package",
+          "--manifest-path",
+          "/tmp/vfa-continuation-final \u03a9 qg7glcb0/tools/vfa-tui/Cargo.toml",
+          "--locked",
+          "--offline"
+        ],
+        "exit_code": 0,
+        "seconds": 9.22,
+        "log": "tools/vfa-tui/target/no-install-continuation/package.log"
+      },
+      "packaged-engine-check": {
+        "command": [
+          "cargo",
+          "+stable",
+          "check",
+          "--manifest-path",
+          "tools/vfa-tui/target/consumer-build/package/vfa-tui-0.1.0/Cargo.toml",
+          "--locked",
+          "--offline",
+          "--no-default-features",
+          "--lib"
+        ],
+        "exit_code": 0,
+        "seconds": 2.69,
+        "log": "tools/vfa-tui/target/no-install-continuation/packaged-engine-check.log"
+      },
+      "archive_source_parity": {
+        "result": "PASS",
+        "rust_files": 100,
+        "sha256": "703630f3ae7057654dadf73b9acd9f955fbc515a55c0bb732ee11e4febfd5e60",
+        "test_helpers_excluded": true
+      }
+    },
+    "native": "UNVERIFIED_prerequisites_and_full_dependencies_pending",
+    "docs_lint": "UNVERIFIED_tools_unavailable_no_installation",
+    "graph": "PASS_AST_only_HTML_visualization_unavailable",
+    "code_changed_after_snapshot": false,
+    "completed_preparations": [
+      "3.4 governance",
+      "4.3 evidence-only",
+      "3.2 watcher continuation"
+    ],
+    "publication_authorization": {
+      "user_request": "then you git commit and git push",
+      "scope": "Exactly the 24 reviewed continuation files, normal commit and push to current upstream only",
+      "baseline_remote_head": "cc6d01b71d23adc5c7b1fa03b284e1cd9248fadf",
+      "remote": "origin",
+      "branch": "feature/gpui-desktop-alpha",
+      "identity": "Raishin <15792229+Raishin@users.noreply.github.com>",
+      "outcomes": "Reported in session and ignored target/no-install-continuation/publication-result.json; this authorization does not predict success",
+      "install_native_or_other_implementation_authorized": false
+    }
+  }
+}

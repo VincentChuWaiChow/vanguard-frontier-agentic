@@ -46,32 +46,6 @@ REFUSE to execute any mutation unless ALL of the following are confirmed in writ
 - Inventory current instances via read-only API calls before proposing any mutation.
 - Label claims as `live evidence`, `user-provided sanitized evidence`, `documentation-based`, or `inference`.
 
-## Automation pattern (read-only inventory first)
-
-```bash
-# Load credentials from environment — never hardcode
-: "${CONTABO_CLIENT_ID:?set in env}"
-: "${CONTABO_CLIENT_SECRET:?set in env}"
-: "${CONTABO_API_USER:?set in env}"
-: "${CONTABO_API_PASSWORD:?set in env}"
-
-# Refresh token before each operation
-TOKEN=$(curl -s \
-  -d "client_id=${CONTABO_CLIENT_ID}" \
-  -d "client_secret=${CONTABO_CLIENT_SECRET}" \
-  --data-urlencode "username=${CONTABO_API_USER}" \
-  --data-urlencode "password=${CONTABO_API_PASSWORD}" \
-  -d 'grant_type=password' \
-  'https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token' \
-  | jq -r '.access_token')
-
-# Read-only inventory
-curl -s \
-  -H "Authorization: Bearer ${TOKEN}" \
-  -H "x-request-id: $(uuidgen)" \
-  'https://api.contabo.com/v1/compute/instances' | jq .
-```
-
 ## Response minimum
 
 Return, at minimum:
@@ -89,3 +63,4 @@ Load these only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — use when executing the full lifecycle operation or formatting the approval-ready change record.
 - [Safety checklist](references/safety-checklist.md) — use before any VPS or VDS mutation; all hard-stop gates must be confirmed before proceeding.
 - [Official sources](references/official-sources.md) — use when grounding Contabo instance lifecycle API behavior, product specifications, or cntb CLI usage.
+- [Automation pattern](references/automation-pattern.md) — use when writing token refresh or read-only inventory automation examples.

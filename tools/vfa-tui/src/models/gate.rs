@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::error::TuiError;
 use crate::security::sanitize::has_control_bytes;
 
 /// Status of a validation gate (v1 model — used by `ValidationGate` and app.rs).
@@ -134,23 +135,36 @@ impl ValidationGate {
 /// Extract validation gates from the package.json in the workspace root.
 ///
 /// Looks for scripts matching the pattern `validate:*` and creates a
-/// ValidationGate for each with status NotRun.
+/// ValidationGate for each with status NotRun. A missing, unreadable or
+/// malformed package.json yields no gates; [`read_validation_gates`] keeps
+/// the difference.
 pub fn extract_validation_gates(workspace_root: &Path) -> Vec<ValidationGate> {
+    read_validation_gates(workspace_root).unwrap_or_default()
+}
+
+/// [`extract_validation_gates`] without discarding a failed read: no gates
+/// when nothing resolves at package.json, an error when one is present but is
+/// not a readable regular JSON file. The checked reader never blocks on a FIFO.
+pub(crate) fn read_validation_gates(
+    workspace_root: &Path,
+) -> Result<Vec<ValidationGate>, TuiError> {
     let package_json_path = workspace_root.join("package.json");
 
-    let content = match std::fs::read_to_string(&package_json_path) {
+    let content = match crate::catalog::loader::read_catalog_bytes(&package_json_path) {
         Ok(c) => c,
-        Err(_) => return Vec::new(),
+        Err(TuiError::CatalogNotFound { .. }) => return Ok(Vec::new()),
+        Err(error) => return Err(gate_source_error(&package_json_path, error)),
     };
 
-    let parsed: serde_json::Value = match serde_json::from_str(&content) {
-        Ok(v) => v,
-        Err(_) => return Vec::new(),
-    };
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&content).map_err(|error| TuiError::GateConfigParse {
+            path: package_json_path.display().to_string(),
+            detail: error.to_string(),
+        })?;
 
     let scripts = match parsed.get("scripts").and_then(|s| s.as_object()) {
         Some(s) => s,
-        None => return Vec::new(),
+        None => return Ok(Vec::new()),
     };
 
     let mut gates: Vec<ValidationGate> = scripts
@@ -166,7 +180,18 @@ pub fn extract_validation_gates(workspace_root: &Path) -> Vec<ValidationGate> {
         .collect();
 
     gates.sort_by_key(|a| a.script_name.clone());
-    gates
+    Ok(gates)
+}
+
+/// A gate source that is present but unusable keeps the checked reader's cause.
+pub(crate) fn gate_source_error(path: &Path, error: TuiError) -> TuiError {
+    TuiError::GateConfigParse {
+        path: path.display().to_string(),
+        detail: match error {
+            TuiError::CatalogParse { detail, .. } => detail,
+            other => other.to_string(),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -223,6 +248,30 @@ mod tests {
         std::fs::write(tmp.path().join("package.json"), content).unwrap();
         let gates = extract_validation_gates(tmp.path());
         assert!(gates.is_empty());
+    }
+
+    #[test]
+    fn read_gates_keeps_a_present_unusable_package_json_distinct_from_absent() {
+        let tmp = TempDir::new().unwrap();
+        assert!(read_validation_gates(tmp.path()).unwrap().is_empty());
+        let package = tmp.path().join("package.json");
+        std::fs::write(&package, r#"{"name": "test"}"#).unwrap();
+        assert!(read_validation_gates(tmp.path()).unwrap().is_empty());
+        std::fs::write(&package, r#"{"scripts": "#).unwrap();
+        assert!(matches!(
+            read_validation_gates(tmp.path()),
+            Err(TuiError::GateConfigParse { .. })
+        ));
+        // The TUI's lenient view keeps its historical empty result.
+        assert!(extract_validation_gates(tmp.path()).is_empty());
+        std::fs::remove_file(&package).unwrap();
+        std::fs::create_dir(&package).unwrap();
+        match read_validation_gates(tmp.path()) {
+            Err(TuiError::GateConfigParse { detail, .. }) => {
+                assert_eq!(detail, "not a regular file")
+            }
+            other => panic!("a directory is present, not absent: {other:?}"),
+        }
     }
 
     #[test]

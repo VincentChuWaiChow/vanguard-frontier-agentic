@@ -1,0 +1,40 @@
+{
+  "suite_results": [
+    {
+      "consumer": "default",
+      "exit_code": 0,
+      "passed": 1205,
+      "failed": 0,
+      "ignored": 1,
+      "target_result_count": 20,
+      "log_sha256": "8ca256d798c01aa74d838e9314eb992b73c7a2ecfffa19bddc11bbdeaa94c547"
+    },
+    {
+      "consumer": "no-default",
+      "exit_code": 0,
+      "passed": 983,
+      "failed": 0,
+      "ignored": 1,
+      "target_result_count": 19,
+      "log_sha256": "a8ddb3dffb07b94e1871a800bd86d5bff40e27b8f26888066efccd7545544558"
+    },
+    {
+      "consumer": "desktop",
+      "exit_code": 0,
+      "passed": 14,
+      "failed": 0,
+      "ignored": 0,
+      "target_result_count": 7,
+      "log_sha256": "12cab5104311018baeeca7b7a319b8dd15d2ce93dd2dd8a02b7a406fc3f5db70"
+    }
+  ],
+  "protected_production_helper_manifests_locks_unchanged": true,
+  "secret_scanner_unchanged": true,
+  "source_hashes": {
+    "tools/vfa-tui/tests/process_contracts.rs": "9c7cd0481fc39be0c8f184c7591d819655092d40c87cd50df055c5a9f04c1d8d",
+    "tools/vfa-tui/tests/support/process_cases.rs": "4fcbc71105296d386c0198e54654f86a74040d6b1c4c381b48ea18277d26a683",
+    "tools/vfa-desktop/tests/process_contracts.rs": "7bf42f3f3744bab6fdd300d92f147b2e86417356c523ba6c74c1f3dc6d25058a",
+    "tools/vfa-desktop/dev/macos/test_compose.py": "b68bf9a16d05f6567f352681cbc16d87e56bf55d73a7feca213e03b6cabb7803"
+  },
+  "full_task_2_1_complete": false
+}

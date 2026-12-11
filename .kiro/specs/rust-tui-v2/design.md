@@ -1218,6 +1218,11 @@ fn determine_exit_code(
 }
 ```
 
+Note (2026-12-10): the shipped `HeadlessOutput` nests the payload under `data`,
+as the CLI envelope does, instead of flattening it. The flattened
+`HeadlessOutput` shape in the block above is historical. See
+`tools/vfa-tui/src/models/report.rs`.
+
 ### Security Module (enhanced from v1)
 
 ```rust

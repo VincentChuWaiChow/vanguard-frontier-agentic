@@ -75,9 +75,9 @@ proptest! {
         );
     }
 
-    /// A path with no `$` is returned unchanged.
+    /// A path with no `$` is returned unchanged, including non-ASCII text.
     #[test]
-    fn no_dollar_is_identity(s in "[A-Za-z0-9/_.-]{0,32}") {
+    fn no_dollar_is_identity(s in "[^$]{0,32}") {
         prop_assert_eq!(WorkspaceRegistry::expand_env_with(&s, |_| Some("X".into())), s.clone());
     }
 

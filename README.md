@@ -63,7 +63,7 @@ operates in. Coordination, governance, and escalation are the product.
 | Agents | 770 |
 | Providers | 47 |
 | Install roles | 81 |
-| Rules | 1 |
+| Rules | 2 |
 | MCP references | 3 |
 <!-- readme-counts:end -->
 

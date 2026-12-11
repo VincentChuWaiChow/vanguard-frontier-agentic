@@ -766,7 +766,7 @@ const dispositions = triage?.dispositions || []
 // and a disposition that matches no residual finding is treated as having no
 // evidence at all.
 const pathKey = (p) => (pathSegments(p) || []).join('/')
-const findingKey = (f) => `${norm(f.target)} ${norm(f.ruleId)} ${pathKey(f.filePath)}`
+const findingKey = (f) => `${norm(f.target)}\u0000${norm(f.ruleId)}\u0000${pathKey(f.filePath)}`
 
 const matchFindings = (d) => {
   const wantTarget = norm(d.target)

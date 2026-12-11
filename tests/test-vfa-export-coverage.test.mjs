@@ -61,7 +61,7 @@
  * Run: node tests/test-vfa-export-coverage.test.mjs
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -138,10 +138,167 @@ function run(args) {
   return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", exitCode: r.status ?? 0 };
 }
 
+// The role/provider matrices spawn thousands of independent, read-only dry runs. Run them on
+// a pool of up to 8 children (one per CPU); results keep input order, so the checks and the
+// messages below are unchanged. A child ended by any signal is a failure, never exit 0, and
+// as with spawnSync's default maxBuffer, more than 1 MiB on either stream ends the child.
+function runAsync(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [exporter, ...args], { timeout: 30000 });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; if (stdout.length > 1048576) child.kill(); });
+    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; if (stderr.length > 1048576) child.kill(); });
+    child.on("close", (code, signal) => {
+      if (signal === "SIGTERM") fail(`spawn timed out (30s) or wrote over 1 MiB for: ${args.join(" ")}`);
+      else if (signal) fail(`spawn killed by ${signal} for: ${args.join(" ")}`);
+      resolve({ stdout, stderr, exitCode: code ?? 1 });
+    });
+  });
+}
+
+async function runMany(argLists) {
+  const results = new Array(argLists.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < argLists.length) {
+      const index = next++;
+      results[index] = await runAsync(argLists[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(os.availableParallelism(), 8, argLists.length) }, worker));
+  return results;
+}
+
+// Share only paired, read-only coverage matrices. Each consumer derives its
+// own cases; disagreement fails rather than silently dropping a case.
+const sharedMatrices = new Map();
+async function runSharedMatrix(name, argLists) {
+  const keys = argLists.map((args) => JSON.stringify(args));
+  if (keys.length === 0 || new Set(keys).size !== keys.length) {
+    throw new Error(`Invalid or duplicate cases in ${name} matrix`);
+  }
+  const previous = sharedMatrices.get(name);
+  if (previous) {
+    if (previous.size !== keys.length || keys.some((key) => !previous.has(key))) {
+      throw new Error(`Independent case sets disagree for ${name} matrix`);
+    }
+    sharedMatrices.delete(name);
+    console.log(`Reused ${keys.length} CLI results for ${name} matrix`);
+    return keys.map((key) => previous.get(key));
+  }
+  const results = await runMany(argLists);
+  sharedMatrices.set(name, new Map(keys.map((key, i) => [key, results[i]])));
+  return results;
+}
+
 function runInstaller(args) {
   const r = spawnSync(process.execPath, [installer, ...args], { encoding: "utf8", timeout: 30000 });
   if (r.signal === "SIGTERM") fail(`installer timed out (30s) for: ${args.join(" ")}`);
   return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", exitCode: r.status ?? 0 };
+}
+
+// Ordinary/local execution is exhaustive. Only the aggregate CI worker may
+// delegate D14d; the required validate job must also require all four shards.
+const invalidShard = process.env.VFA_INVALID_SHARD;
+const cliArgs = process.argv.slice(2);
+const invalidOnly = cliArgs.length === 1 && cliArgs[0] === "--invalid-only";
+const skipInvalid = invalidShard === "skip";
+if (invalidOnly ? !/^[0-3]$/.test(invalidShard ?? "") :
+    (cliArgs.length !== 0 || (invalidShard !== undefined &&
+      !(skipInvalid && process.env.GITHUB_ACTIONS === "true")))) {
+  throw new Error("Invalid coverage mode: use --invalid-only with VFA_INVALID_SHARD=0..3, or CI-only skip");
+}
+
+// D14d: Every invalid role×provider combination is rejected with non-zero exit.
+// These are (role, provider) pairs where the catalog has NO agents from that provider
+// in that role. The CLI must fail fast with "No agents found" rather than silently
+// exporting 0 agents or crashing with an unhandled exception.
+//
+// This completes the matrix: D14c proves valid combos export correctly scoped skills;
+// D14d proves invalid combos are explicitly rejected, not silently degraded.
+async function validateInvalidCombos() {
+  // Build the valid-combo set from the catalog — same derivation as D14c.
+  const installRolesAll = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, "catalog", "install-roles.json"), "utf8")
+  ).roles;
+  const agentProvByIdAll = new Map();
+  for (const f of fs.readdirSync(path.join(repoRoot, "agents"), { recursive: true })) {
+    if (!String(f).endsWith("metadata.json")) continue;
+    const raw = JSON.parse(fs.readFileSync(path.join(repoRoot, "agents", String(f)), "utf8"));
+    if (raw.id && raw.provider) agentProvByIdAll.set(raw.id, raw.provider);
+  }
+  const validComboSet = new Set();
+  for (const [roleId, role] of Object.entries(installRolesAll)) {
+    for (const id of role.agents || []) {
+      const prov = agentProvByIdAll.get(id);
+      if (prov) validComboSet.add(`${roleId}+${prov}`);
+    }
+  }
+
+  // Get all catalog providers (same source as --list-providers)
+  const listed = run(["--list-providers"]);
+  const allProvidersD14d = listed.stdout.trim()
+    .split("\n").map((l) => l.split(/\s/)[0]).filter(Boolean);
+  if (listed.exitCode !== 0 || allProvidersD14d.length !== providersInCatalog.size ||
+      new Set(allProvidersD14d).size !== providersInCatalog.size ||
+      allProvidersD14d.some((provider) => !providersInCatalog.has(provider))) {
+    fail("D14d cannot enumerate the complete provider matrix");
+    return;
+  }
+
+  // Collect all invalid combos
+  const invalidCombos = [];
+  // Sort explicitly so different runners cannot partition different orders.
+  allProvidersD14d.sort();
+  for (const roleId of Object.keys(installRolesAll).sort()) {
+    for (const prov of allProvidersD14d) {
+      if (!validComboSet.has(`${roleId}+${prov}`)) {
+        invalidCombos.push({ roleId, prov });
+      }
+    }
+  }
+
+  // Partition only this expensive, read-only matrix. All jobs derive the same
+  // ordered cases from the same checkout; each case belongs to exactly one shard.
+  // Local/default execution still checks every case.
+  const total = invalidCombos.length;
+  const selected = invalidShard === undefined
+    ? invalidCombos
+    : invalidCombos.filter((_, index) => index % 4 === Number(invalidShard));
+  if (total === 0 || selected.length === 0) {
+    fail("D14d empty negative matrix or shard");
+    return;
+  }
+  console.log(`D14d shard ${invalidShard ?? "all"}: ${selected.length}/${total} cases`);
+  let invalidPassed = 0;
+  const invalidFailed = [];
+
+  const invalidResults = await runMany(selected.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
+  for (const [index, { roleId, prov }] of selected.entries()) {
+    const r = invalidResults[index];
+    const combinedOut = r.stdout + r.stderr;
+    if (r.exitCode !== 0 && /no agents found/i.test(combinedOut)) {
+      invalidPassed++;
+    } else if (r.exitCode === 0) {
+      // Silently exported 0 agents — the dangerous case; no error surfaced
+      invalidFailed.push(`${roleId}+${prov}(silently exited 0)`);
+    } else {
+      // Exited non-zero but without the expected "No agents found" message
+      invalidFailed.push(`${roleId}+${prov}(exit=${r.exitCode} but no 'No agents found' in output)`);
+    }
+  }
+
+  if (invalidFailed.length === 0) {
+    ok(`D14d invalid role×provider combos: ${invalidPassed}/${selected.length} correctly rejected with "No agents found"`);
+  } else {
+    fail(`D14d ${invalidFailed.length} invalid combo(s) not properly rejected:\n  ${invalidFailed.join("\n  ")}`);
+  }
+}
+
+if (invalidOnly) {
+  await validateInvalidCombos();
+  process.exit(failures > 0 ? 1 : 0);
 }
 
 // 5. --provider <p> --all should list the same count as the catalog says.
@@ -380,8 +537,9 @@ function findLeakedSkills(stdout, expectedProvider) {
   let combosPassed = 0;
   const combosFailed = [];
 
-  for (const { roleId, prov } of combos) {
-    const r = run(["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]);
+  const comboResults = await runSharedMatrix("role-provider", combos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
+  for (const [index, { roleId, prov }] of combos.entries()) {
+    const r = comboResults[index];
     if (r.exitCode !== 0) {
       // Unexpected failure for a valid combo — treat as failure
       combosFailed.push(`${roleId}+${prov}(exit=${r.exitCode})`);
@@ -412,8 +570,9 @@ function findLeakedSkills(stdout, expectedProvider) {
   const allProviders = r0.stdout.trim().split("\n").map((l) => l.split(/\s/)[0]).filter(Boolean);
   let provPassed = 0;
   const provFailed = [];
-  for (const prov of allProviders) {
-    const r = run(["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]);
+  const providerResults = await runSharedMatrix("provider", allProviders.map((prov) => ["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]));
+  for (const [index, prov] of allProviders.entries()) {
+    const r = providerResults[index];
     const skills = extractSkillNames(r.stdout);
     const leaked = findLeakedSkills(r.stdout, prov);
     if (r.exitCode === 0 && leaked.length === 0) {
@@ -429,68 +588,10 @@ function findLeakedSkills(stdout, expectedProvider) {
   }
 }
 
-// D14d: All 323 invalid role×provider combinations are rejected with non-zero exit.
-// These are (role, provider) pairs where the catalog has NO agents from that provider
-// in that role. The CLI must fail fast with "No agents found" rather than silently
-// exporting 0 agents or crashing with an unhandled exception.
-//
-// This completes the matrix: D14c proves valid combos export correctly scoped skills;
-// D14d proves invalid combos are explicitly rejected, not silently degraded.
-{
-  // Build the valid-combo set from the catalog — same derivation as D14c.
-  const installRolesAll = JSON.parse(
-    fs.readFileSync(path.join(repoRoot, "catalog", "install-roles.json"), "utf8")
-  ).roles;
-  const agentProvByIdAll = new Map();
-  for (const f of fs.readdirSync(path.join(repoRoot, "agents"), { recursive: true })) {
-    if (!String(f).endsWith("metadata.json")) continue;
-    const raw = JSON.parse(fs.readFileSync(path.join(repoRoot, "agents", String(f)), "utf8"));
-    if (raw.id && raw.provider) agentProvByIdAll.set(raw.id, raw.provider);
-  }
-  const validComboSet = new Set();
-  for (const [roleId, role] of Object.entries(installRolesAll)) {
-    for (const id of role.agents || []) {
-      const prov = agentProvByIdAll.get(id);
-      if (prov) validComboSet.add(`${roleId}+${prov}`);
-    }
-  }
-
-  // Get all catalog providers (same source as --list-providers)
-  const allProvidersD14d = run(["--list-providers"]).stdout.trim()
-    .split("\n").map((l) => l.split(/\s/)[0]).filter(Boolean);
-
-  // Collect all invalid combos
-  const invalidCombos = [];
-  for (const roleId of Object.keys(installRolesAll)) {
-    for (const prov of allProvidersD14d) {
-      if (!validComboSet.has(`${roleId}+${prov}`)) {
-        invalidCombos.push({ roleId, prov });
-      }
-    }
-  }
-
-  let invalidPassed = 0;
-  const invalidFailed = [];
-
-  for (const { roleId, prov } of invalidCombos) {
-    const r = run(["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]);
-    const combinedOut = r.stdout + r.stderr;
-    if (r.exitCode !== 0 && /no agents found/i.test(combinedOut)) {
-      invalidPassed++;
-    } else if (r.exitCode === 0) {
-      // Silently exported 0 agents — the dangerous case; no error surfaced
-      invalidFailed.push(`${roleId}+${prov}(silently exited 0)`);
-    } else {
-      // Exited non-zero but without the expected "No agents found" message
-      invalidFailed.push(`${roleId}+${prov}(exit=${r.exitCode} but no 'No agents found' in output)`);
-    }
-  }
-
-  if (invalidFailed.length === 0) {
-    ok(`D14d invalid role×provider combos: ${invalidPassed}/${invalidCombos.length} correctly rejected with "No agents found"`);
-  } else {
-    fail(`D14d ${invalidFailed.length} invalid combo(s) not properly rejected:\n  ${invalidFailed.join("\n  ")}`);
-  }
+if (skipInvalid) {
+  console.log("D14d delegated to all four required CI shards");
+} else {
+  await validateInvalidCombos();
 }
 
 // ── D-matrix completeness: identity + count, not just leak-absence ───────────
@@ -512,9 +613,11 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
 {
   let passed = 0;
   const failed = [];
-  for (const [roleId, role] of Object.entries(rolesDoc.roles)) {
+  const roleEntries = Object.entries(rolesDoc.roles);
+  const roleResults = await runSharedMatrix("role", roleEntries.map(([roleId]) => ["--platform", "claude-code", "--role", roleId, "--dry-run"]));
+  for (const [index, [roleId, role]] of roleEntries.entries()) {
     const expected = new Set((role.agents || []).filter(ccCapable));
-    const r = run(["--platform", "claude-code", "--role", roleId, "--dry-run"]);
+    const r = roleResults[index];
     const got = new Set(extractAgentIds(r.stdout));
     const missing = [...expected].filter((id) => !got.has(id));
     const extra = [...got].filter((id) => !expected.has(id));
@@ -536,9 +639,11 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
 {
   let passed = 0;
   const failed = [];
-  for (const [roleId, role] of Object.entries(rolesDoc.roles)) {
+  const roleEntries = Object.entries(rolesDoc.roles);
+  const roleResults = await runSharedMatrix("role", roleEntries.map(([roleId]) => ["--platform", "claude-code", "--role", roleId, "--dry-run"]));
+  for (const [index, [roleId, role]] of roleEntries.entries()) {
     const expectedSkills = (role.skills || []).filter((s) => onDiskSkillNames.has(s));
-    const r = run(["--platform", "claude-code", "--role", roleId, "--dry-run"]);
+    const r = roleResults[index];
     const got = new Set(extractSkillNames(r.stdout));
     const missing = expectedSkills.filter((s) => !got.has(s));
     if (r.exitCode === 0 && missing.length === 0) {
@@ -565,12 +670,13 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   }
   let passed = 0;
   const failed = [];
-  for (const { roleId, prov } of combos) {
+  const comboResults = await runSharedMatrix("role-provider", combos.map(({ roleId, prov }) => ["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]));
+  for (const [index, { roleId, prov }] of combos.entries()) {
     const role = rolesDoc.roles[roleId];
     const expected = new Set(
       (role.agents || []).filter((id) => byId.get(id)?.provider === prov && ccCapable(id))
     );
-    const r = run(["--platform", "claude-code", "--role", roleId, "--provider", prov, "--dry-run"]);
+    const r = comboResults[index];
     const got = new Set(extractAgentIds(r.stdout));
     const missing = [...expected].filter((id) => !got.has(id));
     const extra = [...got].filter((id) => !expected.has(id));
@@ -602,11 +708,12 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   const allProviders = r0.stdout.trim().split("\n").map((l) => l.split(/\s/)[0]).filter(Boolean);
   let passed = 0;
   const failed = [];
-  for (const prov of allProviders) {
+  const providerResults = await runSharedMatrix("provider", allProviders.map((prov) => ["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]));
+  for (const [index, prov] of allProviders.entries()) {
     const expected = new Set(
       agents.filter((a) => a.provider === prov && Array.isArray(a.harnesses) && a.harnesses.includes("claude-code")).map((a) => a.id)
     );
-    const r = run(["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]);
+    const r = providerResults[index];
     const got = new Set(extractAgentIds(r.stdout));
     const missing = [...expected].filter((id) => !got.has(id));
     const extra = [...got].filter((id) => !expected.has(id));
@@ -845,7 +952,13 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
     const skillDir = path.join(tmpDir, ".codex", "skills", "aws-iam-least-privilege-review");
     const skillFile = path.join(skillDir, "SKILL.md");
     const agentText = fs.existsSync(agentFile) ? fs.readFileSync(agentFile, "utf8") : "";
-    const expectedPathLine = `path = ${JSON.stringify(skillDir)}`;
+    // The exporter resolves a symlinked --repo (macOS /var/folders -> /private/var/folders),
+    // so the rewritten path names the canonical root. Resolve it as the exporter does, where
+    // the kernel leads: fs.realpathSync applies a link's ".." to the text and can name another
+    // directory.
+    const kernelRealpath = process.platform === "win32" ? fs.realpathSync : fs.realpathSync.native;
+    const installedSkillDir = path.join(kernelRealpath(tmpDir), ".codex", "skills", "aws-iam-least-privilege-review");
+    const expectedPathLine = `path = ${JSON.stringify(installedSkillDir)}`;
     if (
       r.exitCode === 0 &&
       fs.existsSync(agentFile) &&
@@ -1031,6 +1144,7 @@ ${r.stderr}`;
 
 // ── Summary ─────────────────────────────────────────────────────────────────
 
+if (sharedMatrices.size !== 0) fail("A shared coverage matrix was not consumed by both assertion groups");
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);
   process.exit(1);

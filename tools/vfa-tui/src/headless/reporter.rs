@@ -3,18 +3,24 @@
 //!
 //! # Pipeline
 //!
-//! 1. Load catalog from `workspace_root` using [`CatalogStore::load`].
-//! 2. Load workspace registry from the path in [`Cli::registry`].
-//! 3. Optionally filter workspaces by [`Cli::workspace_filter`].
-//! 4. Load policy config from [`Cli::policies`].
+//! 1. Load catalog using [`CatalogStore::load`](crate::catalog::store::CatalogStore::load).
+//! 2. Load the workspace registry selected by the request.
+//! 3. Optionally filter workspaces by the request's workspace filter.
+//! 4. Load the selected policy config.
 //! 5. For each requested [`ReportType`] call the corresponding report function.
-//! 6. Format and write to stdout.
-//! 7. Return the highest-severity exit code.
+//! 6. Return owned data, quality/provenance, diagnostics and exit code.
+//! 7. The CLI adapter alone persists, formats and writes the report.
+//!
+//! The CLI-taking `run` entry point requires the default `terminal` feature.
+//! Generation, formatters, severity and audit contracts remain available without
+//! it. Only the CLI adapter prints and performs best-effort cache writes.
 //!
 //! # No terminal manipulation
 //!
 //! This module **never** enters raw mode, uses an alternate screen, or
-//! manipulates the cursor — it only writes to stdout (Req 17.1).
+//! manipulates the cursor (Req 17.1). Shared generation owns no stream output or
+//! logging setup; existing domain tracing events go to the default subscriber of
+//! the thread that runs generation (via the engine, a worker, not the submitter).
 //!
 //! # Determinism (Req 27)
 //!
@@ -24,12 +30,16 @@
 
 #![deny(warnings)]
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use serde_json::{json, Value};
 
+use crate::catalog::loader::is_absent;
 use crate::catalog::store::CatalogStore;
+#[cfg(feature = "terminal")]
 use crate::cli::Cli;
 use crate::federation::coverage::CoverageEngine;
 use crate::federation::dep_graph::DependencyGraph;
@@ -39,14 +49,19 @@ use crate::federation::registry::{LoadResult, WorkspaceRegistry};
 use crate::federation::versions::{
     extract_version, freshness_score, is_stale, version_delta, VersionStatus,
 };
-use crate::models::report::{OutputFormat, ReportType};
+#[cfg(feature = "terminal")]
+use crate::models::report::ReportProducer;
+use crate::models::report::{
+    OutputFormat, ReportInputStatus, ReportProvenance, ReportQuality, ReportRequest, ReportResult,
+    ReportType, ReportWorkspaceProvenance,
+};
 use crate::policy::engine::PolicyEngine;
 use crate::policy::parser;
 use crate::policy::violations::aggregate_violations;
 
+use super::formats::{format_json, format_markdown, format_table, ReportData};
 use super::formats::{
-    format_json, format_markdown, format_table, with_status, ReportData, STATUS_DRIFT, STATUS_FAIL,
-    STATUS_MISSING, STATUS_PASS, STATUS_STALE, STATUS_WARN,
+    with_status, STATUS_DRIFT, STATUS_FAIL, STATUS_MISSING, STATUS_PASS, STATUS_STALE, STATUS_WARN,
 };
 
 // ---------------------------------------------------------------------------
@@ -81,88 +96,101 @@ pub fn compute_exit_code(findings: &[FindingSeverity]) -> u8 {
     findings.iter().map(|f| *f as u8).max().unwrap_or(0)
 }
 
-// ---------------------------------------------------------------------------
-// HeadlessReporter
-// ---------------------------------------------------------------------------
+/// Adapter-neutral report generation. Reads selected inputs but never opens
+/// the index, prints, executes helpers or installs global tracing state.
+/// Existing domain tracing events go to the executing thread's default subscriber.
+pub struct ReportService;
 
-/// Headless report pipeline.
-pub struct HeadlessReporter {
-    /// Output format requested by the caller.
-    pub format: OutputFormat,
-    /// When `true`, suppress progress messages; emit only the final report.
-    pub quiet: bool,
-}
-
-impl HeadlessReporter {
-    /// Create a new reporter.
-    pub fn new(format: OutputFormat, quiet: bool) -> Self {
-        Self { format, quiet }
-    }
-
-    // -----------------------------------------------------------------------
-    // Entry point
-    // -----------------------------------------------------------------------
-
-    /// Run the full report pipeline and return the final JSON payload plus exit code.
-    ///
-    /// This is the top-level function called from `main.rs` (or tests).  It
-    /// loads all data, evaluates the requested report types, formats the output,
-    /// writes it to stdout, and returns the exit code.
-    ///
-    /// `workspace_root` is the root of the **catalog** repository (used to
-    /// locate `catalog/`).  This is distinct from downstream workspaces listed
-    /// in the registry.
-    pub fn run(&self, cli: &Cli, workspace_root: &Path) -> (Value, u8) {
-        if !self.quiet {
-            eprintln!(
+impl ReportService {
+    pub fn generate(request: &ReportRequest) -> ReportResult {
+        let mut diagnostics = Vec::new();
+        {
+            diagnostics.push(format!(
                 "[vfa-tui] loading catalog from {}",
-                workspace_root.display()
-            );
+                request.catalog_root.display()
+            ));
         }
 
         // ── 1. Load catalog ──────────────────────────────────────────────────
-        let catalog = CatalogStore::load(workspace_root);
+        let catalog = CatalogStore::load(&request.catalog_root);
 
+        let failed_catalogs: std::collections::HashSet<_> = catalog
+            .load_errors
+            .iter()
+            .filter_map(|error| match error {
+                crate::error::TuiError::CatalogNotFound { path }
+                | crate::error::TuiError::CatalogParse { path, .. }
+                | crate::error::TuiError::TaintedEntry { path, .. } => Path::new(path)
+                    .file_name()
+                    .map(std::ffi::OsStr::to_os_string),
+                _ => None,
+            })
+            .collect();
+        let has_usable_catalog = catalog.content_hashes.keys().any(|path| {
+            path.file_name()
+                .is_some_and(|name| !failed_catalogs.contains(name))
+        }) || !catalog.agents.is_empty()
+            || !catalog.skills.is_empty()
+            || !catalog.roles.is_empty()
+            || !catalog.mcp_refs.is_empty()
+            || !catalog.rules.is_empty()
+            || catalog.integrity.is_some();
+        let catalog_status = if catalog.load_errors.is_empty() {
+            ReportInputStatus::Current
+        } else if has_usable_catalog {
+            ReportInputStatus::Partial
+        } else {
+            ReportInputStatus::Unavailable
+        };
         let mut findings: Vec<FindingSeverity> = Vec::new();
 
         // Catalog directory absent → exit 2 (operational error, Req 18.3 / 25.4).
-        if !workspace_root.join("catalog").exists() {
+        let catalog_dir_exists = request.catalog_root.join("catalog").exists();
+        if !catalog_dir_exists {
             findings.push(FindingSeverity::Operational);
         }
 
         // Files loaded with errors → partial catalog failure → exit 3 (Req 18.4).
         if !catalog.load_errors.is_empty() {
-            findings.push(FindingSeverity::PartialCatalog);
-            if !self.quiet {
+            if catalog_dir_exists {
+                findings.push(FindingSeverity::PartialCatalog);
+            }
+            {
                 for e in &catalog.load_errors {
-                    eprintln!("[vfa-tui] catalog error: {e}");
+                    diagnostics.push(format!("[vfa-tui] catalog error: {e}"));
                 }
             }
         }
 
         // ── 2. Load registry ─────────────────────────────────────────────────
-        let registry_path = PathBuf::from(&cli.registry);
+        let registry_path = request.registry_path.clone();
+        let registry_status;
         let registry = match WorkspaceRegistry::load(&registry_path) {
-            Ok(LoadResult::Loaded(r)) => r,
+            Ok(LoadResult::Loaded(r)) => {
+                registry_status = ReportInputStatus::Current;
+                r
+            }
             Ok(LoadResult::NotFound(r)) => {
+                registry_status = ReportInputStatus::NotConfigured;
                 // A missing registry is a documented operational error (exit 2;
                 // see the exit-code contract in `cli.rs`).  Reporting it as a
                 // clean run let a mistyped `--registry` path read as success to
                 // every exit-code-only consumer.
                 findings.push(FindingSeverity::Operational);
-                if !self.quiet {
-                    eprintln!(
+                {
+                    diagnostics.push(format!(
                         "[vfa-tui] workspace registry not found at {}; 0 workspaces in scope",
                         registry_path.display()
-                    );
+                    ));
                 }
                 r
             }
             Err(e) => {
                 findings.push(FindingSeverity::Operational);
-                if !self.quiet {
-                    eprintln!("[vfa-tui] registry load error: {e}");
+                {
+                    diagnostics.push(format!("[vfa-tui] registry load error: {e}"));
                 }
+                registry_status = ReportInputStatus::Unavailable;
                 // Build an empty registry so we can still produce a report.
                 WorkspaceRegistry {
                     entries: Vec::new(),
@@ -175,7 +203,7 @@ impl HeadlessReporter {
         // ── 3. Filter workspaces ─────────────────────────────────────────────
         let all_resolved = registry.resolve();
         let workspaces: Vec<crate::models::workspace::ResolvedWorkspace> =
-            if let Some(filter) = &cli.workspace_filter {
+            if let Some(filter) = &request.workspace_filter {
                 registry
                     .filter(filter, &all_resolved)
                     .into_iter()
@@ -185,20 +213,33 @@ impl HeadlessReporter {
                 all_resolved
             };
 
-        if !self.quiet {
-            eprintln!("[vfa-tui] {} workspace(s) in scope", workspaces.len());
+        {
+            diagnostics.push(format!(
+                "[vfa-tui] {} workspace(s) in scope",
+                workspaces.len()
+            ));
         }
 
         // ── 4. Load policy config ────────────────────────────────────────────
-        let policy_path = PathBuf::from(&cli.policies);
+        let policy_path = request.policy_path.clone();
+        let mut policy_status;
         let policy_config = match parser::load(&policy_path) {
             Ok(pc) => {
+                policy_status = if pc.no_policies_file {
+                    ReportInputStatus::NotConfigured
+                } else if pc.parse_errors.is_empty() {
+                    ReportInputStatus::Current
+                } else if pc.rules.is_empty() && pc.suppressions.is_empty() {
+                    ReportInputStatus::Unavailable
+                } else {
+                    ReportInputStatus::Partial
+                };
                 // Check for parse errors and report them.
                 if !pc.parse_errors.is_empty() {
                     findings.push(FindingSeverity::Operational);
-                    if !self.quiet {
+                    {
                         for e in &pc.parse_errors {
-                            eprintln!("[vfa-tui] policy parse error: {e}");
+                            diagnostics.push(format!("[vfa-tui] policy parse error: {e}"));
                         }
                     }
                 }
@@ -206,9 +247,10 @@ impl HeadlessReporter {
             }
             Err(e) => {
                 findings.push(FindingSeverity::Operational);
-                if !self.quiet {
-                    eprintln!("[vfa-tui] policy load error: {e}");
+                {
+                    diagnostics.push(format!("[vfa-tui] policy load error: {e}"));
                 }
+                policy_status = ReportInputStatus::Unavailable;
                 crate::policy::parser::PolicyConfig::default()
             }
         };
@@ -219,25 +261,47 @@ impl HeadlessReporter {
             {
                 let role_agents = catalog.agents_for_role(role_id);
                 if role_agents.is_empty() {
+                    policy_status = ReportInputStatus::Partial;
                     // Unknown role reference — this is a semantic error.
                     findings.push(FindingSeverity::Operational);
-                    if !self.quiet {
-                        eprintln!(
+                    {
+                        diagnostics.push(format!(
                             "[vfa-tui] policy rule '{}': required_role '{}' not found in catalog",
                             rule.id, role_id
-                        );
+                        ));
                     }
                 }
             }
         }
 
-        // ── 5. Collect installed assets (stub — scanner needs tokio runtime) ─
-        // WorkspaceScanner is async.  For the headless pipeline the caller is
-        // expected to drive scanning asynchronously and pass results in.  In
-        // the current implementation we use an empty set per workspace so that
-        // format/coverage/violations still produce valid (though empty) output.
-        // A future integration (Task 11.2) will wire the actual scanner output
-        // through a tokio runtime.
+        // ── 4b. Load gate configuration ─────────────────────────────────────
+        // Observed once: the gates section and its quality share this read.
+        // Only Gates/All read gate sources; other reports leave them unobserved.
+        let gates_requested = request
+            .report_types
+            .iter()
+            .any(|report| matches!(report, ReportType::Gates | ReportType::All));
+        let gate_observation = if gates_requested {
+            crate::gates::dag::observe_gates(
+                Some(&request.catalog_root.join("gates.toml")),
+                &request.catalog_root,
+            )
+        } else {
+            crate::gates::dag::GateObservation {
+                definitions: Ok(Vec::new()),
+                inference_error: None,
+            }
+        };
+        let gates_status = if !gates_requested {
+            ReportInputStatus::NotConfigured
+        } else if gate_observation.definitions.is_ok() && gate_observation.inference_error.is_none()
+        {
+            ReportInputStatus::Current
+        } else {
+            ReportInputStatus::Unavailable
+        };
+
+        // ── 5. Collect installed assets using the existing synchronous scanner ─
         use crate::federation::scanner::{CatalogIndex, WorkspaceScanner};
         let catalog_index = CatalogIndex::new(
             catalog
@@ -253,17 +317,86 @@ impl HeadlessReporter {
         );
         let scanner = WorkspaceScanner::new(8);
 
-        // Run scanner for each workspace to collect installed assets.
-        let installed_per_workspace: Vec<(
-            PathBuf,
-            Vec<crate::federation::scanner::InstalledAsset>,
-        )> = workspaces
+        // Capture once: quality and payload share these exact observations.
+        let scans: Vec<_> = workspaces
             .iter()
-            .map(|ws| {
-                let assets = scanner.scan_workspace(ws, &catalog_index);
-                (ws.canonical_path.clone(), assets)
+            .map(|ws| scanner.observe_workspace(ws, &catalog_index))
+            .collect();
+        let installed_per_workspace: Vec<_> = scans
+            .iter()
+            .map(|scan| (scan.workspace.clone(), scan.assets.clone()))
+            .collect();
+        let workspace_provenance: Vec<_> = workspaces
+            .iter()
+            .zip(&scans)
+            .map(|(ws, scan)| {
+                let (status, diagnostic) = match &ws.status {
+                    crate::models::workspace::WorkspaceStatus::Unavailable(reason) => {
+                        (ReportInputStatus::Unavailable, Some(reason.clone()))
+                    }
+                    crate::models::workspace::WorkspaceStatus::Scanning => (
+                        ReportInputStatus::Partial,
+                        Some("scan still in progress".into()),
+                    ),
+                    crate::models::workspace::WorkspaceStatus::Available
+                        if scan.errors.is_empty() =>
+                    {
+                        (ReportInputStatus::Current, None)
+                    }
+                    _ => (
+                        if scan.successful_files == 0 {
+                            ReportInputStatus::Unavailable
+                        } else {
+                            ReportInputStatus::Partial
+                        },
+                        Some(
+                            scan.errors
+                                .iter()
+                                .map(|e| {
+                                    format!("{} {}: {}", e.operation, e.path.display(), e.detail)
+                                })
+                                .collect::<Vec<_>>()
+                                .join("; "),
+                        ),
+                    ),
+                };
+                ReportWorkspaceProvenance {
+                    path: ws.canonical_path.clone(),
+                    name: ws.name.clone(),
+                    status,
+                    diagnostic,
+                }
             })
             .collect();
+        let available_workspaces = workspaces
+            .iter()
+            .filter(|ws| {
+                matches!(
+                    ws.status,
+                    crate::models::workspace::WorkspaceStatus::Available
+                )
+            })
+            .count();
+        let successful_workspaces = workspace_provenance
+            .iter()
+            .filter(|ws| ws.status == ReportInputStatus::Current)
+            .count();
+        let workspace_status = if registry_status != ReportInputStatus::Current {
+            registry_status
+        } else if registry.entries.is_empty() {
+            // An empty configuration is distinct from a successful filter that
+            // selects none of an otherwise registered workspace collection.
+            ReportInputStatus::NotConfigured
+        } else if successful_workspaces == workspaces.len() {
+            ReportInputStatus::Current
+        } else if workspace_provenance
+            .iter()
+            .all(|ws| ws.status == ReportInputStatus::Unavailable)
+        {
+            ReportInputStatus::Unavailable
+        } else {
+            ReportInputStatus::Partial
+        };
 
         // All installed assets flattened.
         let all_installed: Vec<crate::federation::scanner::InstalledAsset> =
@@ -332,9 +465,13 @@ impl HeadlessReporter {
         // fail-open shape, one layer further in. The parser stays lenient by
         // design (Req 11.5); the enforcement decision belongs here.
         let rules_evaluated: usize = per_workspace_evals.iter().map(|e| e.results.len()).sum();
-        if rules_evaluated == 0 && !cli.allow_empty_policy {
+        if rules_evaluated == 0 && !request.allow_empty_policy {
             findings.push(FindingSeverity::Operational);
-            if !self.quiet {
+            // Policy-dependent reports must not read as current over 0 rules.
+            if policy_status == ReportInputStatus::Current {
+                policy_status = ReportInputStatus::NotConfigured;
+            }
+            {
                 let why = if policy_config.no_policies_file {
                     format!("no policy file found at {}", policy_path.display())
                 } else if policy_config.rules.is_empty() {
@@ -347,10 +484,10 @@ impl HeadlessReporter {
                         workspaces.len()
                     )
                 };
-                eprintln!(
+                diagnostics.push(format!(
                     "[vfa-tui] {why}; refusing to report compliance over 0 evaluated rules \
                      (pass --allow-empty-policy for an exploratory run)"
-                );
+                ));
             }
         }
 
@@ -389,7 +526,7 @@ impl HeadlessReporter {
         let violations_dashboard = aggregate_violations(&per_workspace_evals, &all_violations);
 
         // ── 8. Evaluate per-report-type and collect findings ─────────────────
-        let report_types = cli.report_types();
+        let report_types = request.report_types.clone();
         let types_to_run: Vec<ReportType> = if report_types.is_empty() {
             vec![ReportType::Summary]
         } else {
@@ -408,13 +545,24 @@ impl HeadlessReporter {
             })
             .collect();
 
+        // The gates payload reads "loaded" with zero gates when inference fails,
+        // so name the cause wherever that payload is produced.
+        if expanded.contains(&ReportType::Gates) {
+            if let Some(error) = &gate_observation.inference_error {
+                diagnostics.push(format!("[vfa-tui] gate inference error: {error}"));
+            }
+        }
+
         let is_all = expanded.len() > 1 || expanded.contains(&ReportType::All);
         let _ = is_all; // may use for combined-object logic
 
-        let mut combined: HashMap<String, Value> = HashMap::new();
+        let mut combined: std::collections::BTreeMap<String, Value> =
+            std::collections::BTreeMap::new();
+        // Integrity rows the verifier could not read are not current evidence.
+        let mut integrity_status = ReportInputStatus::NotConfigured;
 
         for rt in &expanded {
-            let (section_value, section_findings) = self.build_section(
+            let (section_value, section_findings) = Self::build_section(
                 rt,
                 &catalog,
                 &workspaces,
@@ -425,8 +573,10 @@ impl HeadlessReporter {
                 &per_workspace_evals,
                 &all_violations,
                 &violations_dashboard,
-                workspace_root,
+                &gate_observation.definitions,
+                &request.catalog_root,
                 &today,
+                &mut integrity_status,
             );
             findings.extend(section_findings);
             combined.insert(rt.as_str().to_string(), section_value);
@@ -438,84 +588,20 @@ impl HeadlessReporter {
         // the output envelope below.
         let timestamp = crate::clock::now_millis();
 
-        // ── 9. Best-effort persistence ────────────────────────────────────────
-        // Persist coverage scores and drift records to the SQLite index.  If the
-        // index cannot be opened (path not set, disk error, etc.) skip silently
-        // so that report output is never affected by persistence failures.
-        {
-            use crate::persistence::index::IndexManager;
-
-            let asset_ids = catalog.all_asset_ids();
-            // Ensure the index's parent directory exists — `IndexManager::open`
-            // (rusqlite) creates the DB file but not missing parent dirs, so on a
-            // clean install the default `~/.local/share/vfa/` would not exist.
-            if let Some(parent) = Path::new(&cli.index_path).parent() {
-                if !parent.as_os_str().is_empty() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-            }
-            if let Ok(mgr) = IndexManager::open(&cli.index_path) {
-                let conn = mgr.write_conn();
-
-                // Persist coverage scores keyed by the CANONICAL workspace path
-                // (not the display basename, which collides for same-named
-                // workspaces). `matrix.workspace_scores` is keyed by the basename
-                // build_matrix derives, so map each resolved workspace path back
-                // to its score.
-                let matrix = CoverageEngine::build_matrix(
-                    &asset_ids,
-                    &installed_per_workspace,
-                    &canonical_hashes,
-                    &canonical_versions,
-                );
-                for (ws_path_buf, _assets) in &installed_per_workspace {
-                    let ws_name = ws_path_buf
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .map(|s| s.to_string())
-                        .unwrap_or_else(|| ws_path_buf.display().to_string());
-                    if let Some(score) = matrix.workspace_scores.get(&ws_name) {
-                        let _ = conn.execute(
-                            "INSERT OR REPLACE INTO coverage_cache \
-                             (workspace_path, workspace_name, coverage_score, computed_at) \
-                             VALUES (?1, ?2, ?3, ?4)",
-                            rusqlite::params![
-                                ws_path_buf.to_string_lossy().as_ref(),
-                                ws_name,
-                                score,
-                                &timestamp
-                            ],
-                        );
-                    }
-                }
-
-                // Persist drift records
-                let drift_records =
-                    detect_drift(&all_installed, &canonical_hashes, &canonical_versions);
-                for r in &drift_records {
-                    if r.kind == crate::federation::drift::DriftKind::None {
-                        continue;
-                    }
-                    let _ = conn.execute(
-                        "INSERT INTO drift_history \
-                         (workspace_path, asset_id, drift_type, first_detected, \
-                          resolved_at, expected_hash, actual_hash) \
-                         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6)",
-                        rusqlite::params![
-                            r.workspace_path.to_string_lossy().as_ref(),
-                            &r.asset_id,
-                            crate::federation::drift::drift_kind_label(&r.kind),
-                            &today,
-                            &r.expected_hash,
-                            &r.actual_hash,
-                        ],
-                    );
-                }
-            }
-        }
+        // Cache facts are calculated once here; only the CLI adapter writes them.
+        #[cfg(feature = "terminal")]
+        let persistence = ReportPersistence::capture(
+            &catalog,
+            &installed_per_workspace,
+            &all_installed,
+            &canonical_hashes,
+            &canonical_versions,
+            &timestamp,
+            &today,
+        );
 
         // Build the envelope.
-        let console_version = env!("CARGO_PKG_VERSION");
+        let console_version = &request.producer.version;
 
         let output_value = if expanded.len() == 1 {
             // Single report type → flat envelope (Req 17.7 "each type as top-level key").
@@ -541,11 +627,39 @@ impl HeadlessReporter {
             Value::Object(obj)
         };
 
-        // Write to stdout.
-        let output_str = self.render(&output_value, &expanded);
-        println!("{output_str}");
-
-        (output_value, exit_code)
+        let mut quality = ReportQuality {
+            catalog: catalog_status,
+            registry: registry_status,
+            policy: policy_status,
+            gates: gates_status,
+            integrity: integrity_status,
+            workspaces: workspace_status,
+            expected_workspaces: workspaces.len(),
+            available_workspaces,
+            successful_workspaces,
+            legacy_scores_complete: false,
+        };
+        quality.legacy_scores_complete = expanded
+            .iter()
+            .all(|report| quality.for_report(report) == ReportInputStatus::Current);
+        ReportResult {
+            payload: output_value,
+            exit_code,
+            producer: request.producer.clone(),
+            quality,
+            provenance: ReportProvenance {
+                catalog_root: request.catalog_root.clone(),
+                registry_path: request.registry_path.clone(),
+                policy_path: request.policy_path.clone(),
+                index_path: request.index_path.clone(),
+                observed_at: timestamp,
+                workspaces: workspace_provenance,
+            },
+            diagnostics,
+            scans,
+            #[cfg(feature = "terminal")]
+            persistence,
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -554,7 +668,6 @@ impl HeadlessReporter {
 
     #[allow(clippy::too_many_arguments)]
     fn build_section(
-        &self,
         rt: &ReportType,
         catalog: &CatalogStore,
         workspaces: &[crate::models::workspace::ResolvedWorkspace],
@@ -565,8 +678,10 @@ impl HeadlessReporter {
         per_workspace_evals: &[crate::models::policy::PolicyEvaluation],
         all_violations: &[crate::models::policy::PolicyViolation],
         violations_dashboard: &crate::policy::violations::ViolationsDashboard,
+        gate_definitions: &Result<Vec<crate::models::gate::GateDefinition>, crate::error::TuiError>,
         workspace_root: &Path,
         today: &str,
+        integrity_status: &mut ReportInputStatus,
     ) -> (Value, Vec<FindingSeverity>) {
         let _ = today; // used in some branches
         match rt {
@@ -586,8 +701,8 @@ impl HeadlessReporter {
             ),
             ReportType::Drift => report_drift(all_installed, canonical_hashes, canonical_versions),
             ReportType::Stale => report_stale(all_installed, canonical_versions),
-            ReportType::Gates => report_gates(workspace_root),
-            ReportType::Integrity => report_integrity(catalog, workspace_root),
+            ReportType::Gates => report_gates(gate_definitions),
+            ReportType::Integrity => report_integrity(catalog, workspace_root, integrity_status),
             ReportType::Versions => report_versions(all_installed, canonical_versions),
             ReportType::Dependencies => report_dependencies(catalog),
             ReportType::Lifecycle => report_lifecycle(catalog),
@@ -604,6 +719,164 @@ impl HeadlessReporter {
                 (json!({"note": "All expanded"}), vec![])
             }
         }
+    }
+}
+
+/// Owned facts for the existing CLI cache policy. Construction performs no I/O;
+/// the only write entry point is called explicitly by the terminal adapter.
+#[cfg(feature = "terminal")]
+#[derive(Debug)]
+pub(crate) struct ReportPersistence {
+    coverage: Vec<(PathBuf, String, f64)>,
+    drift: Vec<crate::federation::drift::DriftRecord>,
+    timestamp: String,
+    today: String,
+}
+
+#[cfg(feature = "terminal")]
+impl ReportPersistence {
+    fn capture(
+        catalog: &CatalogStore,
+        installed: &[(PathBuf, Vec<crate::federation::scanner::InstalledAsset>)],
+        all_installed: &[crate::federation::scanner::InstalledAsset],
+        hashes: &HashMap<String, String>,
+        versions: &HashMap<String, String>,
+        timestamp: &str,
+        today: &str,
+    ) -> Self {
+        let matrix =
+            CoverageEngine::build_matrix(&catalog.all_asset_ids(), installed, hashes, versions);
+        let coverage = installed
+            .iter()
+            .filter_map(|(path, _)| {
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| path.display().to_string());
+                matrix
+                    .workspace_scores
+                    .get(&name)
+                    .map(|score| (path.clone(), name, *score))
+            })
+            .collect();
+        Self {
+            coverage,
+            drift: detect_drift(all_installed, hashes, versions),
+            timestamp: timestamp.to_owned(),
+            today: today.to_owned(),
+        }
+    }
+
+    /// Best-effort legacy behavior: cache failures must not change report status.
+    fn persist(&self, path: &Path) {
+        use crate::persistence::index::IndexManager;
+
+        // The legacy index API accepts UTF-8 only. The CLI constructs this path
+        // from a String; never redirect a native non-UTF-8 path via lossy text.
+        let Some(index_path) = path.to_str() else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+        }
+        if let Ok(manager) = IndexManager::open(index_path) {
+            let connection = manager.write_conn();
+            for (workspace_path, name, score) in &self.coverage {
+                let _ = connection.execute(
+                    "INSERT OR REPLACE INTO coverage_cache \
+                     (workspace_path, workspace_name, coverage_score, computed_at) \
+                     VALUES (?1, ?2, ?3, ?4)",
+                    rusqlite::params![
+                        workspace_path.to_string_lossy().as_ref(),
+                        name,
+                        score,
+                        &self.timestamp
+                    ],
+                );
+            }
+            for record in &self.drift {
+                if record.kind == DriftKind::None {
+                    continue;
+                }
+                let _ = connection.execute(
+                    "INSERT INTO drift_history \
+                     (workspace_path, asset_id, drift_type, first_detected, \
+                      resolved_at, expected_hash, actual_hash) \
+                     VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6)",
+                    rusqlite::params![
+                        record.workspace_path.to_string_lossy().as_ref(),
+                        &record.asset_id,
+                        crate::federation::drift::drift_kind_label(&record.kind),
+                        &self.today,
+                        &record.expected_hash,
+                        &record.actual_hash,
+                    ],
+                );
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// HeadlessReporter
+// ---------------------------------------------------------------------------
+
+/// Headless report pipeline.
+pub struct HeadlessReporter {
+    /// Output format requested by the caller.
+    pub format: OutputFormat,
+    /// When `true`, suppress progress messages; emit only the final report.
+    pub quiet: bool,
+}
+
+impl HeadlessReporter {
+    /// Create a new reporter.
+    pub fn new(format: OutputFormat, quiet: bool) -> Self {
+        Self { format, quiet }
+    }
+
+    // -----------------------------------------------------------------------
+    // Entry point
+    // -----------------------------------------------------------------------
+
+    /// Run the full report pipeline and return the final JSON payload plus exit code.
+    ///
+    /// This is the top-level function called from `main.rs` (or tests).  It
+    /// loads all data, evaluates the requested report types, formats the output,
+    /// writes it to stdout, and returns the exit code.
+    ///
+    /// `workspace_root` is the root of the **catalog** repository (used to
+    /// locate `catalog/`).  This is distinct from downstream workspaces listed
+    /// in the registry.
+    #[cfg(feature = "terminal")]
+    pub fn run(&self, cli: &Cli, workspace_root: &Path) -> (Value, u8) {
+        let request = ReportRequest {
+            catalog_root: workspace_root.to_path_buf(),
+            registry_path: PathBuf::from(&cli.registry),
+            policy_path: PathBuf::from(&cli.policies),
+            index_path: PathBuf::from(&cli.index_path),
+            report_types: cli.report_types(),
+            format: self.format.clone(),
+            workspace_filter: cli.workspace_filter.clone(),
+            allow_empty_policy: cli.allow_empty_policy,
+            producer: ReportProducer {
+                name: "vfa-tui".to_owned(),
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+            },
+        };
+        let result = ReportService::generate(&request);
+        if !self.quiet {
+            for diagnostic in &result.diagnostics {
+                eprintln!("{diagnostic}");
+            }
+        }
+        result.persistence.persist(&request.index_path);
+        let output = self.render(&result.payload, &request.report_types);
+        println!("{output}");
+        (result.payload, result.exit_code)
     }
 
     // -----------------------------------------------------------------------
@@ -985,19 +1258,11 @@ fn report_stale(
 
 // ── Gates ─────────────────────────────────────────────────────────────────────
 
-fn report_gates(workspace_root: &Path) -> (Value, Vec<FindingSeverity>) {
-    // Load the gate DAG definition (not executing gates — only reporting structure).
-    // Running real gates is optional and heavy (Req 2.7 note in tasks).
-    let gates_toml = workspace_root.join("gates.toml");
-
-    let gates_toml_opt = if gates_toml.exists() {
-        Some(gates_toml.as_path())
-    } else {
-        None
-    };
-
-    let gate_dag = crate::gates::dag::parse_gates(gates_toml_opt, workspace_root);
-
+fn report_gates(
+    gate_dag: &Result<Vec<crate::models::gate::GateDefinition>, crate::error::TuiError>,
+) -> (Value, Vec<FindingSeverity>) {
+    // Report the loaded gate DAG definition (not executing gates — only reporting
+    // structure). Running real gates is optional and heavy (Req 2.7 note in tasks).
     match gate_dag {
         Ok(definitions) => {
             let gate_rows: Vec<Value> = definitions
@@ -1038,10 +1303,12 @@ fn report_gates(workspace_root: &Path) -> (Value, Vec<FindingSeverity>) {
 fn report_integrity(
     catalog: &CatalogStore,
     workspace_root: &Path,
+    integrity_status: &mut ReportInputStatus,
 ) -> (Value, Vec<FindingSeverity>) {
     let manifest = match &catalog.integrity {
         Some(m) => m,
         None => {
+            *integrity_status = ReportInputStatus::Unavailable;
             return (
                 json!({"error": "asset-integrity.json not loaded", "status": with_status(STATUS_WARN, "missing")}),
                 vec![FindingSeverity::Operational],
@@ -1050,6 +1317,31 @@ fn report_integrity(
     };
 
     let results = verify_integrity(manifest, workspace_root);
+    // Unreadable: a `Missing` row whose path is present (only an absent path is
+    // missing), and a `Fail` row with no hash whose path a stat now shows as a
+    // regular file (its open still failed with `WouldBlock`, as under a lease).
+    // A FIFO or device fails by its type whether or not it opened, so its row
+    // is current. The stat runs after the verifier, so a path replaced in
+    // between is classed by its new type, as `is_absent` is for `Missing`; the
+    // row and the exit code are unaffected.
+    let unreadable = results
+        .iter()
+        .filter(|r| match r.status {
+            IntegrityStatus::Pass => false,
+            IntegrityStatus::Missing => !is_absent(&workspace_root.join(&r.path)),
+            IntegrityStatus::Fail => {
+                r.actual_hash.is_none()
+                    && std::fs::metadata(workspace_root.join(&r.path)).is_ok_and(|m| m.is_file())
+            }
+        })
+        .count();
+    *integrity_status = if unreadable == 0 {
+        ReportInputStatus::Current
+    } else if unreadable == results.len() {
+        ReportInputStatus::Unavailable
+    } else {
+        ReportInputStatus::Partial
+    };
 
     let has_failures = results.iter().any(|r| r.status == IntegrityStatus::Fail);
     let findings = if has_failures {
@@ -1173,11 +1465,13 @@ fn report_dependencies(catalog: &CatalogStore) -> (Value, Vec<FindingSeverity>) 
         })
         .collect();
     node_rows.sort_by(|a, b| {
-        a["id"]
-            .as_str()
-            .unwrap_or("")
-            .to_lowercase()
-            .cmp(&b["id"].as_str().unwrap_or("").to_lowercase())
+        let (a, b) = (
+            a["id"].as_str().unwrap_or(""),
+            b["id"].as_str().unwrap_or(""),
+        );
+        a.to_lowercase()
+            .cmp(&b.to_lowercase())
+            .then_with(|| a.cmp(b))
     });
 
     let value = json!({
@@ -1487,6 +1781,10 @@ mod tests {
             }
             m
         };
+        let gate_definitions = crate::gates::dag::parse_gates(
+            Some(&workspace_root.join("gates.toml")),
+            workspace_root,
+        );
 
         for rt in all_report_types() {
             let installed_per_workspace: Vec<(
@@ -1498,8 +1796,7 @@ mod tests {
             let violations: Vec<crate::models::policy::PolicyViolation> = vec![];
             let dashboard = crate::policy::violations::ViolationsDashboard::default();
 
-            let reporter = HeadlessReporter::new(OutputFormat::Json, true);
-            let (value, _findings) = reporter.build_section(
+            let (value, _findings) = ReportService::build_section(
                 &rt,
                 &catalog,
                 &[],
@@ -1510,8 +1807,10 @@ mod tests {
                 &evals,
                 &violations,
                 &dashboard,
+                &gate_definitions,
                 workspace_root,
                 "2026-01-01",
+                &mut ReportInputStatus::NotConfigured,
             );
 
             // Must produce valid JSON.

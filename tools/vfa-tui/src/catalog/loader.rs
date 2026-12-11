@@ -12,7 +12,7 @@ use crate::security::sanitize::{
     has_control_bytes, is_disallowed_control, sanitize_catalog_string,
 };
 
-const MAX_CATALOG_FILE_SIZE: u64 = 20 * 1024 * 1024;
+pub(crate) const MAX_CATALOG_FILE_SIZE: u64 = 20 * 1024 * 1024;
 
 #[derive(Debug)]
 pub(crate) struct ModSnapshot {
@@ -37,14 +37,19 @@ pub fn load_mods(workspace_root: &Path) -> (Vec<Mod>, Vec<TuiError>) {
     }
 }
 
+/// Validate and hash bytes already captured by a caller's reader.
+pub(crate) fn parse_mods_snapshot(path: &Path, bytes: &[u8]) -> Result<ModSnapshot, TuiError> {
+    read_mods_from(bytes, path)
+}
+
 /// Validate and hash exactly one bounded read; never cache failed bytes.
+/// The checked reader refuses a FIFO or other non-regular file without blocking.
 pub(crate) fn read_mods_snapshot(path: &Path) -> Result<Option<ModSnapshot>, TuiError> {
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(mod_error(path, 0, format!("could not open: {error}"))),
-    };
-    read_mods_from(file, path).map(Some)
+    match read_catalog_bytes(path) {
+        Err(TuiError::CatalogNotFound { .. }) => Ok(None),
+        Err(error) => Err(sanitized_mod_error(error)),
+        Ok(bytes) => parse_mods_snapshot(path, &bytes).map(Some),
+    }
 }
 
 fn read_mods_from(reader: impl Read, path: &Path) -> Result<ModSnapshot, TuiError> {
@@ -87,7 +92,7 @@ fn read_mods_from(reader: impl Read, path: &Path) -> Result<ModSnapshot, TuiErro
             serde_json::to_value(entry).map_err(|error| mod_error(path, 0, error.to_string()))?;
         if let Some((field, offset)) = mod_taint(&value, &format!("mods[{index}]")) {
             return Err(TuiError::TaintedEntry {
-                path: path.display().to_string(),
+                path: sanitize_catalog_string(&path.display().to_string()),
                 offset,
                 field,
             });
@@ -126,9 +131,114 @@ fn mod_taint(value: &serde_json::Value, field: &str) -> Option<(String, usize)> 
 /// Read a catalog file with size validation.
 /// Returns an error if the file exceeds `max_size`.
 fn read_catalog_file_with_limit(path: &std::path::Path, max_size: u64) -> Result<String, TuiError> {
-    let metadata = std::fs::metadata(path).map_err(|_| TuiError::CatalogNotFound {
+    let bytes = read_catalog_bytes_with_limit(path, max_size)?;
+    String::from_utf8(bytes).map_err(|_| not_utf8(path))
+}
+
+/// `CatalogNotFound` only when nothing resolves at `path` (nothing there, or a
+/// dangling symbolic link, which the optional collections treat as absent). A
+/// file that is present but unusable keeps its cause (non-regular file,
+/// permission or I/O error) as `CatalogParse`, so a report never calls an
+/// existing file missing.
+fn catalog_io_error(path: &Path, what: &str, error: std::io::Error) -> TuiError {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        TuiError::CatalogNotFound {
+            path: path.display().to_string(),
+        }
+    } else {
+        TuiError::CatalogParse {
+            path: path.display().to_string(),
+            offset: 0,
+            detail: format!("{what}: {error}"),
+        }
+    }
+}
+
+pub(crate) fn not_utf8(path: &Path) -> TuiError {
+    TuiError::CatalogParse {
         path: path.display().to_string(),
-    })?;
+        offset: 0,
+        detail: "not valid UTF-8".into(),
+    }
+}
+
+/// Reader errors embed the raw path; mods errors have always been sanitized
+/// before they reach a terminal, whichever reader produced them.
+pub(crate) fn sanitized_mod_error(error: TuiError) -> TuiError {
+    match error {
+        TuiError::CatalogParse {
+            path,
+            offset,
+            detail,
+        } => TuiError::CatalogParse {
+            path: sanitize_catalog_string(&path),
+            offset,
+            detail: sanitize_catalog_string(&detail),
+        },
+        TuiError::CatalogNotFound { path } => TuiError::CatalogNotFound {
+            path: sanitize_catalog_string(&path),
+        },
+        other => other,
+    }
+}
+
+/// A conflicting file lease makes an O_NONBLOCK open fail with EWOULDBLOCK
+/// after starting the lease break, where a blocking open waited for it
+/// (fcntl(2), "Leases"). Retry on a fixed schedule until the kernel's default
+/// lease-break-time (45 s) has passed; the bound is a sum of sleeps, not a
+/// clock reading.
+const LEASE_RETRY_LIMIT: std::time::Duration = std::time::Duration::from_secs(46);
+
+/// Opens `path` once for reading without blocking on a FIFO, so every later
+/// check runs on the handle that is read, not on a second lookup by path.
+pub(crate) fn open_catalog_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let mut waited = std::time::Duration::ZERO;
+    let mut delay = std::time::Duration::from_millis(10);
+    loop {
+        match options.open(path) {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::WouldBlock && waited < LEASE_RETRY_LIMIT =>
+            {
+                std::thread::sleep(delay);
+                waited += delay;
+                delay = (delay * 2).min(std::time::Duration::from_millis(500));
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Opens `path` without blocking on a FIFO (a conflicting lease is retried, as
+/// in `open_catalog_file`) and returns the handle only when it is a regular
+/// file, with its metadata. The type is checked on the opened handle, so a FIFO
+/// or device swapped in after a lookup is still refused.
+pub(crate) fn open_regular_file(
+    path: &Path,
+) -> Result<(std::fs::File, std::fs::Metadata), TuiError> {
+    let file =
+        open_catalog_file(path).map_err(|error| catalog_io_error(path, "could not open", error))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| catalog_io_error(path, "could not inspect", error))?;
+    if !metadata.is_file() {
+        return Err(TuiError::CatalogParse {
+            path: path.display().to_string(),
+            offset: 0,
+            detail: "not a regular file".into(),
+        });
+    }
+    Ok((file, metadata))
+}
+
+fn read_catalog_bytes_with_limit(path: &Path, max_size: u64) -> Result<Vec<u8>, TuiError> {
+    let (file, metadata) = open_regular_file(path)?;
     if metadata.len() > max_size {
         return Err(TuiError::CatalogParse {
             path: path.display().to_string(),
@@ -140,24 +250,58 @@ fn read_catalog_file_with_limit(path: &std::path::Path, max_size: u64) -> Result
             ),
         });
     }
-    std::fs::read_to_string(path).map_err(|_| TuiError::CatalogNotFound {
-        path: path.display().to_string(),
-    })
+    let mut bytes = Vec::new();
+    file.take(max_size.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| catalog_io_error(path, "could not read", error))?;
+    if bytes.len() as u64 > max_size {
+        return Err(TuiError::CatalogParse {
+            path: path.display().to_string(),
+            offset: 0,
+            detail: format!("file too large: exceeds maximum of {max_size} bytes"),
+        });
+    }
+    Ok(bytes)
 }
 
-/// Read a catalog file with the default size limit (100MB).
+/// Read a catalog file with the default size limit (20 MiB).
 fn read_catalog_file(path: &std::path::Path) -> Result<String, TuiError> {
     read_catalog_file_with_limit(path, MAX_CATALOG_FILE_SIZE)
+}
+
+pub(crate) fn read_catalog_bytes(path: &Path) -> Result<Vec<u8>, TuiError> {
+    read_catalog_bytes_with_limit(path, MAX_CATALOG_FILE_SIZE)
+}
+
+/// Whether `path` is absent: it is missing, or a component of it is not a
+/// directory (a parent that is a file, or a file named with a trailing
+/// separator). A dangling symlink is absent; an entry that exists but cannot
+/// be read, or whose parent cannot be searched, is not.
+pub(crate) fn is_absent(path: &Path) -> bool {
+    matches!(
+        std::fs::metadata(path),
+        Err(error) if matches!(
+            error.kind(),
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+        )
+    )
 }
 
 /// Load agents from catalog/agents.json.
 /// Returns loaded agents and any errors encountered.
 pub fn load_agents(workspace_root: &Path) -> (Vec<Agent>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("agents.json");
+    parse_agents(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_agents(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Vec<Agent>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -196,10 +340,17 @@ pub fn load_agents(workspace_root: &Path) -> (Vec<Agent>, Vec<TuiError>) {
 /// Load skills from catalog/skills.json.
 pub fn load_skills(workspace_root: &Path) -> (Vec<Skill>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("skills.json");
+    parse_skills(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_skills(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Vec<Skill>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -238,10 +389,17 @@ pub fn load_skills(workspace_root: &Path) -> (Vec<Skill>, Vec<TuiError>) {
 /// Load MCP references from catalog/mcp-references.json.
 pub fn load_mcp_refs(workspace_root: &Path) -> (Vec<McpReference>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("mcp-references.json");
+    parse_mcp_refs(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_mcp_refs(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Vec<McpReference>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -280,10 +438,17 @@ pub fn load_mcp_refs(workspace_root: &Path) -> (Vec<McpReference>, Vec<TuiError>
 /// Load rules from catalog/rules.json.
 pub fn load_rules(workspace_root: &Path) -> (Vec<Rule>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("rules.json");
+    parse_rules(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_rules(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Vec<Rule>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -323,10 +488,17 @@ pub fn load_rules(workspace_root: &Path) -> (Vec<Rule>, Vec<TuiError>) {
 /// This is an object, not an array.
 pub fn load_roles(workspace_root: &Path) -> (Option<RoleCatalog>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("install-roles.json");
+    parse_roles(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_roles(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Option<RoleCatalog>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -361,10 +533,17 @@ pub fn load_roles(workspace_root: &Path) -> (Option<RoleCatalog>, Vec<TuiError>)
 /// Load asset integrity from catalog/asset-integrity.json.
 pub fn load_integrity(workspace_root: &Path) -> (Option<AssetIntegrity>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("asset-integrity.json");
+    parse_integrity(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_integrity(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Option<AssetIntegrity>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -404,14 +583,20 @@ pub fn load_model_assignments(workspace_root: &Path) -> (Option<ModelAssignments
     let file_path = workspace_root
         .join("catalog")
         .join("model-assignments.json");
+    if !file_path.exists() {
+        return (None, Vec::new());
+    }
+    parse_model_assignments(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_model_assignments(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Option<ModelAssignments>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    if !file_path.exists() {
-        return (None, errors);
-    }
-
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -451,14 +636,20 @@ pub fn load_model_assignments(workspace_root: &Path) -> (Option<ModelAssignments
 /// way, so a bad catalog can never wedge the builder.
 pub fn load_model_registry(workspace_root: &Path) -> (Option<ModelRegistry>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("model-registry.json");
+    if !file_path.exists() {
+        return (None, Vec::new());
+    }
+    parse_model_registry(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_model_registry(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Option<ModelRegistry>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    if !file_path.exists() {
-        return (None, errors);
-    }
-
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -498,14 +689,20 @@ pub fn load_model_registry(workspace_root: &Path) -> (Option<ModelRegistry>, Vec
 /// `scripts/generate-workflow-catalog.mjs`; the TUI never parses the scripts itself.
 pub fn load_workflows(workspace_root: &Path) -> (Option<WorkflowCatalog>, Vec<TuiError>) {
     let file_path = workspace_root.join("catalog").join("workflows.json");
+    if !file_path.exists() {
+        return (None, Vec::new());
+    }
+    parse_workflows(&file_path, read_catalog_file(&file_path))
+}
+
+pub(crate) fn parse_workflows(
+    file_path: &Path,
+    data: Result<String, TuiError>,
+) -> (Option<WorkflowCatalog>, Vec<TuiError>) {
     let path = file_path.display().to_string();
     let mut errors = Vec::new();
 
-    if !file_path.exists() {
-        return (None, errors);
-    }
-
-    let data = match read_catalog_file(&file_path) {
+    let data = match data {
         Ok(d) => d,
         Err(e) => {
             errors.push(e);
@@ -557,37 +754,37 @@ pub(crate) fn check_model_assignments_tainted(assignments: &ModelAssignments) ->
         .unwrap_or(true)
 }
 
-fn check_agent_tainted(agent: &Agent) -> bool {
+pub(crate) fn check_agent_tainted(agent: &Agent) -> bool {
     serde_json::to_value(agent)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_skill_tainted(skill: &Skill) -> bool {
+pub(crate) fn check_skill_tainted(skill: &Skill) -> bool {
     serde_json::to_value(skill)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_mcp_ref_tainted(mcp_ref: &McpReference) -> bool {
+pub(crate) fn check_mcp_ref_tainted(mcp_ref: &McpReference) -> bool {
     serde_json::to_value(mcp_ref)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_rule_tainted(rule: &Rule) -> bool {
+pub(crate) fn check_rule_tainted(rule: &Rule) -> bool {
     serde_json::to_value(rule)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_role_catalog_tainted(role_catalog: &RoleCatalog) -> bool {
+pub(crate) fn check_role_catalog_tainted(role_catalog: &RoleCatalog) -> bool {
     serde_json::to_value(role_catalog)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
 }
 
-fn check_integrity_tainted(integrity: &AssetIntegrity) -> bool {
+pub(crate) fn check_integrity_tainted(integrity: &AssetIntegrity) -> bool {
     serde_json::to_value(integrity)
         .map(|value| value_has_control_bytes(&value))
         .unwrap_or(true)
@@ -924,6 +1121,96 @@ mod tests {
             errors.first(),
             Some(TuiError::TaintedEntry { .. })
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tainted_mods_error_sanitizes_the_path() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("ws\u{1b}]0;title\u{7}");
+        std::fs::create_dir_all(root.join("catalog")).unwrap();
+        let mut entry = mod_entry();
+        entry["name"] = "Audit\u{7}Trail".into();
+        std::fs::write(
+            root.join("catalog/mods.json"),
+            serde_json::to_vec(&serde_json::json!([entry])).unwrap(),
+        )
+        .unwrap();
+        let (entries, errors) = load_mods(&root);
+        assert!(entries.is_empty());
+        let rendered = errors[0].to_string();
+        assert!(
+            matches!(errors[0], TuiError::TaintedEntry { .. }),
+            "{rendered}"
+        );
+        assert!(
+            !rendered.chars().any(|c| c == '\u{1b}' || c == '\u{7}'),
+            "{rendered:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn load_mods_refuses_a_fifo_instead_of_blocking() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("catalog")).unwrap();
+        let path = dir.path().join("catalog/mods.json");
+        let fifo = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: a valid NUL-terminated path and a plain mode; no other state.
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        let root = dir.path().to_path_buf();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(load_mods(&root));
+        });
+        let (entries, errors) = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a FIFO at catalog/mods.json blocked load_mods");
+        assert!(entries.is_empty());
+        assert!(
+            errors[0].to_string().contains("not a regular file"),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn present_but_unusable_catalog_files_keep_their_cause() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let missing = tmp.path().join("missing.json");
+        assert!(matches!(
+            read_catalog_bytes(&missing),
+            Err(TuiError::CatalogNotFound { .. })
+        ));
+
+        let directory = tmp.path().join("directory.json");
+        std::fs::create_dir(&directory).unwrap();
+        match read_catalog_bytes(&directory) {
+            Err(TuiError::CatalogParse { detail, .. }) => {
+                assert_eq!(detail, "not a regular file");
+            }
+            other => panic!("a directory is present, not missing: {other:?}"),
+        }
+
+        let latin1 = tmp.path().join("latin1.json");
+        std::fs::write(&latin1, b"[\"caf\xe9\"]").unwrap();
+        match read_catalog_file(&latin1) {
+            Err(TuiError::CatalogParse { detail, .. }) => assert_eq!(detail, "not valid UTF-8"),
+            other => panic!("invalid UTF-8 is present, not missing: {other:?}"),
+        }
+
+        #[cfg(unix)]
+        {
+            let fifo = tmp.path().join("fifo.json");
+            let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+            // SAFETY: `name` is a valid NUL-terminated path for the call's duration.
+            assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+            match read_catalog_bytes(&fifo) {
+                Err(TuiError::CatalogParse { detail, .. }) => {
+                    assert_eq!(detail, "not a regular file");
+                }
+                other => panic!("a FIFO is present, not missing: {other:?}"),
+            }
+        }
     }
 
     #[test]

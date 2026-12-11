@@ -40,74 +40,6 @@ owners and security teams confirm.
 - You need live tenant configuration changes — escalate to the data owner;
   this protocol is recommendation-only.
 
-## Participating agents
-- `m365-copilot-readiness-governance-agent` (primary — oversharing assessment, sensitivity labels, DLP, permissions baseline)
-- `m365-identity-zero-trust-agent` (secondary — Conditional Access, identity-layer least privilege)
-- `copilot-governance-maestro-agent` (cross-pillar sign-off and final readiness gate)
-
-## Inputs required
-- Tenant-level SharePoint sharing settings and EEEU (Everyone except external
-  users) status
-- Microsoft Purview DSPM Data Risk Assessment output (or permission to run one)
-- SharePoint Advanced Management (SAM) Content Management Assessment output
-- List of user groups proposed for Copilot enablement
-- Existing sensitivity label taxonomy and publishing scope
-- DLP policy inventory for Microsoft 365 workloads
-
-## Evidence required
-- Microsoft Purview is deployed and DSPM is active
-- SharePoint Advanced Management is licensed and configured
-- Sensitivity labels are published to users in scope
-- Purview Audit is enabled for Copilot interaction activity
-- A data owner is identified for each high-risk site
-
-## Workflow
-
-1. **Oversharing baseline** — Run (or review) the Microsoft Purview DSPM Data
-   Risk Assessment and SAM Content Management Assessment. Identify sites with
-   EEEU access, broken permission inheritance, ownerless sites, inactive sites,
-   and sensitive content exposed broadly.
-2. **Interim protections** — Before remediating, apply SAM Restricted Content
-   Discovery (RCD) to exclude high-risk sites from Copilot discovery. Apply
-   Purview DLP policies scoped to the Copilot location to exclude sensitive
-   content from grounding.
-3. **Sensitivity label review** — Confirm that sensitivity labels are published
-   to all users in scope. Identify content lacking labels on high-risk sites.
-   Draft labelling recommendations for data owners.
-4. **Permissions remediation** — For sites flagged as high-risk: remove
-   excessive access and company-wide sharing links, correct broken inheritance,
-   rescope sharing to approved users or groups, confirm site ownership.
-5. **Gate 1 — Oversharing remediation sign-off** — Confirm that all
-   critical-risk sites have been remediated or have accepted interim protections.
-   Do not proceed to Copilot enablement without this sign-off from the data
-   owner and copilot-governance-maestro-agent.
-6. **Identity layer check** — Invoke m365-identity-zero-trust-agent to confirm
-   that Conditional Access policies for Copilot users enforce MFA and device
-   compliance. Flag any gaps.
-7. **DLP guardrails** — Confirm DLP policies cover the Copilot location and
-   are actively monitoring sensitive content interactions. Validate Insider Risk
-   Management (IRM) adaptive protection is configured for high-risk users.
-8. **Gate 2 — Permissions baseline** — Produce a permissions baseline document:
-   confirmed label coverage rate, EEEU status, high-risk site count (open vs.
-   remediated), DLP policy coverage. This is the minimum viable baseline
-   before Copilot enablement.
-9. **Copilot readiness recommendation** — copilot-governance-maestro-agent
-   produces a go / conditional-go / no-go recommendation per user group.
-   Conditional-go requires time-bound remediation commitments.
-10. **Human confirmation** — Route the readiness recommendation to the data
-    owner, security team, and Copilot programme owner for final sign-off.
-    This protocol never enables Copilot autonomously.
-
-## Decision gates
-
-| Gate | Condition | Action |
-|---|---|---|
-| Oversharing baseline | Purview DSPM or SAM assessment not run | Block enablement; run assessment first |
-| Critical-risk sites unmediated | High-risk sites without interim protection or remediation | Block enablement; apply RCD and DLP interim controls |
-| EEEU active at tenant level | Everyone except external users enabled tenant-wide | Escalate to SharePoint admin; recommend disabling before enablement |
-| Sensitivity label gap | >20% of content on high-risk sites lacks labels | Require labelling sprint before go-live |
-| Identity layer gap | MFA or device compliance not enforced for Copilot users | Invoke m365-identity-zero-trust-agent; hold enablement |
-
 ## Refusal triggers
 - Hard refusal: do not recommend Copilot enablement without an oversharing
   baseline. This is unconditional.
@@ -127,16 +59,10 @@ owners and security teams confirm.
 - copilot-governance-maestro-agent's readiness recommendation is the final
   cross-pillar artefact; it must not be bypassed.
 
-## KPIs
-- Oversharing risk sites: critical / high / medium count (pre- vs. post-remediation)
-- Sensitivity label coverage rate (% of files on high-risk sites labelled)
-- EEEU status: tenant-level and site-level
-- DLP policy coverage for Copilot location
-- Time from assessment to enablement (days)
+## Detailed references
 
-## References
-- https://learn.microsoft.com/microsoft-365/copilot/secure-govern-copilot-foundational-deployment-guidance
-- https://learn.microsoft.com/microsoft-365/copilot/configure-secure-governed-data-foundation-microsoft-365-copilot
-- https://learn.microsoft.com/sharepoint/get-ready-copilot-sharepoint-advanced-management
-- https://learn.microsoft.com/purview/data-security-posture-management-learn-about
-- https://learn.microsoft.com/security/zero-trust/copilots/zero-trust-microsoft-365-copilot
+- [Inputs and evidence](references/inputs-and-evidence.md) — load when preparing or scoping a run.
+- [Workflow](references/workflow.md) — load when executing the protocol steps.
+- [Decision gates and KPIs](references/decision-gates-and-kpis.md) — load when a gate may fire or when reporting.
+- [Detailed workflow and output contract](references/workflow-and-output.md) — load when producing the deliverable.
+- [Official sources](references/official-sources.md) — load when citing or verifying against vendor documentation.

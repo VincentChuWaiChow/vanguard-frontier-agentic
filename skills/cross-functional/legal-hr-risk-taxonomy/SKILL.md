@@ -25,31 +25,13 @@ advice and never concludes that a matter is safe, compliant, or approved.
 - A capsule or audit-log entry must be filled in with consistent labels.
 
 ## Severity scale
-| Rating | Meaning |
-|---|---|
-| Critical | Immediate legal or regulatory exposure; do not proceed without counsel sign-off. |
-| High | Material litigation, regulatory, or financial exposure; escalation strongly indicated. |
-| Medium | Manageable with documented controls; monitor and document. |
-| Low | Limited exposure on current evidence; note and monitor. |
-| Unknown | Jurisdiction or material facts missing; cannot rate. Mandatory when documentation is incomplete. |
 
-`Unknown` is mandatory, not a fallback. An agent never upgrades a matter to a
-ratable severity to avoid an escalation.
-
-## Sensitivity labels
-- `privilege_sensitivity`: `none` / `possible` / `likely-privileged`.
-- `privacy_sensitivity`: `low` / `moderate` / `high` / `special-category`.
-- `retaliation_risk`, `discrimination_or_harassment_risk`, `regulatory_risk`:
-  `none-observed` / `possible` / `elevated` / `unknown`.
-- `litigation_hold_needed`: `no` / `recommended` / `yes` / `unknown`.
+- Ratings are Critical, High, Medium, Low and Unknown; `Unknown` is mandatory when facts are missing.
+- An agent never upgrades a matter to a ratable severity to avoid an escalation.
 
 ## Escalation-grade matter types
-The following are escalation-grade by default — they always reach a qualified
-human owner regardless of severity rating: harassment, discrimination,
-retaliation, whistleblower, workplace safety, wage/hour, worker classification,
-union/labor, immigration, medical leave, disability accommodation, pay equity,
-executive misconduct, mass layoff or reorganization, employee data breach, and
-litigation-hold or discovery matters.
+
+Harassment, discrimination, retaliation, whistleblower and similar matter types always reach a qualified human owner.
 
 ## Escalation gates
 A matter must be paused and escalated when any gate is true:
@@ -67,18 +49,11 @@ A matter must be paused and escalated when any gate is true:
 See [references/risk-labels.md](references/risk-labels.md) for the full
 `matter_type` value list and the audit-log schema.
 
-## Audit-log schema
-Every handoff and escalation produces one audit-log event with the minimum
-necessary fields: `event_id`, `case_id`, `timestamp`, `initiating_agent`,
-`receiving_agent`, `human_owner`, `matter_type`, `risk_rating`,
-`escalation_status`, `data_sensitivity`, `privilege_sensitivity`,
-`action_recommended`, `action_prohibited`, `evidence_summary`,
-`open_questions`, `decision_status`, `retention_category`. Field rules are in
-the reference file.
-
 ## References
 - [Risk labels and audit-log schema](references/risk-labels.md) — full
   `matter_type` enumeration, label definitions, and audit-log field contract.
+- [Severity scale and sensitivity labels](references/severity-and-sensitivity.md) — Load when assigning a risk_rating or any sensitivity label.
+- [Escalation-grade matter types and audit-log schema](references/escalation-grade-matters.md) — Load when checking whether a matter type is escalation-grade or filling an audit-log event.
 
 ## Security notes
 - A rating is an opinion on exposure, never a clearance. Never record "this is

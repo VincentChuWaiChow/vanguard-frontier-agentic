@@ -10,6 +10,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+use crate::catalog::loader::{is_absent, read_catalog_bytes};
 use crate::catalog::store::CatalogStore;
 use crate::error::TuiError;
 use crate::models::agent::Lifecycle;
@@ -84,21 +85,36 @@ pub struct PolicyConfig {
 
 /// Load `policies.toml` from `path`.
 ///
-/// - File absent → returns `PolicyConfig { no_policies_file: true, .. }`, no error.
-/// - Syntax error → returns collected errors in `parse_errors`; valid rules are kept.
+/// - File absent (also under a parent that is a file, or named with a
+///   trailing separator) → returns `PolicyConfig { no_policies_file: true, .. }`,
+///   no error.
+/// - TOML syntax error → `Err(TuiError::PolicyParse{…})`. A rule that fails
+///   validation is collected in `parse_errors`; valid rules are kept.
+/// - Not absent (present, or not checkable: a symlink loop, no search
+///   permission on a parent) but not readable as a regular file (FIFO,
+///   directory, permission, oversize, invalid UTF-8) →
+///   `Err(TuiError::PolicyParse{…})`, never a block.
 pub fn load(path: &Path) -> Result<PolicyConfig, TuiError> {
-    if !path.exists() {
-        return Ok(PolicyConfig {
-            no_policies_file: true,
-            ..Default::default()
-        });
-    }
-
-    let content = std::fs::read_to_string(path).map_err(|e| TuiError::PolicyParse {
+    let parse_error = |detail: String| TuiError::PolicyParse {
         path: path.display().to_string(),
         line: None,
-        detail: e.to_string(),
-    })?;
+        detail,
+    };
+    // The shared bounded reader refuses a FIFO or other non-regular file
+    // without blocking and follows symlinks; only an absent path is "no file".
+    let bytes = match read_catalog_bytes(path) {
+        Ok(bytes) => bytes,
+        Err(error) if matches!(error, TuiError::CatalogNotFound { .. }) || is_absent(path) => {
+            return Ok(PolicyConfig {
+                no_policies_file: true,
+                ..Default::default()
+            });
+        }
+        Err(TuiError::CatalogParse { detail, .. }) => return Err(parse_error(detail)),
+        Err(other) => return Err(other),
+    };
+    let content = String::from_utf8(bytes)
+        .map_err(|_| parse_error("stream did not contain valid UTF-8".into()))?;
 
     parse_content(&content, path)
 }

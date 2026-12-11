@@ -30,23 +30,6 @@ Do not use this skill for:
 - a purely client-rendered (non-SSR) Angular app with no SSR bootstrap/`provideClientHydration()` configuration — hydration concerns do not apply,
 - general Signals/change-detection/DI architecture review with no SSR dimension — use `angular-architecture-signals-review` instead.
 
-## Source priority (official Angular skills first)
-
-Consult sources in this fixed order, and label findings by which layer they draw from:
-
-1. **The official Angular team's `angular-developer` skill** ([github.com/angular/skills](https://github.com/angular/skills/tree/main/angular-developer)) is the AUTHORITATIVE primary source for idiomatic Angular SSR/hydration — `provideClientHydration()`, `withI18nSupport()`, `withEventReplay()`, incremental hydration, and template-driven (Angular-owned) DOM. Prefer its idioms over memory.
-2. **Context7 `angular_dev` docs** (`/websites/angular_dev`, or the version-pinned `/websites/v20_angular_dev`) confirm hydration-feature availability and the NG0500 mechanism against the repo's pinned `@angular/core` major (read `package.json` first) — hydration support landed and matured incrementally, so the official skill states the modern shape and the versioned docs confirm it applies to THIS repo's major.
-3. **This skill's static-review judgment** (hydration-mismatch detection, SSR-path-vs-browser-guarded classification, `ngSkipHydration` tech-debt rules, sanitization-bypass detection, pre-hydration accessibility checks) is the review layer applied ON TOP of 1 and 2.
-
-Where guidance conflicts: the official Angular `angular-developer` skill + version-matched `angular_dev` docs WIN on "what is idiomatic Angular" (correct hydration setup and the recommended fix shape). THIS skill governs "what to flag in review" (which DOM-mutation, `ngSkipHydration`, i18n, or sanitization patterns rise to a HIGH/MEDIUM finding and why). Never let this skill's flagging override an idiom the official skill and pinned docs endorse; conversely, an idiom being official does not exempt a concrete hydration-mismatch or sanitization-bypass defect from being flagged.
-
-## Context7 Documentation Protocol
-
-- Resolve the Angular library ID with `resolve-library-id` (matched result: `/websites/angular_dev` or the version-pinned `/websites/v20_angular_dev` when the repo's confirmed major is known) before citing any hydration-mechanism or error-code claim.
-- Before classifying a DOM-manipulation pattern as hydration-breaking, call `query-docs` against the repo's confirmed Angular major (read `package.json` — `@angular/core` — first) for `hydration`, `NG0500`, and `provideClientHydration`, and cite the doc section. The set of hydration-incompatible patterns is documented precisely by Angular (native `insertBefore`/`createElement`/`innerHTML`/`outerHTML` inside the reconciled tree) and is not safely inferable from general React/Vue hydration knowledge — the mechanisms differ.
-- If Context7 is unavailable, fall back to the `official_docs` URLs in this skill's `metadata.json` and label the claim `documentation-based, unverified against current release`.
-- Do not assume a hydration feature (`withI18nSupport`, `withEventReplay`, incremental hydration) is available or behaves identically across Angular majors without confirming the version — hydration support landed and matured incrementally.
-
 ## Lean operating rules
 
 - First confirm SSR/hydration is actually configured: find `provideClientHydration(...)` in the bootstrap providers (`app.config.ts` / `main.server.ts` or equivalent). If it is absent, do not review the app as a hydration-mismatch problem — flag the larger finding that the app is not hydrating at all (full client remount on load), which is a different and more consequential issue than a mismatch.
@@ -65,6 +48,8 @@ Load these only when needed:
 
 - [Review workflow and findings contract](references/workflow-and-output.md) — use for the step-by-step review procedure, the SSR-rendered-vs-browser-guarded decision tree, and the required output shape.
 - [i18n, event replay, and third-party DOM libraries](references/i18n-event-replay-and-third-party-libs.md) — load only when the diff includes i18n blocks, `withEventReplay()` configuration, or a third-party library known to perform direct DOM manipulation (e.g. D3, chart libraries, non-Angular widget wrappers).
+- [Context7 Documentation Protocol](references/context7-protocol.md) — use before citing library-version-specific behavior; includes the fallback when Context7 is unavailable.
+- [Source priority (official Angular skills first)](references/source-priority.md) — use to order official Angular skills, versioned docs, and this skill's review judgment.
 
 ## Response minimum
 

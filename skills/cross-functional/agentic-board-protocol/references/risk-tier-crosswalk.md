@@ -86,3 +86,9 @@ This is a candidate review aid. It says which board mechanism supports a subcate
 ## EU AI Act
 
 Route regulatory classification, including EU AI Act risk class and the organization's role under the Act, to legal-regulatory-compliance-agent; the board does not classify. The regulatory materiality flag forces full-depth review and principal escalation, but it is a flag and not a legal classification. Per [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng), a Digital Omnibus on AI was adopted as Regulation (EU) 2026/1744 and amends obligations and dates, so pre-Omnibus summaries may be stale. This reference states no dates. Check obligations and application dates on EUR-Lex for the version in force before using any of them, and have a qualified owner confirm classification and role.
+
+## Core rule on subject_risk_tier
+
+Load when: you assign subject_risk_tier.
+
+- subject_risk_tier is the canonical R0 to R5 tier of the decision under review. The board's own work is static review. Materiality flags force full-depth review and never remap the tier.

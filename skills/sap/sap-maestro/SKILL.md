@@ -23,7 +23,6 @@ Use this skill when the request:
 - spans or may span multiple SAP product domains (BTP, S/4HANA, SuccessFactors, Integration Suite, Ariba, Datasphere, GRC, Transport Management, etc.),
 - is ambiguous about which SAP skill or agent should handle it,
 - needs an explicit routing decision logged before dispatch (compliance or traceability requirement),
-- involves maestro-gated dispatch — i.e., downstream skills or agents require an upstream classification before they will accept a request.
 
 ## When not to use
 
@@ -35,24 +34,10 @@ Use this skill when the request:
 
 This skill is a pure routing and classification layer. It does not connect to any SAP system, issue API calls, read from BTP cockpit, query ABAP systems, or invoke transport management services. All live-system interaction is delegated to downstream skills that carry their own live-environment access rules.
 
-## Lean operating rules
+## Operating rules digest
 
 - Classify first. Every request must receive a domain classification before any dispatch action is proposed.
 - Use the routing table verbatim. Do not improvise skill-to-domain mappings from memory; use the documented routing table in `references/workflow-and-output.md`.
-- One domain per dispatch. If the request genuinely crosses domains, split it into domain-scoped sub-requests and route each separately.
-- Surface routing rationale. Always state which taxonomy bucket was matched, which routing table entry fired, and which dispatch mode was selected.
-- Live-guard gate. If the routed skill carries a live-environment tier (`read-only-runtime` or `mutating-runtime`), call out the live-guard requirement explicitly before proposing dispatch. Do not bypass the gate.
-- Do not hallucinate skill IDs. Only route to skills and agents that are declared in the catalog. If no matching skill exists, return `unrouted` and explain why.
-- Prefer official SAP documentation for taxonomy clarification; use `references/official-sources.md` for grounding.
-
-## Evidence rules
-
-Label all claims with one of:
-
-- `documentation-based` — grounded in SAP official docs or BTP taxonomy
-- `catalog-evidence` — grounded in a declared skill/agent entry in this repo
-- `user-provided evidence` — stated by the user in this session
-- `inference` — derived reasoning not directly confirmed by docs or catalog
 
 ## Live-environment rules
 
@@ -65,17 +50,15 @@ Load only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — routing table, domain taxonomy, dispatch modes, output format.
 - [Safety checklist](references/safety-checklist.md) — routing safety, live-guard gate, non-negotiables before dispatch.
 - [Official sources](references/official-sources.md) — SAP BTP taxonomy, product catalog, and domain classification grounding.
+- [Operating rules](references/operating-rules.md) — Load when classifying findings and assigning severity.
+- [Evidence rules](references/evidence-rules.md) — Load when labelling any claim.
+- [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.
 
-## Response minimum
+## Response minimum (digest)
 
 Return, at minimum:
 
 - **Problem classification**: which SAP domain(s) are in scope and why.
-- **Evidence used**: documentation-based / catalog-evidence / user-provided / inference.
-- **Routing table match**: which entry in the routing table was fired.
-- **Dispatch mode**: direct / gated / split / unrouted.
-- **Risk level**: none (pure classification) / low (advisory dispatch) / elevated (dispatch to live-tier skill).
-- **Recommended action**: load the named skill or agent, or explain why routing is unrouted.
 - **Refusal / escalation triggers**: if the request matches a live-tier skill and no live-guard approval is present, escalate before dispatch.
-- **Business impact**: what breaks if routing is wrong (wrong domain skill gives wrong guidance).
-- **Next verification step**: confirm with the user that the classification is correct before dispatching to a mutating-runtime skill.
+
+Full list: [Response minimum](references/response-minimum.md) — Load when composing the final response.

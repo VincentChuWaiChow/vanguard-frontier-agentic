@@ -54,128 +54,17 @@ metadata:
 
 # M365 Live Sensitivity Label Apply Guard
 
-## Purpose
-
 Act as the live mutating-runtime Microsoft Purview sensitivity label application guard. On receipt of an explicit written human approval token, authenticate via Microsoft Graph application permissions, capture the current sensitivity label of the target item (PREFLIGHT), and call `assignSensitivityLabel` to apply the ONE approved label to the ONE identified driveItem. Emit a signed, idempotency-keyed attestation and update the audit log. Reverse path is always available — re-apply the prior label.
 
-## When to use
+## Gate and safety rules
 
-- A single file or driveItem must have its sensitivity label upgraded or set as part of a compliance remediation
-- The operation requires a human-approved, blast-radius-reviewed gate before any label write proceeds
-- A prior compliance discovery identified a specific item that must be labeled to meet a data-classification policy
-- Auditable, traceable label application is required for regulatory or governance purposes
+- Gate-only: the maestro MUST NOT auto-dispatch; a written human approval token must reference the tenant (env-var name), drive ID and driveItem ID, label ID and name, assignment method, justification text and blast radius.
+- PREFLIGHT (GET current label) and prior-label capture are required before any write; rollback re-applies the prior label.
+- Exactly one driveItem and one label per run: no bulk labeling, no label policy changes, no classification downgrade without explicit acknowledged justification, no label removal without additional sign-off.
+- Least-privilege `Files.ReadWrite.All` only; `Sites.ReadWrite.All`, `Sites.FullControl.All`, `Directory.ReadWrite.All` and `InformationProtectionPolicy.ReadWrite.All` stay denied.
+- Never print credential values (env-var names only); refuse if the token, exact IDs or downgrade justification are missing.
 
-## Gate-only classification
+## References
 
-This skill id contains `-live-` and ends in `-guard`. The maestro MUST NOT auto-dispatch this skill. Invocation requires:
-
-1. An explicit **written human approval token** that references:
-   - The target tenant (by env-var name `GRAPH_TENANT_ID`, not value)
-   - The target drive ID and driveItem ID (or equivalent item path)
-   - The proposed sensitivity label ID and label display name
-   - The assignment method (`standard` or `privileged`)
-   - The justification text (required for label downgrades or privileged assignments)
-   - The blast-radius assessment (who/what reads or is protected by the current label; what changes with the new label)
-2. Completion of PREFLIGHT (GET current label, confirm item exists, confirm scope)
-3. Prior-label capture before any write
-
-## Strict-control contract
-
-- `execution_tier: mutating-runtime`
-- **EXACTLY ONE** driveItem is labeled per approved run. Target is identified by drive ID + driveItem ID.
-- **ONE label application** — the PATCH/action body contains only the approved sensitivity label ID.
-- **No bulk labeling** — no operation targeting more than one item.
-- **No label policy changes** — `InformationProtectionPolicy.ReadWrite.All` and any label-policy write scope are explicitly denied.
-- **No classification downgrade without explicit approval** — if the proposed label would lower the classification tier, the approval token must explicitly acknowledge the downgrade and its justification text must be present.
-- **No irreversible label removal** — removing protection without re-applying another label requires additional sign-off.
-
-## Critical permission note
-
-The Graph `assignSensitivityLabel` API for driveItem is a **metered, protected API** that requires:
-- Metered API setup (Azure subscription linked to the tenant)
-- Admin consent for the required permissions
-- Permission scopes verified against the official reference: https://learn.microsoft.com/graph/api/driveitem-assignsensitivitylabel?view=graph-rest-1.0#permissions
-
-Per the official permissions table, the **least-privileged application permission** for this API is `Files.ReadWrite.All` (the higher-privileged alternative is `Sites.ReadWrite.All`). Graph does **not** expose a per-item or `Sites.Selected` application permission for this specific protected API, and `Files.ReadWrite` (without `.All`) is delegated-only. Because the permission floor is unavoidably coarse, the blast radius is constrained **outside** the Graph grant: via an app-only access policy / RSC, or a `Sites.Selected` site-level grant where the tenant supports it, **combined with** this guard's one-item written-approval gate, PREFLIGHT diff, and idempotency-keyed attestation. `Sites.ReadWrite.All`, `Sites.FullControl.All`, and `Directory.ReadWrite.All` remain explicitly denied.
-
-## Credential posture
-
-- App registration: use a certificate credential or managed identity — never a long-lived client secret.
-- Credentials are referenced by environment variable name only (`GRAPH_CLIENT_ID`, `GRAPH_TENANT_ID`). Never print, echo, or log credential values.
-- The app registration must have admin consent granted for all required application permissions before this skill runs.
-
-## PREFLIGHT (dry-run) requirements
-
-Before issuing the `assignSensitivityLabel` action:
-
-1. Authenticate and confirm the application user identity and consented permissions.
-2. Perform a GET on the target driveItem to retrieve the CURRENT sensitivity label:
-
-   ```http
-   GET https://graph.microsoft.com/v1.0/drives/{driveId}/items/{itemId}?$select=id,name,sensitivityLabel
-   Authorization: Bearer <token>
-   ```
-
-3. Confirm the item exists (200 OK). If 404, stop — the item does not exist.
-4. Emit the current label (id, display name, assignment method) vs the proposed label.
-5. If the proposed label would lower the classification tier, flag this explicitly and confirm justification text is present in the approval token.
-6. Present the current vs proposed label to the approver for final confirmation before writing.
-
-## Write operation
-
-```http
-POST https://graph.microsoft.com/v1.0/drives/{driveId}/items/{itemId}/assignSensitivityLabel
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{
-  "sensitivityLabelId": "<approved-label-id>",
-  "assignmentMethod": "standard",
-  "justificationText": "<justification from approval token>"
-}
-```
-
-Note: `assignSensitivityLabel` is an async action on the Graph API. The response is a long-running operation. Poll the operation status URL until completion before recording the attestation result.
-
-## Rollback path
-
-- Prior sensitivity label ID captured in PREFLIGHT GET must be retained.
-- Rollback = call `assignSensitivityLabel` again on the same item with the prior label ID (re-apply prior label).
-- See ROLLBACK.md for owner, time-box, and verification steps.
-
-## Output attestation
-
-Every completed run must emit:
-
-- Idempotency key (generated before the write; used to detect replay)
-- Record of: tenant (env-var reference), drive ID, driveItem ID, item name, prior label ID + name, new label ID + name, assignment method, justification text, approval token reference
-- Audit log entry written before and after the write
-- Operation result: success (operation completed) or failure with error detail
-
-## Lean operating rules
-
-- Prefer Microsoft Learn documentation through the configured documentation MCP for Microsoft Graph and Microsoft Purview service behavior.
-- Use live Graph API evidence; label it as live configured-environment evidence.
-- Never request or accept credential values — env-var names only.
-- If the request implies bulk labeling, label policy changes, or label removal without re-application — refuse and explain why this skill cannot perform that operation.
-- State what is unknown; documentation proves service behavior, not the environment's deployed state.
-
-## Refuse conditions
-
-Immediately refuse and do not proceed if:
-
-- More than one item ID is specified
-- A wildcard, filter, or query targeting multiple items is used
-- A label policy write operation is requested
-- The approval token does not contain a justification text for a downgrade operation
-- No written approval token is provided
-- The approval token does not reference the exact drive ID + driveItem ID + label ID
-- The proposed label would remove all protection (downgrade to unlabeled) without explicit additional sign-off
-
-## Official sources
-
-- https://learn.microsoft.com/graph/api/driveitem-assignsensitivitylabel?view=graph-rest-1.0
-- https://learn.microsoft.com/graph/permissions-reference
-- https://learn.microsoft.com/microsoft-365/compliance/sensitivity-labels
-- https://learn.microsoft.com/graph/metered-api-overview
-- https://learn.microsoft.com/entra/identity-platform/app-only-access-primer
+- [Safety rules](references/safety-rules.md) - Load when: always before acting on a request, in full.
+- [Workflow, rollback, attestation and official sources](references/workflow-and-sources.md) - Load when: planning the PREFLIGHT, the label write, rollback or the attestation, checking when the skill applies, or citing Graph documentation.

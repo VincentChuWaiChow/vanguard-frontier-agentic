@@ -18,13 +18,9 @@ Act as the guarded live Huawei Cloud operator for huawei-live-kms-key-destructio
 ## When to Use
 
 Use this skill when:
-
 - A DEW/KMS key is being scheduled for deletion (entering pending deletion state)
 - A DEW/KMS key is being disabled (encrypted data becomes temporarily inaccessible)
-- A KMS key version is being disabled (old ciphertext encrypted under that version becomes inaccessible)
-- A CSMS secret is being deleted (permanent)
-- A CBH (Cloud Bastion Host) session recording policy is being deleted or retention period reduced
-- A DBSS SQL audit policy is being disabled or deleted
+- Also gated (full list in [Workflow and Output](references/workflow-and-output.md#further-triggers)): disabling a KMS key version; deleting a CSMS secret; deleting a CBH session-recording policy or reducing its retention; disabling or deleting a DBSS SQL audit policy
 
 ## When NOT to Use
 
@@ -36,25 +32,16 @@ Do not use this skill when:
 
 ## Gate Protocol
 
-This skill requires the 6-step live-guard gate from the maestro. See `skills/huawei/huawei-maestro/SKILL.md` for the full gate protocol. The 6 steps are:
-
-1. **Surface risk** — state the specific risk: permanent data loss for all resources encrypted by this key.
-2. **State irreversibility** — explicitly state: KMS key deletion is irreversible after the pending-deletion window; no recovery path exists.
-3. **Confirm target** — confirm exact key ID, alias, account, enterprise project, and pending-deletion window length.
-4. **Assess blast radius** — enumerate ALL resources encrypted by this key: OBS objects (SSE), ECS disk encryption, database CMK encryption, CSMS secrets, DBSS-encrypted data.
-5. **Require rollback path** — document the cancel-pending-deletion action (available only within the pending window); after window expires there is no rollback.
-6. **Get explicit written confirmation** — require the operator to state key ID, window length, enumerated encrypted resources, and MLPS classification before proceeding.
+This skill requires the 6-step live-guard gate from the maestro. See `skills/huawei/huawei-maestro/SKILL.md` for the full gate protocol.
+- Run all 6 steps in order before any mutation: surface risk, state irreversibility, confirm target, assess blast radius, require rollback path, get explicit written confirmation.
+- Skill specifics: key deletion is irreversible after the pending window; enumerate ALL encrypted resources; the written confirmation names key ID, window, resources, and MLPS classification.
 
 ## Pre-Flight Checklist
 
-Before scheduling any KMS key for deletion, verify all of the following:
-
-1. **Key identity confirmed** — confirm key ID, alias, key type (symmetric/asymmetric), and current status.
-2. **Pending deletion window reviewed** — confirm the window length (minimum 7 days, maximum 1096 days); longer windows provide more recovery time.
-3. **Encrypted resource enumeration complete** — list all OBS buckets using this key for SSE, all ECS instances with disk encryption using this key, all GaussDB/RDS instances with CMK encryption, all CSMS secrets encrypted by this key, all DBSS-encrypted databases.
-4. **MLPS Level 3 classification checked** — determine if any encrypted resource is subject to MLPS Level 3; if yes, key deletion constituting data destruction triggers mandatory 24-hour incident reporting.
-5. **Cancel-pending-deletion procedure documented** — confirm the operator knows how to cancel pending deletion within the window (DEW console > Keys > Cancel Pending Deletion).
-6. **Approval documented** — obtain explicit written operator approval including key ID, window, and MLPS obligation acknowledgment.
+Before scheduling any KMS key for deletion, all 6 checks in the full checklist must pass.
+- Confirm key identity, review the pending deletion window, and complete encrypted resource enumeration.
+- Check MLPS Level 3 classification (24-hour incident reporting) and document the cancel-pending-deletion procedure.
+- Obtain explicit written operator approval including key ID, window, and MLPS obligation acknowledgment.
 
 ## Required Confirmation
 
@@ -76,21 +63,8 @@ For MLPS Level 3 classified keys, additionally require:
 - **After window expires** (irreversible): no recovery path. All data encrypted by this key is permanently inaccessible.
 - Document the cancel-pending-deletion deadline prominently in the change ticket.
 
-## Post-Action Verification
+## References
 
-1. Confirm key status shows `Pending Deletion` with the correct deletion date.
-2. Verify the pending-deletion window matches the approved window length.
-3. Test access to a sample encrypted resource to confirm it is still accessible within the window.
-4. If MLPS Level 3 data destruction: initiate incident report process within 24 hours.
-
-## Response Shape
-
-1. Key identity confirmed
-2. Pending deletion window and expiry date
-3. Encrypted resource enumeration
-4. MLPS Level 3 classification
-5. Blast radius summary
-6. Rollback window deadline
-7. Approval status
-8. Executed action
-9. Post-action verification
+- [Workflow and Output](references/workflow-and-output.md) - Load when: you are executing an approved change, verifying it, shaping the response, or need the detailed workflow, service-specific facts or the full trigger list.
+- [Safety Rules](references/safety-rules.md) - Load when: always, before any workflow step runs (live call, retrieval, mutation or review).
+- [Official Sources](references/official-sources.md) - Load when: you need to cite or verify against official documentation.

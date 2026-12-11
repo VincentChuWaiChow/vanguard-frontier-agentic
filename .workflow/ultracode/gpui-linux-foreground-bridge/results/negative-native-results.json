@@ -1,0 +1,47 @@
+[
+  {
+    "name": "unsupported-scenario",
+    "command": [
+      "/home/raishin/projects/vanguard-frontier-agentic/tools/vfa-desktop/target/debug/deps/native_smoke-d76c45678eb8f848",
+      "--scenario",
+      "not-implemented",
+      "--backend",
+      "x11",
+      "--evidence-dir",
+      "/home/raishin/projects/vanguard-frontier-agentic/.workflow/ultracode/gpui-linux-foreground-bridge/results/negative-unsupported"
+    ],
+    "exit_code": 1,
+    "expected_exit_code": 1,
+    "passed": true
+  },
+  {
+    "name": "wrong-native-host",
+    "command": [
+      "/home/raishin/projects/vanguard-frontier-agentic/tools/vfa-desktop/target/debug/deps/native_smoke-d76c45678eb8f848",
+      "--scenario",
+      "bridge",
+      "--backend",
+      "macos",
+      "--evidence-dir",
+      "/home/raishin/projects/vanguard-frontier-agentic/.workflow/ultracode/gpui-linux-foreground-bridge/results/negative-host"
+    ],
+    "exit_code": 1,
+    "expected_exit_code": 1,
+    "passed": true
+  },
+  {
+    "name": "missing-display",
+    "command": [
+      "/home/raishin/projects/vanguard-frontier-agentic/tools/vfa-desktop/target/debug/deps/native_smoke-d76c45678eb8f848",
+      "--scenario",
+      "bridge",
+      "--backend",
+      "x11",
+      "--evidence-dir",
+      "/home/raishin/projects/vanguard-frontier-agentic/.workflow/ultracode/gpui-linux-foreground-bridge/results/negative-display"
+    ],
+    "exit_code": 1,
+    "expected_exit_code": 1,
+    "passed": true
+  }
+]

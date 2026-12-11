@@ -85,3 +85,35 @@ VERIFICATION
   Sample resource:    [ACCESSIBLE / ERROR]
   Incident filed:     [YES / NO / N/A]
 ```
+
+## Moved From SKILL.md
+
+The sections below were moved here unchanged from SKILL.md: execution steps, post-change verification, response shape, service-specific facts and the full trigger list.
+
+## Post-Action Verification
+
+1. Confirm key status shows `Pending Deletion` with the correct deletion date.
+2. Verify the pending-deletion window matches the approved window length.
+3. Test access to a sample encrypted resource to confirm it is still accessible within the window.
+4. If MLPS Level 3 data destruction: initiate incident report process within 24 hours.
+
+## Response Shape
+
+1. Key identity confirmed
+2. Pending deletion window and expiry date
+3. Encrypted resource enumeration
+4. MLPS Level 3 classification
+5. Blast radius summary
+6. Rollback window deadline
+7. Approval status
+8. Executed action
+9. Post-action verification
+
+## Further Triggers
+
+Use this skill when:
+
+- A KMS key version is being disabled (old ciphertext encrypted under that version becomes inaccessible)
+- A CSMS secret is being deleted (permanent)
+- A CBH (Cloud Bastion Host) session recording policy is being deleted or retention period reduced
+- A DBSS SQL audit policy is being disabled or deleted

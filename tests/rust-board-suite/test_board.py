@@ -244,9 +244,9 @@ class ArtifactIntegrity(unittest.TestCase):
                 self.assertEqual(problems, [], f"{a['id']}/{h}")
 
     def test_adapters_without_skill_export_fail_closed(self):
-        # The exporter installs Cursor and Kiro agents without their companion skill
-        # (scripts/export-marketplace-agents.mjs SKIP_SKILLS_PLATFORM_NOTICES), so those
-        # adapters must tell the agent to stop rather than review from memory.
+        # Any agent can be installed without its companion skill (--no-skills). This
+        # checks the canonical AGENT.md and the Cursor and Kiro adapters only, a house
+        # rule (HR-SKILL checks no adapter today); the other adapters are not checked.
         rule = "say so and stop: never substitute a review from memory"
         for a in agents_data():
             adir = ROOT / "agents" / "rust" / a["id"]

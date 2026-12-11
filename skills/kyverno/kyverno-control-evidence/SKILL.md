@@ -20,8 +20,6 @@ What control coverage and business impact can the supplied evidence support, for
 - "What percentage of our workloads are covered by this policy?"
 - "Can we tell the auditor the whole estate meets the control?"
 - "The report is empty or old; what does that mean?"
-- "How many requests did the policy block, and does that go in the coverage number?"
-- "Which business measures can the pilot report?"
 
 ## Nearest competing trigger
 
@@ -35,13 +33,10 @@ What control coverage and business impact can the supplied evidence support, for
 
 - An in-scope inventory with its capture time and the rule that defines scope.
 - The evidence stream behind each number (PolicyReports, metrics, events) with capture times.
-- A caller-supplied as_of time and window; this skill does not invent freshness thresholds.
 
 ## Optional inputs
 
-- Exception lists with scope and expiry, and the per-result breakdown (pass, fail, warn, error, skip).
-- Retention settings of reports, metrics and events.
-- Owners and baselines for any business measure.
+- Optional inputs are listed in [entry-point detail](references/detail/entry-point-detail.md).
 
 ## Operating rules
 
@@ -52,19 +47,10 @@ What control coverage and business impact can the supplied evidence support, for
 - Any live change goes to `kubernetes-live-admission-policy-guard-agent` as a handoff; never auto-dispatch it.
 - Never present a percentage without its population and window.
 - Exceptions are not prevention; an excepted object is counted separately and never as demonstrated enforcement.
-- Blocked requests never enter an object denominator; a denied create never became an object.
-- Savings or incident-prevention claims need an attributable comparison; without one they are not made.
 
 ## Decision procedure
 
-1. Define the population: inventory, scope rule, capture time and who owns it.
-2. Fix the as_of time and window supplied by the caller; refuse to infer them.
-3. Classify each in-scope object by evidence: fresh result (any of pass, fail, warn, error or skip), stale result, excluded, excepted (skip results, checked against expiresAt and as_of), or no result.
-4. Compute numerator and denominator from stated items only and record evidence lineage for each number.
-5. Separate request-event evidence (blocked creates, request_allowed counters) from object evidence and keep the denominators apart.
-6. List blind spots with their cause named or marked unknown.
-7. List the claims the evidence cannot support, such as an estate-wide percentage.
-8. For business measures, attach an owner, unit, window and counter-metric, and mark baselines unknown until measured.
+1. The ordered decision procedure is in [entry-point detail](references/detail/entry-point-detail.md); follow its steps in order.
 
 ## Reference loading
 
@@ -81,9 +67,4 @@ Load [evidence vocabulary](references/evidence-vocabulary.md) first. Load the ot
 
 ## Response minimum
 
-- Board outcome (`supported`, `conditional`, `blocked` or `indeterminate`) and the repository verdict it maps to (`approved`, `needs-review`, `blocked`).
-- Exact scope: API group, version and kind, Kyverno release, and the cohort or namespace set.
-- Evidence types used, and the deliverable: numerator, denominator, time window, blind spots and evidence lineage for each claim, plus the claims the evidence cannot support.
-- The falsifier: a green report with an unknown population cannot support an estate-wide assertion.
-- A counterexample, the suggested action kept separate from authority to execute, rollback limits, and the evidence owner.
-- Unknowns, each with the smallest item that would settle it.
+- The full response contract, including the board outcome and unknowns, is in [entry-point detail](references/detail/entry-point-detail.md).

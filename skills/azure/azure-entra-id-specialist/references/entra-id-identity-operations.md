@@ -60,3 +60,17 @@ Microsoft Learn describes security defaults as a basic baseline requiring MFA re
 ## When to push back
 
 Push back on disabling defaults, enforcing broad Conditional Access without emergency access, permanent Global Administrator assignments, unowned app registrations, blanket exclusions, or identity recommendations based only on screenshots or assumptions.
+
+## Entra-focused work areas
+
+This skill is for Entra-focused work across:
+
+- Conditional Access design and lockout-risk review,
+- MFA, SSPR, authentication methods, and registration protection,
+- identity protection and risky-user or risky-sign-in handling,
+- workload identities, managed identities, and service-principal access posture,
+- agent identities, AI-agent Conditional Access, and agent-governance control boundaries,
+- application registrations and enterprise-app access shape,
+- external identities and B2B/B2C-style tenant access boundaries,
+- break-glass and emergency-access account safety,
+- tenant-level identity control review that is broader than governance alone.

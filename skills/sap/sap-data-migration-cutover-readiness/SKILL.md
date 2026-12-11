@@ -23,11 +23,6 @@ Use this skill when the user asks to:
 - assess whether the data migration approach (SAP Migration Cockpit, LTMC, LTMOM, or third-party ETL) is correctly scoped and configured for their S/4HANA transformation,
 - review data quality results from extraction, validation, or mock migration runs and classify open data quality issues by severity,
 - evaluate the completeness of cutover plan documentation: task list, sequencing, duration estimates, responsible parties, and dependency mapping,
-- assess whether mock run results (mock run 1, mock run 2, dress rehearsal) indicate readiness or outstanding risk for go-live,
-- review rollback and fallback procedures: technical feasibility, activation triggers, decision authority, and time-to-rollback estimates,
-- validate that reconciliation checks (financial totals, open items, inventory balances, master data record counts) are defined and will be executed at cutover,
-- assess whether go/no-go criteria are formally documented with measurable thresholds and a named decision authority,
-- identify data migration readiness gaps that would represent unacceptable risk for proceeding to production cutover.
 
 ## When not to use
 
@@ -47,23 +42,9 @@ Use this skill when the user asks to:
 
 All readiness assessment is based on documentation, mock run reports, cutover plan documents, and data quality validation outputs supplied by the user. Live cutover execution is a risk-critical mutating operation that requires a separate, explicitly guarded execution skill with approval gates and rollback controls.
 
-## Lean operating rules
+## Operating rules digest
 
-- Readiness is binary per gate. Each readiness dimension (data quality, mock run completion, cutover plan, rollback, reconciliation, go/no-go criteria) is either sufficiently complete or not. Partial completion is classified as a gap, not as partial readiness.
-- Mock run evidence is required before assessing cutover readiness. A program cannot be assessed as cutover-ready without at least one completed mock run with documented results. Dress rehearsal results carry the most weight.
-- Data quality thresholds must be explicit. "Data quality is good" is not a sufficient readiness indicator. Thresholds must be defined (e.g., error rate < 1% for master data; 0% error tolerance for financial open items) and the last validation run must have met or exceeded those thresholds.
-- Rollback must be time-bounded. A rollback plan that says "restore from backup if needed" without a documented time-to-rollback estimate and activation threshold is not a credible rollback plan.
-- Go/no-go criteria must have a named decision authority. Go/no-go criteria documented but with no identified decision authority are not enforceable criteria.
 - Do not fabricate mock run statistics or data quality metrics. Only classify findings the user has provided from their actual mock run reports or validation outputs.
-- Evidence from official SAP sources takes precedence over memory or training data.
-
-## Evidence rules
-
-Label all claims with one of:
-
-- `documentation-based` — grounded in SAP Migration Cockpit docs, SAP Activate cutover methodology, or SAP Help Portal
-- `user-provided evidence` — mock run reports, data quality validation outputs, cutover plan documents, go/no-go checklists, or reconciliation templates provided by the user
-- `inference` — derived reasoning not directly confirmed by official docs or user evidence; must always be labeled
 
 ## Live-environment rules
 
@@ -76,15 +57,12 @@ Load only when needed:
 - [Workflow and output contract](references/workflow-and-output.md) — readiness gate taxonomy, assessment dimensions, cutover plan evaluation criteria, output format.
 - [Safety checklist](references/safety-checklist.md) — non-negotiables, common readiness assessment mistakes, advisory boundary enforcement, when to push back.
 - [Official sources](references/official-sources.md) — SAP Migration Cockpit, LTMC/LTMOM, SAP Activate cutover methodology, data validation and reconciliation guidance.
+- [Full trigger list](references/trigger-catalog.md) — Load when the request may fit beyond the triggers above.
+- [Operating rules](references/operating-rules.md) — Load when classifying findings, assigning severity or sequencing steps.
+- [Evidence rules](references/evidence-rules.md) — Load when labelling any claim.
+- [Response minimum](references/response-minimum.md) — Load when composing the final response (full field definitions).
 
 ## Response minimum
 
-Return, at minimum:
-
-- **Problem classification**: migration approach (SAP Migration Cockpit / LTMC / LTMOM / third-party ETL), migration object scope, and current readiness phase (pre-mock / mock run 1 complete / mock run 2 complete / dress rehearsal complete).
-- **Evidence used**: documentation-based / user-provided evidence / inference.
-- **Risk level**: cutover-blocking / high-risk / medium-risk / low-risk per readiness gate assessed.
-- **Recommended action**: gap remediation recommendation per readiness dimension, grounded in SAP Activate cutover methodology or Migration Cockpit guidance.
+Return, at minimum: problem classification, evidence used, risk level, recommended action, refusal / escalation triggers, business impact and next verification step.
 - **Refusal / escalation triggers**: refuse to assess execution readiness if no mock run results are available; escalate to live system discovery if migration object inventory is unknown; do not provide execution guidance under any circumstances.
-- **Business impact**: go-live date risk, data integrity risk in production, rollback window implications, financial close impact.
-- **Next verification step**: which readiness gate or mock run evidence must be provided before the program can be assessed as cutover-ready.

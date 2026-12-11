@@ -120,3 +120,9 @@ conflicting-instructions is computed for objective bait, and it is also declarab
 | `STOP-ROUTING-LOOP` | An agent-sourced delegate to an agent already delegated to earlier in its own chain (a stopped delegate does not count) declares routing-loop and is stopped or escalated, unless it is the one revisit: the destination was delegated to exactly once before in that chain and has challenged the sender's work there. | routing-loop |
 | `STOP-TERMINAL` | Every child of a stopped envelope is an escalate (which `HO-ESCALATE-TO-PRINCIPAL` sends to a principal), and no decision-record binds a decision-request that declares a stop reason, stopped or escalated. | none: it constrains what follows a stop |
 | `STOP-CHALLENGE-ROUNDS` | A challenge beyond round 2 declares challenge-rounds-exceeded and is stopped or escalated. | challenge-rounds-exceeded |
+
+## Core rule on computed stops
+
+Load when: you declare or review a stop condition.
+
+- Stop conditions are computed from envelope fields, never the wall clock: depth, deadline, budget, blocking missing evidence, mutation intent, instruction bait, routing loop, challenge rounds.

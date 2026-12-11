@@ -6,11 +6,19 @@ name: vfa-tui CI
 # no upload). Real stable releases happen only on master via vfa-tui-release.yml
 # (release-plz). This is the "no publishing when not needed" guarantee on the
 # integration side: develop never touches crates.io.
+# This gate does not compile tools/vfa-desktop. gpui-desktop-ci.yml's
+# linux-x64-compile job does (it also triggers on tools/vfa-tui/**), so an engine
+# API change that breaks only Desktop fails there; native acceptance stays local.
 
 on:
   pull_request:
     paths:
       - 'tools/vfa-tui/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'tests/export-plan.test.mjs'
+      - 'tests/fixtures/export-plan/**'
+      - 'tests/gpui-ci-contracts.test.mjs'
       - '.github/workflows/vfa-tui-ci.yml'
       # The TUI deserialises catalog/*.json with strict, closed enums (e.g.
       # models::provider::Provider).  A catalog- or schema-only change can
@@ -26,6 +34,11 @@ on:
     branches: [master, develop]
     paths:
       - 'tools/vfa-tui/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'tests/export-plan.test.mjs'
+      - 'tests/fixtures/export-plan/**'
+      - 'tests/gpui-ci-contracts.test.mjs'
       - '.github/workflows/vfa-tui-ci.yml'
       - 'catalog/**'
       - 'schemas/**'
@@ -66,6 +79,12 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Clippy without the terminal feature
+        run: cargo clippy --no-default-features --all-targets --locked -- -D warnings
+
+      - name: Feature boundary (live)
+        run: python3 tests/check_feature_boundary.py --manifest-path Cargo.toml
 
       - name: Test
         run: cargo test --locked

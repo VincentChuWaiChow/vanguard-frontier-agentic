@@ -36915,12 +36915,12 @@
     },
     {
       "tree": "rules",
-      "aggregate_sha256": "5d3bd3be2c9fe48bc9225fe4c4be53bc688f0ec6752681e72d059315ace234d7",
+      "aggregate_sha256": "73887a4b58be02bb81f534b468d3aebeb6da03001259092908bc2eba18f4a834",
       "files": [
         {
           "path": "rules/AGENTS.md",
-          "sha256": "36dd7495c3e072a8592afe7c4305b2ed575cfa2baa1f45f989357098f5daaeea",
-          "bytes": 426
+          "sha256": "042b724730146fe92b835f76dc915210bd04768b3168bdfa0674e94a0b6c4497",
+          "bytes": 639
         },
         {
           "path": "rules/codex/cloud-provenance-rule.md",
@@ -36931,6 +36931,21 @@
           "path": "rules/codex/cloud-provenance-rule.metadata.json",
           "sha256": "ec22d3fa268b4b99d11315cf9fa18a8b6f9c4d65299d5bbcd0408b0558534433",
           "bytes": 566
+        },
+        {
+          "path": "rules/rust/rust-safety-rule.evals.md",
+          "sha256": "6f6e90aa389befb9cc66b6017a73eccd222c194582e08faf236198194ac327b1",
+          "bytes": 3567
+        },
+        {
+          "path": "rules/rust/rust-safety-rule.md",
+          "sha256": "c5b41dbead11591a4fd505a0f3bd48eccf71698dad71eb27aeb610611cba9622",
+          "bytes": 4940
+        },
+        {
+          "path": "rules/rust/rust-safety-rule.metadata.json",
+          "sha256": "821e5dc8e4c95238e5fa1e38f3029f8b1a4af3b8bf1923b5732affdd7db9c62c",
+          "bytes": 961
         }
       ]
     },
@@ -37489,7 +37504,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "13020c6588b1cb98aca99d52bc10b218a922a0c33975035967fc70d0e6783845",
+      "aggregate_sha256": "18b84ec5dc3c53f3f488014f6d02a28245cb80991c47a0db6887f04f50367e5b",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37543,13 +37558,13 @@
         },
         {
           "path": "catalog/rules.json",
-          "sha256": "fef2d0f95301ef6e79a3a2d8065a01d4690b345cf5539249a73e0fcd6b5a26ae",
-          "bytes": 606
+          "sha256": "63955b04beb302e5bd39267d4c27f0ee9c4cb7eb11cd3c2b9191f006e712bc40",
+          "bytes": 1614
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "99e1ab104e9416833899d3492e1742b217366f653b0d1b409a19b5c9898898e7",
-          "bytes": 1251212
+          "sha256": "7da62d7fe5c316620df14b2a6f755d81cd7410e13e83eb2fe8cc0e337ef0f47d",
+          "bytes": 1436934
         },
         {
           "path": "catalog/skills.json",
@@ -37565,7 +37580,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "0289dc46914418d5c6599256022e801e06f651bffb9ea4e92d02d02765bfa41d",
+      "aggregate_sha256": "97a1bbd774ad3eb3a3b757a5b8c836e942c7601b7423a7def2c5d37af9f07edc",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37694,8 +37709,8 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "f560c28a1a30b6614640c47c2a61c0a0fafb8c4ce36143a667fd88668655ad18",
-          "bytes": 45276
+          "sha256": "262a2ddf22e0810474ef39f444d352632881face0b0072a7d7ddc78a56da16ec",
+          "bytes": 107533
         },
         {
           "path": "scripts/gen_agentic_board.py",
@@ -37714,8 +37729,8 @@
         },
         {
           "path": "scripts/gen_databricks_agents.py",
-          "sha256": "84cca77bcb2627631ffab96909a04eda6c5bcfae08efe1c2acb25d12cbbab3f2",
-          "bytes": 30130
+          "sha256": "ff8482378b4b0fd20de54a490159d23e9b18fccc5258936605f79db930c682eb",
+          "bytes": 35502
         },
         {
           "path": "scripts/gen_kotlin_agents.py",
@@ -37729,8 +37744,8 @@
         },
         {
           "path": "scripts/gen_netsuite_agents.py",
-          "sha256": "3da5e6f6de46c58687994a80dc3176071fb77fef828e0a974ddb77f4ce6c5fe9",
-          "bytes": 24295
+          "sha256": "4e476bc2d3d0f6c09e01682e9c83bcc6d485c225fb51d0f0352b9926b0291c26",
+          "bytes": 27054
         },
         {
           "path": "scripts/gen_oci_live_guards.py",
@@ -37769,13 +37784,13 @@
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
-          "sha256": "70a5d5daf12e46799fd2366d798dee2218e225e28545922b0c38b80935bdd428",
-          "bytes": 46223
+          "sha256": "3cbc78273275eb34a1123a81369e04274e1f980e781b018c22f108abcbf5e015",
+          "bytes": 58729
         },
         {
           "path": "scripts/gen_terraform_agents.py",
-          "sha256": "e473668afbb921797e7dfdd4a8f85af1f10a4beb8ec0020eb57772abc57709a7",
-          "bytes": 27955
+          "sha256": "c4a405e149427bb9da46b6b8c27436ad21c3b18b3a15deb240cd659c0f548d0d",
+          "bytes": 30719
         },
         {
           "path": "scripts/gen_typescript_agents.py",
@@ -37944,8 +37959,8 @@
         },
         {
           "path": "scripts/lib/harness-profiles.mjs",
-          "sha256": "04b73e07f2ac9d75d2fedb366d55ea615e3bc70e7319cf84b01c16220e79618b",
-          "bytes": 6155
+          "sha256": "9c4c51952d38c575d05062939e25f32c2e0e42a1d0db93879b4bab95354f86ca",
+          "bytes": 7363
         },
         {
           "path": "scripts/lib/harness_base.py",
@@ -38832,7 +38847,7 @@
     },
     {
       "tree": "plugins",
-      "aggregate_sha256": "d2b799cc10f20c39175731895c1453db2dc3d7bf849005ee319cd4b8615e0354",
+      "aggregate_sha256": "bc6310ea9ae0c8569ec0d828830cba47ab1adbefe6fdb1e0815782cb48d5d88e",
       "files": [
         {
           "path": "plugins/cross-platform-agent-template/.codex-plugin/plugin.json",
@@ -38861,7 +38876,7 @@
         },
         {
           "path": "plugins/vanguard-frontier-agentic/.codex-plugin/plugin.json",
-          "sha256": "16a077fc345fd9f241fbb2a06f9ed897fb4aa02a26effe2b424ccb0d196a0908",
+          "sha256": "d94b0fcfcb81527dbf7caf9896c2769e45ebdbb02d511802d53735634ebee2b9",
           "bytes": 1926
         },
         {
@@ -38878,7 +38893,7 @@
     },
     {
       "tree": ".claude-plugin",
-      "aggregate_sha256": "30f66f9e12c919a7f3468a041a23dd8dd4803afa90a407b4d42fcab587867a91",
+      "aggregate_sha256": "c9bace7414d0bd107d1bea2a12fe548c465f9bfdadc26cfaedf54a6b2ee76dbc",
       "files": [
         {
           "path": ".claude-plugin/README.md",
@@ -38887,19 +38902,19 @@
         },
         {
           "path": ".claude-plugin/marketplace.json",
-          "sha256": "ff8d0f8bf787ba5900aa8e24e50584bf8ed44e9913c2b5a92eb0445c22f94a44",
+          "sha256": "a66675fdf1bfc56706928c9837deed46adf9419cebe9837d4faf28a905ec1817",
           "bytes": 855
         },
         {
           "path": ".claude-plugin/plugin.json",
-          "sha256": "012be0849ea86ef87d1be12c35dfc82e74ff224ffda09d53d3c912f387b5a032",
+          "sha256": "d551aebdd6f92fb90b0c5cf4c348b9dddc094c94698efae2c08bfc4d415cf8a1",
           "bytes": 70908
         }
       ]
     },
     {
       "tree": ".cursor-plugin",
-      "aggregate_sha256": "be2ae5cff619e77f946e640d6ea9caeadef7c40724c439890e84fa7955dae5ac",
+      "aggregate_sha256": "924cec9e0ea86c7cb65ac71588ef37a3034006e7a042b72391a68fbc0471b778",
       "files": [
         {
           "path": ".cursor-plugin/README.md",
@@ -38908,14 +38923,14 @@
         },
         {
           "path": ".cursor-plugin/plugin.json",
-          "sha256": "3ca8cfacd499802669668576906311d90b8e7e24ce85b4955ae2e9e326b9a11c",
+          "sha256": "6687f47a8dd415edb17d4c642e9ca6161ea30faf4cfb8babc1e12b50d0d471c5",
           "bytes": 67034
         }
       ]
     },
     {
       "tree": ".github/plugin",
-      "aggregate_sha256": "c2dfd57fbc8d46661895e911db6747bab7e9ce4175c0f4e6b037f092c8462a9a",
+      "aggregate_sha256": "a11496cd5ae78b29c3019bf4bf936ba104f2c83220783ce0715e8a55a7d75f1e",
       "files": [
         {
           "path": ".github/plugin/README.md",
@@ -38924,7 +38939,7 @@
         },
         {
           "path": ".github/plugin/marketplace.json",
-          "sha256": "97f9d4cd89034540471b39af1de9886b05c5fbc17c32cca8fe86296fb8223773",
+          "sha256": "6f96613703aebe860224c889af97be7d1848caabca097e5c66ba3f487fc6119d",
           "bytes": 791
         }
       ]
@@ -38947,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "d15ba6901dafa645bc3c5aad00e2e7e3f1c848e1bf017bf6202f0649081fd8e3",
+      "aggregate_sha256": "be3ab00a9597d67512ff6115808fb40c98898514dac8b38816c015e53edd69ec",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39975,9 +39990,29 @@
           "bytes": 31390
         },
         {
+          "path": "tests/eval-harness-capsule.test.mjs",
+          "sha256": "6654a0b7183d9b5545179e47b4f0df23d2277992a25d98a228cbdd0675a70f5a",
+          "bytes": 3997
+        },
+        {
           "path": "tests/eval-qa-cluster.mjs",
           "sha256": "4d079ff0f707be64b46ec411f4fbbc941e7e5a1d09f654e47e5b6ef168cb7abc",
           "bytes": 4051
+        },
+        {
+          "path": "tests/export-apply.test.mjs",
+          "sha256": "dc431a2664074ad6b8c160cd67dc8ce9e3e889085ec36720d9403102cdfd564a",
+          "bytes": 88358
+        },
+        {
+          "path": "tests/export-plan.test.mjs",
+          "sha256": "deeda6c4efb70949e03c11397686f490ecb0097d450ac2529d37da78de06c014",
+          "bytes": 107251
+        },
+        {
+          "path": "tests/export-review-regressions.test.mjs",
+          "sha256": "9fd2bdd0a78c1501f93995d1232d164bde7d7a185d6bcf608f3842647ba657b9",
+          "bytes": 11174
         },
         {
           "path": "tests/export-skill-references.test.mjs",
@@ -39986,7 +40021,7 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "57bf929d327810eb36e3918fda9772bf4bf9e1815fde8886f98f614903fe3cde",
+          "sha256": "9eb9bf70ebfad372ed663e98b328a8574a396f871de15d46792d6ee60dacdd94",
           "bytes": 3698
         },
         {
@@ -43050,6 +43085,206 @@
           "bytes": 2769
         },
         {
+          "path": "tests/fixtures/export-plan/.gitattributes",
+          "sha256": "018c9de120827804e5b158337b4dbb303f6f6a3bc82d069657150d12d49aac04",
+          "bytes": 184
+        },
+        {
+          "path": "tests/fixtures/export-plan/legacy-contracts.json",
+          "sha256": "10c37e54eb7a9b0e4e5f01c8bfcc78a0f2217fd6fe5a58913762444ff17c9735",
+          "bytes": 33666
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/alpha-agent/claude.md",
+          "sha256": "d0ba25b7396b988c85f28d29a6e84082f358ef5d20db7a21327f4c4d7c434f4e",
+          "bytes": 43
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/alpha-agent/codex.toml",
+          "sha256": "a660f9d35198a1ec766155a285c2f891d654f646ad65c446ea0f000441ec038d",
+          "bytes": 104
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/alpha-agent/copilot.agent.md",
+          "sha256": "ef7bad978d5b731316b17a01858e97982a834917ecaf05163a43b78b028151b0",
+          "bytes": 39
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/alpha-agent/cursor.md",
+          "sha256": "6cb320da10a92df26b6105b5772c9eb29e7b554f6a08c498248ac18b2dd3c4b5",
+          "bytes": 38
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/alpha-agent/gemini.md",
+          "sha256": "aa67b171fdd2ec4c5f1038d9a9e45f4ea00ff1ba2c34c0575d0eb6a7dfd1ea8c",
+          "bytes": 38
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/alpha-agent/kiro.json",
+          "sha256": "d04fe41bbd7a3b42915f2935504206e58daa58a20fe12c5d04751737b9df078c",
+          "bytes": 88
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/alpha-agent/kiro.md",
+          "sha256": "6113e4d89262602df2bf0e88ea17aefbaa0ea0b1b62269d13252e0fc1872eb03",
+          "bytes": 66
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/alpha-agent/metadata.json",
+          "sha256": "98c026bcd6aa48729ef79cf59a47c7fa9ea37d4577078cb017bdd3c6297d7060",
+          "bytes": 479
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/gamma-agent/claude.md",
+          "sha256": "0b3ea306b4692785e6812f4703cb6866a86910fcd1864356fd7321a159b33e54",
+          "bytes": 43
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/gamma-agent/codex.toml",
+          "sha256": "9062728e88f696c3acc1c18a8878a20f87e5b1fa2e44ef7adb72135731188a81",
+          "bytes": 104
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/gamma-agent/copilot.agent.md",
+          "sha256": "9f4ef39ede00a64f4754ba9840014db3e3509b6110cb7abdb3d9439f2a19bfef",
+          "bytes": 39
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/gamma-agent/cursor.md",
+          "sha256": "797fe3f0960ff9d6cd9fe929cdc111eb439aa8482ad0fb0a0135d911793ba892",
+          "bytes": 38
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/gamma-agent/gemini.md",
+          "sha256": "16aef3b117fac5e1012b7153d5bb90c1a3897f4257351fc45d643409ff527fe9",
+          "bytes": 38
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/gamma-agent/kiro.json",
+          "sha256": "bb2c280a516a68a66af5f7599d4df26554bead657df44a6c6c6be629ab3da950",
+          "bytes": 88
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/gamma-agent/kiro.md",
+          "sha256": "81e70e273518031fb110bcd581f1fbea76b288a123e32da6017f82438b9a2850",
+          "bytes": 66
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/aws/gamma-agent/metadata.json",
+          "sha256": "0f446a688900b44b8119ba1f211a23104b762aaffec94117f0e2e25cf2ef463a",
+          "bytes": 429
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/azure/beta-agent/claude.md",
+          "sha256": "0bc2f24b2e89b928f4136df747e429a693fca2a9628c01ed85f1ed4dfed3dd38",
+          "bytes": 42
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/azure/beta-agent/codex.toml",
+          "sha256": "5e3591c831f557e337031540b8705de5400ed7f5bfa57ac814427908f64819ea",
+          "bytes": 103
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/azure/beta-agent/copilot.agent.md",
+          "sha256": "5dc26d6c361a4a1398038c081244a3ecebfee8a044449fc69718c27435233347",
+          "bytes": 38
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/azure/beta-agent/cursor.md",
+          "sha256": "9554435be0dcfe9a4550ff3102185a399c059ab12c31e57cc0be01283cd921f5",
+          "bytes": 37
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/azure/beta-agent/gemini.md",
+          "sha256": "8df8104f058428a364f30a0536370b78f41ba1e317d37f9cc8b842da3947f181",
+          "bytes": 37
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/azure/beta-agent/kiro.json",
+          "sha256": "4692ce5ae67d7140bf83f5c02d67bc03aa038010a52fd4b1ae06b34f0f564fdf",
+          "bytes": 86
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/azure/beta-agent/kiro.md",
+          "sha256": "66f7a9b4fa5e87733addeebaa12622a963e8a1f64d99b705d8a1c692cea61554",
+          "bytes": 64
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/agents/azure/beta-agent/metadata.json",
+          "sha256": "b752e3e319b33b02eeb9f9f6716328a932f7f1aaf331841297922b4cc4b908c8",
+          "bytes": 458
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/catalog/agents.json",
+          "sha256": "60c4444500ab9377f5cbf5b878bae216d862bfd8d5cc6cb81492ae0e9c37eb6a",
+          "bytes": 1368
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/catalog/install-roles.json",
+          "sha256": "db00425255f8210c76c3de145107a275f6ab73279611b308fa2ed732ce7a2f8e",
+          "bytes": 116
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/catalog/skills.json",
+          "sha256": "e94da682065593566560706087c7325ce3c8eff5384686980219aab3be812639",
+          "bytes": 140
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/aws/alpha/SKILL.md",
+          "sha256": "151c8d62ab917b2a2ca1b76d472bf517027abecd10d4e834614a09f3065c5451",
+          "bytes": 125
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/aws/alpha/blob.bin",
+          "sha256": "04710751e08cc93d01f35a07fcfb007f3484d3b0959eb7bcb8b63e4642d728a5",
+          "bytes": 5
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/aws/alpha/metadata.json",
+          "sha256": "01c71d314e409c750a3aa126d048959499e9495c0bac65310862ffe914a3128d",
+          "bytes": 32
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/aws/alpha/references/nested/note.txt",
+          "sha256": "512cd2b848c031e1084b3f0f45f357e00e149642cf85f5e61472fd33b9ff378d",
+          "bytes": 20
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/aws/alpha/scripts/helper.sh",
+          "sha256": "2ccfc106b2d18f2788e78929d0c5568a42739b87871cffc8edbee74154ff5ba2",
+          "bytes": 27
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/aws/gamma/SKILL.md",
+          "sha256": "a7a6cb707166a2cc5a07412cce8ea4b427854a83e664af617ceb5e0745c690c6",
+          "bytes": 125
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/aws/gamma/metadata.json",
+          "sha256": "09b0cebce23135b80667472b3ef020463ced09e75c8f6996423e15883ed8a221",
+          "bytes": 32
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/azure/rival/SKILL.md",
+          "sha256": "47b31f699e607b9dd001eccc11cea109f00ec5437fc82cb940f0f5ef06608cad",
+          "bytes": 125
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/azure/rival/metadata.json",
+          "sha256": "4828ec845df806c6d6ab99a5541b0dadc5d98d72ce9f3fe15931e3dc0866d787",
+          "bytes": 34
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/shared/shared-ref/SKILL.md",
+          "sha256": "8cd7e9b41c17348b9327f1c35e90efd8147d13cc4fbca4b34aead6f3f335bff3",
+          "bytes": 135
+        },
+        {
+          "path": "tests/fixtures/export-plan/package/skills/shared/shared-ref/metadata.json",
+          "sha256": "b57637b321e2f0fb5ad8024542d2b3d453845c7a9fe174080e2c2666e999618b",
+          "bytes": 40
+        },
+        {
           "path": "tests/fixtures/finance-maestro-routing/expected/01-variance-analysis.json",
           "sha256": "948d2e37c56481017d1bd2bf68361a4e3d70679cc8bcc55583f651594c1f2ab4",
           "bytes": 79
@@ -45296,8 +45531,8 @@
         },
         {
           "path": "tests/fixtures/harness-rules-baseline.json",
-          "sha256": "8eb6382a66575e35b4aadccd4b9f74204e02898d0dfe5e8c543ce182f274803c",
-          "bytes": 36918
+          "sha256": "b047f60bf28e1d65c39d780ed9cae97ac3496fc2afb97a10d372d82a65280a02",
+          "bytes": 15357
         },
         {
           "path": "tests/fixtures/hetzner-maestro-routing/expected/001-happy-capacity-planner.json",
@@ -53745,6 +53980,11 @@
           "bytes": 20364
         },
         {
+          "path": "tests/gpui-ci-contracts.test.mjs",
+          "sha256": "4d7164480ed795d211d963b71fcebe1ab199bc42f0c212bb5e9e270bd4ad92be",
+          "bytes": 20220
+        },
+        {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
           "sha256": "4d9bb972c02260b613995a116f87f93914b6d04b72915af12aa043d9049fff75",
           "bytes": 60168
@@ -53836,8 +54076,8 @@
         },
         {
           "path": "tests/rust-board-suite/test_board.py",
-          "sha256": "85ae378409e7cef692fb78740a058bfb3f84a4af5186cee54e53f2f4f88483c0",
-          "bytes": 31264
+          "sha256": "6688d07a44f70add5e24e527c26e1be80269509bf585b28757ce7a8ee61ba32e",
+          "bytes": 31270
         },
         {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
@@ -53860,9 +54100,14 @@
           "bytes": 22862
         },
         {
+          "path": "tests/test-rust-safety-rule.py",
+          "sha256": "8ccb00f6f8a7d48d06f374d7c5810cc63fe3bcce0a9ec25232b4926f458c25c9",
+          "bytes": 6351
+        },
+        {
           "path": "tests/test-vfa-export-coverage.test.mjs",
-          "sha256": "7f1a2cf9a4add1ee04466006ee109c071a835f930a42a0eb30d728d8fb35e440",
-          "bytes": 48241
+          "sha256": "653e6cef1c6577c130fbdb1b7c81a77f81fe01c0ddbcd265952c3286cd9d2422",
+          "bytes": 54240
         },
         {
           "path": "tests/validate-agent-frontmatter-schema.py",
@@ -53913,6 +54158,11 @@
           "path": "tests/validate-codex-marketplace.py",
           "sha256": "faed3c10fdc0be7b5845f99b58e408d9ab3f0acd08991f07c9a302a29253b5b1",
           "bytes": 7343
+        },
+        {
+          "path": "tests/validate-eval-tooling.py",
+          "sha256": "00c297e8a761be10aa587f329f0a3297b6da76c53c42a182c9902c5ad407b800",
+          "bytes": 7357
         },
         {
           "path": "tests/validate-finops-price-fixtures.py",
@@ -54050,12 +54300,12 @@
   "root_files": [
     {
       "path": "README.md",
-      "sha256": "7df8e4dc181f1cd427fae0301edea2cbcccc1565fa9143f2e71eee33c712d5f3",
+      "sha256": "34d3c9967922effd4678ea33a51d6ebf53b6dd2d9858ba0fe85915db9e350485",
       "bytes": 117065
     },
     {
       "path": "SECURITY.md",
-      "sha256": "9950e3fe94845f3e8efc433253afcfc0f97e0bafe931c2c32a7ce48d6ea04484",
+      "sha256": "726fc23d0e017fca2c4ad515a37ee371766a2cc25e35e88289e22295c989539b",
       "bytes": 7111
     },
     {
@@ -54075,8 +54325,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "6d8decebb56423902dc578fccffb60e1e16d5b487afdd158baf377591600c204",
-      "bytes": 28881
+      "sha256": "d25861503c1ffafe23e5aabb036f7886a372b342fa35d5322df8040e29c712f0",
+      "bytes": 29393
     },
     {
       "path": "AGENTS.md",
@@ -54090,8 +54340,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "280750132c6e65c9df86d295f399b49449d660b62f556acbee7823e734e7a1ea",
-      "bytes": 10310
+      "sha256": "de5e5957a6bdf286bd2ccc45d6e9e9453ec5b72d2d6108cfcea427641c782ca6",
+      "bytes": 10854
     },
     {
       "path": ".releaserc.js",
@@ -54099,5 +54349,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "1767a902a0bb06cd5ee959029a8cbf7fba35ff7c6394d1fa951e3c9d244e4f11"
+  "aggregate_sha256": "c81e05aac38c1c2e2bcbb59a1ef7f1828eea0964f6346c2d600e343c465c650d"
 }
