@@ -30,7 +30,7 @@ def toolkit_packages(lock):
     ]
 
 
-def validate(manifest, lock_bytes, provenance, pin, files):
+def validate(manifest, lock_bytes, provenance, pin, files, engine_version):
     require(manifest["package"].get("publish") is False, "Desktop must not publish")
     require("workspace" not in manifest, "Do not introduce a Cargo workspace")
     normal = manifest["dependencies"]["gpui-kit"]
@@ -41,10 +41,16 @@ def validate(manifest, lock_bytes, provenance, pin, files):
     require(development["version"] == normal["version"], "Test source/version differs")
     require(development.get("default-features") is False, "Test defaults must be explicit")
     require(set(development["features"]) == FEATURES | {"test-support"}, "Incorrect dev test features")
-    engine = manifest["dependencies"]["vfa-tui"]
-    require(engine.get("default-features") is False, "Engine must exclude terminal")
-    require(not engine.get("features"), "Unexpected engine feature")
-    require(engine.get("path") == "../vfa-tui", "Engine must reuse the adjacent crate")
+    for table in ("dependencies", "dev-dependencies"):
+        require("vfa-tui" not in manifest.get(table, {}),
+                "Desktop must not depend on the terminal crate vfa-tui; use vfa-engine")
+    engine = manifest["dependencies"]["vfa-engine"]
+    require(engine.get("default-features") is False, "Engine defaults must be explicit")
+    require(not engine.get("features"),
+            "Unexpected engine feature: Desktop must never enable report-cache (the legacy CLI report cache)")
+    require(engine.get("path") == "../vfa-engine", "Engine must reuse the adjacent crate")
+    require(engine.get("version") == engine_version,
+            "Engine version must equal tools/vfa-engine package.version so the published dependency resolves")
     forbidden = {"gpui", "gpui-pre", "gpui-fast", "gpui-webview", "gpui-shell"}
     require(not forbidden.intersection(manifest["dependencies"]), "Extra direct GPUI layer")
     native = [target for target in manifest.get("test", []) if target["name"] == "native_smoke"]
@@ -89,7 +95,14 @@ def self_test(context):
         ("normal Fast", lambda c: c[0]["dependencies"]["gpui-kit"]["features"].append("gpui-fast")),
         ("default features", lambda c: c[0]["dependencies"]["gpui-kit"].pop("default-features")),
         ("test version", lambda c: c[0]["dev-dependencies"]["gpui-kit"].update(version="=0.9.0")),
-        ("terminal engine", lambda c: c[0]["dependencies"]["vfa-tui"].update({"default-features": True})),
+        ("engine defaults", lambda c: c[0]["dependencies"]["vfa-engine"].update({"default-features": True})),
+        ("engine report cache", lambda c: c[0]["dependencies"]["vfa-engine"].update(features=["report-cache"])),
+        ("engine path", lambda c: c[0]["dependencies"]["vfa-engine"].update(path="../vfa-tui")),
+        ("engine version", lambda c: c[0]["dependencies"]["vfa-engine"].update(version="0.0.1")),
+        ("engine version missing", lambda c: c[0]["dependencies"]["vfa-engine"].pop("version")),
+        ("terminal crate", lambda c: c[0]["dependencies"].update({"vfa-tui": {"path": "../vfa-tui"}})),
+        ("terminal crate in tests", lambda c: c[0]["dev-dependencies"].update({"vfa-tui": {"path": "../vfa-tui"}})),
+        ("engine manifest version", lambda c: c.__setitem__(5, "9.9.9")),
         ("automatic native test", lambda c: c[0]["test"][0].update(test=True)),
         ("threaded native harness", lambda c: c[0]["test"][0].update(harness=True)),
         ("redirected native source", lambda c: c[0]["test"][0].update(path="tests/ui.rs")),
@@ -103,9 +116,9 @@ def self_test(context):
         ("compiler pin", lambda c: c[3]["toolchain"].update(channel="stable")),
     ]
     for name, mutate in changes:
-        candidate = copy.deepcopy(context)
+        candidate = list(copy.deepcopy(context))
         mutate(candidate)
-        require(candidate != context, f"Inactive mutation: {name}")
+        require(candidate != list(context), f"Inactive mutation: {name}")
         try:
             validate(*candidate)
         except ValueError:
@@ -130,8 +143,9 @@ def main():
     files = {name: (root / name).is_file() for name in [
         "src/main.rs", "src/lib.rs", "tests/ui.rs", "tests/native_smoke.rs",
     ]}
+    engine_version = load("../vfa-engine/Cargo.toml")["package"]["version"]
     context = (load("Cargo.toml"), (root / "Cargo.lock").read_bytes(), provenance,
-               load("rust-toolchain.toml"), files)
+               load("rust-toolchain.toml"), files, engine_version)
     validate(*context)
     if args.self_test:
         self_test(context)

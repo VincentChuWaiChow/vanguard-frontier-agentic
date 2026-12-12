@@ -1,0 +1,116 @@
+name: macOS and Windows compile + headless evidence—not native acceptance
+
+# Compile, lint and headless-test evidence for macOS and Windows (R12.5).
+# engine-tui: the workspace rooted at tools/vfa-tui; its default-members make
+# plain `cargo clippy` / `cargo test` there cover both vfa-tui and vfa-engine.
+# desktop: tools/vfa-desktop with the toolchain pinned in its
+# rust-toolchain.toml and its committed lockfile; ordinary headless tests only
+# (native_smoke is test = false and is never run).
+# Windows builds every test binary but does not run them: the engine fails
+# closed off unix (no source identity, no integrity check, no Job Object; see
+# tools/vfa-engine/README.md "Known Windows limitations"), so a Windows test run
+# would be red by design. Run it there only once those gaps are implemented.
+# No job launches a native window or establishes native or platform acceptance
+# on any OS (R12.1, R12.2); a pass here is compile-only and headless-only
+# evidence. Linux x64 is covered by vfa-tui-ci.yml and gpui-desktop-ci.yml.
+on:
+  pull_request:
+    paths:
+      - 'tools/vfa-engine/**'
+      - 'tools/vfa-tui/**'
+      - 'tools/vfa-desktop/**'
+      - '.github/workflows/cross-platform-ci.yml'
+  push:
+    branches: [master, develop]
+    paths:
+      - 'tools/vfa-engine/**'
+      - 'tools/vfa-tui/**'
+      - 'tools/vfa-desktop/**'
+      - '.github/workflows/cross-platform-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  engine-tui:
+    name: Engine + TUI ${{ matrix.os }} clippy and tests (Windows compile-only)—not native acceptance
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: tools/vfa-tui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          toolchain: stable
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/vfa-tui
+
+      - name: Clippy (all targets, committed lockfile)
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests (committed lockfile)
+        if: runner.os != 'Windows'
+        run: cargo test --locked
+
+      - name: Build test binaries without running them (Windows)
+        if: runner.os == 'Windows'
+        run: cargo test --locked --no-run
+
+  desktop:
+    name: Desktop ${{ matrix.os }} clippy and headless tests (Windows compile-only)—not native acceptance
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The numeric pin from rust-toolchain.toml, never a floating channel. Read
+      # with sed rather than gpui-desktop-ci.yml's python3/tomllib one-liner,
+      # because the interpreter name and version on the Windows runner's bash
+      # are not guaranteed; an empty match fails the step.
+      - name: Pinned Rust toolchain
+        run: compiler=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' tools/vfa-desktop/rust-toolchain.toml) && test -n "$compiler" && rustup toolchain install "$compiler" --profile minimal --component clippy && echo "compiler=$compiler" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/vfa-desktop
+
+      - name: Clippy (all targets, committed lockfile)
+        run: cargo "+$compiler" clippy --manifest-path tools/vfa-desktop/Cargo.toml --all-targets --locked -- -D warnings
+
+      # Ordinary headless tests only; native_smoke is test = false and not run.
+      - name: Headless tests (committed lockfile)
+        if: runner.os != 'Windows'
+        run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked
+
+      - name: Build headless test binaries without running them (Windows)
+        if: runner.os == 'Windows'
+        run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --no-run

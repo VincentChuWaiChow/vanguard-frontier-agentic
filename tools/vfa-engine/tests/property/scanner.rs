@@ -10,7 +10,9 @@
 use proptest::prelude::*;
 use proptest::test_runner::Config;
 
-use vfa_engine::federation::scanner::{is_confirmed, DetectionMethod, ExportMeta, WorkspaceScanner};
+use vfa_engine::federation::scanner::{
+    is_confirmed, DetectionMethod, ExportMeta, WorkspaceScanner,
+};
 
 fn arb_method() -> impl Strategy<Value = DetectionMethod> {
     prop_oneof![

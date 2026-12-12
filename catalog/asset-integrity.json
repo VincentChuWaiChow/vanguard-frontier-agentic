@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "be3ab00a9597d67512ff6115808fb40c98898514dac8b38816c015e53edd69ec",
+      "aggregate_sha256": "6710f9ee5b177aaed42688b533cfb4708aa1a5c39f9ee2805a46210b495d205f",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -53981,8 +53981,8 @@
         },
         {
           "path": "tests/gpui-ci-contracts.test.mjs",
-          "sha256": "4d7164480ed795d211d963b71fcebe1ab199bc42f0c212bb5e9e270bd4ad92be",
-          "bytes": 20220
+          "sha256": "0e35734860d6f0f8b6edb0fa71b6b17f0daec460c435e2a8f0879f7349a444bd",
+          "bytes": 20274
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
@@ -54146,8 +54146,8 @@
         },
         {
           "path": "tests/validate-catalog.py",
-          "sha256": "cc4ff27019166755054220d449fccdb76c55007997b998ece47a20e6239ec078",
-          "bytes": 22207
+          "sha256": "43d2ea1892ef55ec350a5ee38ae47904080178891c483bee23078db313162cfa",
+          "bytes": 22399
         },
         {
           "path": "tests/validate-cilium-board.py",
@@ -54325,8 +54325,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "d25861503c1ffafe23e5aabb036f7886a372b342fa35d5322df8040e29c712f0",
-      "bytes": 29393
+      "sha256": "c5542746e70b6d84fba53b5f049c9ea001fef171845cc3d02aaa5fb8a293cc5f",
+      "bytes": 30103
     },
     {
       "path": "AGENTS.md",
@@ -54349,5 +54349,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "4eee1ed47a16d1b5b120e76e391a68944c4c7c8df205f0864005903f0fcc198c"
+  "aggregate_sha256": "cfe6d8f7915c9b349b3f1bdd9219ebf26c1251b4ec4fda3ed3703a21a4dac405"
 }

@@ -6,8 +6,8 @@
 // keep resolving. The default `terminal` feature preserves the existing CLI/TUI
 // surface without leaking its dependencies into consumers that disable it.
 pub use vfa_engine::{
-    catalog, clock, engine, error, federation, gates, headless, models, paths, persistence,
-    policy, search, security, subprocess, workspace,
+    catalog, clock, engine, error, federation, gates, headless, models, paths, persistence, policy,
+    search, security, subprocess, workspace,
 };
 
 #[cfg(feature = "terminal")]

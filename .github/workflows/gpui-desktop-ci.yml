@@ -15,6 +15,7 @@ on:
     paths:
       - 'tools/vfa-desktop/**'
       - 'tools/vfa-tui/**'
+      - 'tools/vfa-engine/**'
       - 'scripts/**'
       - 'schemas/**'
       - 'catalog/**'
@@ -29,6 +30,7 @@ on:
     paths:
       - 'tools/vfa-desktop/**'
       - 'tools/vfa-tui/**'
+      - 'tools/vfa-engine/**'
       - 'scripts/**'
       - 'schemas/**'
       - 'catalog/**'

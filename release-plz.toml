@@ -1,4 +1,4 @@
-# release-plz configuration — scoped to the vfa-tui crate.
+# release-plz configuration — the vfa-tui workspace (vfa-tui + vfa-engine).
 # Docs: https://release-plz.dev/docs/config
 # Last updated: trigger initial crates.io publish after stale alpha tag removal.
 #
@@ -25,3 +25,13 @@ git_release_draft = true
 # with the root npm/semantic-release `vX.Y.Z` namespace. Pin the crate-scoped
 # scheme the workflow and README expect.
 git_tag_name = "vfa-tui-v{{ version }}"
+
+[[package]]
+name = "vfa-engine"
+# The engine is a library consumed by vfa-tui and vfa-desktop: block accidental
+# semver-breaking API changes (compares against crates.io).
+semver_check = true
+# Crate-scoped tag, same scheme as vfa-tui, outside the root `vX.Y.Z` namespace.
+git_tag_name = "vfa-engine-v{{ version }}"
+# Tag only: GitHub Releases stay reserved for the binary-bearing vfa-tui.
+git_release_enable = false

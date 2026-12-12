@@ -364,7 +364,7 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
             "Safe descriptor-relative integrity verification is unsupported on this platform"
                 .into(),
         );
-        return report;
+        report
     }
     #[cfg(unix)]
     {

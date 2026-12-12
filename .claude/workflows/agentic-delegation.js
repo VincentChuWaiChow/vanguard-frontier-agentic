@@ -65,13 +65,13 @@ const BASE_GATES = Array.isArray(input.gates) && input.gates.length
 // a custom gate list is exactly the failure this workflow exists to prevent, so they
 // are derived rather than requested.
 const CARGO_GATES = [
-  'cd tools/vfa-tui && cargo fmt --check',
+  'cd tools/vfa-tui && cargo fmt --all --check',
   'cd tools/vfa-tui && cargo clippy --all-targets -- -D warnings',
   'cd tools/vfa-tui && cargo test',
 ]
 const RUST_TOUCHED =
-  FILE_SCOPE.some((f) => String(f).includes('tools/vfa-tui')) ||
-  /vfa-tui|\bcargo\b|\brust\b/i.test(TASK)
+  FILE_SCOPE.some((f) => /tools\/vfa-(tui|engine)/.test(String(f))) ||
+  /vfa-tui|vfa-engine|\bcargo\b|\brust\b/i.test(TASK)
 
 // The full ordered sequence readiness is computed against. Integrity first, then the
 // verification gates, then cargo when the TUI is in scope.
@@ -567,7 +567,7 @@ check, so refreshing the manifest FIRST is what allows validate to pass on a tre
 delegates just modified. Do not reorder, and do not skip a command because an earlier
 one failed — run them all so the orchestrator sees the complete picture.
 
-Additionally: run \`git status --porcelain tools/vfa-tui\`. If it reports ANY changed
+Additionally: run \`git status --porcelain tools/vfa-tui tools/vfa-engine\`. If it reports ANY changed
 file and the cargo commands are not in the list above, add an entry with
 command "cargo gates required but not requested", passed=false, and put the git output
 in rawFailure. A TUI change that skipped the cargo gates must never be reported green,

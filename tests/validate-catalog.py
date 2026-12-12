@@ -454,13 +454,13 @@ def validate_harness_declarations() -> None:
 
 
 def validate_tui_provider_enum() -> None:
-    """Every catalog provider must have a variant in the vfa-tui `Provider` enum.
+    """Every catalog provider must have a variant in the vfa-engine `Provider` enum.
 
-    tools/vfa-tui deserializes catalog/agents.json into a serde enum with
-    `deny_unknown_fields`, so a provider the enum does not know makes the whole catalog
-    fail to load and the TUI unusable. A Rust test already asserts this — but CI's
-    vfa-tui workflow is path-filtered to `tools/vfa-tui/**` (see
-    .github/workflows/vfa-tui-ci.yml), so a catalog-only PR that adds a provider never
+    tools/vfa-engine (used by vfa-tui and vfa-desktop) deserializes catalog/agents.json
+    into a strict serde enum, so a provider the enum does not know makes the whole
+    catalog fail to load and the TUI unusable. A Rust test already asserts this — but
+    CI's vfa-tui workflow is path-filtered to `tools/vfa-tui/**` and
+    `tools/vfa-engine/**` (see .github/workflows/vfa-tui-ci.yml), so a catalog-only PR that adds a provider never
     triggers it and merges green while leaving the TUI broken. CLAUDE.md documents that
     trap and asks contributors to remember `cargo test`; this makes remembering
     unnecessary, because `npm run validate` is not path-filtered.
@@ -468,10 +468,13 @@ def validate_tui_provider_enum() -> None:
     Parsed, never executed: variant names are read with a regex and converted to the
     kebab-case slugs serde produces via `rename_all`, plus any explicit `rename = "..."`.
     """
-    enum_path = ROOT / "tools" / "vfa-tui" / "src" / "models" / "provider.rs"
-    if not enum_path.exists():
-        # The TUI is optional to the catalog's correctness; absence is not a catalog error.
-        return
+    enum_path = ROOT / "tools" / "vfa-engine" / "src" / "models" / "provider.rs"
+    # Fail closed: a silent skip here once hid that the enum had moved crates.
+    assert_true(
+        enum_path.exists(),
+        f"{enum_path.relative_to(ROOT)} not found; update validate_tui_provider_enum "
+        + "if the Provider enum moved.",
+    )
     source = enum_path.read_text(encoding="utf8")
     variants = re.findall(r"^\s{4}([A-Z][A-Za-z0-9]*),\s*$", source, re.MULTILINE)
     slugs = {re.sub(r"(?<!^)(?=[A-Z])", "-", v).lower() for v in variants}
@@ -485,10 +488,10 @@ def validate_tui_provider_enum() -> None:
     missing = sorted(providers - slugs)
     assert_true(
         not missing,
-        "catalog providers with no variant in tools/vfa-tui/src/models/provider.rs: "
+        "catalog providers with no variant in tools/vfa-engine/src/models/provider.rs: "
         + f"{missing}. The TUI deserializes catalog/agents.json with a strict enum, so "
         + "the catalog will fail to load entirely. Add the variant (kebab-case serde) and "
-        + "run `cargo test` in tools/vfa-tui.",
+        + "run `cargo test` in tools/vfa-tui (covers vfa-engine).",
     )
 
 

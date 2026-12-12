@@ -164,7 +164,8 @@ impl SubprocessExecutor {
     }
 }
 
-#[cfg(test)]
+// These tests spawn POSIX utilities (echo, false, sh -c with redirection).
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use tempfile::TempDir;

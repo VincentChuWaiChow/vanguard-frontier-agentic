@@ -78,8 +78,10 @@ fn request(
 }
 
 fn golden() -> Value {
-    serde_json::from_str(include_str!("../../vfa-engine/tests/fixtures/compatibility/reports/golden.json"))
-        .expect("required independently fixed report golden")
+    serde_json::from_str(include_str!(
+        "../../vfa-engine/tests/fixtures/compatibility/reports/golden.json"
+    ))
+    .expect("required independently fixed report golden")
 }
 
 fn normalized(mut payload: Value, expected_version: &str) -> Value {

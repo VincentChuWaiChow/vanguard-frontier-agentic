@@ -550,7 +550,10 @@ fn migrate(connection: &mut Connection, from: i32) -> Result<(), JournalError> {
         transaction
             .execute(
                 "INSERT INTO journal_meta VALUES (1, ?1, 1, ?2)",
-                [APPLICATION, concat!("vfa-engine/", env!("CARGO_PKG_VERSION"))],
+                [
+                    APPLICATION,
+                    concat!("vfa-engine/", env!("CARGO_PKG_VERSION")),
+                ],
             )
             .map_err(|error| JournalError::sqlite("initialize journal identity", error))?;
         transaction

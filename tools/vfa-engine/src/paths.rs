@@ -112,12 +112,14 @@ fn data_dir() -> PathBuf {
 
 /// Return the home directory using `HOME` env var (Linux / macOS).
 ///
-/// Falls back to `/tmp` on failure so all callers get a valid (if wrong)
-/// `PathBuf` rather than panicking.
+/// On Windows, where `HOME` is normally unset, falls back to the user profile
+/// folder (`dirs_next::home_dir`). Otherwise falls back to `/tmp` on failure
+/// so all callers get a valid (if wrong) `PathBuf` rather than panicking.
 fn home_dir() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    #[cfg(windows)]
+    let home = home.or_else(dirs_next::home_dir);
+    home.unwrap_or_else(|| PathBuf::from("/tmp"))
 }
 
 // ---------------------------------------------------------------------------
@@ -216,6 +218,22 @@ mod tests {
             s.contains("Library/Application Support/vfa"),
             "macOS path should be under Library/Application Support/vfa; got {p:?}"
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // Windows home fallback (only compiled/run on Windows)
+    // -----------------------------------------------------------------------
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_home_dir_falls_back_to_user_profile_not_tmp() {
+        // HOME is normally unset on Windows; the profile folder must be used
+        // instead of the `/tmp` last resort.
+        if env::var_os("HOME").is_none() {
+            let profile = dirs_next::home_dir().expect("Windows user profile folder");
+            assert_eq!(home_dir(), profile);
+        }
+        assert_ne!(home_dir(), PathBuf::from("/tmp"));
     }
 
     // -----------------------------------------------------------------------
