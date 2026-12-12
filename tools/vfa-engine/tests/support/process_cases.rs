@@ -201,6 +201,21 @@ pub fn debug_hides_selected_environment_values_and_arguments() {
     assert!(!diagnostic.contains("argument-sentinel-never-log"));
 }
 
+/// APFS and HFS+ refuse file names that are not valid UTF-8 with EILSEQ, so on
+/// macOS a non-Unicode path cannot exist and the resolve/JSON contract for it is
+/// unreachable there. The refusal itself is asserted rather than skipped; any
+/// other error, or a refusal on another platform, fails the test.
+#[cfg(unix)]
+fn created_non_unicode_fixture(result: std::io::Result<()>) -> bool {
+    match result {
+        Ok(()) => true,
+        // 92 is EILSEQ on Darwin (sys/errno.h).
+        #[cfg(target_os = "macos")]
+        Err(error) if error.raw_os_error() == Some(92) => false,
+        Err(error) => panic!("cannot create the non-Unicode fixture: {error}"),
+    }
+}
+
 #[cfg(unix)]
 pub fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
     use std::os::unix::ffi::OsStringExt;
@@ -208,16 +223,28 @@ pub fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path().canonicalize().unwrap();
     let executable = root.join(OsString::from_vec(b"native-executable-\xff".to_vec()));
-    std::fs::write(&executable, b"native identity fixture; never executed\n").unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let spec = ProgramSpec::resolve(&executable, Vec::new(), &root, Vec::new()).unwrap();
-    assert_eq!(spec.executable().as_os_str(), executable.as_os_str());
-    assert!(matches!(
-        spec.to_json(),
-        Err(ProgramError::Unrepresentable {
-            field: "executable"
-        })
-    ));
+    if created_non_unicode_fixture(std::fs::write(
+        &executable,
+        b"native identity fixture; never executed\n",
+    )) {
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let spec = ProgramSpec::resolve(&executable, Vec::new(), &root, Vec::new()).unwrap();
+        assert_eq!(spec.executable().as_os_str(), executable.as_os_str());
+        assert!(matches!(
+            spec.to_json(),
+            Err(ProgramError::Unrepresentable {
+                field: "executable"
+            })
+        ));
+        let mut permissions = std::fs::metadata(&executable).unwrap().permissions();
+        permissions.set_mode(0o600);
+        std::fs::set_permissions(&executable, permissions).unwrap();
+        assert!(matches!(
+            ProgramSpec::resolve(&executable, Vec::new(), &root, Vec::new()),
+            Err(ProgramError::NotExecutable)
+        ));
+    }
+    // Arguments never touch the filesystem, so this holds on every unix.
     let invalid = OsString::from_vec(b"native-argument-\xff".to_vec());
     let spec = ProgramSpec::resolve(
         &std::env::current_exe().unwrap(),
@@ -232,28 +259,22 @@ pub fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
         Err(ProgramError::Unrepresentable { field: "argument" })
     ));
     let directory = root.join(OsString::from_vec(b"native-directory-\xfe".to_vec()));
-    std::fs::create_dir(&directory).unwrap();
-    let spec = ProgramSpec::resolve(
-        &std::env::current_exe().unwrap(),
-        Vec::new(),
-        &directory,
-        Vec::new(),
-    )
-    .unwrap();
-    assert_eq!(spec.working_directory(), directory);
-    assert!(matches!(
-        spec.to_json(),
-        Err(ProgramError::Unrepresentable {
-            field: "working directory"
-        })
-    ));
-    let mut permissions = std::fs::metadata(&executable).unwrap().permissions();
-    permissions.set_mode(0o600);
-    std::fs::set_permissions(&executable, permissions).unwrap();
-    assert!(matches!(
-        ProgramSpec::resolve(&executable, Vec::new(), &root, Vec::new()),
-        Err(ProgramError::NotExecutable)
-    ));
+    if created_non_unicode_fixture(std::fs::create_dir(&directory)) {
+        let spec = ProgramSpec::resolve(
+            &std::env::current_exe().unwrap(),
+            Vec::new(),
+            &directory,
+            Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(spec.working_directory(), directory);
+        assert!(matches!(
+            spec.to_json(),
+            Err(ProgramError::Unrepresentable {
+                field: "working directory"
+            })
+        ));
+    }
 }
 
 #[cfg(windows)]

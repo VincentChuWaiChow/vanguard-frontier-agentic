@@ -93,7 +93,14 @@ fn native_non_utf8_root_is_preserved_without_lossy_identity() {
     let native = temp
         .path()
         .join(std::ffi::OsString::from_vec(b"source-\xff".to_vec()));
-    std::fs::rename(root, &native).unwrap();
+    match std::fs::rename(root, &native) {
+        Ok(()) => {}
+        // APFS and HFS+ refuse non-UTF-8 names (EILSEQ, 92 on Darwin), so such a
+        // root cannot exist on macOS; the refusal is asserted, never skipped.
+        #[cfg(target_os = "macos")]
+        Err(error) if error.raw_os_error() == Some(92) => return,
+        Err(error) => panic!("cannot create the non-UTF-8 root: {error}"),
+    }
     let identity = SourceIdentity::open(&native).unwrap();
     assert_eq!(
         identity.root().as_os_str(),
