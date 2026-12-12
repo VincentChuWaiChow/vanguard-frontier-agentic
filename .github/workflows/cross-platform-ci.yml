@@ -70,7 +70,8 @@ jobs:
 
       - name: Tests (committed lockfile)
         if: runner.os != 'Windows'
-        run: cargo test --locked
+        # Report every failing target in one run, not only the first.
+        run: cargo test --locked --no-fail-fast
 
       - name: Build test binaries without running them (Windows)
         if: runner.os == 'Windows'
@@ -109,7 +110,7 @@ jobs:
       # Ordinary headless tests only; native_smoke is test = false and not run.
       - name: Headless tests (committed lockfile)
         if: runner.os != 'Windows'
-        run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked
+        run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --no-fail-fast
 
       - name: Build headless test binaries without running them (Windows)
         if: runner.os == 'Windows'

@@ -68,7 +68,10 @@ pub struct WatchConfig {
 type NativeDebouncer =
     Debouncer<notify_debouncer_full::notify::RecommendedWatcher, RecommendedCache>;
 /// The file identity of each root when it was last watched.
-type RootIds = Mutex<HashMap<PathBuf, FileId>>;
+type RootIds = Mutex<HashMap<PathBuf, RootId>>;
+
+/// A root's file identity and the target it resolved to when it was watched.
+type RootId = (FileId, Option<PathBuf>);
 
 /// Opaque handle that keeps the debouncer alive and exposes shutdown /
 /// re-establish operations.
@@ -452,9 +455,9 @@ pub fn spawn_watcher(
 
 /// Record `path`'s identity before it is watched: a swap in between then
 /// shows as a mismatch on the next retry rather than being missed.
-fn record_id(ids: &mut HashMap<PathBuf, FileId>, path: &Path) {
+fn record_id(ids: &mut HashMap<PathBuf, RootId>, path: &Path) {
     if let Ok(id) = get_file_id(path) {
-        ids.insert(path.to_path_buf(), id);
+        ids.insert(path.to_path_buf(), (id, path.canonicalize().ok()));
     }
 }
 
@@ -499,15 +502,22 @@ fn reestablish_roots(
                 && current.is_some()
                 && ids
                     .get(path)
-                    .is_some_and(|known| Some(known) != current.as_ref());
+                    .is_some_and(|(known, _)| Some(known) != current.as_ref());
             if replaced {
-                // Drop the watches that follow the old directory.
-                let _ = watcher.unwatch(path);
+                // Drop the watches that follow the old directory. inotify keys a
+                // watch by the requested path; FSEvents keys it by the target the
+                // path resolved to, which a retargeted link no longer names, so
+                // unwatch that recorded target when the path is not found.
+                if watcher.unwatch(path).is_err() {
+                    if let Some((_, Some(target))) = ids.get(path) {
+                        let _ = watcher.unwatch(target);
+                    }
+                }
             }
             match watcher.watch(path, mode) {
                 Ok(()) => {
                     if let Some(id) = current {
-                        ids.insert(path.to_path_buf(), id);
+                        ids.insert(path.to_path_buf(), (id, path.canonicalize().ok()));
                     }
                     re_added |= lost || replaced;
                 }
@@ -626,6 +636,16 @@ mod tests {
     async fn retry_ticks_on_an_idle_tree_send_nothing() {
         let dir = TempDir::new().unwrap();
         let (mut handle, mut events) = spawn_watcher(dir.path(), None, &[]).unwrap();
+        // FSEvents can still report the root's own creation, made just before
+        // the watch started; inotify cannot. Nothing else may arrive.
+        let early = settle(&mut events).await;
+        let creation = WatcherEvent::Catalog(dir.path().to_path_buf());
+        assert!(
+            early
+                .iter()
+                .all(|event| cfg!(target_os = "macos") && *event == creation),
+            "idle retry tick sent {early:?}"
+        );
         // Five retry periods pass with nothing changed on disk.
         let got = timeout(REESTABLISH_INTERVAL * 5, events.recv()).await;
         assert!(got.is_err(), "idle retry tick sent {got:?}");
@@ -638,6 +658,16 @@ mod tests {
         let root = dir.path().join("catalog");
         std::fs::create_dir(&root).unwrap();
         let (mut handle, mut events) = spawn_watcher(&root, None, &[]).unwrap();
+        // FSEvents can still report the root's creation, made just before the
+        // watch started; drain it so it cannot pass for the deletion below.
+        let early = settle(&mut events).await;
+        let creation = WatcherEvent::Catalog(root.clone());
+        assert!(
+            early
+                .iter()
+                .all(|event| cfg!(target_os = "macos") && *event == creation),
+            "unexpected early events {early:?}"
+        );
         // An intact root is not rescanned.
         assert!(!reestablish_roots(
             &handle.debouncer,
@@ -645,7 +675,8 @@ mod tests {
             &handle.config
         ));
         std::fs::remove_dir(&root).unwrap();
-        // The deletion is reported, and the backend drops the root's watch.
+        // The deletion is reported. inotify then ends the root's watch; FSEvents
+        // keeps it for the path (notify: "FSEvents (macOS) | Delete: Watch kept").
         assert_eq!(
             timeout(Duration::from_secs(5), events.recv())
                 .await
@@ -657,7 +688,7 @@ mod tests {
             let watched = guard.as_ref().unwrap().watched_paths().unwrap();
             watched.iter().any(|entry| entry.path == root)
         };
-        assert!(!watching(&handle));
+        assert_eq!(watching(&handle), cfg!(target_os = "macos"));
         std::fs::create_dir(&root).unwrap();
         // Changes made while unwatched surface as one full rescan.
         assert_eq!(
@@ -667,6 +698,13 @@ mod tests {
             Some(WatcherEvent::Workspace(root.clone()))
         );
         assert!(watching(&handle));
+        // The kept FSEvents watch may also report the root's re-creation.
+        let late = settle(&mut events).await;
+        assert!(
+            late.iter()
+                .all(|event| cfg!(target_os = "macos") && *event == creation),
+            "re-added root kept sending {late:?}"
+        );
         let extra = timeout(REESTABLISH_INTERVAL * 5, events.recv()).await;
         assert!(extra.is_err(), "re-added root kept sending {extra:?}");
         handle.shutdown_async().await.unwrap();
@@ -821,6 +859,16 @@ mod tests {
     async fn stalled_worker_does_not_replay_missed_retry_ticks() {
         let dir = TempDir::new().unwrap();
         let (mut handle, mut events) = spawn_watcher(dir.path(), None, &[]).unwrap();
+        // FSEvents can still report the root's own creation, made just before
+        // the watch started; let it arrive before the queue is filled.
+        let early = settle(&mut events).await;
+        let creation = WatcherEvent::Catalog(dir.path().to_path_buf());
+        assert!(
+            early
+                .iter()
+                .all(|event| cfg!(target_os = "macos") && *event == creation),
+            "unexpected early events {early:?}"
+        );
         for index in 0..256 {
             deliver(
                 &handle.ingress,
@@ -1014,7 +1062,9 @@ mod tests {
         std::fs::write(&reg_file, b"").unwrap();
 
         let (_handle, mut rx) = spawn_watcher(&catalog_dir, Some(&reg_file), &[]).unwrap();
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        // FSEvents can still report changes made just before the watch
+        // started; drain them so only the write below is judged.
+        settle(&mut rx).await;
 
         std::fs::write(&reg_file, b"# updated").unwrap();
 
