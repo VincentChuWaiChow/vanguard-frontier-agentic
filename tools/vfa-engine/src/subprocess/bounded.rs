@@ -688,7 +688,14 @@ fn stop_root(child: &mut Child) -> io::Result<()> {
 /// reap, so the group id cannot name an unrelated group (design D7: never
 /// signal an unrelated reused PID). After the reap that guarantee is gone even
 /// when a pipe is still open, since its holder may have left the group. ESRCH
-/// means no live member remains and is not an error.
+/// means no live member remains and is not an error. On macOS, XNU's killpg1
+/// skips zombie members and answers EPERM when it signalled no live one, so a
+/// group whose unreaped root is its only member (an exited root whose
+/// descendants left) reports EPERM where Linux reports success; that is not an
+/// error either. A live root that cannot be signalled is still reported, by the
+/// root stop that runs first. As on Linux, a live member that cannot be
+/// signalled behind a zombie root is not reported here; descendant cleanup
+/// stays unverified for it.
 #[cfg(unix)]
 fn kill_group(leader: u32) -> io::Result<()> {
     let group = libc::pid_t::try_from(leader)
@@ -702,7 +709,8 @@ fn kill_group(leader: u32) -> io::Result<()> {
         return Ok(());
     }
     let error = io::Error::last_os_error();
-    if error.raw_os_error() == Some(libc::ESRCH) {
+    let code = error.raw_os_error();
+    if code == Some(libc::ESRCH) || (cfg!(target_os = "macos") && code == Some(libc::EPERM)) {
         Ok(())
     } else {
         Err(error)

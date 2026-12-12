@@ -125,6 +125,9 @@ fn review_regression_unlistable_root_preserves_independently_readable_assets() {
     std::fs::write(&asset, bytes).unwrap();
     let before = ReportService::generate(&fixture.request());
     assert_eq!(before.scans[0].assets.len(), 1);
+    // The registry resolves workspace roots canonically (scanner errors name
+    // ResolvedWorkspace.canonical_path); macOS temp dirs sit behind /var -> /private/var.
+    let canonical_workspace = std::fs::canonicalize(&fixture.workspace).unwrap();
     let _restore = RestorePermissions(
         fixture.workspace.clone(),
         std::fs::metadata(&fixture.workspace).unwrap().permissions(),
@@ -143,7 +146,7 @@ fn review_regression_unlistable_root_preserves_independently_readable_assets() {
     assert!(after.scans[0]
         .errors
         .iter()
-        .any(|error| error.path == fixture.workspace && error.operation == "read_workspace"));
+        .any(|error| error.path == canonical_workspace && error.operation == "read_workspace"));
 }
 
 #[test]
