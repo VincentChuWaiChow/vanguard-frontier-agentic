@@ -1003,6 +1003,15 @@ async fn owned_watch_ignores_writes_outside_catalog_but_sees_the_package_marker(
     std::fs::create_dir_all(root.join("target/debug")).unwrap();
     let mut owner = WatchedSourceSession::new();
     owner.select(&root).await.unwrap();
+    // FSEvents (macOS) can still report the fixture's own writes, made just
+    // before the watch started; inotify cannot. Let those reloads settle before
+    // the writes under test, which they cannot be confused with.
+    while let Ok(change) = timeout(Duration::from_millis(1000), owner.next_change()).await {
+        change.unwrap().unwrap();
+        if !cfg!(target_os = "macos") {
+            panic!("the catalog reloaded before anything was written");
+        }
+    }
     std::fs::write(root.join(".git/index"), "x").unwrap();
     std::fs::write(root.join("target/debug/build.o"), "x").unwrap();
     assert!(
