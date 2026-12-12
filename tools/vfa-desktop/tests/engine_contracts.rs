@@ -3,13 +3,13 @@
 
 use std::path::{Path, PathBuf};
 
-#[path = "../../vfa-tui/tests/support/engine_cases.rs"]
+#[path = "../../vfa-engine/tests/support/engine_cases.rs"]
 mod engine_cases;
 
 use engine_cases::TestResult;
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../vfa-tui/tests/fixtures/compatibility/core")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../vfa-engine/tests/fixtures/compatibility/core")
 }
 
 #[test]

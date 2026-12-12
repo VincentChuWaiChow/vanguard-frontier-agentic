@@ -10,7 +10,7 @@ use vfa_tui::catalog::store::{CatalogStore, ReloadOutcome};
 
 fn fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
+        .join("../vfa-engine/tests")
         .join("fixtures")
 }
 

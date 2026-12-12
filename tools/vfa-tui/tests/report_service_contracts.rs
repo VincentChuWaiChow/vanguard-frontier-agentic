@@ -30,7 +30,7 @@ impl Fixture {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("report source ü with spaces");
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vfa-engine/tests/fixtures");
         std::fs::create_dir_all(root.join("catalog")).unwrap();
         for name in CATALOG_FILES {
             std::fs::copy(
@@ -78,7 +78,7 @@ fn request(
 }
 
 fn golden() -> Value {
-    serde_json::from_str(include_str!("fixtures/compatibility/reports/golden.json"))
+    serde_json::from_str(include_str!("../../vfa-engine/tests/fixtures/compatibility/reports/golden.json"))
         .expect("required independently fixed report golden")
 }
 

@@ -1,7 +1,7 @@
 //! Integration test 13.5 — headless report generation end-to-end.
 //! Validates: Requirements 17.x (headless reports), 11.4 (exit codes), 27.x
 //!
-//! Runs `HeadlessReporter::run` against the catalog fixtures and asserts the
+//! Runs `vfa_tui::report::run` against the catalog fixtures and asserts the
 //! JSON envelope shape, valid exit codes, deterministic structure, and that
 //! rendered output is non-empty and valid JSON.
 
@@ -39,7 +39,7 @@ impl Sandbox {
     fn new() -> Self {
         let temp = tempfile::tempdir().expect("isolated compatibility directory");
         let root = temp.path().join("checkout ü with spaces");
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vfa-engine/tests/fixtures");
         std::fs::create_dir_all(root.join("catalog")).unwrap();
         for file in CATALOG_FILES {
             std::fs::copy(
@@ -110,7 +110,7 @@ impl Sandbox {
 
 fn golden() -> Value {
     serde_json::from_str(include_str!(
-        "../fixtures/compatibility/reports/golden.json"
+        "../../../vfa-engine/tests/fixtures/compatibility/reports/golden.json"
     ))
     .expect("required, reviewed golden JSON")
 }
@@ -118,7 +118,7 @@ fn golden() -> Value {
 fn run(extra: &[&str]) -> (Value, u8) {
     let sandbox = Sandbox::new();
     let reporter = HeadlessReporter::new(OutputFormat::Json, true);
-    reporter.run(&sandbox.cli(extra), &sandbox.root)
+    vfa_tui::report::run(&reporter, &sandbox.cli(extra), &sandbox.root)
 }
 
 // Only these declared observation fields vary. Stable nested report data is

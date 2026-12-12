@@ -6,7 +6,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use gpui_kit::{Context, Task};
-use vfa_tui::{
+use vfa_engine::{
     engine::{
         contracts::{
             Cancellation, EngineError, MAX_RETAINED_REQUESTS, ReportOutcome, RequestId,

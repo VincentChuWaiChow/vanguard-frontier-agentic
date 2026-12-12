@@ -61,7 +61,7 @@ fn compatible_host(backend: &str) -> bool {
 
 fn bridge_child(backend: String, output: PathBuf) -> Result<(), String> {
     use vfa_desktop::engine_bridge::EngineBridge;
-    use vfa_tui::{
+    use vfa_engine::{
         engine::{
             contracts::{ReportCompletion, ShutdownChoice},
             runtime::EngineHost,
@@ -100,7 +100,7 @@ fn bridge_child(backend: String, output: PathBuf) -> Result<(), String> {
             gpui_kit::init(cx);
             let setup = (|| {
                 let (handle, _) = vfa_desktop::open_bootstrap(cx, WindowOptions::default())?;
-                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vfa-tui/tests/fixtures")
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vfa-engine/tests/fixtures")
                     .canonicalize().map_err(|error| error.to_string())?;
                 let bridge = cx.new(|_| EngineBridge::new(client.clone()));
                 let id = bridge.update(cx, |bridge, cx| bridge.build_report(ReportRequest {

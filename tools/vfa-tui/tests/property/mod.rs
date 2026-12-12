@@ -1,25 +1,2 @@
-mod audit_hash_chain;
-mod catalog_parse;
-mod catalog_tainted;
-mod coverage;
-mod deserialization;
-mod drift;
-mod export;
-mod gate_dag;
-mod headless;
-mod integrity;
-mod policy;
-mod redact;
-mod registry;
-mod reverse_lookup;
-mod sanitize;
-mod scanner;
-mod search;
-mod security;
-mod sort;
 #[cfg(feature = "terminal")]
 mod ui;
-mod versions;
-mod violations;
-mod watcher;
-mod workspace;

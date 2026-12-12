@@ -2423,12 +2423,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "vfa-tui"
-version = "0.0.32"
+name = "vfa-engine"
+version = "0.1.0"
 dependencies = [
  "anyhow",
- "clap",
- "crossterm",
  "dirs-next",
  "fs2",
  "futures-util",
@@ -2436,13 +2434,11 @@ dependencies = [
  "notify-debouncer-full",
  "nucleo-matcher",
  "proptest",
- "ratatui",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "terminal-light",
  "thiserror 2.0.21",
  "time",
  "tokio",
@@ -2450,6 +2446,29 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "vfa-tui"
+version = "0.0.32"
+dependencies = [
+ "anyhow",
+ "clap",
+ "crossterm",
+ "proptest",
+ "ratatui",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "terminal-light",
+ "time",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "vfa-engine",
 ]
 
 [[package]]
