@@ -1,3 +1,120 @@
+## 🛡️ v4.0.0-alpha.2 — *Provenance · Policy · Portability*
+_Released 2026-12-13_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **engine:** wire vfa-engine into CI, release-plz and gates for macOS, Windows and Linux ([`bfed8bd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/bfed8bd6d8d34c87b10990ccc2976584f95624c9))
+  Completes the vfa-engine extraction started in the previous commit.
+
+  - release-plz releases vfa-engine (semver_check, vfa-engine-vX.Y.Z tag, no
+    GitHub Release); the binaries/SBOM jobs select the vfa-tui entry by
+    package_name, so an engine-only release ships no binaries.
+  - New cross-platform-ci.yml: macOS runs clippy and the full test suites for
+    the engine/TUI workspace and Desktop; Windows runs clippy and builds the
+    tests without running them, because the engine fails closed off unix (no
+    source identity, integrity check or Job Object). Neither is native
+    acceptance.
+  - Windows compile fixes: unix-only test scoping, findings.rs tail
+    expression, home-dir fallback to the user profile.
+  - Gates: check_bootstrap requires Desktop to depend on vfa-engine (path,
+    default-features = false, no report-cache, version equal to the engine)
+    and forbids a direct vfa-tui dependency; check_feature_boundary checks
+    the TUI and the engine with every feature; validate-catalog now fails
+    closed when the Provider enum file is missing (it had silently skipped
+    since the move).
+  - Docs: engine README with platform status, known Windows limitations and
+    the manual Desktop lock bump each engine release needs; CLAUDE.md,
+    READMEs and skills updated for the workspace.
+
+### 🐛 Bug Fixes
+
+* **engine:** assert macOS refusal of non-UTF-8 test paths instead of failing ([`6bf5378`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/6bf537896c505b6852b43b4ebd06e77bd19d8c7e))
+  Three unix tests create file names that are not valid UTF-8. APFS and HFS+
+  refuse those with EILSEQ (os error 92), so the first macOS CI run failed in
+  process_cases.rs:211 ("Illegal byte sequence"). On macOS the tests now
+  assert that exact refusal and keep running every check that needs no such
+  path (non-UTF-8 arguments); any other error, or a refusal elsewhere, still
+  fails. Linux behaviour and coverage are unchanged.
+* **engine:** treat macOS all-zombie killpg EPERM as a completed group stop ([`1766d43`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1766d43cccfe9830b0e94e0f6dc444cc994a7301))
+  On Darwin, kill(-pgid) goes through XNU killpg1, which skips zombie
+  members and returns EPERM (posix) when it signalled no live one
+  (bsd/kern/kern_sig.c). A bounded child whose root has exited unreaped and
+  whose descendants left its group therefore reported a spurious
+  IoFailure{GroupStop, PermissionDenied} on macOS, where Linux succeeds
+  because the zombie leader still counts. kill_group now maps EPERM to Ok on
+  macOS only. It never changes whom is signalled: the call still runs only
+  while the root is unreaped, so the group id cannot be reused. A live,
+  unsignallable root is still reported by the root stop that runs first; a
+  live unsignallable member behind a zombie root goes unreported, as it
+  already does on Linux, and descendant cleanup stays unverified for it.
+
+  governance_contracts compared a scanner error path with the raw temp path;
+  the registry resolves roots canonically, and macOS temp dirs sit behind
+  /var -> /private/var. The expected path is now canonicalized, as the same
+  file already does for another workspace.
+* **engine:** unwatch a retargeted root's old target on macOS FSEvents ([`fcda13f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/fcda13fbd3e1f8e131874422fead02ec23d94762))
+  FSEvents keys a watch by the target a root resolved to, not by the
+  requested path. After a symlinked catalog or workspace root was
+  retargeted, reestablish_roots called unwatch(link), which FSEvents
+  answered with WatchNotFound; the error was discarded, so the old target
+  stayed watched, kept emitting stale Catalog events under the root's path,
+  and leaked one FSEvents stream root per retarget. The watcher now records
+  each root's resolved target and unwatches it when unwatching the path
+  fails. inotify keys watches by the requested path, so Linux never takes
+  the fallback. Known side effect (inference, self-healing): two roots that
+  resolve to the same directory share one FSEvents entry, so the fallback
+  can drop the other root's watch; the next retry tick re-adds it with one
+  rescan.
+
+  Four watcher tests assumed inotify semantics that FSEvents does not have,
+  per notify 9's documented backend table and source: a change made just
+  before the watch starts can still be delivered, and a deleted root keeps
+  its watch. They now drain and assert exactly that event on macOS (and
+  nothing on other platforms), and assert the kept watch, with every other
+  check unchanged.
+
+  cross-platform-ci runs macOS tests with --no-fail-fast so one run reports
+  every failing target.
+
+### ♻️ Refactor
+
+* **engine:** extract presentation-free vfa-engine crate from vfa-tui ([`6998ad0`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/6998ad0ed0cf84b0cfbe55bdcc1fa5efa9260126))
+  Move every non-terminal module (catalog, engine, federation, persistence,
+  policy, reports, security, subprocess, workspace, ...) with its tests,
+  fixtures and shared contract cases into tools/vfa-engine (0.1.0). vfa-tui
+  becomes the root of a workspace with vfa-engine as a sibling member, keeps
+  its name, binary, flags and report producer, depends on vfa-engine by
+  version and path, and re-exports the engine modules under their old paths.
+
+  - The Cli-taking report runner moves to vfa_tui::report::run; the legacy
+    CLI cache writer stays in the engine behind opt-in feature report-cache,
+    enabled only by the vfa-tui terminal feature.
+  - vfa-desktop now depends on vfa-engine (default features off) and reads
+    its fixtures and contract cases from tools/vfa-engine.
+  - Journal producer stamp names the writing code: vfa-engine/<version>;
+    stores only require a non-empty producer.
+  - Windows: scope the unix-only Duration import in subprocess/signal.rs
+    (the only Windows compile error, found by a windows-gnu cross check).
+  - The packaging change diverges from the approved gpui-desktop design D1;
+    recorded as a pending amendment, not as an edit to the hash-pinned design.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@4.0.0-alpha.2
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v4.0.0-alpha.1...v4.0.0-alpha.2
+
 ## 🛡️ v4.0.0-alpha.1 — *Provenance · Policy · Portability*
 _Released 2026-12-11_
 
