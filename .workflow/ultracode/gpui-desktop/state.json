@@ -72,6 +72,13 @@
     },
     "design": {
       "decision": "approved",
+      "user_answer": "Approve the D1 architectural amendment in principle, subject to the formal design-gate update and verification. The final architecture shall consist of exactly three Rust crates: vfa-engine 0.1.0, vfa-tui, vfa-desktop 0.1.0-alpha.1. Both applications consume vfa-engine. Neither application depends on the other.",
+      "sha256": "1f9533e38a772d96d7d335fe78dd4259af8104d08c6ef486726bb213e229982f",
+      "date": "2026-12-13",
+      "scope": "owner-directed amendment of design.md's status line, Overview, D1, V1 and V6 test paths, D13's first gate, the Engine packaging decision row and the design-review line: a separate vfa-engine crate replaces the feature-gated library inside vfa-tui; the rest of design.md is the 2026-12-11 approved text unchanged; no promotion of develop to master, no npm stable release and no publication authorized by this record"
+    },
+    "design_prior_2026_12_11": {
+      "decision": "approved",
       "user_answer": "Explicitly amend the relevant D6 permission contract and affected tests. Do not silently change the existing cross-umask contract.",
       "sha256": "3e4c7c1552c702ae290ce05045902dfeb8d2811c43d6a6f8493e2ec3545181a9",
       "date": "2026-12-11",

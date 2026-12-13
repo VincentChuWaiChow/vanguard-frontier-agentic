@@ -37,7 +37,7 @@ allow = [
     "CC0-1.0",
     "OpenSSL",
     # Weak (per-file) copyleft, used only by `nucleo-matcher` (the fuzzy-search
-    # engine). vfa-tui consumes it unmodified, so MPL-2.0 imposes no source
+    # engine). vfa-engine consumes it unmodified, so MPL-2.0 imposes no source
     # obligation on this crate; allowing it is the standard, compliant choice.
     "MPL-2.0",
     # Desktop: public-domain-equivalent permissive licence of `enum-iterator`

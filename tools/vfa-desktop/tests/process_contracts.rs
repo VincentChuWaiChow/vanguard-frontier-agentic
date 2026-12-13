@@ -7,7 +7,7 @@ use std::{
 
 // TUI owns this source's edition-2021 formatting; Desktop uses edition 2024.
 #[rustfmt::skip]
-#[path = "../../vfa-tui/tests/support/process_cases.rs"]
+#[path = "../../vfa-engine/tests/support/process_cases.rs"]
 mod process_cases;
 
 #[test]
@@ -35,7 +35,7 @@ fn windows_batch_files_are_not_admitted_as_shell_free_executables() {
 #[test]
 fn finite_program_launch_preserves_literal_inputs_and_reaps_child() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let engine = manifest.join("../vfa-tui").canonicalize().unwrap();
+    let engine = manifest.join("../vfa-engine").canonicalize().unwrap();
     let artifacts = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())

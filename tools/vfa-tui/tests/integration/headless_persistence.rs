@@ -1,6 +1,6 @@
 //! Integration test: headless report auto-persists coverage/drift to SQLite.
 //!
-//! Validates Residual 1 — after `HeadlessReporter::run()` the SQLite index at
+//! Validates Residual 1 — after `vfa_tui::report::run()` the SQLite index at
 //! `cli.index_path` is created and the `coverage_cache` / `drift_history`
 //! tables are queryable (even when the workspace registry does not exist and
 //! therefore no workspaces or drift rows are recorded).
@@ -16,7 +16,7 @@ use vfa_tui::persistence::index::IndexManager;
 
 fn fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
+        .join("../vfa-engine/tests")
         .join("fixtures")
 }
 
@@ -61,7 +61,7 @@ fn headless_report_creates_queryable_db() {
     let reporter = HeadlessReporter::new(OutputFormat::Json, true);
 
     // Run the headless report — this should persist to the DB.
-    let (_val, _exit) = reporter.run(&cli, &root);
+    let (_val, _exit) = vfa_tui::report::run(&reporter, &cli, &root);
 
     // The DB file must now exist.
     assert!(db_path.exists(), "index.db must be created by headless run");
@@ -105,8 +105,8 @@ fn headless_report_persists_coverage_scores_when_workspaces_present() {
     let reporter = HeadlessReporter::new(OutputFormat::Json, true);
 
     // Run twice to verify idempotency (INSERT OR REPLACE).
-    let (_v1, _e1) = reporter.run(&cli, &root);
-    let (_v2, _e2) = reporter.run(&cli, &root);
+    let (_v1, _e1) = vfa_tui::report::run(&reporter, &cli, &root);
+    let (_v2, _e2) = vfa_tui::report::run(&reporter, &cli, &root);
 
     let mgr = IndexManager::open(&db_str).unwrap();
     // Tables remain queryable after two runs.

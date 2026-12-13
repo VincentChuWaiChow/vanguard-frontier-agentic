@@ -9,13 +9,13 @@ metadata:
 
 # Verify (project recipe)
 
-Evidence is what the running CLI or the public `vfa_tui` export does, not test output. Work in the
-session scratchpad (`$S` below); never in the checkout.
+Evidence is what the running CLI or the public `vfa_tui` export (domain modules re-exported from
+`vfa_engine`) does, not test output. Work in the session scratchpad (`$S` below); never in the checkout.
 
 ## Before/after build
 
 The strongest evidence is the same probe against the pre-change commit. Build it in a detached
-worktree with its own target dir. The first build takes about 1 minute; probe crates take seconds.
+worktree (it holds both workspace members, `tools/vfa-tui` and `tools/vfa-engine`) with its own target dir. The first build takes about 1 minute; probe crates take seconds.
 
 ```bash
 git worktree add --detach "$S/old" <pre-change-sha>
@@ -55,7 +55,7 @@ HOME="$S/home" timeout -s KILL 10 "$S/vfa-tui-new" --workspace "$S/ws" \
 ## Library surface (OperationJournal, clock)
 
 No CLI or Desktop code calls `OperationJournal::open` yet. Drive it from a scratch crate that depends on
-`vfa-tui` by path, with `Cargo.lock` copied from `tools/vfa-tui` and the shared `CARGO_TARGET_DIR`.
+`vfa-engine` (or `vfa-tui`) by path, with `Cargo.lock` copied from `tools/vfa-tui` and the shared `CARGO_TARGET_DIR`.
 
 - Let `ProfilePaths::resolve` create the profile directory. A pre-created 0755 directory is refused,
   and that refusal is correct.

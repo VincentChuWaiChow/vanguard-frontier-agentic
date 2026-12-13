@@ -1,0 +1,62 @@
+[package]
+name = "vfa-engine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.97"
+description = "Presentation-free engine (catalog, policy, federation, persistence, reports) behind the Vanguard Frontier Agentic terminal and desktop clients"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/VincentChuWaiChow/vanguard-frontier-agentic"
+homepage = "https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/tree/master/tools/vfa-engine"
+readme = "README.md"
+keywords = ["catalog", "marketplace", "policy", "security", "agents"]
+categories = ["development-tools"]
+authors = ["VincentChuWaiChow <15792229+VincentChuWaiChow@users.noreply.github.com>"]
+# Member of the workspace rooted at tools/vfa-tui (a sibling, not an ancestor),
+# so the TUI keeps its lockfile, target directory and CI paths, and
+# `cargo publish --dry-run` there packages both crates together before this one
+# exists on crates.io. Cargo drops this key from the published manifest.
+workspace = "../vfa-tui"
+exclude = [
+    "proptest-regressions/",
+    "tests/",
+    "target/",
+    ".gitignore",
+]
+
+[features]
+# Builds the legacy CLI report cache (coverage/drift rows written to the SQLite
+# index). Off by default: only the terminal adapter enables it, so other
+# consumers never compute or write that cache.
+report-cache = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: the operation journal re-parses stored payload text and
+# refuses any that does not re-serialize identically, so floats must parse exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "sync", "time", "io-util", "fs"] }
+tracing = "0.1"
+thiserror = "2"
+anyhow = "1"
+nucleo-matcher = "0.3"
+uuid = { version = "1", features = ["v4"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+notify-debouncer-full = "0.8"
+toml = "1.1"
+sha2 = "0.11"
+time = { version = "0.3.47", features = ["parsing"] }
+futures-util = "0.3"
+fs2 = "=0.4.3"
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+dirs-next = "=2.0.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"
+# The scanner log-capture test installs a subscriber; same version and features
+# as the TUI's optional dependency, so the shared lock is unchanged.
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "time"] }

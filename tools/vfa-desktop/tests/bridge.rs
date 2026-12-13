@@ -4,7 +4,7 @@ use std::{path::Path, sync::Arc, thread, time::Duration};
 
 use gpui_kit::{AppContext as _, TestAppContext};
 use vfa_desktop::engine_bridge::EngineBridge;
-use vfa_tui::{
+use vfa_engine::{
     engine::{
         contracts::{EngineError, MAX_RETAINED_REQUESTS, ReportCompletion, ShutdownChoice},
         runtime::EngineHost,
@@ -15,7 +15,7 @@ use vfa_tui::{
 
 fn request() -> ReportRequest {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../vfa-tui/tests/fixtures")
+        .join("../vfa-engine/tests/fixtures")
         .canonicalize()
         .unwrap();
     ReportRequest {

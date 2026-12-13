@@ -30,7 +30,7 @@ impl Fixture {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("report source ü with spaces");
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vfa-engine/tests/fixtures");
         std::fs::create_dir_all(root.join("catalog")).unwrap();
         for name in CATALOG_FILES {
             std::fs::copy(
@@ -78,8 +78,10 @@ fn request(
 }
 
 fn golden() -> Value {
-    serde_json::from_str(include_str!("fixtures/compatibility/reports/golden.json"))
-        .expect("required independently fixed report golden")
+    serde_json::from_str(include_str!(
+        "../../vfa-engine/tests/fixtures/compatibility/reports/golden.json"
+    ))
+    .expect("required independently fixed report golden")
 }
 
 fn normalized(mut payload: Value, expected_version: &str) -> Value {
@@ -375,7 +377,14 @@ fn all_failed_non_utf8_catalog_paths_remain_unavailable() {
     let root = temp
         .path()
         .join(std::ffi::OsString::from_vec(b"native-root-\xff".to_vec()));
-    std::fs::create_dir_all(root.join("catalog")).unwrap();
+    match std::fs::create_dir_all(root.join("catalog")) {
+        Ok(()) => {}
+        // APFS and HFS+ refuse non-UTF-8 names (EILSEQ, 92 on Darwin), so such a
+        // root cannot exist on macOS; the refusal is asserted, never skipped.
+        #[cfg(target_os = "macos")]
+        Err(error) if error.raw_os_error() == Some(92) => return,
+        Err(error) => panic!("cannot create the non-UTF-8 root: {error}"),
+    }
     for name in CATALOG_FILES {
         std::fs::write(root.join("catalog").join(name), "invalid JSON").unwrap();
     }

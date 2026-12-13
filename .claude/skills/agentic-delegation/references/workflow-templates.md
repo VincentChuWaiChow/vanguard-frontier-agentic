@@ -37,7 +37,7 @@ Order matters because `npm run validate` includes the asset-integrity check. The
 runs the generators its change needs first. The gate run then refreshes the manifest with
 `npm run asset-integrity:write`, on its own, as the last write. Only then does it run the
 checks: `npm run validate`, `npm run lint:spell`, and `npx markdownlint-cli2`, plus
-`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` when
-`tools/vfa-tui` changed. Run it the other way round and `validate` fails on the stale
+`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` when
+`tools/vfa-tui` or `tools/vfa-engine` changed. Run it the other way round and `validate` fails on the stale
 manifest before the refresh ever happens. The only file a gate run may write is
 `catalog/asset-integrity.json`, and it never commits.

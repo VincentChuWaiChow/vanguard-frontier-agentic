@@ -19,7 +19,7 @@ Requires the Rust version set by `rust-version` in [`Cargo.toml`](Cargo.toml).
 
 **`vfa-tui` is designed for use inside the [`vanguard-frontier-agentic`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic) monorepo.** The binary auto-detects the workspace root by walking up from the current directory and looking for the `catalog/` directory and `package.json`. Running it outside a checked-out copy of the repository will produce an error at startup.
 
-**Library API stability:** The `vfa_tui` library crate is an internal implementation detail. All modules are marked `pub` only to allow integration and property tests in sibling crates to import them directly. The library API is **not covered by semver guarantees** — it may change between any releases.
+**Library API stability:** The `vfa_tui` library crate is an internal implementation detail. Its domain modules (catalog, engine, federation, persistence, policy, search, security, subprocess and others) now come from the [`vfa-engine`](../vfa-engine/README.md) crate and are re-exported from `vfa_tui` under their old paths. All modules are marked `pub` only to allow integration and property tests in sibling crates to import them directly. The library API is **not covered by semver guarantees** — it may change between any releases.
 
 ## Pre-built Binaries
 
@@ -245,8 +245,8 @@ PROPTEST_CASES=1000 cargo test
 ### Linting and Formatting
 
 ```bash
-cargo fmt --check   # Check only
-cargo fmt           # Auto-format
+cargo fmt --all --check   # Check only (--all covers the vfa-engine workspace member)
+cargo fmt --all           # Auto-format
 cargo clippy -- -D warnings
 ```
 
@@ -254,11 +254,11 @@ cargo clippy -- -D warnings
 
 ```bash
 cd tools/vfa-tui
-cargo fmt --check
+cargo fmt --all --check
 cargo clippy -- -D warnings
 cargo test
 cargo build --release
-cargo publish --dry-run
+cargo publish --dry-run   # packages both workspace members (vfa-engine and vfa-tui)
 ```
 
 ## Security

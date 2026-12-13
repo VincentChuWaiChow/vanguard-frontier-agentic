@@ -141,8 +141,8 @@ async fn main() -> anyhow::Result<()> {
             let reporter = HeadlessReporter::new(format, quiet);
 
             // Pass no-color flag through to formatting context.
-            // HeadlessReporter.run() writes formatted output to stdout directly.
-            let (_value, exit_code) = reporter.run(&cli, &workspace_root);
+            // report::run() writes formatted output to stdout directly.
+            let (_value, exit_code) = vfa_tui::report::run(&reporter, &cli, &workspace_root);
 
             // Best-effort audit record of the headless run (Req 14.7 / Task 11.2).
             // Never block report output on audit-log availability. Ensure the

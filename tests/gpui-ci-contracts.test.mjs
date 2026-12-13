@@ -35,10 +35,10 @@ function tuiPin(tui, action) {
 // Protects ALL existing TUI permissions, concurrency, environment, job/step settings,
 // action names and command bytes. Full-SHA pin values (and their version comments)
 // are masked so a Dependabot bump still passes; an unpinned `uses:` changes the hash.
-const preservedTuiHash = "fdccd8db0e701b3ae6c8d6fe711b78b99c047812170d7e039e7bc505cdc0adc5";
+const preservedTuiHash = "05660e1c0caf7719bc6569353d399c33b2980050a8476fa06c8b48bdc00ffe67";
 const maskPins = (text) => text.replace(/@[0-9a-f]{40}(?: +# \S+)?/g, "@<sha>");
 const sharedInputs = [
-  "tools/vfa-tui/src/engine/mod.rs",
+  "tools/vfa-engine/src/engine/mod.rs",
   "scripts/export-marketplace-agents.mjs",
   "scripts/install-codex-home.mjs",
   "schemas/agent.schema.json",
@@ -157,7 +157,7 @@ function grade(tui, desktop) {
   const marker = tui.indexOf("permissions:\n");
   assert.ok(marker >= 0, "TUI permission baseline missing");
   assert.equal(createHash("sha256").update(maskPins(tui.slice(marker))).digest("hex"), preservedTuiHash, "existing TUI policy/jobs/steps changed");
-  requireCoverage(tui, [...sharedInputs, tuiFile]);
+  requireCoverage(tui, [...sharedInputs, tuiFile, "tools/vfa-tui/Cargo.toml"]);
   requireCoverage(desktop, [...sharedInputs, tuiFile, desktopFile,
     "tools/vfa-desktop/Cargo.toml", "tools/vfa-desktop/tests/check_bootstrap.py",
     "tools/vfa-tui/tests/check_feature_boundary.py", "tools/vfa-desktop/Cargo.lock",
@@ -236,7 +236,7 @@ function reject(name, change) {
   });
 }
 for (const workflow of ["tui", "desktop"]) {
-  for (const pattern of ["tools/vfa-tui/**", "scripts/**", "schemas/**"]) {
+  for (const pattern of ["tools/vfa-tui/**", "tools/vfa-engine/**", "scripts/**", "schemas/**"]) {
     for (const event of ["pull_request", "push"]) {
       reject(`${workflow} ${event} missing ${pattern}`, (pair) => {
         const heading = `  ${event}:`;

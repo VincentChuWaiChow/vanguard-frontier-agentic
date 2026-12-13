@@ -15,7 +15,7 @@ use vfa_tui::ui::theme::{Theme, ThemeMode};
 
 fn fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
+        .join("../vfa-engine/tests")
         .join("fixtures")
 }
 

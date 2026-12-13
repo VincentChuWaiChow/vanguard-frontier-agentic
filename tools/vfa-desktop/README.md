@@ -7,6 +7,12 @@ subscriptions deliver existing engine outcomes to weak GPUI entities. It does no
 complete application lifecycle, process admission or the cross-platform task.
 Kit owns the window's Root; the application supplies its content and bundled Assets.
 
+Desktop depends on the presentation-free [`vfa-engine`](../vfa-engine/README.md) crate by
+path (`default-features = false`), not on `vfa-tui`. It stays `publish = false` until
+its publication prerequisites, including `vfa-engine` 0.1.0 on crates.io, are met. CI compiles it and runs its headless tests on Linux x64
+(`gpui-desktop-ci.yml`) and macOS, and only compiles the tests on Windows
+(`cross-platform-ci.yml`); that is compile and headless-test evidence, not native acceptance.
+
 ## Build and test
 
 Use the compiler pinned in `rust-toolchain.toml`. From the repository root:

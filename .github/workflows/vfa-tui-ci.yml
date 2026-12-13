@@ -7,13 +7,15 @@ name: vfa-tui CI
 # (release-plz). This is the "no publishing when not needed" guarantee on the
 # integration side: develop never touches crates.io.
 # This gate does not compile tools/vfa-desktop. gpui-desktop-ci.yml's
-# linux-x64-compile job does (it also triggers on tools/vfa-tui/**), so an engine
-# API change that breaks only Desktop fails there; native acceptance stays local.
+# linux-x64-compile job does (it also triggers on tools/vfa-tui/** and
+# tools/vfa-engine/**), so an engine API change that breaks only Desktop fails
+# there; native acceptance stays local.
 
 on:
   pull_request:
     paths:
       - 'tools/vfa-tui/**'
+      - 'tools/vfa-engine/**'
       - 'scripts/**'
       - 'package.json'
       - 'tests/export-plan.test.mjs'
@@ -34,6 +36,7 @@ on:
     branches: [master, develop]
     paths:
       - 'tools/vfa-tui/**'
+      - 'tools/vfa-engine/**'
       - 'scripts/**'
       - 'package.json'
       - 'tests/export-plan.test.mjs'
@@ -75,7 +78,7 @@ jobs:
           workspaces: tools/vfa-tui
 
       - name: Format check
-        run: cargo fmt -- --check
+        run: cargo fmt --all -- --check
 
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings

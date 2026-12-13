@@ -18,6 +18,8 @@ from pathlib import Path
 
 
 ADAPTERS = {"ratatui", "crossterm", "terminal-light", "clap", "tracing-subscriber"}
+# The only non-adapter entry terminal may enable: the engine's legacy CLI report cache.
+REPORT_CACHE = "vfa-engine/report-cache"
 TREE_ROW = re.compile(r"^(\d+)([A-Za-z0-9_-]+) v([^ ]+)(?: \((.+)\))?$")
 
 
@@ -36,7 +38,7 @@ def read_manifest(path):
 
 def validate_manifest(manifest):
     if manifest.get("package", {}).get("name") != "vfa-tui":
-        raise BoundaryError("selected engine manifest must identify package vfa-tui")
+        raise BoundaryError("selected TUI manifest must identify package vfa-tui")
     features = manifest.get("features", {})
     if "terminal" not in features.get("default", []):
         raise BoundaryError("default features must explicitly enable terminal")
@@ -50,6 +52,12 @@ def validate_manifest(manifest):
             raise BoundaryError(f"adapter dependency {name} must be optional")
         if f"dep:{name}" not in terminal:
             raise BoundaryError(f"terminal must enable dep:{name}")
+    extra = sorted(set(terminal) - {f"dep:{name}" for name in ADAPTERS} - {REPORT_CACHE})
+    if extra:
+        raise BoundaryError(f"terminal may enable only optional adapters and {REPORT_CACHE}: {extra}")
+    engine = dependencies.get("vfa-engine")
+    if not isinstance(engine, dict) or not isinstance(engine.get("path"), str):
+        raise BoundaryError("vfa-engine must be a path dependency of vfa-tui")
     binaries = manifest.get("bin", [])
     if not binaries or not any(binary.get("name") == "vfa-tui" for binary in binaries):
         raise BoundaryError("missing explicit vfa-tui binary declaration")
@@ -154,25 +162,39 @@ def validate_tree(output, engine, root):
     return engines
 
 
+def require_engine(identity):
+    if identity[0] != "vfa-engine":
+        raise BoundaryError("vfa-engine dependency path must identify package vfa-engine")
+    return identity
+
+
 def check_live(engine_manifest, consumer_manifest):
-    engine_path, manifest = read_manifest(engine_manifest)
+    tui_path, manifest = read_manifest(engine_manifest)
     validate_manifest(manifest)
-    engine = package_identity(engine_path, check_binaries=True)
-    selected_path = engine_path
-    root = engine
-    if consumer_manifest is not None:
-        selected_path, _ = read_manifest(consumer_manifest)
-        root = package_identity(selected_path)
-    arguments = [
-        "tree", "--manifest-path", str(selected_path), "--locked", "--edges", "normal",
-        # Every platform's dependencies, not only the host's.
-        "--target", "all",
-        "--prefix", "depth", "--format", "{p}", "--no-dedupe",
-    ]
+    tui = package_identity(tui_path, check_binaries=True)
+    engine_path, _ = read_manifest(
+        tui_path.parent / manifest["dependencies"]["vfa-engine"]["path"] / "Cargo.toml")
+    engine = require_engine(package_identity(engine_path))
     if consumer_manifest is None:
-        arguments.append("--no-default-features")
-    occurrences = validate_tree(run_cargo(arguments), engine, root)
-    print(f"PASS: {occurrences} engine subtree(s), no normal presentation dependencies")
+        # The TUI library without terminal (whole tree), then the engine with every
+        # feature, report-cache included (whole tree).
+        selected = [(tui_path, tui, tui, ["--no-default-features"]),
+                    (engine_path, engine, engine, ["--all-features"])]
+    else:
+        consumer_path, _ = read_manifest(consumer_manifest)
+        selected = [(consumer_path, package_identity(consumer_path), engine, [])]
+    for selected_path, root, closure, features in selected:
+        arguments = [
+            "tree", "--manifest-path", str(selected_path), "--locked", "--edges", "normal",
+            # Every platform's dependencies, not only the host's.
+            "--target", "all",
+            "--prefix", "depth", "--format", "{p}", "--no-dedupe",
+            # The TUI manifest is a workspace root whose default members are both crates.
+            "--package", root[0], *features,
+        ]
+        occurrences = validate_tree(run_cargo(arguments), closure, root)
+        print(f"PASS: {root[0]}: {occurrences} {closure[0]} subtree(s), "
+              "no normal presentation dependencies")
 
 
 def self_test():
@@ -190,8 +212,9 @@ def self_test():
     manifest = {
         "package": {"name": "vfa-tui"},
         "features": {"default": ["terminal"],
-                     "terminal": [f"dep:{name}" for name in sorted(ADAPTERS)]},
-        "dependencies": {name: {"optional": True} for name in ADAPTERS},
+                     "terminal": [f"dep:{name}" for name in sorted(ADAPTERS)] + [REPORT_CACHE]},
+        "dependencies": {name: {"optional": True} for name in ADAPTERS}
+        | {"vfa-engine": {"path": "../vfa-engine"}},
         "bin": [{"name": "vfa-tui", "required-features": ["terminal"]}],
     }
     validate_manifest(manifest)
@@ -207,7 +230,7 @@ def self_test():
     ))
     rejects(lambda: validate_binary_targets(None))
     rejects(lambda: validate_binary_targets([]))
-    for mutation in ("default", "bin", "optional", "terminal", "identity"):
+    for mutation in ("default", "bin", "optional", "terminal", "identity", "extra", "engine"):
         bad = copy.deepcopy(manifest)
         if mutation == "default":
             bad["features"]["default"] = []
@@ -217,16 +240,22 @@ def self_test():
             bad["dependencies"]["clap"]["optional"] = False
         elif mutation == "terminal":
             bad["features"]["terminal"].remove("dep:clap")
+        elif mutation == "extra":
+            bad["features"]["terminal"].append("vfa-engine/other")
+        elif mutation == "engine":
+            del bad["dependencies"]["vfa-engine"]["path"]
         else:
             bad["package"]["name"] = "not-the-engine"
         rejects(lambda: validate_manifest(bad))
     with tempfile.TemporaryDirectory(prefix="boundary café ") as temporary:
         directory = Path(temporary).resolve()
-        engine = ("vfa-tui", "0.1.0", directory / "engine")
+        engine = require_engine(("vfa-engine", "0.1.0", directory / "engine"))
+        checks += 1
+        rejects(lambda: require_engine(("vfa-tui", "0.1.0", directory / "engine")))
         consumer = ("desktop", "0.1.0", directory / "desktop")
-        standalone = f"0vfa-tui v0.1.0 ({engine[2]})\n1serde v1.0.0\n"
+        standalone = f"0vfa-engine v0.1.0 ({engine[2]})\n1serde v1.0.0\n"
         desktop = (f"0desktop v0.1.0 ({consumer[2]})\n"
-                   f"1vfa-tui v0.1.0 ({engine[2]})\n2serde v1.0.0\n"
+                   f"1vfa-engine v0.1.0 ({engine[2]})\n2serde v1.0.0\n"
                    "1gpui-kit v0.9.1\n2gpui v0.3.12\n")
         validate_tree(standalone, engine, engine)
         validate_tree(desktop, engine, consumer)
@@ -237,7 +266,7 @@ def self_test():
                     "0serde v1.0.0\n", standalone.replace(str(engine[2]), str(directory / "wrong"))):
             rejects(lambda: validate_tree(bad, engine, engine))
         rejects(lambda: validate_tree(desktop.replace(
-            f"1vfa-tui v0.1.0 ({engine[2]})\n2serde v1.0.0\n", ""), engine, consumer))
+            f"1vfa-engine v0.1.0 ({engine[2]})\n2serde v1.0.0\n", ""), engine, consumer))
         rejects(lambda: validate_tree(desktop.replace(
             "2serde v1.0.0", "2gpui v0.3.12"), engine, consumer))
         rejects(lambda: read_manifest(directory / "missing.toml"))
