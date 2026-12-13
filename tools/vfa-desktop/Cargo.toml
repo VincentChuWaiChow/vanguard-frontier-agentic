@@ -9,7 +9,7 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 gpui-kit = { version = "=0.9.1", default-features = false, features = ["component", "assets"] }
-vfa-engine = { version = "0.1.0-alpha.1", path = "../vfa-engine", default-features = false }
+vfa-engine = { version = "0.1.0", path = "../vfa-engine", default-features = false }
 
 [dev-dependencies]
 gpui-kit = { version = "=0.9.1", default-features = false, features = ["component", "assets", "test-support"] }

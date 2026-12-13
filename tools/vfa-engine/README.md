@@ -15,10 +15,10 @@ windowing dependency.
 
 ## Version policy
 
-The first releases are alpha prereleases (`0.1.0-alpha.N`), published by hand
-from reviewed, merged `develop` after `cargo publish --dry-run`; the stable
-release-plz flow on `master` is unchanged. A caret requirement on a prerelease,
-such as `0.1.0-alpha.1`, also accepts later alphas of `0.1.0` and `0.1.0` itself.
+The first release, `0.1.0`, is published by hand from reviewed, merged `develop`
+after `cargo publish --dry-run`; the stable release-plz flow on `master` is
+unchanged. The engine carries no prerelease tag, so `vfa-tui` never depends on a
+prerelease; `vfa-desktop` alone is versioned `0.1.0-alpha.N`.
 
 The crate is 0.x. release-plz `semver_check` detects API-breaking changes
 against the last crates.io release and bumps the minor version (0.x) instead of

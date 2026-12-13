@@ -4,8 +4,9 @@
 
 Status: APPROVED for task breakdown on 2026-11-10. The amendments made since (D6
 exporter; D2 search matching and order; D3 client submission; D8 Linux XDG data
-root; D9 stderr order) were re-approved on 2026-12-10 (record: workflow state and
-tasks.md). This document is a technical proposal, not an implementation or proof
+root; D9 stderr order) were re-approved on 2026-12-10, the D6 "Modes" amendment on
+2026-12-11 and the D1 three-crate packaging amendment on 2026-12-13 (record:
+workflow state and tasks.md). This document is a technical proposal, not an implementation or proof
 of native compatibility.
 
 The user explicitly approved the revised requirements and authorized design.
@@ -17,11 +18,11 @@ later gates (see the status above). All requirements, including native Windows
 and populated governance workflows, remain in scope. No application files were
 changed in the design phase.
 
-Use the existing `vfa-tui` library as the shared engine in a presentation-free
-build, and add `tools/vfa-desktop/` as a native GPUI application. Existing scripts
+Share presentation-free domain logic through one `vfa-engine` crate
+(`tools/vfa-engine`) consumed by `vfa-tui` and by a new native GPUI application,
+`tools/vfa-desktop/`; neither application depends on the other. Existing scripts
 remain authoritative. Do not introduce a server, RPC transport, browser shell,
-separately published engine crate, cloud connector or additional business-rule
-implementation.
+cloud connector or additional business-rule implementation.
 
 ### Research and evidence
 
@@ -51,33 +52,45 @@ that this repository's application passes them.
 
 ### D1: Package boundary and compatibility
 
-Keep the existing published crate name, location, default behavior and release
-ownership. Add default feature `terminal` to `tools/vfa-tui/Cargo.toml`:
+Exactly three Rust crates (amended 2026-12-13, superseding the feature-gated library
+inside `vfa-tui`: Desktop must publish with loose coupling, and a dependency on
+0.0.x `vfa-tui`, whose library carries no semver promise, would force lockstep
+releases):
 
-- `terminal` enables optional ratatui, crossterm, terminal-light, clap and
-  adapter-owned logging dependencies. `[[bin]]` requires `terminal`.
-- Gate `app`, `ui`, `cli`, CLI-dependent report wrappers and tracing initialization
-  behind that feature. Do not gate domain services or hide their tests to pass.
-- A no-default-feature library exposes models, errors, catalog/search, federation,
+- `vfa-engine` (`tools/vfa-engine`, 0.1.0) is the single source of shared,
+  presentation-free domain logic: models, errors, catalog/search, federation,
   policy, security, workspace, gates, subprocess, persistence and pure report
-  services. It contains no GPUI or terminal presentation types/dependencies.
-- Preserve existing public module paths and error variants where possible. Keep
-  the existing `TuiError` name rather than create an unnecessary rename migration.
-  A terminal-related string error variant is not a dependency on terminal types.
-- Split `HeadlessReporter` orchestration into transport-neutral `ReportRequest`
-  and `ReportService`; retain its `Cli`-taking wrapper on default builds. Pass
-  producer name/version explicitly so the legacy report producer stays `vfa-tui`.
-- Do not change the root into a Cargo workspace. Retain the current TUI lockfile;
-  Desktop has its own committed lockfile and `publish = false`. Its path dependency
-  selects `vfa-tui` with `default-features = false`. Verify shared code under both
-  resolved graphs; two lockfiles are deliberate isolation, not proof of parity.
+  services, with their tests, fixtures and shared contract cases. It has no GPUI,
+  terminal or windowing dependency. Opt-in feature `report-cache` builds the
+  legacy CLI cache writer; only the `vfa-tui` terminal feature enables it.
+- `vfa-tui` keeps its published crate name, location, default behavior, binary,
+  flags, report producer and release lifecycle. Default feature `terminal` enables
+  optional ratatui, crossterm, terminal-light, clap and adapter-owned logging;
+  `[[bin]]` requires it. It depends on `vfa-engine` by version and path and
+  re-exports the engine modules under their previous public paths. Keep the
+  existing `TuiError` name.
+- `vfa-desktop` (0.1.0-alpha.1) is the GPUI application with its own toolchain,
+  committed lockfile, CI and release lifecycle. It depends on `vfa-engine` with
+  `default-features = false`, never on `vfa-tui`, and stays `publish = false`
+  until its publication prerequisites, including `vfa-engine` on crates.io, are met.
 
-Proposed Desktop dependencies, not files already written:
+Split `HeadlessReporter` orchestration into transport-neutral `ReportRequest` and
+`ReportService`; retain its `Cli`-taking wrapper on default builds. Pass producer
+name/version explicitly so the legacy report producer stays `vfa-tui`. The
+operation journal's producer is `vfa-engine/<version>`; stores require only a
+non-empty producer, so existing journals stay valid.
+
+A Cargo workspace is rooted at `tools/vfa-tui/Cargo.toml`, not the repository root,
+with `vfa-engine` a member; the TUI lockfile, target directory and CI paths stay
+where they were. Desktop stays outside it. Verify shared code under both resolved
+graphs; two lockfiles are deliberate isolation, not proof of parity.
+
+Desktop dependencies:
 
 ```toml
 [dependencies]
 gpui-kit = { version = "=0.9.1", default-features = false, features = ["component", "assets"] }
-vfa-tui = { path = "../vfa-tui", default-features = false }
+vfa-engine = { version = "0.1.0", path = "../vfa-engine", default-features = false }
 
 [dev-dependencies]
 gpui-kit = { version = "=0.9.1", default-features = false, features = ["component", "assets", "test-support"] }
@@ -85,9 +98,11 @@ gpui-kit = { version = "=0.9.1", default-features = false, features = ["componen
 
 Do not add standalone GPUI snapshots, Fast, shell, WebView, speech, profiler or
 language-server/editor packages. Keep the consumer's test-support feature out of
-normal release builds. Existing release-plz and TUI package publication still
-operate on one published crate; no engine dependency must be published first.
-Package assembly, semver and dependency-closure checks remain required.
+normal release builds. The first `vfa-engine` release is published by hand from
+reviewed, merged `develop` after `cargo publish --dry-run`. The stable release-plz
+flow on `master` releases `vfa-engine` before `vfa-tui` (tag
+`vfa-engine-v<version>`, no GitHub Release). Package assembly, semver and
+dependency-closure checks remain required.
 
 ### D2: Data flow and ownership
 
@@ -775,7 +790,7 @@ hashes, OS/backend, toolchain, hardware and actual results.
 
 #### V1: Presentation-free engine and package compatibility
 
-Add `tools/vfa-tui/tests/core_contracts.rs`; build/test library without default
+Add `tools/vfa-engine/tests/core_contracts.rs`; build/test library without default
 features and inspect normal dependency closure for terminal/GPUI packages.
 Compile existing public import paths and legacy/default tests. Run
 `cargo check --manifest-path tools/vfa-tui/Cargo.toml --no-default-features --lib --locked`
@@ -823,7 +838,7 @@ with partial/unknown effects rather than successful truncation.
 
 #### V6: Runtime/process/output lifecycle
 
-Use a portable Rust helper under `tools/vfa-tui/tests/support/` for descendants,
+Use a portable Rust helper under `tools/vfa-engine/tests/support/` for descendants,
 controlled exit, stdout/stderr pressure, long no-newline output and handle cleanup.
 Drive services through the actual GPUI bridge, not just isolated Tokio unit tests.
 Record root and descendant exit acknowledgments; verify timeout/cancel races,
@@ -901,7 +916,7 @@ name or design section exists.
 
 ### D13: Incremental rollout without scope reduction
 
-First verify the feature-gated library boundary, exact Kit bootstrap/test imports,
+First verify the engine crate boundary, exact Kit bootstrap/test imports,
 runtime bridge and native process ownership on the complete target matrix. These
 are architecture feasibility gates before extensive UI construction, not a
 smaller replacement product. If a required target fails, repair or explicitly
@@ -951,7 +966,7 @@ manifest's Rust version has been tested until that test exists.
 
 | Decision | Alternatives considered | Choice, reason and consequence |
 | --- | --- | --- |
-| Engine packaging | Separate published `vfa-core`; raw whole-TUI dependency; feature-gated existing library | Feature-gated library: smallest package/publication-compatible boundary, provided dependency/test guards prove no presentation leakage. Separate crate remains a reviewed fallback only if this boundary is disproven |
+| Engine packaging | Separate published engine crate; raw whole-TUI dependency; feature-gated existing library | Separate `vfa-engine` crate (amended 2026-12-13, superseding the feature-gated library): Desktop needs a loosely coupled, independently publishable dependency, which 0.0.x `vfa-tui` cannot give. Dependency and test guards still prove no presentation leakage |
 | Event/runtime model | Replace Tokio with GPUI executor; one runtime per action; persistent engine host | Persistent Tokio host plus typed foreground bridge preserves existing async services and explicit ownership; requires a real integration/shutdown probe |
 | Persistence | Auto-migrate/share legacy DB; new GUI-owned calculations; isolated operation journal with shared legacy services | Separate Desktop journal/profile preserves existing user stores and compatibility. It deliberately does not import legacy audit history or change retention policy |
 | Export planning | Derive paths in GUI; parse existing human dry-run; one authoritative Node plan/apply contract | Backward-compatible structured Node protocol provides real effects/conflicts without business-rule duplication; compatibility and race/partial-effect tests are mandatory |
@@ -985,7 +1000,7 @@ not implemented functionality.
 
 ## Approval and Remaining Probes
 
-Design review must challenge the feature-gated engine, report compatibility,
+Design review must challenge the engine crate boundary, report compatibility,
 bounded bridge/job lifetime, authoritative export semantics, trust inventory and
 durable evidence failures. High-severity contradictions must be repaired before
 requesting approval. Native compilation, API imports, checksum/toolchain capture,

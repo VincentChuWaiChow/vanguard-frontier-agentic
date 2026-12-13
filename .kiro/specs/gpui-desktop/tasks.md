@@ -72,7 +72,7 @@ implied. Installation and real helper execution remain unauthorized; the later
 explicit commit/push request authorizes publication of this delivered wave only.
 
 - Requirements SHA-256: `490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160`.
-- Design SHA-256: `3e4c7c1552c702ae290ce05045902dfeb8d2811c43d6a6f8493e2ec3545181a9` (re-approved 2026-12-11 by the owner for the A9 D6 "Modes" amendment, extended the same day to skill overwrites, after 2026-12-10's `37c440bb`; first approved on 2026-11-10 as `33a22ec8`).
+- Design SHA-256: `1f9533e38a772d96d7d335fe78dd4259af8104d08c6ef486726bb213e229982f` (re-approved 2026-12-13 by the owner, in principle and subject to this gate update and its verification, for the D1 three-crate `vfa-engine` packaging amendment; previously `3e4c7c15`, re-approved 2026-12-11 by the owner for the A9 D6 "Modes" amendment, extended the same day to skill overwrites, after 2026-12-10's `37c440bb`; first approved on 2026-11-10 as `33a22ec8`).
 
 ## Completed no-install work
 
@@ -120,7 +120,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [x] 1.1 Capture executable compatibility fixtures
   - Depends: none
-  - Paths: tools/vfa-tui/tests/core_contracts.rs; tests/integration/headless_reports.rs; tests/fixtures/compatibility/ under tools/vfa-tui
+  - Paths: tools/vfa-engine/tests/core_contracts.rs; tests/integration/headless_reports.rs; tests/fixtures/compatibility/ under tools/vfa-tui
   - Design: D1, D9, D12
   - Requirements: R11.1, R11.3, R11.4, R11.6
   - Verification: V1, V2
@@ -145,7 +145,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [x] 1.3 Separate pure report requests from the CLI wrapper
   - Depends: 1.1, 1.2
-  - Paths: tools/vfa-tui/src/headless/; tools/vfa-tui/src/models/report.rs; tools/vfa-tui/tests/report_service_contracts.rs
+  - Paths: tools/vfa-engine/src/headless/; tools/vfa-engine/src/models/report.rs; tools/vfa-tui/tests/report_service_contracts.rs
   - Design: D1, D9, D12
   - Requirements: R10.3, R11.1-R11.6
   - Verification: V1, V2, V4
@@ -170,7 +170,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 1.5 Implement the persistent engine host and foreground bridge
   - Depends: 1.2, 1.3, 1.4
-  - Paths: tools/vfa-tui/src/engine/contracts.rs; tools/vfa-tui/src/engine/runtime.rs; tools/vfa-tui/tests/runtime_bridge.rs; tools/vfa-desktop/src/engine_bridge.rs; tools/vfa-desktop/tests/bridge.rs
+  - Paths: tools/vfa-engine/src/engine/contracts.rs; tools/vfa-engine/src/engine/runtime.rs; tools/vfa-engine/tests/runtime_bridge.rs; tools/vfa-desktop/src/engine_bridge.rs; tools/vfa-desktop/tests/bridge.rs
   - Design: D2, D3, D10
   - Requirements: R9.1, R9.4, R9.7, R9.9, R11.2
   - Verification: V6, V8
@@ -185,7 +185,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 1.6 Run shared behavioral contracts under both consumer lock graphs
   - Depends: 1.1, 1.3, 1.4
-  - Paths: tools/vfa-tui/tests/support/engine_cases.rs; tools/vfa-tui/tests/core_contracts.rs; tools/vfa-desktop/tests/engine_contracts.rs
+  - Paths: tools/vfa-engine/tests/support/engine_cases.rs; tools/vfa-engine/tests/core_contracts.rs; tools/vfa-desktop/tests/engine_contracts.rs
   - Design: D1, D9, D12, D13
   - Requirements: R11.1, R11.3, R11.6, R16.2
   - Verification: V1, V2, V3, V4
@@ -203,7 +203,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 2.1 Define portable process contracts and the controlled helper
   - Depends: 1.2, 1.5, 1.6
-  - Paths: tools/vfa-tui/src/subprocess/; tools/vfa-tui/tests/support/process_helper.rs; tools/vfa-tui/tests/support/process_cases.rs; tools/vfa-tui/tests/process_contracts.rs; tools/vfa-desktop/tests/process_contracts.rs
+  - Paths: tools/vfa-engine/src/subprocess/; tools/vfa-engine/tests/support/process_helper.rs; tools/vfa-engine/tests/support/process_cases.rs; tools/vfa-engine/tests/process_contracts.rs; tools/vfa-desktop/tests/process_contracts.rs
   - Design: D5, D7, D10
   - Requirements: R9.1-R9.3, R9.8, R12.3, R15.3-R15.5
   - Verification: V6, V11
@@ -218,7 +218,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 2.2 Implement and verify Unix descendant ownership
   - Depends: 2.1
-  - Paths: tools/vfa-tui/src/subprocess/executor.rs; tools/vfa-tui/src/subprocess/signal.rs; tools/vfa-tui/src/subprocess/unix.rs; tools/vfa-tui/tests/process_contracts.rs
+  - Paths: tools/vfa-engine/src/subprocess/executor.rs; tools/vfa-engine/src/subprocess/signal.rs; tools/vfa-engine/src/subprocess/unix.rs; tools/vfa-engine/tests/process_contracts.rs
   - Design: D7, D10, D11
   - Requirements: R9.3, R9.8, R11.6, R14.4
   - Verification: V6
@@ -229,7 +229,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 2.3 Implement the Windows owned Job and structured launcher
   - Depends: 2.1
-  - Paths: tools/vfa-tui/Cargo.toml; tools/vfa-tui/Cargo.lock; tools/vfa-tui/src/subprocess/windows.rs; tools/vfa-tui/tests/process_contracts.rs
+  - Paths: tools/vfa-tui/Cargo.toml; tools/vfa-tui/Cargo.lock; tools/vfa-engine/src/subprocess/windows.rs; tools/vfa-engine/tests/process_contracts.rs
   - Design: D5, D7, D11
   - Requirements: R9.3, R12.3, R15.3-R15.5
   - Verification: V6, V11
@@ -240,7 +240,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 2.4 Bound output and separate protocol from display loss
   - Depends: 2.1
-  - Paths: tools/vfa-tui/src/subprocess/executor.rs; tools/vfa-tui/src/subprocess/stream.rs; tools/vfa-tui/tests/output_budget.rs; tools/vfa-tui/src/subprocess/bounded.rs; tools/vfa-tui/src/subprocess/mod.rs; tools/vfa-tui/tests/support/process_helper.rs
+  - Paths: tools/vfa-engine/src/subprocess/executor.rs; tools/vfa-engine/src/subprocess/stream.rs; tools/vfa-engine/tests/output_budget.rs; tools/vfa-engine/src/subprocess/bounded.rs; tools/vfa-engine/src/subprocess/mod.rs; tools/vfa-engine/tests/support/process_helper.rs
   - Design: D6, D7
   - Requirements: R9.4-R9.6, R14.5
   - Verification: V5, V6
@@ -252,7 +252,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 2.5 Implement bounded stateful streaming redaction
   - Depends: 2.4
-  - Paths: tools/vfa-tui/src/security/redact.rs; tools/vfa-tui/src/security/sanitize.rs; tools/vfa-tui/src/subprocess/bounded.rs; tools/vfa-tui/src/subprocess/executor.rs; tools/vfa-tui/tests/streaming_redaction.rs
+  - Paths: tools/vfa-engine/src/security/redact.rs; tools/vfa-engine/src/security/sanitize.rs; tools/vfa-engine/src/subprocess/bounded.rs; tools/vfa-engine/src/subprocess/executor.rs; tools/vfa-engine/tests/streaming_redaction.rs
   - Design: D5, D6, D7, D11
   - Requirements: R9.5-R9.6, R15.5-R15.6
   - Verification: V6, V11
@@ -264,7 +264,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 2.6 Integrate lifecycle races and the native feasibility barrier
   - Depends: 1.4, 1.5, 2.2, 2.3, 2.4, 2.5
-  - Paths: tools/vfa-tui/src/engine/operations.rs; tools/vfa-tui/tests/lifecycle.rs; tools/vfa-desktop/tests/bridge.rs; tools/vfa-desktop/tests/native_smoke.rs
+  - Paths: tools/vfa-engine/src/engine/operations.rs; tools/vfa-engine/tests/lifecycle.rs; tools/vfa-desktop/tests/bridge.rs; tools/vfa-desktop/tests/native_smoke.rs
   - Design: D3, D7, D10, D11, D12, D13
   - Requirements: R9.1-R9.9, R12.1-R12.2, R14.4, R16.9
   - Verification: V6, V8, V10
@@ -277,7 +277,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 3.1 Implement source identity and immutable catalog snapshots
   - Depends: 1.2, 1.5, 2.1
-  - Paths: tools/vfa-tui/src/engine/session.rs; tools/vfa-tui/src/engine/snapshot.rs; tools/vfa-tui/tests/session_contracts.rs
+  - Paths: tools/vfa-engine/src/engine/session.rs; tools/vfa-engine/src/engine/snapshot.rs; tools/vfa-engine/tests/session_contracts.rs
   - Design: D2, D10, D11
   - Requirements: R1.1-R1.6, R2.1-R2.6, R11.4, R15.1
   - Verification: V3, V11
@@ -291,7 +291,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 3.2 Unify search, reload and stale-result rejection
   - Depends: 3.1
-  - Paths: tools/vfa-tui/src/search/; tools/vfa-tui/src/catalog/store.rs; tools/vfa-tui/src/catalog/watcher.rs; tools/vfa-tui/src/engine/catalog.rs; tools/vfa-tui/src/engine/session.rs; tools/vfa-tui/src/engine/snapshot.rs; tools/vfa-tui/tests/catalog_session.rs; tools/vfa-tui/tests/watcher_lifecycle.rs
+  - Paths: tools/vfa-engine/src/search/; tools/vfa-engine/src/catalog/store.rs; tools/vfa-engine/src/catalog/watcher.rs; tools/vfa-engine/src/engine/catalog.rs; tools/vfa-engine/src/engine/session.rs; tools/vfa-engine/src/engine/snapshot.rs; tools/vfa-engine/tests/catalog_session.rs; tools/vfa-engine/tests/watcher_lifecycle.rs
   - Design: D2, D3, D10, D11
   - Requirements: R1.5, R3.1-R3.7, R4.1-R4.6
   - Verification: V3, V5, V9
@@ -304,7 +304,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 3.3 Expose real dependency and integrity findings
   - Depends: 3.1
-  - Paths: tools/vfa-tui/src/federation/dep_graph.rs; tools/vfa-tui/src/federation/integrity.rs; tools/vfa-tui/src/engine/findings.rs; tools/vfa-tui/tests/relationship_integrity.rs
+  - Paths: tools/vfa-engine/src/federation/dep_graph.rs; tools/vfa-engine/src/federation/integrity.rs; tools/vfa-engine/src/engine/findings.rs; tools/vfa-engine/tests/relationship_integrity.rs
   - Design: D2, D9, D10, D11
   - Requirements: R5.1-R5.5, R11.1
   - Verification: V4
@@ -317,7 +317,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 3.4 Populate governance results with honest input quality
   - Depends: 1.3, 3.1, 3.2, 3.3
-  - Paths: tools/vfa-tui/src/engine/governance.rs; tools/vfa-tui/src/federation/scanner.rs; tools/vfa-tui/src/policy/; tools/vfa-tui/src/headless/reporter.rs; tools/vfa-tui/src/models/report.rs; tools/vfa-tui/tests/governance_contracts.rs; tools/vfa-tui/tests/fixtures/governance/
+  - Paths: tools/vfa-engine/src/engine/governance.rs; tools/vfa-engine/src/federation/scanner.rs; tools/vfa-engine/src/policy/; tools/vfa-engine/src/headless/reporter.rs; tools/vfa-engine/src/models/report.rs; tools/vfa-engine/tests/governance_contracts.rs; tools/vfa-engine/tests/fixtures/governance/
   - Design: D9, D10, D11
   - Requirements: R6.1-R6.6, R6.8-R6.10, R10.3
   - Verification: V2, V4
@@ -331,7 +331,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [x] 4.1 Implement private profile paths and exclusive ownership
   - Depends: 1.2
-  - Paths: tools/vfa-tui/src/engine/profile.rs; tools/vfa-tui/tests/profile_ownership.rs
+  - Paths: tools/vfa-engine/src/engine/profile.rs; tools/vfa-engine/tests/profile_ownership.rs
   - Design: D8, D11
   - Requirements: R9.8, R10.4-R10.6, R10.10
   - Verification: V7, V11
@@ -346,7 +346,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [x] 4.2 Implement the isolated journal and real commit receipts
   - Depends: 4.1
-  - Paths: tools/vfa-tui/src/persistence/operations.rs; tools/vfa-tui/src/persistence/operation_schema.rs; tools/vfa-tui/tests/journal_commits.rs
+  - Paths: tools/vfa-engine/src/persistence/operations.rs; tools/vfa-engine/src/persistence/operation_schema.rs; tools/vfa-engine/tests/journal_commits.rs
   - Design: D8, D10
   - Requirements: R10.1-R10.2, R10.4-R10.5, R10.8, R10.11
   - Verification: V7
@@ -361,7 +361,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 4.3 Implement evidence admission, recovery and idempotence
   - Depends: 1.5, 2.6, 4.2
-  - Paths: tools/vfa-tui/src/engine/evidence.rs; tools/vfa-tui/src/persistence/operations.rs; tools/vfa-tui/tests/evidence_recovery.rs
+  - Paths: tools/vfa-engine/src/engine/evidence.rs; tools/vfa-engine/src/persistence/operations.rs; tools/vfa-engine/tests/evidence_recovery.rs
   - Design: D3, D8, D10, D11
   - Requirements: R9.2, R9.8, R10.1, R10.5, R10.9-R10.11
   - Verification: V6, V7
@@ -378,7 +378,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 4.4 Resolve native helpers and validated launch specifications
   - Depends: 1.2, 2.6
-  - Paths: tools/vfa-tui/src/engine/helper_runtime.rs; tools/vfa-tui/tests/helper_runtime.rs
+  - Paths: tools/vfa-engine/src/engine/helper_runtime.rs; tools/vfa-engine/tests/helper_runtime.rs
   - Design: D5, D7
   - Requirements: R7.2-R7.3, R12.3, R15.3-R15.5
   - Verification: V6, V11
@@ -389,7 +389,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 4.5 Bind session trust to execution manifests
   - Depends: 3.1, 4.3, 4.4
-  - Paths: tools/vfa-tui/src/engine/execution_manifest.rs; tools/vfa-tui/src/engine/trust.rs; tools/vfa-tui/tests/execution_trust.rs
+  - Paths: tools/vfa-engine/src/engine/execution_manifest.rs; tools/vfa-engine/src/engine/trust.rs; tools/vfa-engine/tests/execution_trust.rs
   - Design: D2, D5, D10
   - Requirements: R7.6, R15.1-R15.3, R15.8-R15.9
   - Verification: V7, V11
@@ -400,7 +400,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 4.6 Implement confirmed local registry and report-file writes
   - Depends: 1.3, 1.5, 4.1, 4.3
-  - Paths: tools/vfa-tui/src/engine/local_writes.rs; tools/vfa-tui/tests/local_writes.rs
+  - Paths: tools/vfa-engine/src/engine/local_writes.rs; tools/vfa-engine/tests/local_writes.rs
   - Design: D8, D9, D10, D11
   - Requirements: R6.7, R10.1, R10.3, R10.5-R10.7, R10.10
   - Verification: V2, V7, V11
@@ -411,7 +411,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 4.7 Integrate cancellation and shutdown of real blocking workers
   - Depends: 1.5, 2.6, 3.4, 4.2, 4.3
-  - Paths: tools/vfa-tui/src/engine/runtime.rs; tools/vfa-tui/tests/worker_shutdown.rs; tools/vfa-desktop/tests/bridge.rs; tools/vfa-desktop/tests/native_smoke.rs
+  - Paths: tools/vfa-engine/src/engine/runtime.rs; tools/vfa-engine/tests/worker_shutdown.rs; tools/vfa-desktop/tests/bridge.rs; tools/vfa-desktop/tests/native_smoke.rs
   - Design: D3, D8, D10, D11, D12
   - Requirements: R9.2, R9.4, R9.7-R9.9, R10.9-R10.11
   - Verification: V6, V7, V8
@@ -437,7 +437,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 5.2 Implement verified apply and reliable protocol outcomes
   - Depends: 2.4, 2.5, 2.6, 4.3, 5.1
-  - Paths: scripts/export-marketplace-agents.mjs; tools/vfa-tui/src/engine/export_protocol.rs; tests/export-apply.test.mjs; tools/vfa-tui/tests/export_protocol.rs
+  - Paths: scripts/export-marketplace-agents.mjs; tools/vfa-engine/src/engine/export_protocol.rs; tests/export-apply.test.mjs; tools/vfa-engine/tests/export_protocol.rs
   - Design: D6, D7, D8
   - Requirements: R8.5, R8.7, R8.9-R8.10, R9.5-R9.6, R15.5
   - Verification: V5, V6, V7
@@ -451,7 +451,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 5.3 Wire single-use preview authorization to execution
   - Depends: 1.5, 3.1, 3.2, 4.3, 4.4, 4.5, 5.2
-  - Paths: tools/vfa-tui/src/engine/export.rs; tools/vfa-tui/tests/export_authorization.rs
+  - Paths: tools/vfa-engine/src/engine/export.rs; tools/vfa-engine/tests/export_authorization.rs
   - Design: D2, D3, D5, D6, D8, D10
   - Requirements: R4.6, R8.1-R8.10, R9.1-R9.2, R10.1, R10.5
   - Verification: V3, V5, V7, V11
@@ -462,7 +462,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 5.4 Integrate trusted authoritative gate execution
   - Depends: 1.5, 2.6, 3.1, 4.3, 4.4, 4.5
-  - Paths: tools/vfa-tui/src/engine/validation.rs; tools/vfa-tui/tests/trusted_validation.rs
+  - Paths: tools/vfa-engine/src/engine/validation.rs; tools/vfa-engine/tests/trusted_validation.rs
   - Design: D3, D5, D7, D8
   - Requirements: R7.1-R7.6, R9.1-R9.3, R10.5, R15.8-R15.9
   - Verification: V6, V7, V11
