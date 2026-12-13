@@ -9,7 +9,7 @@ Kit owns the window's Root; the application supplies its content and bundled Ass
 
 Desktop depends on the presentation-free [`vfa-engine`](../vfa-engine/README.md) crate by
 path (`default-features = false`), not on `vfa-tui`. It stays `publish = false` until
-`vfa-engine` 0.1.0 is on crates.io. CI compiles it and runs its headless tests on Linux x64
+`vfa-engine` 0.1.0-alpha.1 is on crates.io. CI compiles it and runs its headless tests on Linux x64
 (`gpui-desktop-ci.yml`) and macOS, and only compiles the tests on Windows
 (`cross-platform-ci.yml`); that is compile and headless-test evidence, not native acceptance.
 

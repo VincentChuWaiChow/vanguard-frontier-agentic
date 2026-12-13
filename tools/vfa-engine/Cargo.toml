@@ -1,6 +1,6 @@
 [package]
 name = "vfa-engine"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2021"
 rust-version = "1.97"
 description = "Presentation-free engine (catalog, policy, federation, persistence, reports) behind the Vanguard Frontier Agentic terminal and desktop clients"

@@ -15,6 +15,11 @@ windowing dependency.
 
 ## Version policy
 
+The first releases are alpha prereleases (`0.1.0-alpha.N`), published by hand
+from reviewed, merged `develop` after `cargo publish --dry-run`; the stable
+release-plz flow on `master` is unchanged. A caret requirement on a prerelease,
+such as `0.1.0-alpha.1`, also accepts later alphas of `0.1.0` and `0.1.0` itself.
+
 The crate is 0.x. release-plz `semver_check` detects API-breaking changes
 against the last crates.io release and bumps the minor version (0.x) instead of
 the patch; it does not block the release, and the first release has no baseline.
@@ -28,7 +33,9 @@ After release-plz bumps the engine version, the same release PR must also:
 
 1. set `vfa-engine`'s `version` in `tools/vfa-desktop/Cargo.toml` to the new version
    (`tests/check_bootstrap.py` requires them equal);
-2. run `cargo update -p vfa-engine --manifest-path tools/vfa-desktop/Cargo.toml`;
+2. change the `vfa-engine` `version` line in `tools/vfa-desktop/Cargo.lock` to
+   match and confirm it with `cargo metadata --locked` (`cargo update -p vfa-engine`
+   also re-resolves unrelated dependency edges);
 3. refresh the lockfile hash in `tools/vfa-desktop/provenance/toolkit.json`.
 
 Otherwise the Desktop `--locked` CI jobs fail on that PR, as intended.
