@@ -49,7 +49,9 @@ CONTRACT_SECTIONS = [
     "## Business Failure This Agent Makes Harder To Ship", "## Required inputs",
     "## Decision rules", "## Response minimum",
 ]
-REQUIRED_SCENARIOS = [f"S{n:02d}" for n in range(1, 20)]  # S20 is the executed export test
+# S20 is the executed export test. S21-S23 were added with the retry-identity topic and the
+# old-reader enum case: each is one side of a close pair whose other side already existed.
+REQUIRED_SCENARIOS = [f"S{n:02d}" for n in range(1, 20)] + ["S21", "S22", "S23"]
 KINDS = {"valid", "defective", "ambiguous", "out-of-scope"}
 LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 FENCE_RE = re.compile(r"```.*?```", re.S)
@@ -401,6 +403,50 @@ class ArtifactIntegrity(unittest.TestCase):
         code = corrected[corrected.index("```rust"):corrected.index("```", corrected.index("```rust") + 7)]
         self.assertIn("state.inflight.spawn(", code, "register with the supervisor at spawn")
         self.assertNotIn("tokio::spawn(", code, "a bare spawn detaches if the handler is dropped")
+
+
+    def test_retry_identity_reference_is_complete(self):
+        # The domain agent owns "the business meaning of idempotency and reconciliation"
+        # (focus_owns), yet no reference carried it: the rule lived only in one eval rubric.
+        sdir = ROOT / "skills/rust/rust-domain-api-correctness"
+        name = "operation-identity-and-ambiguous-outcomes.md"
+        data = next(a for a in agents_data() if a["id"] == "rust-domain-api-correctness-agent")
+        self.assertIn(name, [r["file"] for r in data["companion_skill"]["references"]])
+        text = (sdir / "references" / name).read_text()
+        for needle in ("payload fingerprint", "conflict", "retention window",
+                       "authority for the external effect", "pending reconciliation",
+                       "new identity", "local uniqueness", "lost reply"):
+            self.assertTrue(needle in text.lower(), f"retry-identity topic lacks: {needle}")
+        corrected = text[text.index("## 6. Corrected"):text.index("## 7.")]
+        self.assertIn("fingerprint", corrected[corrected.index("```"):])
+
+    def test_async_corrected_design_binds_payload_to_key(self):
+        # Negative probe on the old text: a key-only "returns the existing receipt" is the
+        # very behaviour DOM-AMB-01 forbids for a retry with a changed amount.
+        text = (ROOT / "skills/rust/rust-async-concurrency/references/"
+                "cancellation-and-durable-effects.md").read_text()
+        self.assertFalse("a second request with the same key returns the existing receipt" in text,
+                         "key-only receipt replay is still taught")
+        corrected = text[text.index("## 6. Corrected"):text.index("## 7.")]
+        self.assertIn("fingerprint", corrected)
+        table = text[text.index("## 7."):text.index("## 8.")]
+        self.assertRegex(table, r"(?i)same key.*(different|changed) (amount|payload).*conflict")
+
+    def test_build_time_cost_handoff_lands_on_an_owner(self):
+        # build-release hands build-time cost and CI spend to performance-economics; that
+        # agent must claim it, and the router must reach it.
+        by_id = {a["id"]: a for a in agents_data()}
+        handoff = [x for x in by_id["rust-build-release-agent"]["focus_not_owns"]
+                   if "CI spend" in x]
+        self.assertEqual(len(handoff), 1)
+        self.assertIn("rust-performance-economics-agent", handoff[0])
+        owns = " ".join(by_id["rust-performance-economics-agent"]["focus_owns"])
+        self.assertIn("CI", owns)
+        self.assertIn("build", owns.lower())
+        got = ROUTING.vmr.evaluate(
+            "Our Rust workspace CI build takes 40 minutes; are compile times or cache restore "
+            "on the critical path?", ROUTING.TAXONOMY)
+        self.assertEqual(got["route"], ["rust-performance-economics-agent"])
 
 
 class InstallationIntegrity(unittest.TestCase):

@@ -64,7 +64,9 @@ TAXONOMY = {
             "git dependency", "new crate", "license policy", "RUSTSEC", "exemptions"]},
         "performance-economics": {"agent": P, "keywords": [
             "benchmark", "criterion", "latency", "throughput", "flamegraph", "allocation",
-            "p99", "profiling", "slow path", "cost per request"]},
+            "p99", "profiling", "slow path", "cost per request", "compile times",
+            "compile time cost", "compile-time cost", "CI minutes", "--timings",
+            "cache restore"]},
         "verification": {"agent": V, "keywords": [
             "Miri", "Loom", "Kani", "proptest", "fuzz", "cargo-fuzz", "property test",
             "mutation testing", "test oracle", "proof"]},
@@ -140,6 +142,22 @@ CASES = [
     ("019-arch-boundaries",
      "How should we draw crate boundaries and dependency direction while migrating one module at a time with a strangler approach?",
      ["happy-path"], [A], "single"),
+    # Build and CI cost: build-release hands it to performance-economics, so the router must
+    # reach that owner. The near neighbour (an MSRV failure in CI) stays with build-release.
+    ("022-perf-build-time",
+     "Our Rust workspace CI build takes 40 minutes; are compile times or cache restore on the critical path?",
+     ["happy-path"], [P], "single"),
+    ("025-perf-compile-time-cost",
+     "Is the compile-time cost of this generic-heavy API acceptable?",
+     ["happy-path"], [P], "single"),
+    # "at compile time" is type-design language, not build cost: it must not pull in
+    # performance-economics (a misroute an independent review found for "compile time").
+    ("024-domain-compile-time-not-build-cost",
+     "Can we enforce this state machine at compile time with a newtype instead of a runtime check?",
+     ["negative"], [D], "single"),
+    ("023-build-msrv-not-build-time",
+     "The CI job fails on our declared MSRV while stable passes; is the rust-version promise real?",
+     ["negative"], [B], "single"),
     # Genuinely multi-risk: two primaries with equal signal.
     # Three signals each (tokio, timeout, JoinHandle / unsafe, FFI, raw pointer), so the
     # case reads as genuinely two-risk. Under the 0.8 parallel threshold any equal split is

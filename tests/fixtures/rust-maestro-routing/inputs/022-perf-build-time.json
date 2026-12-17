@@ -1,0 +1,7 @@
+{
+  "name": "022-perf-build-time",
+  "task": "Our Rust workspace CI build takes 40 minutes; are compile times or cache restore on the critical path?",
+  "tags": [
+    "happy-path"
+  ]
+}

@@ -55,7 +55,9 @@ is a false statement whenever the work can still reach its durable effect.
    section 3. If only A is established, the response must say "outcome unknown" (for
    example HTTP 202 with a status resource, or a typed `Outcome::Unknown`), not "failed".
 6. **Decide the retry contract.** A caller retry is safe only if the effect is idempotent
-   under a key the caller resends, or if the service reconciles before re-executing.
+   under a key the caller resends, or if the service reconciles before re-executing. This
+   settles the local store only; whether an external provider is protected too is a
+   question for `rust-domain-api-correctness-agent`.
 
 ## 5. Defective case
 
@@ -111,7 +113,8 @@ A corrected design makes the effect idempotent and reports only what it knows:
 
 ```rust
 async fn charge(state: AppState, req: ChargeRequest) -> Result<ChargeOutcome, ApiError> {
-    // 1. The caller supplies the idempotency key; the DB enforces uniqueness on it.
+    // 1. The caller supplies the idempotency key; the DB enforces uniqueness on it and
+    //    stores it with a fingerprint of the payload it was first used for.
     let key = req.idempotency_key.clone();
     // 2. Register the task with the process-level supervisor (a TaskTracker) when it is
     //    spawned, not after the timeout. Tracking travels with the spawned future, so if
@@ -130,10 +133,17 @@ async fn charge(state: AppState, req: ChargeRequest) -> Result<ChargeOutcome, Ap
 
 Required properties of this design (each is a reviewable claim, not a given):
 
-- `insert_charge_once` performs `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING` (or
-  the store's equivalent) inside the same transaction as the charge, so a retry with the same
-  key cannot create a second charge. **Design judgment** — the exact statement depends on
-  the database.
+- `insert_charge_once` records the key and a payload fingerprint under a uniqueness
+  constraint on the key, inside the same transaction as the charge, so a retry with the same
+  key cannot create a second charge. On a key conflict it compares fingerprints: the same
+  payload gets the stored receipt, a different payload gets a conflict error. A bare
+  `ON CONFLICT (idempotency_key) DO NOTHING` followed by "return the stored row" hands one
+  payload's receipt to another, so a changed amount is reported as charged when it never
+  ran. **Design judgment**: the exact statement depends on the database.
+- That uniqueness is local. When the charge is sent to an external provider, a local
+  constraint cannot show the provider charged once: a crash after the provider accepts and
+  before the local commit leaves the outcome unknown. Which key the provider honours, for
+  how long, and who decides a pending outcome belong to `rust-domain-api-correctness-agent`.
 - `inflight` is a `tokio_util::task::TaskTracker` owned by the process, not the request.
   `TaskTracker::spawn` is equivalent to `tokio::spawn(tracker.track_future(task))`, and the
   tracker counts a task until it exits [RS-ASY-E16]. `spawn` exists only with tokio-util's
@@ -168,8 +178,9 @@ Two separate properties need two separate tests:
 | Property | Test | Expected |
 |---|---|---|
 | Waiting stops on time | Inject a store that blocks for longer than the deadline; call the handler | Handler returns `Pending` within the deadline plus a small scheduling margin |
-| Work termination / effect outcome | Same injected store, released after the timeout; stop admission, then `inflight.close()` and await `inflight.wait()` | `wait()` returns only after the charge task exits; exactly one durable charge row for the key; a second request with the same key returns the existing receipt |
-| Retry safety | Fire two concurrent requests with one key | One row; both responses reference the same receipt |
+| Work termination / effect outcome | Same injected store, released after the timeout; stop admission, then `inflight.close()` and await `inflight.wait()` | `wait()` returns only after the charge task exits; exactly one durable charge row for the key; a second request with the same key and the same payload returns the existing receipt |
+| Retry safety (local scope) | Fire two concurrent requests with one key | One row; both responses reference the same receipt. External-provider effects are out of this row's reach |
+| Changed payload, same key | Send a charge, then a request with the same key and a different amount | Conflict error; still one charge row; the stored receipt is not returned |
 | Non-yielding work | Replace the store with CPU work that never awaits | The timeout may not fire on time. Record the observed latency; do not assume the deadline held [RS-ASY-E05] |
 
 Use `tokio::time::pause()` and a controllable fake store, not real sleeps. Report each row

@@ -104,7 +104,13 @@
         "p99",
         "profiling",
         "slow path",
-        "cost per request"
+        "cost per request",
+        "compile times",
+        "compile time cost",
+        "compile-time cost",
+        "CI minutes",
+        "--timings",
+        "cache restore"
       ]
     },
     "verification": {

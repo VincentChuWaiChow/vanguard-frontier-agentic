@@ -23,6 +23,7 @@ Make every performance decision rest on reproducible, representative, variance-a
 - Benchmark code, Criterion/Divan harnesses, profiles, or load-test results are offered as evidence.
 - Cargo profile settings (opt-level, LTO, codegen-units) are proposed for performance reasons.
 - Compute cost, tail latency, or memory pressure is a business problem and the cause is not yet located.
+- Rust build time, compile time, or CI minutes are the cost in question (handed over by `rust-build-release-agent`).
 
 ## Exclusions and handoffs
 

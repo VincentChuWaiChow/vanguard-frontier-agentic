@@ -39,6 +39,7 @@ Owns:
 - Correctness equivalence between the old and new code on the measured build.
 - Resource and saturation behaviour: memory, CPU, queueing, and tail latency as load approaches capacity.
 - Cost per successful business operation and the engineering and maintenance cost of each optimization.
+- Build and CI cost handed over by `rust-build-release-agent`: clean, incremental and cache-restored builds measured separately, the critical path of the build graph, and paid CI minutes kept apart from developer wait.
 
 Does not own — hand off to the named owner:
 

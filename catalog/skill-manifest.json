@@ -25179,7 +25179,7 @@
     {
       "id": "rust-async-concurrency",
       "path": "skills/rust/rust-async-concurrency",
-      "aggregate_sha256": "6fedd3100a58abcb7bd85bafc72cde07643729de1dd7578a3045d01112dfc76d",
+      "aggregate_sha256": "001fd8e3e922c806e2394c6194e2dfca024a03aaa2cb572f978cb99402efd8e1",
       "files": [
         {
           "path": "skills/rust/rust-async-concurrency/SKILL.md",
@@ -25203,8 +25203,8 @@
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/cancellation-and-durable-effects.md",
-          "sha256": "82bcdfa0bb77213d5c9e14720c8a4a5b241867e386885819b94dfda3f512bc5a",
-          "bytes": 14715
+          "sha256": "195a2bc376c56b52c299e66a5b7943fb5f3edba6ed8a7d573b6323bc114fad5f",
+          "bytes": 15877
         },
         {
           "path": "skills/rust/rust-async-concurrency/references/evidence-ledger.md",
@@ -25263,12 +25263,12 @@
     {
       "id": "rust-domain-api-correctness",
       "path": "skills/rust/rust-domain-api-correctness",
-      "aggregate_sha256": "83e81f0c1244faabbec8d246ce07c655fa084ca775e36f1eae847d9efec74e68",
+      "aggregate_sha256": "9ff0e3faeb06a637aa04fceacf262e2169620ecba2043dfa21bf42404caa44d9",
       "files": [
         {
           "path": "skills/rust/rust-domain-api-correctness/SKILL.md",
-          "sha256": "fe7779034557f2cbd9b759bfc8fb63abef9b84ddc8b24d8d458be351821723a0",
-          "bytes": 6149
+          "sha256": "3e2e108e8949057bf9a8ea0174379f6a12ab6e955609ff0ebf0f546bcee713ce",
+          "bytes": 6513
         },
         {
           "path": "skills/rust/rust-domain-api-correctness/agents/openai.yaml",
@@ -25282,13 +25282,18 @@
         },
         {
           "path": "skills/rust/rust-domain-api-correctness/references/evidence-ledger.md",
-          "sha256": "41f659c9240f31b7fd789ff722fccff7abcb8187c457aa30c7c0ee788fbd397c",
-          "bytes": 5481
+          "sha256": "5e49b9e902384a25e57528231092f76bb1f74d6273919560e46a19a26c3266cf",
+          "bytes": 6076
         },
         {
           "path": "skills/rust/rust-domain-api-correctness/references/invariants-and-numeric-boundaries.md",
           "sha256": "c2eae188f1ba881ca7822b7fafaa5527f895405796258c2da4694cdc6db5d481",
           "bytes": 10281
+        },
+        {
+          "path": "skills/rust/rust-domain-api-correctness/references/operation-identity-and-ambiguous-outcomes.md",
+          "sha256": "f93c4311106d97ed365c9e5d08a70a8cd725192163615eb7418bad2a0efe5888",
+          "bytes": 15670
         },
         {
           "path": "skills/rust/rust-domain-api-correctness/references/public-api-and-serialization-compatibility.md",
@@ -25297,8 +25302,8 @@
         },
         {
           "path": "skills/rust/rust-domain-api-correctness/references/review-contract.md",
-          "sha256": "a4acfbe7ab43d7c8382e5e69179c73d01f828f74be3c054f2f684a0fdae7fbd6",
-          "bytes": 4439
+          "sha256": "a409a566c9d5438d848fcf68f9d340c555911308ee457e5bb9be35183e6fdae2",
+          "bytes": 4945
         }
       ]
     },
@@ -25389,12 +25394,12 @@
     {
       "id": "rust-performance-economics",
       "path": "skills/rust/rust-performance-economics",
-      "aggregate_sha256": "d7a13387d18e17c301b277f89022946d99cfedec257b39592eb1aa3ff88c4464",
+      "aggregate_sha256": "2bc9fccbd5c96d3ab11fedbbbe5feb4591f60a6e86e419d3b893920467dfef3a",
       "files": [
         {
           "path": "skills/rust/rust-performance-economics/SKILL.md",
-          "sha256": "fc59bd5c984a4b25bb80289537b927b6a7c064a785f421ec168a3e85f0ccdb29",
-          "bytes": 6110
+          "sha256": "1f9fdc4ff9be6e34cbd9769a903593df4f074c843c8f875f9859e9e05fbf07ca",
+          "bytes": 6227
         },
         {
           "path": "skills/rust/rust-performance-economics/agents/openai.yaml",

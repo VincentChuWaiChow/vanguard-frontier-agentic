@@ -1,0 +1,7 @@
+{
+  "name": "023-build-msrv-not-build-time",
+  "task": "The CI job fails on our declared MSRV while stable passes; is the rust-version promise real?",
+  "tags": [
+    "negative"
+  ]
+}
