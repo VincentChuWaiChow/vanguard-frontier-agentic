@@ -34,7 +34,7 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "4637e59d30aab7096a9f07bfc97dbafa3fc78a40ebd6b3add2597de18c2e4a8b",
+      "aggregate_sha256": "66de332418195de5d2279450f0dd23db42de09a64c47950afda6bf3cb094df2b",
       "files": [
         {
           "path": "agents/AGENTS.md",
@@ -30473,13 +30473,13 @@
         },
         {
           "path": "agents/rust/rust-async-implementation-agent/AGENT.md",
-          "sha256": "8ee3729eddb7a7428cc974b408dbbbbe54665b3bd7a3384aee78fa6d429d281a",
-          "bytes": 9133
+          "sha256": "816ccc2f3bc31c8fcf402e573462e3b711ae73bd3429ce08957313554a11fdaa",
+          "bytes": 9447
         },
         {
           "path": "agents/rust/rust-async-implementation-agent/harnesses/claude-code.agent.md",
-          "sha256": "a61ec9e2ddd2d04bfb30943d774a6b0779daf4b218db7a1afba73d1f24e187c0",
-          "bytes": 8644
+          "sha256": "0f3295878939ad698f5ffde40cfd6dc56b58f11763d9271aff83271de0458f10",
+          "bytes": 8958
         },
         {
           "path": "agents/rust/rust-async-implementation-agent/metadata.json",
@@ -30488,18 +30488,18 @@
         },
         {
           "path": "agents/rust/rust-build-implementation-agent/AGENT.md",
-          "sha256": "ec85718d9129147a42402e0647cf112bffb1cfe603967a2a4f473f79ae8c732e",
-          "bytes": 9365
+          "sha256": "ae268d9fea183b274a210503012a994844e62636abd04c85fcd2ce0bdc0a1cbc",
+          "bytes": 10145
         },
         {
           "path": "agents/rust/rust-build-implementation-agent/harnesses/claude-code.agent.md",
-          "sha256": "c0e05eb5558f0758ee77c74f0304c33a3b7114b26c214cb3d6fd57aec74eca2a",
-          "bytes": 8876
+          "sha256": "d08af172425de283e8139db1ec98ed8e331afda29ba01b20d6ef505b21ff6844",
+          "bytes": 9656
         },
         {
           "path": "agents/rust/rust-build-implementation-agent/metadata.json",
-          "sha256": "c2ff54b23f7a7b6fa34885fac07a5c4e6a01483d61873d68f46409863f346f00",
-          "bytes": 2353
+          "sha256": "d359b891fb5c21722f3329159fd39d3c5e86898e876eb98a103c89aa230b7aa6",
+          "bytes": 2404
         },
         {
           "path": "agents/rust/rust-build-release-agent/AGENT.md",
@@ -30593,13 +30593,13 @@
         },
         {
           "path": "agents/rust/rust-domain-implementation-agent/AGENT.md",
-          "sha256": "5391eaadf4c41b3dbe85a6abc48cc4e6e39d42b7e3028ac0eb8f234d365f25e3",
-          "bytes": 9218
+          "sha256": "5cb7ab739e56b98dc3119e5fda7c5dada59a83c3d13daff8d9a940daf6b8c682",
+          "bytes": 9532
         },
         {
           "path": "agents/rust/rust-domain-implementation-agent/harnesses/claude-code.agent.md",
-          "sha256": "b4633561643a3cc1767b730692a94641381c583cdf365d0c37d493f5efd6760e",
-          "bytes": 8728
+          "sha256": "65ce35ebb70c18569d91d7a492bf8dbc3043581a07ac68dccd132321f8a07a42",
+          "bytes": 9042
         },
         {
           "path": "agents/rust/rust-domain-implementation-agent/metadata.json",
@@ -30748,13 +30748,13 @@
         },
         {
           "path": "agents/rust/rust-persistence-implementation-agent/AGENT.md",
-          "sha256": "891203ffe5bc3df262ced30e6c92e9e1afafebf556e0cbe5446264c085a19051",
-          "bytes": 9169
+          "sha256": "8c0867e572189fd8b6f19bbdd952e94349102d6e8e6a3eaebf5c19e0be25ccce",
+          "bytes": 9483
         },
         {
           "path": "agents/rust/rust-persistence-implementation-agent/harnesses/claude-code.agent.md",
-          "sha256": "df825e9e2a02e77218aadf4c35b11e94167e87faadde61c8879e8f6958bab3e7",
-          "bytes": 8674
+          "sha256": "536e25e4ccd6ca2371e874171dd31e1ceac198047bca9d2f6dd1a45be9056d8f",
+          "bytes": 8988
         },
         {
           "path": "agents/rust/rust-persistence-implementation-agent/metadata.json",
@@ -30808,13 +30808,13 @@
         },
         {
           "path": "agents/rust/rust-test-implementation-agent/AGENT.md",
-          "sha256": "ad0ca0149f7f8fdb9d7935cb76ffcd921d0973c295388230ce807d970e8889b6",
-          "bytes": 9125
+          "sha256": "2269d440898b3e0959401ef0d19946fd16a153d71de7c117e6c575e5b4f20f7d",
+          "bytes": 9439
         },
         {
           "path": "agents/rust/rust-test-implementation-agent/harnesses/claude-code.agent.md",
-          "sha256": "ea9e5cdc654e220f75cdd2b91795e220c41e0171db47a873437e39f11bdfdf48",
-          "bytes": 8637
+          "sha256": "83d0b2147817735283a5fd18678601c158003f837483e1e88486dd537b9cbbaa",
+          "bytes": 8951
         },
         {
           "path": "agents/rust/rust-test-implementation-agent/metadata.json",
@@ -37564,7 +37564,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "8902ad088e1f5eb78ff1ae6fef2a71f5f399c9b77a2ad30044b3526c2f8e689d",
+      "aggregate_sha256": "229e7500d4ae14614e3ab519229462643ce8477912b19c24308ef0015e43e2e3",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37623,8 +37623,8 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "0e028d8d7182e56d4530c65ae6a4793b1649753adba9506336f02ca6f0d566b7",
-          "bytes": 1447185
+          "sha256": "e65275c9b931e3f4682b9ad502ad95b9ea65084ee0a6b9d10274b8aeaa7c8afe",
+          "bytes": 1447187
         },
         {
           "path": "catalog/skills.json",
@@ -37640,7 +37640,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "ad9bbea8084f9a2c66f892f513f354fde22c370a6bb8edf9bf81ada041e8d31a",
+      "aggregate_sha256": "4f07a187e6c5225043902557119effc1f9a370e47703e58f5216d4a7b54a7013",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -37834,8 +37834,8 @@
         },
         {
           "path": "scripts/gen_rust_agents.py",
-          "sha256": "7acb83aa628317ff24430e0c88926afddb397f0801ebd67f94a6baba729b2a60",
-          "bytes": 40169
+          "sha256": "4e61a2138adb38436d467b886e898404b366948ad17aa282b13b45e28429b854",
+          "bytes": 40535
         },
         {
           "path": "scripts/gen_rust_routing_fixtures.py",
@@ -38429,13 +38429,13 @@
         },
         {
           "path": "scripts/rust_data/agents/15-rust-build-implementation-agent.json",
-          "sha256": "7d7432d26d42d4790ee22a7e64487ef069e35e259de2a238ffb514d0e7684c7c",
-          "bytes": 13912
+          "sha256": "577d2ddeedbaa7ce2d1cd865cc550ea02e5395101469a517dbb66c375750313e",
+          "bytes": 14647
         },
         {
           "path": "scripts/rust_writer_acceptance.py",
-          "sha256": "253dbe0aee05f71c5e4826f7819f4a25034c6a700f761ab488cf95dab3549526",
-          "bytes": 24188
+          "sha256": "9b494e4c364287333709e1fc022bbc1d6bdae94e3060c767da63421fd079cd65",
+          "bytes": 27754
         },
         {
           "path": "scripts/snowflake_data/agents/00-snowflake-maestro-agent.json",
@@ -39052,7 +39052,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "4884b16ca8c8a680f5e5319f48366c47d82296111c9ea8f4501ab328e08a0c6a",
+      "aggregate_sha256": "97881ed5e13ac35512a244fc27b9f54748a69b51d5cc28829971bc52f9ce283c",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54495,6 +54495,11 @@
           "bytes": 13796
         },
         {
+          "path": "tests/rust-board-suite/test_writer_acceptance_runner.py",
+          "sha256": "9639ac4bad24d97c05eeba710c09108b5f32438ca0d3582b6ba8c2e0435346b0",
+          "bytes": 5640
+        },
+        {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
           "sha256": "d21a25cb49ee43985154c13a63ccfa0e888479cc8692ef0805b35e26f94b91fb",
           "bytes": 4931
@@ -54759,5 +54764,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "c243965c66eeac6f0e33581b27364ce05536cf2ffde2e774e26edf91602768f9"
+  "aggregate_sha256": "e88ff94e59583ef45f6412f827550b6ad2511630f77d3c054b2eed1818566ec9"
 }

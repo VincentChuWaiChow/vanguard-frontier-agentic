@@ -25221,12 +25221,12 @@
     {
       "id": "rust-async-implementation",
       "path": "skills/rust/rust-async-implementation",
-      "aggregate_sha256": "dbf10269f75993ec3f58b9368aea6b2008b6a41f845548e6dfe9c71202331df8",
+      "aggregate_sha256": "2edfb68fbb3b82fcc55f057b079bb0a08c02a94d01fb7c057e3bb5cf377fc3ac",
       "files": [
         {
           "path": "skills/rust/rust-async-implementation/SKILL.md",
-          "sha256": "15f2db6edd0ba26057b84bf65a0b18dd83d90d10d10f0bd3670aa8d45d370aa1",
-          "bytes": 6270
+          "sha256": "be48d101d97620726603ac01d4e69844508fe1a42661c432afe2eefc7733642a",
+          "bytes": 6584
         },
         {
           "path": "skills/rust/rust-async-implementation/agents/openai.yaml",
@@ -25240,13 +25240,13 @@
         },
         {
           "path": "skills/rust/rust-async-implementation/references/cancellation-draining-and-blocking.md",
-          "sha256": "2932a3faf2f189d27d5e875878c1018bc13502f4c96d4497b034e856c9958634",
-          "bytes": 9953
+          "sha256": "3383a24c18f65f125ebb191e9c63ab0a518bafeab94973937dc07d714c1e7746",
+          "bytes": 10586
         },
         {
           "path": "skills/rust/rust-async-implementation/references/evidence-ledger.md",
-          "sha256": "da8fc60d675f2499fcaec296f275a5e1195524ed6dd943f43631cf046e786db8",
-          "bytes": 7853
+          "sha256": "15484eade5afec3da318e6ce91a8028961249104231aa8bf2aa9b8f16f9957eb",
+          "bytes": 8201
         },
         {
           "path": "skills/rust/rust-async-implementation/references/host-policy.md",
@@ -25268,12 +25268,12 @@
     {
       "id": "rust-build-implementation",
       "path": "skills/rust/rust-build-implementation",
-      "aggregate_sha256": "f66e57d86a1320c0dc04f21e2e27bb5ceddc19e8976183cc982cec9edb5fc064",
+      "aggregate_sha256": "9db2b840371a9716a7f82ec70e2d17a5972baf8d91e7135ce44be554fc69ad07",
       "files": [
         {
           "path": "skills/rust/rust-build-implementation/SKILL.md",
-          "sha256": "143567c61b87675077cd2f4165b4952a66663b937beeda2d46a5f6848e808fbe",
-          "bytes": 6457
+          "sha256": "66be3c7b8aa1f8083d96fcacb4e6efd805be05ba03d4932a5e497743698f90d4",
+          "bytes": 6771
         },
         {
           "path": "skills/rust/rust-build-implementation/agents/openai.yaml",
@@ -25282,8 +25282,8 @@
         },
         {
           "path": "skills/rust/rust-build-implementation/metadata.json",
-          "sha256": "03dc2a0324c47e43a5440dbdaaccbacb2fc1ac7034592d70e0ba053dd4369733",
-          "bytes": 1905
+          "sha256": "b05ac38a182f2c2a95b7aec4ab39b1bc2454265d0fccc2fb810a90da79d91923",
+          "bytes": 1956
         },
         {
           "path": "skills/rust/rust-build-implementation/references/evidence-ledger.md",
@@ -25292,8 +25292,8 @@
         },
         {
           "path": "skills/rust/rust-build-implementation/references/feature-isolation-and-target-matrix.md",
-          "sha256": "9641478233fd63e1330402c669a5f4037a3bed9a8db1aaf04f93580476e09ea9",
-          "bytes": 11252
+          "sha256": "7bda4bf43201b245abce84e88b05a15dc7c98a34de9df40ff91e1dcbc90e61d4",
+          "bytes": 11398
         },
         {
           "path": "skills/rust/rust-build-implementation/references/host-policy.md",
@@ -25302,13 +25302,13 @@
         },
         {
           "path": "skills/rust/rust-build-implementation/references/implementation-contract.md",
-          "sha256": "93f3d1c473f1d475b321c427b3a034633550d58179f857eab1b754f0fdd8192a",
-          "bytes": 6237
+          "sha256": "3de732e1a4406c73db427e77444f86d74c4cc9ec7e2d1d05a5cf0d7e9c124a06",
+          "bytes": 6693
         },
         {
           "path": "skills/rust/rust-build-implementation/references/packaged-consumer-and-msrv.md",
-          "sha256": "341abfba57f2d4037086de8766831699e3e61859da87761a4f33769aebcefd9b",
-          "bytes": 11130
+          "sha256": "8b1c2474bad11b2dc17a6dde82cca29520d9e76f5a0a4e131d544680799fc09d",
+          "bytes": 12283
         }
       ]
     },
@@ -25404,12 +25404,12 @@
     {
       "id": "rust-domain-implementation",
       "path": "skills/rust/rust-domain-implementation",
-      "aggregate_sha256": "0e2e5593e3a2bf39023149fcdb4e87fada110c169ebc977da20cff7c0e2e33f4",
+      "aggregate_sha256": "07ac2070dd29f1387226348d8a364d4bf9d2ab936db46d4829d230beee284f4e",
       "files": [
         {
           "path": "skills/rust/rust-domain-implementation/SKILL.md",
-          "sha256": "935b93f06c4258f135466549a36b0e14228a29408250a5cbec8143ced6b8dab9",
-          "bytes": 6244
+          "sha256": "fd2d3ddbfe0e65c7d9864309a60e4ad0b7437477b8d4c250df10fcec43e3f290",
+          "bytes": 6558
         },
         {
           "path": "skills/rust/rust-domain-implementation/agents/openai.yaml",
@@ -25443,8 +25443,8 @@
         },
         {
           "path": "skills/rust/rust-domain-implementation/references/serialization-compatibility.md",
-          "sha256": "e7ae993e6484aa60fd3ab5a97f3e8dc28425e7bc633f0802c4d435ea16a867e5",
-          "bytes": 8345
+          "sha256": "0a5f0a2bf1816c0190493985c086e6ea864f5bec18ee75b86259d0b4c76b62a3",
+          "bytes": 9245
         }
       ]
     },
@@ -25577,12 +25577,12 @@
     {
       "id": "rust-persistence-implementation",
       "path": "skills/rust/rust-persistence-implementation",
-      "aggregate_sha256": "ca6feb3619d2b64cc33c17bc7acca4f18f3de892afb0c0b6841992b4d5817d0e",
+      "aggregate_sha256": "4842453e3fcd373b0c08e03ece99d17f92668a19a8271b3d9b457c03093bde3d",
       "files": [
         {
           "path": "skills/rust/rust-persistence-implementation/SKILL.md",
-          "sha256": "54cbebe5fdc30a6d74da9bc2a4fc5842c6fa3174b61331d67d17e8887d5cd7e9",
-          "bytes": 6389
+          "sha256": "b988ba883f045d449fb450d35ac181907562cdbd3d79b30522b449dadb0e1ebc",
+          "bytes": 6703
         },
         {
           "path": "skills/rust/rust-persistence-implementation/agents/openai.yaml",
@@ -25666,12 +25666,12 @@
     {
       "id": "rust-test-implementation",
       "path": "skills/rust/rust-test-implementation",
-      "aggregate_sha256": "00ec44c4ed829c124e1540c14e041befb5d817573e450568b4476beed17f36d2",
+      "aggregate_sha256": "b6f4c026179369bee69e4bf033019f115ad9afb0784340e75cbcf850ad351da6",
       "files": [
         {
           "path": "skills/rust/rust-test-implementation/SKILL.md",
-          "sha256": "ebd2ed1dc0620862d828d672e89fb0002be8920d952d668ac24198a1571eeba1",
-          "bytes": 6286
+          "sha256": "cf17411c2686d8d6ac001bb180790190ab866721c78df51b9ad20a0affb7043c",
+          "bytes": 6600
         },
         {
           "path": "skills/rust/rust-test-implementation/agents/openai.yaml",
@@ -25700,13 +25700,13 @@
         },
         {
           "path": "skills/rust/rust-test-implementation/references/reproducible-scheduling-and-shrinking.md",
-          "sha256": "8a1a8bde74329428c22906c472ebf66784d19dac04d3c4d0465214afa108c811",
-          "bytes": 9454
+          "sha256": "106998118c3052d97b1d5ded54da9aa877c2c209059e0011fd6c5575737996dd",
+          "bytes": 11066
         },
         {
           "path": "skills/rust/rust-test-implementation/references/state-machine-oracles.md",
-          "sha256": "41321f9d7df435627e4684763de04a975cbf7dcedc6ca1b6b2ee001759515d58",
-          "bytes": 9069
+          "sha256": "5692f0b1926aefe3eca9cd1aa7f49791a42bb30c00d933626eeee44cfd640fc1",
+          "bytes": 9380
         }
       ]
     },

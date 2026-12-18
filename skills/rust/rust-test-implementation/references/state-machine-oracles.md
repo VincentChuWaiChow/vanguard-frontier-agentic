@@ -108,8 +108,7 @@ fn run(seed: u64, ops: &[Op]) -> Result<(), String> {
 ```
 
 Edit steps: (1) add the model and `Op`; (2) add a `gen_ops(seed, len)` using your own PRNG with
-`Submit` and `Take` weighted so the queue reaches full often; (3) loop seeds `0..500` (or read
-`SEED` from the environment to replay one), call `run`, and `panic!` with the `Err` text so the
+`Submit` and `Take` weighted so the queue reaches full often; (3) loop seeds `0..500`, call `run`, and `panic!` with the `Err` text so the
 seed appears in the failure output; (4) for async, drive the consumer with `try_recv` or a
 step channel, and compare `try_send`/`try_reserve` results with the model
 [RS-TIMP-E11] [RS-TIMP-E12]; after `close` the model keeps buffered items and the test takes
@@ -120,14 +119,17 @@ the spec in step 4 is right.
 ## 7. Validation steps and expected behaviour
 
 1. `cargo test <name>` on correct code: all seeds pass.
-2. Seed a defect in a scratch copy of the code under test (not the repository's committed code
-   path): change capacity to `cap + 1`, then separately make `close` clear the buffer, then make
-   `Overloaded` leave the item in the queue. Run the test after each. Expected: each fails
+2. Run the test against seeded defects through a switch the project already provides, such as
+   a defect feature (`cargo test --features <defect>`): capacity off by one, `close` clearing
+   the buffer, `Overloaded` leaving the item in the queue. Production `src/**` is outside this
+   writer's scope, so never edit it to seed a defect and never copy it into a scratch crate; if
+   the project has no switch, list each defect for the owner as a check marked NOT RUN. Expected: each fails
    with a message naming a seed and step. A defect that still passes means the generator never
    reaches that state; raise the weight of `Submit` or lengthen sequences.
-3. Revert the seeded defect (`git diff` must show no production change) and rerun to green.
-4. Re-run with `SEED=<failing seed>` and confirm the same step fails, which proves the failure
-   is replayable.
+3. Rerun without the defect switch to green; `git diff` must show no production change.
+4. Add a fixed test that calls `run(<failing seed>)` and confirm the same step fails under the
+   defect, which proves the failure is replayable. A `SEED=<n>` prefix is outside the host
+   policy; the fixed test is also the regression test step 5 of the edit steps asks for.
 5. `cargo clippy --all-targets` and `cargo fmt --check`.
 
 Reading a failure: `sys=Accepted model=Overloaded` at step N means the system admitted past

@@ -83,10 +83,15 @@ async fn run(mut rx: Receiver<Job>, mut sock: TcpStream, stop: CancellationToken
     loop {
         tokio::select! {
             _ = stop.cancelled() => break,
-            n = sock.read(&mut hdr[filled..]) => {          // cancel-safe call
-                filled += n.unwrap_or(0);
-                if filled == hdr.len() { handle_frame(&hdr).await; filled = 0; }
-            }
+            r = sock.read(&mut hdr[filled..]) => match r {  // cancel-safe call
+                Ok(0) if filled == 0 => break,               // peer closed between frames
+                Ok(0) => { report_truncated(filled); break } // closed mid-header: not a frame
+                Ok(n) => {
+                    filled += n;
+                    if filled == hdr.len() { handle_frame(&hdr).await; filled = 0; }
+                }
+                Err(e) => { report_io(e); break }            // a failed socket is not retried
+            },
             Some(job) = rx.recv() => {
                 let p = io.clone().acquire_owned().await.unwrap();
                 tokio::task::spawn_blocking(move || { let _p = p; write_job(job) });
@@ -100,7 +105,10 @@ async fn run(mut rx: Receiver<Job>, mut sock: TcpStream, stop: CancellationToken
 
 Edit steps: (1) replace the flag with a cloned `CancellationToken` passed into each worker;
 (2) replace the `read_exact` branch with the cancel-safe `read` into a buffer owned by the
-loop, tracked by `filled`; (3) wrap blocking calls in `spawn_blocking`, acquiring the
+loop, tracked by `filled`, and end the loop on `Ok(0)` or an error instead of reading again:
+`Ok(0)` into a non-empty buffer means end of file, so a loop that treats it as "no bytes yet"
+spins on a closed socket; end of file with bytes already in `hdr` is a truncated frame to
+report, and an error is reported, not retried [RS-AIMP-E19]; (3) wrap blocking calls in `spawn_blocking`, acquiring the
 permit before spawning, and spawn workers through a `TaskTracker`; (4) at shutdown call
 `token.cancel()`, `tracker.close()`, then `timeout(deadline, tracker.wait()).await`; (5) on
 timeout report the tracked count from `tracker.len()` rather than pretending completion

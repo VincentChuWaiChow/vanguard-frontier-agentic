@@ -126,6 +126,34 @@ not lower a threshold or remove a case.
   `Sync` from 1.72; that claim is unverified.
 - Independent review ran for persistence only.
 
+## Corrections after review (2026-12-18, Codex review of PR #270)
+
+- **Runner grading tightened.** TESTED now needs a `cargo test` the host ran and that
+  succeeded; before, any `cargo test`/`check`/`build`/`clippy` tool call counted, even a denied
+  one. Negative controls and reviews now need a host run that started and finished without
+  error, else they are BLOCKED, not PASS. The scope audit now disables rename detection, so a
+  frozen file moved to an authorized path is caught. Regression tests:
+  `tests/rust-board-suite/test_writer_acceptance_runner.py`.
+- **Recorded runs rescored** from their saved transcripts with `rescore` (no host rerun). Every
+  writer status and control verdict above is unchanged: each writer has at least one
+  successful `cargo test`, and every host run completed. The two reviews now grade PASS, which
+  means they completed and edited nothing; their substance, rejecting the persistence patch, is
+  unchanged.
+- **Root cause of the test and build scope failures was in the guides.** The test guide told the
+  writer to seed defects "in a scratch copy of the code under test", and the build guide and
+  writer data told it to build a consumer outside the workspace and run `cargo +<version>` and
+  `cargo package`. The host policy forbids all of those, so both writers built scratch crates
+  inside the workspace instead. Fixed without widening the policy: a shared writer rule now sends
+  any check the policy does not allow to the owner as an exact command marked NOT RUN, and the
+  guides say which checks are the writer's and which are the owner's. The recorded runs used the
+  old guides, so whether the fix removes the scope failures is NOT RUN until both writers are
+  rerun.
+- **Guide code corrected.** The async read loop now ends on `Ok(0)` and on errors instead of
+  spinning (new ledger row RS-AIMP-E19). The serialization guide now keeps the untagged legacy
+  form decodable and keeps the writer on it until readers move (sketch compiled and tested with
+  `rustc --test`). The shutdown-drain test now parks the worker on a gate, so a `shutdown` that
+  never joins fails on every run.
+
 ## Cost
 
 Recorded host spend in the run results: about USD 13.4 (writer runs 6.54, controls 5.55,

@@ -73,45 +73,56 @@ reads differently on another.
 ## 6. Corrected approach
 
 ```rust
-#[derive(Debug, PartialEq)] pub enum DecodeError { Short, UnknownVersion(u8) }
-/// v1: [1][u32 LE]   v2: [2][u64 LE]
-pub fn encode_v1(amount: u64) -> Option<Vec<u8>> {
+#[derive(Debug, PartialEq)] pub enum DecodeError { Short, UnknownVersion(u8), BadLength(usize) }
+/// legacy: [u32, 4 bytes, no tag]  v2: [2][u64 LE], 9 bytes. Records are length-delimited.
+pub fn encode_legacy(amount: u64) -> Option<Vec<u8>> {
     let a = u32::try_from(amount).ok()?;                  // no truncation
-    let mut b = vec![1]; b.extend_from_slice(&a.to_le_bytes()); Some(b)
+    Some(a.to_le_bytes().to_vec())                        // byte order from the frozen fixtures
 }
 pub fn encode_v2(amount: u64) -> Vec<u8> {
     let mut b = vec![2]; b.extend_from_slice(&amount.to_le_bytes()); b
 }
 pub fn decode(b: &[u8]) -> Result<u64, DecodeError> {
-    match b.first().copied() {
-        Some(1) => Ok(u64::from(u32::from_le_bytes(b.get(1..5).ok_or(DecodeError::Short)?.try_into().unwrap()))),
-        Some(2) => Ok(u64::from_le_bytes(b.get(1..9).ok_or(DecodeError::Short)?.try_into().unwrap())),
-        Some(v) => Err(DecodeError::UnknownVersion(v)),
-        None => Err(DecodeError::Short),
+    match (b.len(), b.first().copied()) {
+        (4, _) => Ok(u64::from(u32::from_le_bytes(b.try_into().unwrap()))), // legacy, untagged
+        (9, Some(2)) => Ok(u64::from_le_bytes(b[1..].try_into().unwrap())),
+        (9, Some(v)) => Err(DecodeError::UnknownVersion(v)),
+        (0..=3, _) => Err(DecodeError::Short),
+        (n, _) => Err(DecodeError::BadLength(n)),
     }
 }
 ```
 
-The `unwrap` after `get(1..5)` is safe because the slice length is fixed by the range; keep
-it only there. Edit steps: add the tag byte, keep v1 decoding byte-for-byte, add v2, make the
-writer call `encode_v1` (falling back to an error, not v2, if the amount does not fit,
-unless the task enables v2). Cost: one byte per record and a branch. Assumption: the tag
-value space is not already used by an existing format; the frozen fixtures show whether it
-is. This sketch was compiled and tested locally while writing the guide.
+The untagged four-byte form is the first version (step 3): it keeps its exact bytes and its
+decoder, and the record length, not a tag, tells it apart from v2. The `unwrap`s are safe
+because each arm fixes the slice length. Edit steps: (1) ship the reader first, with
+`decode` accepting both forms; (2) keep the writer on `encode_legacy`, which refuses an
+amount above `u32::MAX` instead of truncating it (step 4); (3) switch the writer to
+`encode_v2` only behind the flag the task names, once every running reader decodes v2
+(step 7). Emitting a tagged form before then breaks every reader still on the old code.
+Assumptions to confirm, not guess: records are length-delimited (if they are packed back to
+back, a length cannot select the form, so stop and report); and the old writer's
+`to_ne_bytes` ran on little-endian hosts, which the frozen fixtures show (if they show
+big-endian bytes, decode the legacy form with `from_be_bytes`) [RS-DIMP-E12]. Cost: eight
+extra bytes per v2 record and a branch. This sketch was compiled and its tests run locally
+(`rustc --test`, 2026-12-18).
 
 ## 7. Validation steps and expected behaviour
 
 1. Add the frozen fixtures from step 1 and tests:
-   decode(old fixture) equals the old value; `encode_v1` of that value equals the fixture
-   exactly; `encode_v1(u64::MAX)` is `None`; v2 round-trips `u64::MAX`; `decode(&[9])`
-   is `UnknownVersion(9)`; `decode(&[2, 1])` is `Short`.
+   `decode(old fixture)` equals the old value; `encode_legacy` of that value equals the
+   fixture exactly; `encode_legacy(u64::from(u32::MAX) + 1)` is `None`; v2 round-trips
+   `u64::MAX`; a nine-byte record with tag 9 is `UnknownVersion(9)`; `decode(&[2, 1])` is
+   `Short`; a five-byte record is `BadLength(5)`.
 2. Run `cargo test <module>` against the **unmodified** codec first if a fixture helper
-   exists; the new tests that name the new tag fail to compile or fail by assertion.
+   exists; the new tests that name the new form fail to compile or fail by assertion.
    After the edit, `cargo test`, `cargo clippy --all-targets -- -D warnings` and
    `cargo fmt --check` are green.
-3. Negative probe: change a fixture byte, or switch `to_le_bytes` to `to_ne_bytes` and
-   test a big-endian expectation; the byte-exact test must fail. Restore.
-4. Read a failure: a mismatch on `encode_v1(...) == fixture` means the writer drifted from
+3. Negative probe: change a fixture byte, or switch `to_le_bytes` to `to_be_bytes` in
+   `encode_legacy`; the byte-exact test must fail. Restore. A second probe: make the writer
+   call `encode_v2` by default; a test that an old-form reader still decodes the writer's
+   output must fail.
+4. Read a failure: a mismatch on `encode_legacy(...) == fixture` means the writer drifted from
    the old form; a mismatch on `decode(fixture)` means old data would be misread.
 
 Limits: fixtures cover shapes you froze. Stored data in shapes nobody recorded is unknown;

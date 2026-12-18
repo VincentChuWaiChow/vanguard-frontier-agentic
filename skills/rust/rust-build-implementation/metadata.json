@@ -7,7 +7,7 @@
   "harnesses": [
     "claude-code"
   ],
-  "summary": "Implements local Rust changes to Cargo manifests, additive features isolated from workspace feature unification, the supported target matrix, a separately built consumer, the MSRV declaration, and an explanation of every lockfile change inside a workspace an authorized host names. Edits files and runs the host-allowed cargo commands; never publishes, never changes release, CI or signing configuration, never commits or deploys.",
+  "summary": "Implements local Rust changes to Cargo manifests, additive features isolated from workspace feature unification, the supported target matrix, the MSRV declaration, the commands that prove a separately built consumer and the declared toolchain, and an explanation of every lockfile change inside a workspace an authorized host names. Edits files and runs the host-allowed cargo commands; never publishes, never changes release, CI or signing configuration, never commits or deploys.",
   "source_type": "original",
   "official_docs": [
     "https://doc.rust-lang.org/cargo/reference/features.html",

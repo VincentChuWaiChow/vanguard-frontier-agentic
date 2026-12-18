@@ -142,7 +142,11 @@ WRITER_RULES = [
     (
         "Never infer success from a plan or a diff: a check counts only when it ran, with "
         + "its exact command and exit status. Report a denied tool, a missing toolchain or a "
-        + "command the host refused as blocked, never as passed."
+        + "command the host refused as blocked, never as passed. A check the host policy "
+        + "does not allow (another toolchain, packaging, a crate outside the workspace, a "
+        + "command with an environment-variable prefix) is not attempted another way and "
+        + "never built as a scratch crate inside the workspace: write its exact command in "
+        + "the report as a check for the owner, marked NOT RUN."
     ),
     (
         "Never request or accept secrets, registry tokens, signing keys, connection strings, "

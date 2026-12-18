@@ -72,22 +72,34 @@ shutdown returned" from "drained eventually", which is the property under test.
 
 ## 6. Corrected approach
 
-Replace time with an event the test waits on, and bound the wait.
+Replace time with an event the test waits on, bound the wait, and hold the worker so the
+order the test depends on cannot happen by luck.
 
 ```rust
 #[test]
 fn shutdown_returns_only_after_drain() {
-    let (q, done) = start_worker();
+    let gate = Gate::closed();                         // test seam: worker parks before each job
+    let (q, done) = start_worker(gate.clone());
     for i in 0..10 { q.submit(i); }
-    let h = std::thread::spawn(move || q.shutdown());     // returns when drained
-    h.join().expect("shutdown thread panicked");           // Err if it panicked [RS-TIMP-E09]
-    assert_eq!(done.count(), 10, "shutdown returned before drain");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let h = std::thread::spawn(move || { q.shutdown(); tx.send(done.count()).unwrap(); });
+    // While the gate is closed no job can finish, so a shutdown that returns now has not drained.
+    if let Ok(n) = rx.recv_timeout(Duration::from_millis(200)) {
+        panic!("shutdown returned with {n} of 10 jobs done while work was held");
+    }
+    gate.open();
+    let at_return = rx.recv_timeout(Duration::from_secs(5)).expect("shutdown hung after release"); // [RS-TIMP-E14]
+    assert_eq!(at_return, 10, "shutdown returned before drain");
+    h.join().expect("shutdown thread panicked");       // Err if it panicked [RS-TIMP-E09]
 }
 ```
 
-Here the assertion runs after `shutdown` returned, with no sleep, so the property is exactly
-"drained by the time shutdown returned". A hung worker is bounded by wrapping the join in a
-completion channel with `recv_timeout` [RS-TIMP-E14].
+The count is read inside the shutdown thread at the moment `shutdown` returns, not later by
+the test, so a worker that drains afterwards cannot hide an early return. A `shutdown` that
+returns without joining is caught on every run: it returns while the gate is closed, with no job
+done. The 200 ms window only limits a slower defect, one that returns early but after the window;
+the second assertion still catches it unless the worker finishes in between, so report that
+remaining gap. The 5 s bound turns a hang into a failure instead of a stuck test [RS-TIMP-E14].
 
 Loom for a small primitive (a slot handed from producer to consumer):
 
@@ -108,7 +120,10 @@ fn handoff_never_loses_value() {
 
 Run: `RUSTFLAGS="--cfg loom" cargo test --test loom_slot --release` [RS-TIMP-E02]. For bigger
 models set `LOOM_MAX_PREEMPTIONS=3`, which bounds the search and so is no longer exhaustive
-[RS-TIMP-E03].
+[RS-TIMP-E03]. These commands start with an environment variable, which the writer's host
+policy does not allow, and `--config` is denied too: the writer adds the loom test behind
+`cfg(loom)`, confirms the ordinary `cargo test` still passes, and hands the loom command to
+the owner as a check marked NOT RUN.
 
 Shrinking by hand when you generate operation sequences (design judgment, not a documented
 API): on failure, repeat until no change helps. (a) Try deleting the second half, then
@@ -123,15 +138,19 @@ whole guide: swap sleeps for gates or fake time, add `loom` only behind `cfg(loo
 
 1. On correct code, `cargo test` passes; run the focused test 200 times in a loop inside the
    test body (a `for _ in 0..200`), and under `-- --test-threads=1`, and expect no failure.
-2. Seed a defect in a scratch copy: make `shutdown` return before joining the worker. The
-   gate-based test must fail on every run, not intermittently; if it fails only sometimes it
-   is still racing a clock. For loom, remove a `Release`/`Acquire` pairing or the wait; loom
-   must report a failing execution deterministically [RS-TIMP-E01].
+2. Run against a seeded defect through a switch the project provides (a defect feature or
+   `cfg`), never by editing production `src/**` or copying it into a scratch crate: a
+   `shutdown` that returns before joining the worker. The gate-based test must fail on every
+   run, not intermittently; if it fails only sometimes it is still racing a clock. For loom,
+   the owner's run with a `Release`/`Acquire` pairing or the wait removed must report a failing
+   execution deterministically [RS-TIMP-E01]. With no switch, list the defect for the owner as
+   a check marked NOT RUN.
 3. Replay a failing loom run by saving its path with `LOOM_CHECKPOINT_FILE=run.json`
-   (`--features checkpoint`) and tracing with `LOOM_LOG=trace` [RS-TIMP-E04]. Replay a seeded
-   test with `SEED=<n>`.
+   (`--features checkpoint`) and tracing with `LOOM_LOG=trace` [RS-TIMP-E04]; like the loom run
+   itself, this is the owner's command. Replay a seeded test by adding a fixed test that calls
+   it with the failing seed, not with a `SEED=<n>` prefix.
 4. Confirm the shrunk reproduction is shorter than the original input and still fails; then
-   revert the seeded defect and confirm green (`git diff` shows only test changes).
+   rerun without the defect switch and confirm green (`git diff` shows only test changes).
 5. `cargo clippy --all-targets`, `cargo fmt --check`.
 
 Reading failures: a loom failure names a schedule, so the bug is real unless the model

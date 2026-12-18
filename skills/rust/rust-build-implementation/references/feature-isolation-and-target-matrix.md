@@ -158,7 +158,8 @@ Run each; a failure at any row means the edit is incomplete.
 Matrix rule: run `-p codec` and `-p cli` as separate invocations; `-p codec -p cli`
 re-introduces unification [RS-BIMP-E01]. For cross targets add `--target <tuple>` to the same
 rows [RS-BIMP-E20]; a check-only run shows type-level success, so record the stage reached
-and never call it linked or run. Limits: only the listed features and targets are covered.
+and never call it linked or run. A target whose standard library is not installed needs
+`rustup target add`, which the writer does not run: hand that row to the owner as NOT RUN. Limits: only the listed features and targets are covered.
 
 ## 8. Valid and ambiguous cases
 
