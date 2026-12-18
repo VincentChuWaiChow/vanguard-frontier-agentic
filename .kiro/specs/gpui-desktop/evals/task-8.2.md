@@ -299,3 +299,61 @@ itself.
 
 Status: harness change verified locally and by the run 50285297238 probe; task
 8.2 stays open for native acceptance.
+
+## Container debug (2026-12-18)
+
+The owner asked to make the Windows container run the test. This amends C-A:
+the job now pins `mcr.microsoft.com/windows/server:ltsc2025` (manifest list
+`sha256:a393204e7ff674dfdd6de98bceec3ae9954bb3191c072924f5a1ea6ff1bc94ae`,
+read from the MCR registry on 2026-12-18) and runs it with
+`--isolation=process`, which the 10.0.26100 host allows for a 26100 image.
+Microsoft publishes no `windows` image for 26100; `windows/server` is the
+full-API image for that build. The Docker CLI reference (Context7,
+`/docker/cli`) lists `default`, `process` and `hyperv` for `--isolation`.
+The job is no longer labelled expected to fail.
+
+Why the earlier runs could not load, and what the job now does about each
+cause, in the order the binary would meet them:
+
+1. Missing DLL: `dumpbin /dependents` writes the binary's imports to
+   `imports.txt`, and a check in the image writes `dll-presence.txt`. A
+   missing VC++ runtime DLL (`vcruntime`, `msvcp`, `vccorlib`, `concrt`) is
+   copied from the runner beside the binary and recorded with its SHA-256;
+   any other missing DLL is recorded as `missing_dll=` and not copied.
+2. Shader source: a debug `gpui-pre-windows` 0.3.12 compiles
+   `src/shaders.hlsl` (which includes `alpha_correction.hlsl`) at run time
+   from its build-time `CARGO_MANIFEST_DIR` (`src/directx_renderer.rs`). The
+   job copies the `.hlsl` files to that path inside the container and records
+   it as `gpui_src=`. The build stays debug, as in the native leg.
+3. DirectComposition: `GPUI_DISABLE_DIRECT_COMPOSITION=1` is set, because a
+   server image may lack it.
+
+An independent review before the push added guards so that a staging fault is
+not read as a probe result:
+
+- The build step fails if `gpui_src` is not on C:, the only drive a
+  process-isolated container has.
+- The binary and evidence are bind-mounted from an NTFS path on C:, because
+  runner-images issue 15315 moves the D: drive to ReFS. The sidecar records
+  `runner_temp_fs=`.
+- A failed shader copy prints `probe_staging_failed=hlsl_copy` before it exits
+  with 1.
+
+`missing_dll=` is a lower bound. It covers direct imports only, and it marks
+delay-loaded DLLs, which do not stop the load.
+
+Prediction, recorded before the run: the binary loads, and the bootstrap then
+fails on the window station. A container has no visible interactive window
+station, and `gpui-pre-windows` starts headless without one, so the likely
+result is `FAIL` with "cannot open windows while headless". A pass would show
+a window opened under process isolation on WARP, never GPU or desktop
+evidence. A full Windows VM with a desktop session is the next option.
+
+Capability criterion:
+
+- C-C: the job finishes within its timeout, uploads `imports.txt`,
+  `dll-presence.txt`, `runner-image.txt` (with `gpui_src=` and any
+  `staged_dll=` or `missing_dll=` lines) and, if the binary loads, a
+  `native_smoke` evidence file. The outcome is recorded as found.
+
+Results: pending the CI run.

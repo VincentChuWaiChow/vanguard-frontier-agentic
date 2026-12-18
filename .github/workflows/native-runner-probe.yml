@@ -4,10 +4,18 @@ name: Native runner probe—probe, not native acceptance
 # native-probe: runs tools/vfa-desktop's native_smoke bootstrap scenario
 # directly on the hosted macos-15 (arm64) and windows-2025 (x64) runners, with
 # the toolchain pinned in rust-toolchain.toml and the committed lockfile.
-# windows-container-feasibility: runs the same test binary inside
-# microsoft/windows (ltsc2019, pinned by digest) with Hyper-V isolation, and is
-# expected to fail: the container has no desktop, and process isolation cannot
-# run a 10.0.17763 image on the 10.0.26100 host.
+# windows-container-feasibility: runs the same debug test binary inside
+# mcr.microsoft.com/windows/server:ltsc2025 (pinned by digest; Microsoft ships
+# no windows image for 26100) with process isolation on the 10.0.26100 host.
+# Run 50285297238's ltsc2019/Hyper-V attempt died at load with
+# STATUS_DLL_NOT_FOUND. The job records the binary's imports and which of them
+# the image lacks, stages only missing VC++ runtime DLLs app-local (a missing
+# system DLL stays a finding), copies gpui-pre-windows' HLSL source to the
+# path a debug build compiles it from at run time, and disables
+# DirectComposition. The outcome is unknown: a container has no visible window
+# station, and GPUI starts headless without one, so the likely end is "cannot
+# open windows while headless". A pass would still be WARP on a server SKU
+# without DirectComposition, never GPU or desktop evidence.
 # Every job is non-blocking (continue-on-error) and uploads its evidence with a
 # runner-image.txt sidecar (ImageOS, ImageVersion, runner-images manifest). A
 # pass is a probe result, never native or platform acceptance (R12.1, R12.2,
@@ -110,7 +118,7 @@ jobs:
           retention-days: 30
 
   windows-container-feasibility:
-    name: native_smoke in microsoft/windows (expected to fail)—probe, not native acceptance
+    name: native_smoke in windows/server:ltsc2025 (process isolation)—probe, not native acceptance
     runs-on: windows-2025
     continue-on-error: true
     timeout-minutes: 90
@@ -118,7 +126,7 @@ jobs:
       run:
         shell: pwsh
     env:
-      IMAGE: mcr.microsoft.com/windows@sha256:cfc40657d23ef715a42d3261fcef8b5b40a7d9bd3429c2a5874e241244a76760
+      IMAGE: mcr.microsoft.com/windows/server@sha256:a393204e7ff674dfdd6de98bceec3ae9954bb3191c072924f5a1ea6ff1bc94ae
       MANIFEST: https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,9 +140,10 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'native-probe'
           New-Item -ItemType Directory -Force $dir | Out-Null
           @(
-            'label=probe, not native acceptance; expected to fail'
+            'label=probe, not native acceptance'
             "image=$env:IMAGE"
-            'isolation=hyperv'
+            'isolation=process'
+            'container_env=GPUI_DISABLE_DIRECT_COMPOSITION=1'
             "ImageOS=$env:ImageOS"
             "ImageVersion=$env:ImageVersion"
             "manifest=$env:MANIFEST"
@@ -159,8 +168,10 @@ jobs:
         with:
           workspaces: tools/vfa-desktop
 
-      # Build flags are unchanged: a missing runtime DLL in the image is a
-      # finding to record, not something to link around.
+      # The same debug build as the native leg; nothing is linked differently.
+      # imports.txt is the binary's DLL list for the presence check below. A
+      # debug gpui-pre-windows compiles src/shaders.hlsl at run time from its
+      # CARGO_MANIFEST_DIR, so the run step needs that directory's path.
       - name: Build native_smoke without running it
         run: |
           $lines = cargo "+$env:compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke --no-run --message-format=json
@@ -169,22 +180,77 @@ jobs:
             Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'native_smoke' -and $_.executable } |
             Select-Object -Last 1 -ExpandProperty executable
           if (-not $exe) { throw 'native_smoke executable not found in cargo output' }
-          $bin = Join-Path $env:RUNNER_TEMP 'probe-bin'
+          $bin = 'C:\probe-host\bin'
           New-Item -ItemType Directory -Force $bin | Out-Null
           Copy-Item $exe (Join-Path $bin 'native_smoke.exe')
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin.exe not found through vswhere' }
+          & $dumpbin /nologo /dependents $exe | Set-Content (Join-Path $env:RUNNER_TEMP 'native-probe\imports.txt')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $meta = (cargo "+$env:compiler" metadata --manifest-path tools/vfa-desktop/Cargo.toml --locked --format-version 1) -join "`n" | ConvertFrom-Json -AsHashtable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $pkg = @($meta.packages | Where-Object { $_.name -eq 'gpui-pre-windows' })
+          if ($pkg.Count -ne 1) { throw "expected one gpui-pre-windows package, found $($pkg.Count)" }
+          $src = Join-Path (Split-Path $pkg[0].manifest_path) 'src'
+          if (-not (Test-Path (Join-Path $src 'shaders.hlsl'))) { throw "no shaders.hlsl in $src" }
+          # A process-isolated container has only C:, so the baked path must be on it.
+          if (-not $src.StartsWith('C:\', [StringComparison]::OrdinalIgnoreCase)) { throw "gpui_src $src is not on C:, cannot be recreated in the container" }
+          "gpui_src=$src" >> $env:GITHUB_ENV
 
-      - name: native_smoke bootstrap in the container (expected to fail)
+      # The binary and evidence are bind-mounted from C:\probe-host (NTFS), and
+      # the evidence is copied back for upload. Only missing VC++ runtime DLLs
+      # are staged, app-local beside the binary (from the runner's System32),
+      # with their hashes in the sidecar; any
+      # other missing DLL is a finding and is never copied in. The HLSL is
+      # copied, not bind-mounted, to the baked path so canonicalize() resolves
+      # it inside the container's own file system.
+      - name: native_smoke bootstrap in the container (probe, not native acceptance)
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'native-probe'
-          $bin = Join-Path $env:RUNNER_TEMP 'probe-bin'
+          $bin = 'C:\probe-host\bin'
+          $out = 'C:\probe-host\evidence'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $sidecar = Join-Path $dir 'runner-image.txt'
+          "gpui_src=$env:gpui_src" | Add-Content $sidecar
+          # Diagnostic only: bind mounts come from NTFS C:, RUNNER_TEMP may be ReFS D:.
+          $fs = try { (Get-Volume -FilePath $env:RUNNER_TEMP).FileSystemType } catch { "unknown ($_)" }
+          "runner_temp_fs=$fs" | Add-Content $sidecar
           docker pull $env:IMAGE *>&1 | Tee-Object -FilePath (Join-Path $dir 'docker-pull.log')
           $code = $LASTEXITCODE
           if (-not $code) {
-            docker run --rm --isolation=hyperv --network none -v "${bin}:C:\probe:ro" -v "${dir}:C:\evidence" $env:IMAGE C:\probe\native_smoke.exe --scenario bootstrap --backend windows --evidence-dir C:\evidence *>&1 |
-              Tee-Object -FilePath (Join-Path $dir 'docker-run.log')
+            $dlls = (Get-Content (Join-Path $dir 'imports.txt')) -match '^\s+\S+\.dll\s*$' |
+              ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -notmatch '^(api|ext)-ms-' } | Sort-Object -Unique
+            @('@echo off') + ($dlls | ForEach-Object { "if exist C:\Windows\System32\$_ (echo missing=no $_) else (echo missing=yes $_)" }) |
+              Set-Content -Encoding ascii (Join-Path $bin 'check.cmd')
+            docker run --rm --isolation=process --network none -v "${bin}:C:\probe:ro" $env:IMAGE cmd /c C:\probe\check.cmd *>&1 |
+              Tee-Object -FilePath (Join-Path $dir 'dll-presence.txt')
             $code = $LASTEXITCODE
           }
-          "exit_code=$code" | Add-Content (Join-Path $dir 'runner-image.txt')
+          if (-not $code) {
+            foreach ($name in ((Get-Content (Join-Path $dir 'dll-presence.txt')) -match '^missing=yes ' | ForEach-Object { $_.Substring(12).Trim() })) {
+              $from = Join-Path $env:SystemRoot "System32\$name"
+              if ($name -match '^(vcruntime|msvcp|vccorlib|concrt)\d' -and (Test-Path $from)) {
+                Copy-Item $from $bin
+                "staged_dll=$name from=$from sha256=$((Get-FileHash (Join-Path $bin $name)).Hash)" | Add-Content $sidecar
+              } else {
+                "missing_dll=$name" | Add-Content $sidecar
+              }
+            }
+            @(
+              '@echo off'
+              "if not exist `"$env:gpui_src`" mkdir `"$env:gpui_src`""
+              "copy /Y C:\gpui-src\*.hlsl `"$env:gpui_src\`" || (echo probe_staging_failed=hlsl_copy & exit /b 1)"
+              'C:\probe\native_smoke.exe --scenario bootstrap --backend windows --evidence-dir C:\evidence'
+              'exit /b %errorlevel%'
+            ) | Set-Content -Encoding ascii (Join-Path $bin 'run.cmd')
+            Copy-Item (Join-Path $bin '*.cmd') $dir
+            docker run --rm --isolation=process --network none -e GPUI_DISABLE_DIRECT_COMPOSITION=1 -v "${bin}:C:\probe:ro" -v "${env:gpui_src}:C:\gpui-src:ro" -v "${out}:C:\evidence" $env:IMAGE cmd /c C:\probe\run.cmd *>&1 |
+              Tee-Object -FilePath (Join-Path $dir 'docker-run.log')
+            $code = $LASTEXITCODE
+            Copy-Item (Join-Path $out '*') $dir -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          "exit_code=$code" | Add-Content $sidecar
           exit $code
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
