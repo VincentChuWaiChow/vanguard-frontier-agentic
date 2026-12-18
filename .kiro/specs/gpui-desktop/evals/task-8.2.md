@@ -143,3 +143,83 @@ corrected. The row then read NOT RUN until the first CI run passed it.
 
 Status: compile gate prepared, verified locally and by its first CI run (Linux x64
 only); full task 8.2 unchecked.
+
+## Continuation (2026-12-18): native runner probe and Windows container feasibility
+
+Authorization: on 2026-12-18 the owner authorized, under R16.6, building the
+native runner probe planned on 2026-12-13 for both `macos-15` and
+`windows-2025`, plus the expected-to-fail Windows container feasibility job on
+`microsoft/windows` pinned by digest. Docker-OSX gets no CI job. Every result
+below is a probe, not native acceptance (R12.5), and task 8.2 stays unchecked.
+
+Scope: a new workflow, `.github/workflows/native-runner-probe.yml`.
+`gpui-desktop-ci.yml` keeps its jobs and steps, so its grader still pins them.
+`native_smoke.rs` and its evidence schema do not change; runner image identity
+goes in a `runner-image.txt` sidecar beside the evidence.
+
+Image pin, read from the MCR registry on 2026-12-18:
+`mcr.microsoft.com/windows:ltsc2019` is the manifest list
+`sha256:cfc40657d23ef715a42d3261fcef8b5b40a7d9bd3429c2a5874e241244a76760`
+with one entry, windows/amd64 `10.0.17763.9625`. The `windows-2025` host is
+build 10.0.26100, so process isolation cannot run it; the job asks for
+Hyper-V isolation, which hosted runners may not offer.
+
+Capability criteria (observations; a failing probe is a result, not a defect):
+
+- C-A, static shape, deterministic grader: the workflow parses; job
+  `native-probe` runs a matrix of exactly `macos-15` (backend `macos`) and
+  `windows-2025` (backend `windows`); job `windows-container-feasibility` runs
+  on `windows-2025`; every job sets `continue-on-error: true`; the only
+  permission is `contents: read`; every `uses:` is a 40-hex commit SHA; the image
+  is pinned by `@sha256:` digest and run with `--isolation=hyperv` and
+  `--network none`; every job name says "probe, not native acceptance"; the
+  probe runs `native_smoke` with `--locked --test native_smoke -- --scenario
+  bootstrap`; every upload step runs `if: always()`; nothing reads `secrets.`.
+- C-B, first CI run: each of the three jobs finishes within its timeout and
+  uploads an artifact holding `runner-image.txt`. The `native_smoke` outcome
+  (`PASS` or `FAIL`, with `observation.gpu` and the failure reason) is recorded
+  as found.
+
+Regression criteria (pass^k over the local gate runs):
+
+- R-1: `node --test tests/gpui-ci-contracts.test.mjs` passes; only header
+  comments of the pinned workflows change.
+- R-2: `python3 .kiro/specs/gpui-desktop/verify.py --design --tasks --self-test`
+  passes.
+- R-3: `npm run validate`, `npm run lint:spell` and markdownlint pass.
+- R-4: no code under `tools/` changes; only `tools/vfa-desktop/README.md` prose.
+- R-5: task 8.2 stays unchecked.
+
+Prediction, recorded before the first CI run: the `macos-15` leg ends `FAIL`
+with `observation` null and `child_exit_code` 0, whatever the runner can do.
+`src/lib.rs` notes that on macOS `cx.quit()` ends in
+`-[NSApplication terminate:]`, which exits inside the event loop, and the
+`native_smoke` child writes its observation only after `run()` returns. That
+leg therefore shows only that `native_smoke` builds and runs on the runner and
+whether it hangs. Making it informative means writing the observation before
+`cx.quit()` on macOS, a harness change left to the owner. On Windows,
+`lockfile_sha256` hashes `Cargo.lock` as checked out; the repository has no
+`.gitattributes`, so a CRLF checkout may record a hash that differs from the
+LF lockfile (unconfirmed).
+
+Results (2026-12-18, before the first CI run):
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| C-A | PASS | actionlint 1.7.7 exit 0; scratch grader passes and rejects eight mutants (continue-on-error false, tag for digest, `contents: write`, isolation dropped, `macos-latest`, `--locked` dropped, upload `if: success()`, sidecar after the toolchain step) |
+| C-B | NOT RUN | pending the first CI run of the three jobs |
+| R-1 | PASS | `node --test tests/gpui-ci-contracts.test.mjs` exit 0 |
+| R-2 | PASS | `verify.py --design --tasks --self-test` exit 0 |
+| R-3 | PASS | validate (cfn-lint at the pinned 1.61.0), lint:spell and markdownlint exit 0 |
+| R-4 | PASS | `git diff --stat -- tools/` shows only `tools/vfa-desktop/README.md` |
+| R-5 | PASS | task 8.2 stays `- [ ]` |
+
+Refuter findings and their resolution: the macOS leg cannot pass as the
+harness stands (recorded as the prediction above, not fixed here, because the
+authorization covers the CI probe only); the sidecar steps ran after steps that
+can fail, so they now run right after checkout and the grader checks the order;
+R-4 was narrowed to code, since the README gained prose. The docs refuter found
+no inconsistency.
+
+Status: probe workflow prepared and verified statically; first CI run pending;
+full task 8.2 unchecked.

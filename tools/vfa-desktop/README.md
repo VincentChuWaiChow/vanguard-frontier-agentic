@@ -12,6 +12,11 @@ path (`default-features = false`), not on `vfa-tui`. It stays `publish = false` 
 its publication prerequisites, including `vfa-engine` 0.1.0 on crates.io, are met. CI compiles it and runs its headless tests on Linux x64
 (`gpui-desktop-ci.yml`) and macOS, and only compiles the tests on Windows
 (`cross-platform-ci.yml`); that is compile and headless-test evidence, not native acceptance.
+`native-runner-probe.yml` runs `native_smoke --scenario bootstrap` on the `macos-15` and
+`windows-2025` runners, and in a `microsoft/windows` container expected to fail, as
+non-blocking probes whose results are probe evidence, not native acceptance.
+The macOS probe is expected to fail until the harness changes: its child quits through
+`-[NSApplication terminate:]`, which exits before the observation is written.
 
 ## Build and test
 

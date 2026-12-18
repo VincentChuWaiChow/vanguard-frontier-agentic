@@ -1,0 +1,196 @@
+name: Native runner probe—probe, not native acceptance
+
+# Owner-authorized under R16.6 on 2026-12-18 (task 8.2, evals/task-8.2.md).
+# native-probe: runs tools/vfa-desktop's native_smoke bootstrap scenario
+# directly on the hosted macos-15 (arm64) and windows-2025 (x64) runners, with
+# the toolchain pinned in rust-toolchain.toml and the committed lockfile.
+# windows-container-feasibility: runs the same test binary inside
+# microsoft/windows (ltsc2019, pinned by digest) with Hyper-V isolation, and is
+# expected to fail: the container has no desktop, and process isolation cannot
+# run a 10.0.17763 image on the 10.0.26100 host.
+# Every job is non-blocking (continue-on-error) and uploads its evidence with a
+# runner-image.txt sidecar (ImageOS, ImageVersion, runner-images manifest), so
+# native_smoke.rs and its evidence schema stay unchanged. A pass is a probe
+# result, never native or platform acceptance (R12.1, R12.2, R12.5). The macOS
+# leg is expected to FAIL with observation null and child exit 0: the child
+# quits through -[NSApplication terminate:], which exits before it writes its
+# observation (src/lib.rs), so it shows only that native_smoke builds and runs
+# there. A Windows pass counts toward GPU rendering only if
+# gpu.software_emulated is false; Windows Server 2025 stands in for the
+# Windows 10+ target only if the owner accepts it. The sidecar step runs right
+# after checkout, so a later failure still leaves runner-image.txt.
+on:
+  pull_request:
+    paths:
+      - 'tools/vfa-engine/**'
+      - 'tools/vfa-desktop/**'
+      - '.github/workflows/native-runner-probe.yml'
+  push:
+    branches: [master, develop]
+    paths:
+      - 'tools/vfa-engine/**'
+      - 'tools/vfa-desktop/**'
+      - '.github/workflows/native-runner-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-runner-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  native-probe:
+    name: native_smoke on ${{ matrix.os }}—probe, not native acceptance
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            backend: macos
+            manifest: https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md
+          - os: windows-2025
+            backend: windows
+            manifest: https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Relative path: bash on Windows does not need to parse a drive letter.
+      - name: Runner image sidecar
+        env:
+          MANIFEST: ${{ matrix.manifest }}
+        run: |
+          mkdir -p native-probe-evidence
+          {
+            echo "label=probe, not native acceptance"
+            echo "ImageOS=${ImageOS:-}"
+            echo "ImageVersion=${ImageVersion:-}"
+            echo "manifest=$MANIFEST"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "commit=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          } > native-probe-evidence/runner-image.txt
+
+      # Same numeric pin and sed reader as cross-platform-ci.yml; an empty match
+      # fails the step.
+      - name: Pinned Rust toolchain
+        run: compiler=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' tools/vfa-desktop/rust-toolchain.toml) && test -n "$compiler" && rustup toolchain install "$compiler" --profile minimal && echo "compiler=$compiler" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/vfa-desktop
+
+      # Cargo runs the test binary from tools/vfa-desktop, so the evidence
+      # directory is absolute.
+      - name: native_smoke bootstrap (probe, not native acceptance)
+        env:
+          BACKEND: ${{ matrix.backend }}
+          EVIDENCE_DIR: ${{ github.workspace }}/native-probe-evidence
+        run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke -- --scenario bootstrap --backend "$BACKEND" --evidence-dir "$EVIDENCE_DIR"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: native-probe-${{ matrix.backend }}
+          path: native-probe-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+  windows-container-feasibility:
+    name: native_smoke in microsoft/windows (expected to fail)—probe, not native acceptance
+    runs-on: windows-2025
+    continue-on-error: true
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      IMAGE: mcr.microsoft.com/windows@sha256:cfc40657d23ef715a42d3261fcef8b5b40a7d9bd3429c2a5874e241244a76760
+      MANIFEST: https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pwsh, not bash, so docker's Windows paths are never rewritten by MSYS.
+      # Diagnostics never fail the step; the run step below does.
+      - name: Runner image sidecar
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'native-probe'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          @(
+            'label=probe, not native acceptance; expected to fail'
+            "image=$env:IMAGE"
+            'isolation=hyperv'
+            "ImageOS=$env:ImageOS"
+            "ImageVersion=$env:ImageVersion"
+            "manifest=$env:MANIFEST"
+            "runner_os=$env:RUNNER_OS"
+            "runner_arch=$env:RUNNER_ARCH"
+            "commit=$env:GITHUB_SHA"
+            "run=$env:GITHUB_RUN_ID/$env:GITHUB_RUN_ATTEMPT"
+          ) | Set-Content (Join-Path $dir 'runner-image.txt')
+          docker version *> (Join-Path $dir 'docker-version.txt')
+          docker info *> (Join-Path $dir 'docker-info.txt')
+          exit 0
+
+      - name: Pinned Rust toolchain
+        run: |
+          $compiler = (Select-String -Path tools/vfa-desktop/rust-toolchain.toml -Pattern '^channel *= *"([^"]*)"').Matches[0].Groups[1].Value
+          if (-not $compiler) { throw 'no channel in rust-toolchain.toml' }
+          rustup toolchain install $compiler --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "compiler=$compiler" >> $env:GITHUB_ENV
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/vfa-desktop
+
+      # Build flags are unchanged: a missing runtime DLL in the image is a
+      # finding to record, not something to link around.
+      - name: Build native_smoke without running it
+        run: |
+          $lines = cargo "+$env:compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke --no-run --message-format=json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = $lines | ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'native_smoke' -and $_.executable } |
+            Select-Object -Last 1 -ExpandProperty executable
+          if (-not $exe) { throw 'native_smoke executable not found in cargo output' }
+          $bin = Join-Path $env:RUNNER_TEMP 'probe-bin'
+          New-Item -ItemType Directory -Force $bin | Out-Null
+          Copy-Item $exe (Join-Path $bin 'native_smoke.exe')
+
+      - name: native_smoke bootstrap in the container (expected to fail)
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'native-probe'
+          $bin = Join-Path $env:RUNNER_TEMP 'probe-bin'
+          docker pull $env:IMAGE *>&1 | Tee-Object -FilePath (Join-Path $dir 'docker-pull.log')
+          $code = $LASTEXITCODE
+          if (-not $code) {
+            docker run --rm --isolation=hyperv --network none -v "${bin}:C:\probe:ro" -v "${dir}:C:\evidence" $env:IMAGE C:\probe\native_smoke.exe --scenario bootstrap --backend windows --evidence-dir C:\evidence *>&1 |
+              Tee-Object -FilePath (Join-Path $dir 'docker-run.log')
+            $code = $LASTEXITCODE
+          }
+          "exit_code=$code" | Add-Content (Join-Path $dir 'runner-image.txt')
+          exit $code
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: native-probe-windows-container
+          path: ${{ runner.temp }}/native-probe
+          if-no-files-found: warn
+          retention-days: 30

@@ -54325,8 +54325,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "c5542746e70b6d84fba53b5f049c9ea001fef171845cc3d02aaa5fb8a293cc5f",
-      "bytes": 30103
+      "sha256": "cf20197cac7a115000238f2225b8ccd635290ae95d97d06177308864cae9970a",
+      "bytes": 30318
     },
     {
       "path": "AGENTS.md",
@@ -54349,5 +54349,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "9d7010a5127ab6ad30809cc489bd625743e5ab76481c04de81dd63bea99b34a0"
+  "aggregate_sha256": "c79b077cfe8105a9b78c85a77d7efc93fe3044b8e24147aab1fea0ed3342be61"
 }
