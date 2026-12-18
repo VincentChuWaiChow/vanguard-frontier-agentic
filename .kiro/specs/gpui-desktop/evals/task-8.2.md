@@ -356,4 +356,24 @@ Capability criterion:
   `staged_dll=` or `missing_dll=` lines) and, if the binary loads, a
   `native_smoke` evidence file. The outcome is recorded as found.
 
-Results: pending the CI run.
+Results: run 50291319541, attempt 1, on runner image `win25-vs2026`
+`20261213.340.1`, at the PR merge commit `29f39f9a`:
+
+- C-C met. The job finished, uploaded every listed file and a `native_smoke`
+  evidence file, and recorded `runner_temp_fs=NTFS`.
+- Load-failure cause found. `dll-presence.txt` lists `vcruntime140.dll` as the
+  only import absent from the image; the other 23 non-API-set imports are
+  present, `d3d11`, `dxgi`, `dcomp` and `d3dcompiler_47` among them. With
+  `vcruntime140.dll` staged (`staged_dll=`, SHA-256 `EB1EE979…915A0`), the
+  binary loaded. This was the 0xC0000135 of the earlier runs.
+- Shader staging worked: `docker-run.log` shows both `.hlsl` files copied.
+- Prediction held. The bootstrap evidence reports `outcome` `FAIL` after
+  309 ms, child exit code 1, no time-out, and the log reads "Cannot open the
+  native desktop window: cannot open windows while headless". The job's
+  `exit_code=1` is that test failure, not a staging fault: no
+  `probe_staging_failed` marker appears.
+
+The container gets past every load and setup cause, then stops at the missing
+interactive window station, which no container setting provides. It is not a
+path to native acceptance. A full Windows VM with a desktop session remains
+the next option; task 8.2 stays open.
