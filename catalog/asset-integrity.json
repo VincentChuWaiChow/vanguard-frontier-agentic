@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "6710f9ee5b177aaed42688b533cfb4708aa1a5c39f9ee2805a46210b495d205f",
+      "aggregate_sha256": "41c156e7bc23fb8bb68fe855f1a61c95e5c33742136d44c87f6488f31d724034",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54071,7 +54071,7 @@
         },
         {
           "path": "tests/requirements-ci.txt",
-          "sha256": "84f8f8046497bd09942daf3562ff8be618fd768da6ded7aaed4ffe95bfea5f5c",
+          "sha256": "3decb5d16661cd9ea4308ca1cee753d95c120ca2c2af9e653396028e77f2f801",
           "bytes": 414
         },
         {
@@ -54349,5 +54349,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "9d7010a5127ab6ad30809cc489bd625743e5ab76481c04de81dd63bea99b34a0"
+  "aggregate_sha256": "419f06478d0acc949a1016cd97909b02acf0150e89b922d9f34c4c6e44902e28"
 }
