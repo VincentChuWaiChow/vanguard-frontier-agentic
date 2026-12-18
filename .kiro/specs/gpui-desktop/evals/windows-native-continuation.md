@@ -691,3 +691,42 @@ required" message.
 - The node tests have not run off Windows.
 
 Task 5.4 stays unchecked.
+
+### Review of the helper wiring and fixes
+
+The independent Opus review returned **accept with fixes**. It found no shell
+string, no fallback to a bare spawn on error, and no Windows regression. It
+reproduced the gate numbers above (after the fixes: 1470 passed, 0 failed, 1 ignored; fmt, clippy, no-default-features and Desktop checks exit 0). In WSL, `vfa-tui` passed 280 of 280 and
+`vfa-engine` failed only the 16 tests that need Node. Its findings:
+
+- **Fixed: a missing or non-directory working directory was reported as a
+  Node problem.** The message told the operator to install Node, which was
+  wrong advice.
+  - `spawn_resolved` now checks the working directory before any helper
+    resolves. Failures come back as a spawn failure: "failed to spawn: ...
+    working directory ...".
+  - Covered by `a_missing_working_directory_is_not_blamed_on_node`.
+- **Fixed: making a relative working directory absolute was untested.**
+  `vfa-tui --workspace .` passes `.`. Covered by
+  `a_relative_working_directory_is_resolved_against_the_current_directory`.
+- **Fixed: the model-policy apply and integrity-refresh TUI sites were
+  untested.** Each now has a test that fails if the site reverts to a bare
+  spawn.
+- **Fixed: one Windows test could pass without checking anything.** It now
+  prints an explicit `SKIP ...: nothing was checked` line.
+- **Correction of the record: `SubprocessRunner` has no production caller.**
+  "Gate executor wired" above means the library API. The production gate path
+  is the TUI's validation-gate launch, through the same `spawn_resolved`.
+- **Not changed (nit):** the PATH `npm` candidate does not check that it
+  belongs to the resolved Node. When neither layout exists beside the resolved
+  node, a link from another Node install on PATH can be paired with it. Trust
+  rests on PATH, as it does for node.
+- **Not changed (nit):** `ConfiguredSubprocessRunner` still reads the process
+  environment and current directory, as the bare launch did.
+
+Probes by the orchestrator: three mutants, each removed with `cmp`-checked
+restores, and each caught:
+
+- the working-directory check skipped;
+- the relative working directory passed through unchanged;
+- the model-policy TUI site reverted to a bare spawn.

@@ -110,6 +110,10 @@ pub enum ResolvedSpawnError {
 /// environment; the resolved launch keeps only its [`admissible_environment`]
 /// names, and a relative `working_directory` is made absolute against the
 /// current directory first, as the bare-name launch would resolve it.
+///
+/// The working directory is checked before any helper is resolved: a missing
+/// or non-directory workspace is a [`ResolvedSpawnError::Spawn`], never a
+/// helper error, so the operator is not told to install Node when Node is fine.
 pub async fn spawn_resolved(
     command: &str,
     args: &[String],
@@ -120,6 +124,19 @@ pub async fn spawn_resolved(
 ) -> Result<SubprocessHandle, ResolvedSpawnError> {
     let absolute =
         std::path::absolute(working_directory).unwrap_or_else(|_| working_directory.to_path_buf());
+    match std::fs::metadata(&absolute) {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => {
+            return Err(ResolvedSpawnError::Spawn(anyhow::anyhow!(
+                "the working directory is not a directory"
+            )))
+        }
+        Err(error) => {
+            return Err(ResolvedSpawnError::Spawn(anyhow::anyhow!(
+                "cannot use the working directory: {error}"
+            )))
+        }
+    }
     let environment = admissible_environment(sanitized_child_env());
     match helper_launch(command, args, &absolute, search, settings, environment)? {
         Some(spec) => Ok(SubprocessExecutor::spawn_spec(&spec, timeout).await?),

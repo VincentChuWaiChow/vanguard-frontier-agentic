@@ -303,6 +303,62 @@ async fn gate_without_node_fails_actionably_and_starts_nothing() {
 }
 
 #[tokio::test]
+async fn a_missing_working_directory_is_not_blamed_on_node() {
+    let gone = tempfile::tempdir()
+        .unwrap()
+        .path()
+        .join("no-such-workspace");
+    // Node resolves fine here, so a Node-install remedy would be wrong advice.
+    let runner = SubprocessRunner::with_helpers(node_search(), HelperSettings::default());
+    for (command, args) in [("npm", &["run", "ok"][..]), ("node", &["-e", "0"][..])] {
+        let result = runner.run(&gate("cwd", command, args), &gone).await;
+        assert_eq!(result.status, DagGateStatus::Failed, "{command}");
+        assert_eq!(result.exit_code, None, "{command}");
+        assert!(
+            result.output.starts_with("failed to spawn:")
+                && result.output.contains("working directory"),
+            "{command}: {}",
+            result.output
+        );
+        assert!(
+            !result.output.contains("Install Node.js"),
+            "{command}: {}",
+            result.output
+        );
+    }
+    // A file where the workspace should be is refused the same way.
+    let package = probe_package();
+    let file = package.path().join("package.json");
+    let result = runner.run(&gate("cwd", "node", &["-e", "0"]), &file).await;
+    assert_eq!(result.status, DagGateStatus::Failed);
+    assert!(
+        result.output.contains("not a directory"),
+        "{}",
+        result.output
+    );
+}
+
+#[tokio::test]
+async fn a_relative_working_directory_is_resolved_against_the_current_directory() {
+    // `vfa-tui --workspace .` hands the engine a relative workspace.
+    let runner = SubprocessRunner::with_helpers(node_search(), HelperSettings::default());
+    let probe = format!("vfa-relative-cwd-{}.txt", std::process::id());
+    let script = format!("require('fs').writeFileSync('{probe}', process.cwd())");
+    let result = runner
+        .run(&gate("relative", "node", &["-e", &script]), Path::new("."))
+        .await;
+    assert_eq!(result.status, DagGateStatus::Passed, "{}", result.output);
+    let written = std::env::current_dir().unwrap().join(&probe);
+    let reported =
+        std::fs::read_to_string(&written).expect("the gate ran in the current directory");
+    std::fs::remove_file(&written).unwrap();
+    assert_eq!(
+        std::fs::canonicalize(&reported).unwrap(),
+        std::fs::canonicalize(std::env::current_dir().unwrap()).unwrap()
+    );
+}
+
+#[tokio::test]
 async fn custom_gate_commands_keep_the_bare_name_launch() {
     let package = probe_package();
     let empty = tempfile::tempdir().unwrap();

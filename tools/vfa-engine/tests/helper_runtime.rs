@@ -811,7 +811,9 @@ fn path_npm_that_is_not_npm_cli_is_listed_and_refused() {
 fn real_windows_path_npm_launcher_is_refused() {
     let entry = node_path_entry();
     if !entry.join("npm").is_file() {
-        println!("note: no extensionless npm beside node on this host");
+        println!(
+            "SKIP real_windows_path_npm_launcher_is_refused: no extensionless npm beside node on this host; nothing was checked"
+        );
         return;
     }
     let temp = tempfile::tempdir().unwrap();

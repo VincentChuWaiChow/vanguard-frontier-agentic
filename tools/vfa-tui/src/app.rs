@@ -4756,6 +4756,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn model_policy_apply_launch_goes_through_the_helper_resolver() {
+        let mut app = make_app();
+        let empty = tempfile::tempdir().unwrap();
+        app.helper_search = Some(HelperSearch::new(Some(empty.path().as_os_str().to_owned())));
+        app.execute_model_policy();
+        assert_eq!(app.model_policy_stage, Some(ModelPolicyStage::Apply));
+        settle_pending_launch(&mut app).await;
+        assert!(app.subprocess_handle.is_none(), "something was started");
+        let output: String = app
+            .subprocess_output
+            .iter()
+            .map(|line| line.content.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let status = app
+            .status_message
+            .clone()
+            .map(|(text, _)| text)
+            .unwrap_or_default();
+        assert!(
+            output.contains("Install Node.js yourself")
+                || status.contains("Install Node.js yourself"),
+            "output: {output}\nstatus: {status}"
+        );
+    }
+
+    #[tokio::test]
+    async fn integrity_refresh_launch_goes_through_the_helper_resolver() {
+        let mut app = make_app();
+        let empty = tempfile::tempdir().unwrap();
+        app.helper_search = Some(HelperSearch::new(Some(empty.path().as_os_str().to_owned())));
+        app.spawn_integrity_refresh();
+        assert_eq!(
+            app.model_policy_stage,
+            Some(ModelPolicyStage::IntegrityRefresh)
+        );
+        settle_pending_launch(&mut app).await;
+        assert!(app.subprocess_handle.is_none(), "something was started");
+        let output: String = app
+            .subprocess_output
+            .iter()
+            .map(|line| line.content.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let status = app
+            .status_message
+            .clone()
+            .map(|(text, _)| text)
+            .unwrap_or_default();
+        assert!(
+            output.contains("Install Node.js yourself")
+                || status.contains("Install Node.js yourself"),
+            "output: {output}\nstatus: {status}"
+        );
+    }
+
+    #[tokio::test]
     async fn export_launch_goes_through_the_helper_resolver() {
         let mut app = make_app();
         let empty = tempfile::tempdir().unwrap();
