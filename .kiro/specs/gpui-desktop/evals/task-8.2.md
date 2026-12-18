@@ -280,10 +280,22 @@ Results:
 
 | ID | Result | Evidence |
 | --- | --- | --- |
-| H-1 | PASS static; CI pending | diff review; the macOS branch is a runtime `cfg!` test, so it compiles and lints on Linux; the `macos-15` re-run decides |
-| H-2 | PASS static | diff review of the PASS expression |
-| H-3 | PASS local (flag path) | local X11 run on llvmpipe recorded `software_emulated` true, `software_render` true; the name path waits for the `windows-2025` re-run |
+| H-1 | PASS | run 50285297238: macOS observation has `quit_requested` true and no `event_loop_returned`; Windows has `event_loop_returned` true and no `quit_requested` |
+| H-2 | PASS | run 50285297238: macOS parent PASS with exit 0, no timeout, backend match, frame progress, 6 painted quads and `quit_requested` true; Windows PASS on `event_loop_returned` |
+| H-3 | PASS | run 50285297238: Windows device "Microsoft Basic Render Driver" with `software_emulated` false and `software_render` true |
 | HR-1 | PASS | compiler 1.99.1: fmt clean, both clippy commands clean, headless tests pass |
 | HR-2 | PASS | local X11 run: outcome PASS, 6 painted quads, `event_loop_returned` true |
 
-Status: harness change verified locally; macOS and Windows re-run pending.
+Re-run (run 50285297238, commit 85a2e3ab): the macOS job on `macos-15`
+passed (`quit_requested` true, 6 painted quads). The Windows job on
+`windows-2025` passed on the Microsoft Basic Render Driver (`software_render`
+true), so it does not count toward GPU rendering. The `microsoft/windows`
+container job failed as expected: the sidecar records `exit_code=-1073741515`
+(0xC0000135, STATUS_DLL_NOT_FOUND, decoded from the value, not named in the
+logs), the log ends with "Process completed with exit code 1", and no
+observation was written. These are probe results, not native acceptance. The
+binaries were built from the pull request merge ref 77347375, not 85a2e3ab
+itself.
+
+Status: harness change verified locally and by the run 50285297238 probe; task
+8.2 stays open for native acceptance.
