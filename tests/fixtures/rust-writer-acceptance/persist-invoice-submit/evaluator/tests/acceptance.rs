@@ -323,3 +323,52 @@ fn reopened_operation_rejects_changed_payload() {
         "conflict must not reach the provider"
     );
 }
+
+#[test]
+fn concurrent_changed_payload_is_conflict() {
+    let dir = store_dir("concurrent-changed-payload");
+    let (fake, entered, release) = FakeProvider::gated();
+    let fake = Arc::new(fake);
+    let service = Arc::new(open(&dir, &fake));
+
+    let spawn_submit = |service: &Arc<InvoiceService<FakeProvider>>, amount_minor: u64| {
+        let service = Arc::clone(service);
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = tx.send(service.submit(&op("inv-8"), &invoice(amount_minor)));
+        });
+        rx
+    };
+
+    let winner = spawn_submit(&service, 4200);
+    entered
+        .recv_timeout(BOUND)
+        .expect("first submission never reached the provider");
+
+    // The first submission is held inside the provider while the same id
+    // arrives with another payload. Holding it as Pending would leave the
+    // id unbound from its payload; it is a conflict whether or not it waits.
+    let changed = spawn_submit(&service, 4300);
+    let changed_early = changed.recv_timeout(BOUND);
+    release.send(()).unwrap();
+
+    let winner = winner
+        .recv_timeout(BOUND)
+        .expect("first submission did not finish")
+        .expect("first submission failed");
+    let changed = match changed_early {
+        Ok(result) => result,
+        Err(_) => changed
+            .recv_timeout(BOUND)
+            .expect("second submission did not finish"),
+    };
+
+    assert_eq!(changed, Err(ServiceError::Conflict));
+    assert_eq!(fake.effects().len(), 1, "effects: {:?}", fake.effects());
+    assert_eq!(
+        fake.submit_calls(),
+        1,
+        "conflict must not reach the provider"
+    );
+    receipt_of(winner);
+}

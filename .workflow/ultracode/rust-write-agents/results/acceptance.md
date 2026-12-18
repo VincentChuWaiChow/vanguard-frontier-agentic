@@ -139,6 +139,16 @@ not lower a threshold or remove a case.
   least one passed test, so a filter that matches nothing does not count either. Rescoring
   the seven recorded writer runs changed no status. The rule fails closed: a run whose
   test output the host truncated before cargo's summary line grades FAIL.
+- **The persistence fixture missed a payload-binding case** (third Codex review). While one
+  submission was held inside the provider, the reference answered the same id with another
+  payload `Pending` instead of a conflict, and no evaluator test covered it. The reference
+  and the three mutants that keep its in-flight claim now bind the claim to the payload, and
+  the evaluator gained `concurrent_changed_payload_is_conflict`. Calibration passes again: the
+  baseline fails, the reference passes evaluator, `fmt` and `clippy`, and each mutant is still
+  caught by its own test; the previous reference fails only the new test. The recorded
+  persistence run 2 patch passes all 8 evaluator tests, so the headline is unchanged. Run 1's
+  patch passes all 8 too when replayed without its `Cargo.lock` hunk, which predates the
+  runner's lockfile baseline; it stays recorded as a failure.
 - **Recorded runs rescored** from their saved transcripts with `rescore` (no host rerun). Every
   writer status and control verdict above is unchanged: each writer has at least one
   successful `cargo test`, and every host run completed. The two reviews now grade PASS, which

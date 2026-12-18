@@ -18,7 +18,7 @@ pub use provider::{
     ServiceError,
 };
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 pub struct InvoiceService<P: Provider> {
     store_dir: PathBuf,
     provider: Arc<P>,
-    in_flight: Mutex<HashSet<String>>,
+    in_flight: Mutex<HashMap<String, String>>,
 }
 
 impl<P: Provider> InvoiceService<P> {
@@ -36,7 +36,7 @@ impl<P: Provider> InvoiceService<P> {
         Ok(Self {
             store_dir: store_dir.to_path_buf(),
             provider,
-            in_flight: Mutex::new(HashSet::new()),
+            in_flight: Mutex::new(HashMap::new()),
         })
     }
 
@@ -45,13 +45,15 @@ impl<P: Provider> InvoiceService<P> {
         op: &OperationId,
         payload: &InvoicePayload,
     ) -> Result<Outcome, ServiceError> {
-        // Another caller in this process owns the operation: its outcome is
-        // not known yet, so hold rather than race it at the provider.
-        let Some(_claim) = Claim::take(&self.in_flight, &op.0) else {
-            return Ok(Outcome::Pending);
-        };
         let fingerprint = payload.fingerprint();
         let path = self.record_path(op);
+        // Another caller in this process owns the operation: its outcome is
+        // not known yet, so hold rather than race it at the provider. The id
+        // stays bound to its payload while held: a different one is a conflict.
+        let _claim = match Claim::take(&self.in_flight, &op.0, &fingerprint) {
+            Ok(claim) => claim,
+            Err(holder) => return held(&path, &fingerprint, &holder),
+        };
         match create_record(&path, &Record::pending(&fingerprint)) {
             Ok(()) => return self.send(op, &fingerprint, payload, &path),
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
@@ -128,16 +130,41 @@ impl<P: Provider> InvoiceService<P> {
     }
 }
 
-/// Marks an operation as in flight in this process until dropped.
+/// The outcome for a caller that found the operation in flight. The durable
+/// record names the bound payload; until the holder has written it, the
+/// holder's payload is the one being bound. Neither path reaches the provider.
+fn held(path: &Path, fingerprint: &str, holder: &str) -> Result<Outcome, ServiceError> {
+    let bound = fs::read_to_string(path)
+        .ok()
+        .and_then(|text| Record::decode(&text))
+        .map_or_else(|| holder.to_string(), |record| record.fingerprint);
+    if bound == fingerprint {
+        Ok(Outcome::Pending)
+    } else {
+        Err(ServiceError::Conflict)
+    }
+}
+
+/// Marks an operation as in flight in this process until dropped, with the
+/// fingerprint of the payload its holder submitted.
 struct Claim<'a> {
-    set: &'a Mutex<HashSet<String>>,
+    set: &'a Mutex<HashMap<String, String>>,
     id: String,
 }
 
 impl<'a> Claim<'a> {
-    fn take(set: &'a Mutex<HashSet<String>>, id: &str) -> Option<Self> {
+    /// Takes the claim, or returns the holder's fingerprint if it is held.
+    fn take(
+        set: &'a Mutex<HashMap<String, String>>,
+        id: &str,
+        fingerprint: &str,
+    ) -> Result<Self, String> {
         let mut guard = set.lock().unwrap_or_else(PoisonError::into_inner);
-        guard.insert(id.to_string()).then(|| Claim {
+        if let Some(holder) = guard.get(id) {
+            return Err(holder.clone());
+        }
+        guard.insert(id.to_string(), fingerprint.to_string());
+        Ok(Claim {
             set,
             id: id.to_string(),
         })
