@@ -37640,7 +37640,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "1358e2aa5a9ad6119166d1de6c0d30da93b595d6f12062adf0496459bfe94682",
+      "aggregate_sha256": "ad9bbea8084f9a2c66f892f513f354fde22c370a6bb8edf9bf81ada041e8d31a",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -38024,8 +38024,8 @@
         },
         {
           "path": "scripts/lib/harness_base.py",
-          "sha256": "424709f56b5fe66a9737bdd89c4d4ce835a5cb23b7657d3e90bae93da84bf05b",
-          "bytes": 25510
+          "sha256": "77e437dd1738ba283fede780994cb5b5733eb07e68cc54523a8dcaef44309d51",
+          "bytes": 25503
         },
         {
           "path": "scripts/model-policy.mjs",
@@ -54759,5 +54759,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "8e555d25768fc88ca41bee4b37ed4282f4a54588996b8a8b198aa1accb44b46f"
+  "aggregate_sha256": "c243965c66eeac6f0e33581b27364ce05536cf2ffde2e774e26edf91602768f9"
 }

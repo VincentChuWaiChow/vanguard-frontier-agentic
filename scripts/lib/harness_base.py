@@ -474,9 +474,8 @@ def _writer_cell(writer: dict) -> str:
 def profiles_markdown(profiles: dict | None = None) -> str:
     """The generated block, markers included."""
     profiles = PROFILES if profiles is None else profiles
-    rows = ["| Harness | Adapter | Static-review grant | Forbidden keys | Skill export | "
-            "Workspace writer |",
-            "|---|---|---|---|---|---|"]
+    header = "| Harness | Adapter | Static-review grant | Forbidden keys | Skill export | Workspace writer |"
+    rows = [header, "|---|---|---|---|---|---|"]
     unverified = []
     for name, p in profiles.items():
         keys = _keys_cell(p)
