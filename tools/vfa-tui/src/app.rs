@@ -3866,34 +3866,65 @@ mod tests {
             .contains("does not exist"));
     }
 
+    /// An existing directory, spelled the way an operator on this OS would
+    /// type it, for the export tests that must reach `ExportConfirm`.
+    ///
+    /// Unix keeps the historical `/tmp` literal unchanged. On Windows `/tmp`
+    /// resolves to `<current drive>:\tmp`, which a stock host does not have,
+    /// so the builder correctly stops at "target path does not exist". The
+    /// native temp directory is used instead, deliberately in its native
+    /// drive-letter-and-backslash form (R12.3) rather than rewritten with
+    /// forward slashes, so these tests also cover native Windows paths.
+    fn existing_export_target() -> String {
+        #[cfg(unix)]
+        {
+            "/tmp".to_string()
+        }
+        #[cfg(not(unix))]
+        {
+            std::env::temp_dir().to_string_lossy().into_owned()
+        }
+    }
+
     #[test]
     fn export_builder_enter_navigates_to_confirm_with_valid_path() {
         let mut app = make_app();
         app.nav.set_sidebar_index(7);
         app.export_state.focused_field = 0;
         app.export_state.platform = "kiro".to_string();
-        app.export_state.target_repo = "/tmp".to_string();
+        app.export_state.target_repo = existing_export_target();
 
         app.handle_key_event(key_event(KeyCode::Enter));
         // Should navigate to ExportConfirm
-        assert_eq!(app.nav.current_view, View::ExportConfirm);
+        assert_eq!(
+            app.nav.current_view,
+            View::ExportConfirm,
+            "status: {:?}",
+            app.status_message.as_ref().map(|(m, _)| m)
+        );
     }
 
     #[test]
     fn export_confirm_esc_goes_back_to_builder() {
+        let target = existing_export_target();
         let mut app = make_app();
         app.nav.set_sidebar_index(7);
         app.export_state.platform = "kiro".to_string();
-        app.export_state.target_repo = "/tmp".to_string();
+        app.export_state.target_repo = target.clone();
         app.export_state.focused_field = 0;
         app.handle_key_event(key_event(KeyCode::Enter));
-        assert_eq!(app.nav.current_view, View::ExportConfirm);
+        assert_eq!(
+            app.nav.current_view,
+            View::ExportConfirm,
+            "status: {:?}",
+            app.status_message.as_ref().map(|(m, _)| m)
+        );
 
         // Esc should go back to builder, preserving selections
         app.handle_key_event(key_event(KeyCode::Esc));
         assert_eq!(app.nav.current_view, View::ExportBuilder);
         assert_eq!(app.export_state.platform, "kiro");
-        assert_eq!(app.export_state.target_repo, "/tmp");
+        assert_eq!(app.export_state.target_repo, target);
     }
 
     #[test]
@@ -3989,10 +4020,15 @@ mod tests {
         let mut app = make_app();
         app.nav.set_sidebar_index(7); // Export
         app.export_state.platform = "kiro".to_string();
-        app.export_state.target_repo = "/tmp".to_string();
+        app.export_state.target_repo = existing_export_target();
         app.export_state.focused_field = 0;
         app.handle_key_event(key_event(KeyCode::Enter));
-        assert_eq!(app.nav.current_view, View::ExportConfirm);
+        assert_eq!(
+            app.nav.current_view,
+            View::ExportConfirm,
+            "status: {:?}",
+            app.status_message.as_ref().map(|(m, _)| m)
+        );
 
         // A model-policy operation is mid-flight (the pending_subprocess
         // handoff window, or the subprocess itself) when the operator tries

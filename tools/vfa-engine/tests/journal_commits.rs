@@ -948,11 +948,28 @@ fn interrupted_creation_does_not_poison_the_journal_path() {
         receipt
     );
     journal.close().unwrap();
-    assert_eq!(profile_files(&paths), ["operations.sqlite"]);
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
+        assert_eq!(profile_files(&paths), ["operations.sqlite"]);
         assert_eq!(fs::metadata(paths.journal()).unwrap().nlink(), 1);
+    }
+    // Off Unix the engine compares no file identity, so it cannot tell this
+    // second link from a file the user put under the staging name, and leaves
+    // it (task 4.2 eval). No open reads it; it goes once the journal path is
+    // absent, when the next open discards it and builds a new store.
+    #[cfg(not(unix))]
+    {
+        assert_eq!(
+            profile_files(&paths),
+            ["operations.sqlite", "operations.sqlite.new"]
+        );
+        fs::remove_file(paths.journal()).unwrap();
+        let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        let journal = OperationJournal::open(owner).unwrap();
+        assert!(journal.event(OPERATION, 1).unwrap().is_none());
+        journal.close().unwrap();
+        assert_eq!(profile_files(&paths), ["operations.sqlite"]);
     }
 }
 
@@ -1409,11 +1426,40 @@ fn reads_see_one_snapshot_while_another_handle_commits() {
     writer.close().unwrap();
 }
 
+/// Set in the re-executed child of the test below.
+const IN_FLIGHT_CHILD: &str = "VFA_JOURNAL_IN_FLIGHT_CHILD";
+
 #[test]
 fn an_open_waits_for_a_journal_request_in_flight() {
     // An open closes descriptors of the store while it inspects it, and
     // close(2) drops every POSIX lock this process holds on it, SQLite's
     // included, so it must not run while a handle's request is in flight.
+    //
+    // The open fence is process-wide, so the opens of the other tests in this
+    // binary hold it too. Under that load the append below can still be
+    // waiting to enter its request when the open starts; the open then runs
+    // first, as the fence allows, and the order checked here proves nothing.
+    // That was seen on Windows, where opens are slower: the append returned
+    // more than the busy timeout after the open finished. A re-executed copy
+    // of this test runs alone, so its append is in flight before the open.
+    if std::env::var_os(IN_FLIGHT_CHILD).is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "an_open_waits_for_a_journal_request_in_flight",
+                "--test-threads=1",
+            ])
+            .env(IN_FLIGHT_CHILD, "1")
+            .output()
+            .unwrap();
+        let report = String::from_utf8_lossy(&child.stdout).into_owned()
+            + &String::from_utf8_lossy(&child.stderr);
+        assert!(
+            child.status.success() && report.contains("1 passed"),
+            "{report}"
+        );
+        return;
+    }
     let (_fixture, paths, owner) = fixture();
     let journal = OperationJournal::open(owner.clone()).unwrap();
     journal.append(event(1, OperationStatus::Running)).unwrap();

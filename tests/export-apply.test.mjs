@@ -30,6 +30,33 @@ function canonical(value) {
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
   return JSON.stringify(value);
 }
+// Windows has no POSIX permission bits: Node reports a writable file or directory as
+// 0o666 and a read-only one (FILE_ATTRIBUTE_READONLY) as 0o444, and chmod only toggles
+// that attribute. On win32 a POSIX mode oracle is compared as the outcome Windows can
+// show, writable or read-only, so a stray read-only attribute still fails; elsewhere the
+// oracle is used unchanged. (D6 specifies no Windows counterpart to its mode rules:
+// evals/windows-unverified.md.)
+const winMode = (mode) => process.platform === "win32" ? ((mode & 0o200) ? 0o666 : 0o444) : mode;
+// Creating a file or directory symbolic link on Windows needs SeCreateSymbolicLinkPrivilege
+// (Developer Mode or an elevated runner). Without it, a case about a linked directory uses
+// a directory junction, which needs no privilege and which the exporter refuses as a
+// symbolic link; a case that needs a file link is reported as skipped with the reason,
+// never as passed. Off Windows, links are always created as before.
+const symlinkCapability = process.platform !== "win32" || (() => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vfa-symlink-probe-"));
+  try {
+    fs.writeFileSync(path.join(dir, "f"), "");
+    fs.symlinkSync(path.join(dir, "f"), path.join(dir, "l"), "file");
+    return true;
+  } catch (error) {
+    if (error.code === "EPERM") return false;
+    throw error;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+const NO_SYMLINK = "UNVERIFIED on this host: a file symbolic link needs SeCreateSymbolicLinkPrivilege (Developer Mode or elevation), which this Windows runner lacks";
+const dirLink = (target, link) => fs.symlinkSync(target, link, process.platform === "win32" && !symlinkCapability ? "junction" : "dir");
 function resign(plan) {
   const { digest: _digest, ...body } = plan;
   plan.digest = hash(canonical(body));
@@ -107,7 +134,7 @@ function expectedFiles(contract, target) {
   return Object.fromEntries(Object.entries(contract.files).map(([relative, expected]) => {
     let bytes = Buffer.from(expected.base64, "base64");
     if (relative.endsWith(".toml")) bytes = Buffer.from(bytes.toString("utf8").replace(/"<TARGET>\/([^"\n]+)"/g, (_match, suffix) => JSON.stringify(path.join(target, suffix))));
-    return [relative, { bytes, mode: expected.mode }];
+    return [relative, { bytes, mode: winMode(expected.mode) }];
   }));
 }
 function assertFiles(env, expected) {
@@ -201,7 +228,12 @@ test("actual apply protocol and independent final bytes/modes cover all legacy s
   }
 });
 
-test("force apply restores fixed legacy bytes/modes; no-force conflict plans are unconfirmable", (t) => {
+// D6's never-widen rule (A9) is defined on POSIX permission bits, and the exporter skips it on
+// win32 on purpose: a Windows file shows only writable or read-only, so no file can widen.
+// No Windows counterpart is specified yet, so that half is reported as skipped there, never
+// as passed (evals/windows-unverified.md); the forced restore below still runs everywhere.
+const NO_WINDOWS_WIDENING_RULE = "UNSPECIFIED on Windows: D6 defines no Windows counterpart to the never-widen rule (A9), which the exporter skips on win32";
+test("force apply restores fixed legacy bytes/modes; no-force conflict plans are unconfirmable", async (t) => {
   const env = setup(t);
   const contract = contracts.find((item) => item.name === "codex");
   const expected = expectedFiles(contract, env.target);
@@ -217,27 +249,30 @@ test("force apply restores fixed legacy bytes/modes; no-force conflict plans are
   // An approved plan never widens an existing file (D6, A9): a skill file's source mode
   // 0o644 would give group and others read on a 0o700 file, so the apply stops before the
   // first such file and leaves it and every later file as it was.
-  const widening = env.preview([...contract.args, "--force"]);
-  assert.ok(widening.files.every((file) => file.action === "overwrite"));
-  const index = widening.files.findIndex((file) => (file.final.mode & 0o777 & ~0o700) !== 0);
-  assert.ok(index > 0 && !isAgent(widening.files[index].destination.relative), "precondition: an agent file, then a widening skill file");
-  const refused = env.run(["--apply-plan=" + env.planFile]);
-  const output = records(refused, widening, false);
-  assert.deepEqual(output.at(-1), {
-    protocol: "vfa-export/1", plan_digest: widening.digest, seq: index + 2, type: "apply-summary", status: "FAILED",
-    planned: widening.files.length, written: index, failed_index: index, unattempted: widening.files.length - index - 1, uncertain: true, code: "WRITE_FAILED",
-  });
-  assert.match(refused.stderr, /^Refusing to widen permissions: .* has mode 0o700; the approved 0o644 would add 0o044\. Nothing was written to it\.$/m);
-  for (const file of widening.files.slice(index)) {
-    assert.equal(fs.readFileSync(file.destination.path, "utf8"), "old destination bytes\r\n", file.destination.relative);
-    assert.equal(fs.statSync(file.destination.path).mode & 0o7777, 0o700, file.destination.relative);
+  if (process.platform === "win32") await t.test("never-widen refusal (D6, A9)", { skip: NO_WINDOWS_WIDENING_RULE }, () => {});
+  else {
+    const widening = env.preview([...contract.args, "--force"]);
+    assert.ok(widening.files.every((file) => file.action === "overwrite"));
+    const index = widening.files.findIndex((file) => (file.final.mode & 0o777 & ~0o700) !== 0);
+    assert.ok(index > 0 && !isAgent(widening.files[index].destination.relative), "precondition: an agent file, then a widening skill file");
+    const refused = env.run(["--apply-plan=" + env.planFile]);
+    const output = records(refused, widening, false);
+    assert.deepEqual(output.at(-1), {
+      protocol: "vfa-export/1", plan_digest: widening.digest, seq: index + 2, type: "apply-summary", status: "FAILED",
+      planned: widening.files.length, written: index, failed_index: index, unattempted: widening.files.length - index - 1, uncertain: true, code: "WRITE_FAILED",
+    });
+    assert.match(refused.stderr, /^Refusing to widen permissions: .* has mode 0o700; the approved 0o644 would add 0o044\. Nothing was written to it\.$/m);
+    for (const file of widening.files.slice(index)) {
+      assert.equal(fs.readFileSync(file.destination.path, "utf8"), "old destination bytes\r\n", file.destination.relative);
+      assert.equal(fs.statSync(file.destination.path).mode & 0o7777, 0o700, file.destination.relative);
+    }
   }
   // Where the source modes only narrow, a forced apply restores the legacy bytes and modes:
   // an overwritten agent file keeps its permission bits, as develop's O_TRUNC write did;
   // skill files take their source mode, as develop's copyFileSync did.
   for (const relative of Object.keys(expected)) fs.chmodSync(path.join(env.target, relative), 0o777);
   const plan = env.preview([...contract.args, "--force"]);
-  for (const [relative, value] of Object.entries(expected)) if (isAgent(relative)) value.mode = 0o777;
+  for (const [relative, value] of Object.entries(expected)) if (isAgent(relative)) value.mode = winMode(0o777);
   assertSuccess(env.run(["--apply-plan=" + env.planFile]), plan, expected);
   assertFiles(env, expected);
 });
@@ -255,8 +290,10 @@ test("source/catalog/script/destination and native ancestor changes reject befor
     if (kind === "destination") fs.writeFileSync(path.join(agentsDir, "alpha-agent.toml"), "after preview");
     if (kind === "ancestor") { fs.renameSync(agentsDir, agentsDir + ".old"); fs.mkdirSync(agentsDir); }
     if (kind === "missing ancestor") fs.rmdirSync(agentsDir);
-    if (kind === "ancestor mode") fs.chmodSync(agentsDir, 0o700);
+    // On Windows the only mode change a directory shows is its read-only attribute.
+    if (kind === "ancestor mode") fs.chmodSync(agentsDir, process.platform === "win32" ? 0o555 : 0o700);
     rejectedWithoutEffects(env);
+    if (kind === "ancestor mode" && process.platform === "win32") fs.chmodSync(agentsDir, 0o755);
   }
 });
 
@@ -304,10 +341,13 @@ test("apply is a sole mode: help, options, selectors and duplicated modes cannot
   ]) rejectedWithoutEffects(env, args);
 });
 
-test("bounded plan reader rejects malformed, oversized, non-regular, symlink and hard-linked plans", (t) => {
-  for (const kind of ["malformed", "null", "UTF8", "oversize", "directory", "symlink", "hardlink", "missing"]) {
+test("bounded plan reader rejects malformed, oversized, non-regular, symlink and hard-linked plans", async (t) => {
+  // A junction can only name a directory; on Windows it is the privilege-free reparse point at the plan path.
+  for (const kind of ["malformed", "null", "UTF8", "oversize", "directory", "symlink", "hardlink", "missing", ...(process.platform === "win32" ? ["junction"] : [])]) {
+    if (kind === "symlink" && !symlinkCapability) { await t.test("symlink plan file", { skip: NO_SYMLINK }, () => {}); continue; }
     const env = setup(t);
     env.preview();
+    if (kind === "junction") { fs.renameSync(env.planFile, env.planFile + ".real"); fs.mkdirSync(env.planFile + ".dir"); fs.symlinkSync(env.planFile + ".dir", env.planFile, "junction"); }
     if (kind === "malformed") fs.writeFileSync(env.planFile, "{bad JSON");
     if (kind === "null") fs.writeFileSync(env.planFile, "null");
     if (kind === "UTF8") fs.writeFileSync(env.planFile, Buffer.from([0x7b, 0xff, 0x7d]));
@@ -654,9 +694,14 @@ test("slow stdout applies backpressure before further effects and resumes to one
   assert.equal(writes(), plan.files.length);
 });
 
+// On Windows, fs.closeSync(process.stdout.fd) does not disconnect Node's stdout (the next
+// write still succeeds) and process.stdout.destroy() is a no-op for stdio, so the run injects
+// the failure as a write-callback error instead. That reaches the exporter's write-callback
+// error path, not a real OS handle failure; the POSIX run still closes the descriptor.
+const STDOUT_FAILURE_WIN32 = 'process.stdout.write = (_chunk, _encoding, callback) => { process.nextTick(callback, Object.assign(new Error("injected stdout failure"), { code: "EPIPE" })); return true; };';
 test("a terminal stdout failure retains successful file effects but cannot exit zero or imply complete acceptance", (t) => {
   const env = setup(t);
-  const marker = instrument(env, (script, marker) => script.replace("    async emit(record) {", `    async emit(record) {\n      if (record.type === "apply-summary") {\n        fs.writeFileSync(${JSON.stringify(marker)}, "terminal output failure executed");\n        fs.closeSync(process.stdout.fd);\n      }`));
+  const marker = instrument(env, (script, marker) => script.replace("    async emit(record) {", `    async emit(record) {\n      if (record.type === "apply-summary") {\n        fs.writeFileSync(${JSON.stringify(marker)}, "terminal output failure executed");\n        ${process.platform === "win32" ? STDOUT_FAILURE_WIN32 : "fs.closeSync(process.stdout.fd);"}\n      }`));
   const plan = env.preview();
   const result = env.run(["--apply-plan", env.planFile]);
   assertStarted(marker);
@@ -780,7 +825,7 @@ test("a legitimate rendered artifact may exceed its source read limit within the
         Buffer.from(line),
         padding,
       ]),
-      mode: 0o644,
+      mode: winMode(0o644),
     },
   };
   assertSuccess(env.run(["--apply-plan", env.planFile]), plan, expected);
@@ -806,7 +851,7 @@ test("an artifact rendered past the source limit can be inspected and re-exporte
   const expected = {
     ".codex/agents/alpha-agent.toml": {
       bytes: Buffer.concat([Buffer.from('# VFA-EXPORT: {"id":"alpha-agent"}\n'), body]),
-      mode: 0o644,
+      mode: winMode(0o644),
     },
   };
   const first = env.preview(args);
@@ -1235,7 +1280,7 @@ test("a refresh plan binds each existing destination directory once, sorted and 
     fs.mkdirSync(path.dirname(file));
     fs.writeFileSync(file, `${directory}\n`);
     fs.chmodSync(file, 0o644);
-    expected[`.codex/skills/alpha/${directory}/extra.md`] = { bytes: Buffer.from(`${directory}\n`), mode: 0o644 };
+    expected[`.codex/skills/alpha/${directory}/extra.md`] = { bytes: Buffer.from(`${directory}\n`), mode: winMode(0o644) };
   }
   // Fresh: only the ancestors that exist are bound, down to the consumer directory.
   const fresh = env.preview(contract.args);

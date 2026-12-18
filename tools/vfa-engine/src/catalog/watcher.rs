@@ -25,7 +25,7 @@ use std::{
 use notify_debouncer_full::{
     file_id::{get_file_id, FileId},
     new_debouncer,
-    notify::RecursiveMode,
+    notify::{RecursiveMode, WatchedPath},
     DebounceEventResult, Debouncer, RecommendedCache,
 };
 use tokio::sync::{mpsc, watch, Notify};
@@ -310,14 +310,22 @@ pub fn spawn_watcher(
             reason: "watcher already stopped".into(),
         })?;
 
+        // A root inside another root is settled after the others: it is
+        // covered only by a containing watch that took effect (Windows only).
+        let mut nested = Vec::new();
         if catalog_dir.exists() {
             record_id(&mut root_ids, catalog_dir);
-            guard
-                .watch(catalog_dir, RecursiveMode::Recursive)
-                .map_err(|e| TuiError::LogDestination {
-                    path: catalog_dir.display().to_string(),
-                    reason: e.to_string(),
-                })?;
+            let containing = containing_roots(catalog_dir, RecursiveMode::Recursive, &config);
+            if !containing.is_empty() {
+                nested.push((catalog_dir, RecursiveMode::Recursive, containing));
+            } else {
+                guard
+                    .watch(catalog_dir, RecursiveMode::Recursive)
+                    .map_err(|e| TuiError::LogDestination {
+                        path: catalog_dir.display().to_string(),
+                        reason: e.to_string(),
+                    })?;
+            }
         } else {
             warn!(
                 path = %catalog_dir.display(),
@@ -330,7 +338,10 @@ pub fn spawn_watcher(
             if let Some(parent) = reg.parent() {
                 if parent.exists() {
                     record_id(&mut root_ids, parent);
-                    if let Err(e) = guard.watch(parent, RecursiveMode::NonRecursive) {
+                    let containing = containing_roots(parent, RecursiveMode::NonRecursive, &config);
+                    if !containing.is_empty() {
+                        nested.push((parent, RecursiveMode::NonRecursive, containing));
+                    } else if let Err(e) = guard.watch(parent, RecursiveMode::NonRecursive) {
                         warn!(
                             path = %parent.display(),
                             "could not watch registry parent dir: {e}"
@@ -343,7 +354,10 @@ pub fn spawn_watcher(
         for ws in workspace_paths {
             if ws.exists() {
                 record_id(&mut root_ids, ws);
-                if let Err(e) = guard.watch(ws, RecursiveMode::Recursive) {
+                let containing = containing_roots(ws, RecursiveMode::Recursive, &config);
+                if !containing.is_empty() {
+                    nested.push((ws.as_path(), RecursiveMode::Recursive, containing));
+                } else if let Err(e) = guard.watch(ws, RecursiveMode::Recursive) {
                     warn!(path = %ws.display(), "could not watch workspace path: {e}");
                 }
             } else {
@@ -351,6 +365,29 @@ pub fn spawn_watcher(
                     path = %ws.display(),
                     "workspace path does not exist at watcher startup; will retry"
                 );
+            }
+        }
+
+        // A nested root whose containing watches all failed keeps its own
+        // watch, and its own failure: the catalog's is still an error.
+        if !nested.is_empty() {
+            let watched = guard.watched_paths().ok();
+            for (path, mode, containing) in nested {
+                if containing
+                    .iter()
+                    .any(|root| is_listed_recursively(watched.as_ref(), root))
+                {
+                    continue;
+                }
+                if let Err(e) = guard.watch(path, mode) {
+                    if path == catalog_dir {
+                        return Err(TuiError::LogDestination {
+                            path: catalog_dir.display().to_string(),
+                            reason: e.to_string(),
+                        });
+                    }
+                    warn!(path = %path.display(), "could not watch nested root: {e}");
+                }
             }
         }
     }
@@ -461,6 +498,87 @@ fn record_id(ids: &mut HashMap<PathBuf, RootId>, path: &Path) {
     }
 }
 
+/// The roots, watched recursively, that strictly contain `path`: always none
+/// off Windows. Windows needs this because its backend holds an open handle on
+/// every watched directory, and Windows refuses to rename a directory while a
+/// handle is open anywhere below it. A nested root's own watch would therefore
+/// lock the containing root in place (swapping a workspace that holds the
+/// catalog fails with "Access is denied"), while the containing root's
+/// recursive watch already reports every change beneath it.
+///
+/// A root counts as containing only when the containing watch would report the
+/// nested root's changes under the nested root's own spelling, since
+/// `classify_path` compares spellings: the containing watch reports events as
+/// its own path as written joined with the names found on disk. So `path` must
+/// start with the root as written, and the rest of `path` must equal, component
+/// by component and in exact case, the rest of its canonical form below the
+/// root's canonical form. A nested root written in another case, with `..`, or
+/// through a link or junction (to elsewhere, or to elsewhere inside the root)
+/// keeps its own watch and so its own event class. Two limits remain: a nested
+/// root written with a long name may be reported under its 8.3 short name,
+/// which Windows leaves unspecified, and a covered root shares the containing
+/// watch's buffer, so an overflow from churn elsewhere in it surfaces as a full
+/// rescan.
+///
+/// A non-recursive root (the registry parent) is also covered by a recursive
+/// root at the same path: watching that directory again non-recursively would
+/// replace the recursive watch in the backend for a moment on every retry
+/// tick, and changes beneath it (the catalog's included) could be missed.
+#[cfg(windows)]
+fn containing_roots<'a>(
+    path: &Path,
+    mode: RecursiveMode,
+    config: &'a WatchConfig,
+) -> Vec<&'a Path> {
+    let Ok(target) = path.canonicalize() else {
+        return Vec::new();
+    };
+    std::iter::once(&config.catalog_dir)
+        .chain(&config.workspace_paths)
+        .filter(|root| {
+            let Ok(written) = path.strip_prefix(root) else {
+                return false;
+            };
+            if written.as_os_str().is_empty() && mode == RecursiveMode::Recursive {
+                return false;
+            }
+            root.canonicalize().is_ok_and(|canonical| {
+                target
+                    .strip_prefix(&canonical)
+                    .is_ok_and(|on_disk| on_disk == written)
+            })
+        })
+        .map(PathBuf::as_path)
+        .collect()
+}
+
+/// inotify and FSEvents place no lock on a watched directory's ancestors, so
+/// every root keeps its own watch.
+#[cfg(not(windows))]
+fn containing_roots<'a>(
+    _path: &Path,
+    _mode: RecursiveMode,
+    _config: &'a WatchConfig,
+) -> Vec<&'a Path> {
+    Vec::new()
+}
+
+/// Whether `path` is among the listed watches; an unlisted backend lists none.
+fn is_listed(watched: Option<&Vec<WatchedPath>>, path: &Path) -> bool {
+    watched.is_some_and(|watched| watched.iter().any(|entry| entry.path == path))
+}
+
+/// Whether `root` is listed with a recursive watch, the only kind that covers
+/// a nested root. A non-recursive watch of the same path (the registry parent)
+/// replaces a recursive one in the backend, so its listing must not count.
+fn is_listed_recursively(watched: Option<&Vec<WatchedPath>>, root: &Path) -> bool {
+    watched.is_some_and(|watched| {
+        watched
+            .iter()
+            .any(|entry| entry.path == root && entry.recursive_mode == RecursiveMode::Recursive)
+    })
+}
+
 /// Re-watch every existing root. A root may stay listed while its watch
 /// follows a moved-away or link-replaced directory, so listed roots are
 /// re-watched too, and one whose identity changed is watched afresh.
@@ -475,11 +593,6 @@ fn reestablish_roots(
         return false;
     };
     let mut ids = root_ids.lock().unwrap_or_else(|e| e.into_inner());
-    // A backend that cannot list its watches requests a rescan, as before.
-    let watched = debouncer.watched_paths().ok();
-    let mut re_added = false;
-    // Watch through the debouncer so its file-ID cache tracks each root.
-    let watcher = debouncer;
     let mut roots = vec![(config.catalog_dir.as_path(), RecursiveMode::Recursive)];
     if let Some(parent) = config.registry_path.as_deref().and_then(Path::parent) {
         roots.push((parent, RecursiveMode::NonRecursive));
@@ -490,44 +603,96 @@ fn reestablish_roots(
             .iter()
             .map(|p| (p.as_path(), RecursiveMode::Recursive)),
     );
-    for (path, mode) in roots {
-        let lost = watched
+    // Settle the roots no other root contains first, then the nested ones:
+    // a nested root is covered only by a containing watch in place now.
+    let (nested, direct): (Vec<_>, Vec<_>) = roots
+        .into_iter()
+        .map(|(path, mode)| (path, mode, containing_roots(path, mode, config)))
+        .partition(|(_, _, containing)| !containing.is_empty());
+    // A backend that cannot list its watches requests a rescan, as before.
+    let watched = debouncer.watched_paths().ok();
+    let mut re_added = false;
+    for (path, mode, _) in direct {
+        re_added |= rewatch_root(debouncer, &mut ids, watched.as_ref(), path, mode);
+    }
+    if nested.is_empty() {
+        return re_added;
+    }
+    let watched = debouncer.watched_paths().ok();
+    for (path, mode, containing) in nested {
+        if !path.exists() {
+            continue;
+        }
+        if !containing
+            .iter()
+            .any(|root| is_listed_recursively(watched.as_ref(), root))
+        {
+            re_added |= rewatch_root(debouncer, &mut ids, watched.as_ref(), path, mode);
+            continue;
+        }
+        // The containing root's watch reports changes here. Drop any watch of
+        // its own, which would lock the containing root in place, but still
+        // rescan once when the directory is replaced.
+        // A registry parent that is itself a recursive root shares its path,
+        // and so its listing, with that root: never unwatch the root.
+        if is_listed(watched.as_ref(), path) && !containing.contains(&path) {
+            let _ = debouncer.unwatch(path);
+        }
+        let current = get_file_id(path).ok();
+        let changed = current
             .as_ref()
-            .is_none_or(|watched| !watched.iter().any(|entry| entry.path == path));
-        if path.exists() {
-            // An unreadable identity never counts as a replacement, so it
-            // cannot request a rescan every period.
-            let current = get_file_id(path).ok();
-            let replaced = !lost
-                && current.is_some()
-                && ids
-                    .get(path)
-                    .is_some_and(|(known, _)| Some(known) != current.as_ref());
-            if replaced {
-                // Drop the watches that follow the old directory. inotify keys a
-                // watch by the requested path; FSEvents keys it by the target the
-                // path resolved to, which a retargeted link no longer names, so
-                // unwatch that recorded target when the path is not found.
-                if watcher.unwatch(path).is_err() {
-                    if let Some((_, Some(target))) = ids.get(path) {
-                        let _ = watcher.unwatch(target);
-                    }
-                }
-            }
-            match watcher.watch(path, mode) {
-                Ok(()) => {
-                    if let Some(id) = current {
-                        ids.insert(path.to_path_buf(), (id, path.canonicalize().ok()));
-                    }
-                    re_added |= lost || replaced;
-                }
-                Err(error) => {
-                    warn!(path = %path.display(), "failed to re-establish watch: {error}")
-                }
+            .is_some_and(|id| ids.get(path).is_none_or(|(known, _)| known != id));
+        if let Some(id) = current {
+            ids.insert(path.to_path_buf(), (id, path.canonicalize().ok()));
+        }
+        re_added |= changed;
+    }
+    re_added
+}
+
+/// Watch one root again; returns whether it was re-added or replaced.
+fn rewatch_root(
+    watcher: &mut NativeDebouncer,
+    ids: &mut HashMap<PathBuf, RootId>,
+    watched: Option<&Vec<WatchedPath>>,
+    path: &Path,
+    mode: RecursiveMode,
+) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let lost = !is_listed(watched, path);
+    // An unreadable identity never counts as a replacement, so it
+    // cannot request a rescan every period.
+    let current = get_file_id(path).ok();
+    let replaced = !lost
+        && current.is_some()
+        && ids
+            .get(path)
+            .is_some_and(|(known, _)| Some(known) != current.as_ref());
+    if replaced {
+        // Drop the watches that follow the old directory. inotify keys a
+        // watch by the requested path; FSEvents keys it by the target the
+        // path resolved to, which a retargeted link no longer names, so
+        // unwatch that recorded target when the path is not found.
+        if watcher.unwatch(path).is_err() {
+            if let Some((_, Some(target))) = ids.get(path) {
+                let _ = watcher.unwatch(target);
             }
         }
     }
-    re_added
+    match watcher.watch(path, mode) {
+        Ok(()) => {
+            if let Some(id) = current {
+                ids.insert(path.to_path_buf(), (id, path.canonicalize().ok()));
+            }
+            lost || replaced
+        }
+        Err(error) => {
+            warn!(path = %path.display(), "failed to re-establish watch: {error}");
+            false
+        }
+    }
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -852,6 +1017,163 @@ mod tests {
         std::fs::write(old.join("catalog/stale.json"), "[]").unwrap();
         expect_quiet(&mut events, &old).await;
         handle.shutdown_async().await.unwrap();
+    }
+
+    /// A nested root gives up its own watch only when the containing watch
+    /// reports its changes under the same class: it must be contained both as
+    /// written and canonically.
+    #[cfg(windows)]
+    #[test]
+    fn containing_roots_requires_containment_as_written_and_canonically() {
+        let dir = TempDir::new().unwrap();
+        let workspace = dir.path().join("ws");
+        let catalog = workspace.join("catalog");
+        std::fs::create_dir_all(&catalog).unwrap();
+        let config = |catalog: &Path, workspace: &Path| WatchConfig {
+            catalog_dir: catalog.to_path_buf(),
+            registry_path: None,
+            workspace_paths: vec![workspace.to_path_buf()],
+        };
+        // Same spelling: the workspace's recursive watch covers the catalog.
+        let same = config(&catalog, &workspace);
+        assert_eq!(
+            containing_roots(&catalog, RecursiveMode::Recursive, &same),
+            [workspace.as_path()]
+        );
+        assert!(containing_roots(&workspace, RecursiveMode::Recursive, &same).is_empty());
+        // Another case names the same directory, but its events would arrive
+        // under the workspace's spelling and classify as Workspace.
+        let upper = PathBuf::from(workspace.to_string_lossy().to_uppercase());
+        assert_eq!(
+            upper.canonicalize().unwrap(),
+            workspace.canonicalize().unwrap()
+        );
+        assert!(containing_roots(
+            &catalog,
+            RecursiveMode::Recursive,
+            &config(&catalog, &upper)
+        )
+        .is_empty());
+        // A junction written inside the workspace that leads elsewhere is not
+        // reported by the workspace's watch.
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let linked = workspace.join("linked");
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&linked)
+            .arg(&elsewhere)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+        assert!(containing_roots(
+            &linked,
+            RecursiveMode::Recursive,
+            &config(&linked, &workspace)
+        )
+        .is_empty());
+        // The part below the root must match the disk too: the containing
+        // watch reports it under its on-disk spelling, not the caller's.
+        let other_case = workspace.join("CATALOG");
+        assert!(containing_roots(
+            &other_case,
+            RecursiveMode::Recursive,
+            &config(&other_case, &workspace)
+        )
+        .is_empty());
+        let dotted = workspace.join("..").join("ws").join("catalog");
+        assert!(containing_roots(
+            &dotted,
+            RecursiveMode::Recursive,
+            &config(&dotted, &workspace)
+        )
+        .is_empty());
+        // A junction to elsewhere inside the root: events arrive under the
+        // target's path, not under the junction's.
+        let real = workspace.join("real");
+        std::fs::create_dir_all(real.join("catalog")).unwrap();
+        let inner = workspace.join("inner");
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&inner)
+            .arg(&real)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+        let through = inner.join("catalog");
+        assert!(containing_roots(
+            &through,
+            RecursiveMode::Recursive,
+            &config(&through, &workspace)
+        )
+        .is_empty());
+    }
+
+    /// A registry parent that is itself a recursive workspace root is covered
+    /// by that root, so no retry ever watches it non-recursively, which would
+    /// replace the recursive watch for a moment. Catalog and registry events
+    /// keep their classes.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_registry_parent_that_is_a_workspace_keeps_one_recursive_watch() {
+        let dir = TempDir::new().unwrap();
+        let workspace = dir.path().join("ws");
+        let catalog = workspace.join("catalog");
+        std::fs::create_dir_all(&catalog).unwrap();
+        let registry = workspace.join("package.json");
+        std::fs::write(&registry, "{}").unwrap();
+        let config = WatchConfig {
+            catalog_dir: catalog.clone(),
+            registry_path: Some(registry.clone()),
+            workspace_paths: vec![workspace.clone()],
+        };
+        assert_eq!(
+            containing_roots(&workspace, RecursiveMode::NonRecursive, &config),
+            [workspace.as_path()]
+        );
+        assert!(containing_roots(&workspace, RecursiveMode::Recursive, &config).is_empty());
+        let (mut handle, mut events) =
+            spawn_watcher(&catalog, Some(&registry), std::slice::from_ref(&workspace)).unwrap();
+        tokio::time::sleep(REESTABLISH_INTERVAL * 3).await;
+        let watched = handle
+            .debouncer
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .watched_paths()
+            .unwrap();
+        assert_eq!(
+            watched,
+            [WatchedPath::new(
+                workspace.clone(),
+                RecursiveMode::Recursive
+            )]
+        );
+        let agents = catalog.join("agents.json");
+        std::fs::write(&agents, "[]").unwrap();
+        expect_event(
+            &mut events,
+            &WatcherEvent::Catalog(agents),
+            Duration::from_secs(5),
+        )
+        .await;
+        std::fs::write(&registry, "{\"changed\":true}").unwrap();
+        expect_event(&mut events, &WatcherEvent::Registry, Duration::from_secs(5)).await;
+        handle.shutdown_async().await.unwrap();
+    }
+
+    /// Only a recursive watch covers a nested root; a non-recursive watch of
+    /// the same path (the registry parent) does not.
+    #[test]
+    fn only_a_recursive_listing_covers_a_nested_root() {
+        let root = PathBuf::from("ws");
+        let flat = vec![WatchedPath::new(root.clone(), RecursiveMode::NonRecursive)];
+        let deep = vec![WatchedPath::new(root.clone(), RecursiveMode::Recursive)];
+        assert!(is_listed(Some(&flat), &root));
+        assert!(!is_listed_recursively(Some(&flat), &root));
+        assert!(is_listed_recursively(Some(&deep), &root));
+        assert!(!is_listed_recursively(None, &root));
     }
 
     #[cfg(unix)]

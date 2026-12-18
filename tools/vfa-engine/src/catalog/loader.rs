@@ -199,6 +199,18 @@ pub(crate) fn open_catalog_file(path: &Path) -> std::io::Result<std::fs::File> {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NONBLOCK);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_BACKUP_SEMANTICS (0x02000000): CreateFileW needs it to
+        // return a handle to a directory, and without it fails with
+        // ERROR_ACCESS_DENIED. With it a directory opens like on Unix, so the
+        // type check on the handle reports "not a regular file" on every OS.
+        // For this read-only open it bypasses read ACLs only when the process
+        // token has SeBackupPrivilege enabled (including one inherited enabled
+        // from a parent); nothing in this repository enables it.
+        options.custom_flags(0x0200_0000);
+    }
     let mut waited = std::time::Duration::ZERO;
     let mut delay = std::time::Duration::from_millis(10);
     loop {

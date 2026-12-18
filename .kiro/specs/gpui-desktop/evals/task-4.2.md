@@ -253,3 +253,16 @@ is needed for tools/spec/workflow-only changes. Task 1.4 stays unchecked; no pus
 Final spec structure/negative mutants, scoped spelling/Markdown, frozen inputs,
 exact scope and AST update pass. The generated HTML graph exceeds its size limit;
 this does not affect the successful AST update or provide native visual proof.
+
+Note (2026-12-18): the journal suite has now run natively on the Windows 11
+reference host (evals/windows-native-continuation.md). The off-Unix outcome
+described above as "reasoned from the code, not run on Windows" was observed:
+after an interrupted creation, `operations.sqlite.new` stays beside the store,
+the receipt still reads back, and once the journal path is removed the next
+open discards it and builds a new store. `interrupted_creation_does_not_poison_the_journal_path`
+now asserts that on Windows. `an_open_waits_for_a_journal_request_in_flight`
+failed there under parallel load because the process-wide open fence let
+another test's open delay the append. The fence itself was not at fault, and
+the test now runs alone in a re-executed child. With the fence removed, that
+test fails (reported by the agent that made the fix; not re-run by the
+orchestrator).

@@ -49,11 +49,11 @@ the obligation ran on the reference host; everything else is unverified there.
 | Owner/ACL checks for profile and journal files | 4.1 / 4.2 | Not implemented; the lock file gets a reparse-point check, the journal rejects symlinks only | `tools/vfa-engine/README.md` |
 | Open-versus-named identity revalidation for the profile lock, the journal store and the rollback journal | 4.1 / 4.2 | Unix-only; Windows checks presence or file type only (relates to 3.1 native identity) | `tools/vfa-engine/src/engine/profile.rs`; `tools/vfa-engine/src/persistence/operation_schema.rs` |
 | Journal parent-directory durability | 4.2 | Not implemented on Windows (the parent-directory fsync is Unix-only) | `tools/vfa-engine/README.md`, "Known Windows limitations" |
-| Exclusive profile ownership with Windows byte-range locks | 4.1 / 4.2 | UNVERIFIED; a test was repaired for Windows lock semantics but not run on Windows | evals/task-4.1.md; evals/task-4.2.md |
-| Journal second-link handling on Windows | 4.2 | Reasoned from code, not run on Windows | evals/task-4.2.md |
-| A Windows counterpart to the POSIX file-mode rules of D6 | 5.2 | Not specified | design.md D6; evals/task-5.2.md |
+| Exclusive profile ownership with Windows byte-range locks | 4.1 / 4.2 | Partial: the repaired `profile_ownership` suite (6 tests) passes on the reference host since 2026-12-18; whether it covers every Windows lock contention case is not checked | evals/task-4.1.md; evals/task-4.2.md |
+| Journal second-link handling on Windows | 4.2 | Observed on the reference host since 2026-12-18: the staging link stays after an interrupted creation and the next open after the journal path is removed discards it. Recognizing the second link still needs native file identity (3.1) | evals/task-4.2.md; evals/windows-native-continuation.md |
+| A Windows counterpart to the POSIX file-mode rules of D6, including never-widen (A9) | 5.2 | Not specified. The exporter suites now compare modes as writable or read-only on win32 and report the never-widen half as a skipped subtest naming this gap | design.md D6; evals/task-5.2.md; evals/windows-native-continuation.md |
 | Export paths: drive-relative `--repo` (`C:foo`), UNC working directory, Node's own resolution | 5.1 / 5.2 | Not run on Windows | evals/task-5.1.md; design.md |
-| Watcher shutdown and rescan on other hosts | 3.2 | UNVERIFIED | evals/task-3.2-watcher.md |
+| Watcher shutdown and rescan on other hosts | 3.2 | Partial: the watcher unit tests pass on the reference host since 2026-12-18, after a Windows fix: a root nested in another watched workspace root no longer holds its own directory handle, which blocked renaming the containing root. Production callers pass no workspace roots, so their layout (catalog recursive, checkout root non-recursive) still blocks renaming the checkout root while the watcher runs | evals/task-3.2-watcher.md; evals/windows-native-continuation.md |
 
 ## Helpers and launch
 
@@ -64,7 +64,7 @@ the obligation ran on the reference host; everything else is unverified there.
 | Resolve and check `python3` on Windows as a separate prerequisite without rewriting script commands or installing an alias, and give corrective instructions when Node, the npm CLI or Python is missing | 4.4 | Not started; on the reference host `python3` is only the Store App Execution Alias stub | design.md D5 |
 | Engine gate execution on Windows | 5.4 | Not started; `SubprocessRunner` spawns the gate `command` (default `npm`) by bare name, which Windows does not resolve to `npm.cmd` | `tools/vfa-engine/src/gates/executor.rs`; `tools/vfa-engine/src/gates/dag.rs`; design.md D5 |
 | TUI script actions on Windows | TUI follow-up | Broken: `vfa-tui` spawns bare `npm` | `tools/vfa-engine/README.md` |
-| Windows drive separators, spaces and Unicode keep their identities (R12.3) | 2.1 / 2.3 / 4.4 | Partial: the finite ProgramSpec launch keeps Unicode, space and drive-path identities and literal argv on the reference host. Unverified: the structured Job launcher (2.3), real Node/npm/Python fixtures (4.4), drive-relative and UNC forms | requirements.md R12.3; tasks.md, task 2.1; `tools/vfa-engine/tests/support/process_cases.rs` |
+| Windows drive separators, spaces and Unicode keep their identities (R12.3) | 2.1 / 2.3 / 4.4 | Partial: the finite ProgramSpec launch keeps Unicode, space and drive-path identities and literal argv on the reference host. The TUI export target now admits native drive-letter paths (a backslash is no longer rejected on Windows); `(`, `)`, `&` and `?` stay rejected, so `C:\Program Files (x86)\...` and `\\?\` paths are refused. Unverified: the structured Job launcher (2.3), real Node/npm/Python fixtures (4.4), drive-relative and UNC forms | requirements.md R12.3; tasks.md, task 2.1; `tools/vfa-engine/tests/support/process_cases.rs` |
 
 ## Native UI, interaction and accessibility
 
