@@ -1,0 +1,113 @@
+# Windows UNVERIFIED inventory (2026-12-18)
+
+This file lists every Windows obligation of the GPUI Desktop spec that has no
+native Windows evidence yet. It is a status index, not new evidence: each row
+points at the file that owns the obligation, and that file stays the source of
+truth. Paths are relative to `.kiro/specs/gpui-desktop/` unless they start
+with `tools/`.
+
+## Reference host and what is verified
+
+The Windows reference host is a local Windows 11 laptop (build 10.0.26300, x64,
+NVIDIA GeForce RTX 5080 Laptop GPU and AMD Radeon 610M). The owner's reply that
+chose it, and how this record reads that reply, are quoted in
+evals/task-8.2.md, "Owner decision (2026-12-18): Windows 11 reference host".
+On it, at commit `002b4106`:
+
+- the locked Desktop fmt, check and both clippy gates pass with rustc 1.99.1;
+- the Desktop headless tests pass: 16 tests (`bridge` 4, `engine_contracts` 7,
+  `process_contracts` 4, `ui` 1). `cfg` gates compile out the
+  Linux/FreeBSD-only `startup` target, four Unix- or Linux-only engine cases
+  and one Unix-only process case, and compile in the Windows-only
+  `windows_batch_files_are_not_admitted_as_shell_free_executables` case. The
+  Windows `process_contracts` set is therefore not the same four as on Linux;
+- `native_smoke --scenario bootstrap --backend windows` passes twice on the
+  RTX 5080 with `gpu.software_render` false and 6 painted quads.
+
+Under R12.5 the bootstrap is native runtime verification, bootstrap scope
+only. It is not R12.1 alpha acceptance. "Partial" in a row below means part of
+the obligation ran on the reference host; everything else is unverified there.
+
+## Process and Job ownership
+
+| Obligation | Task | Status | Source |
+| --- | --- | --- | --- |
+| Windows owned Job and structured launcher: Job ownership, no breakaway, failure cleanup, quoted/Unicode argv, inherited-job behavior | 2.3 | Not started; cancellation kills only the direct child, so grandchildren can survive | tasks.md, task 2.3; design.md D7 Windows row; `tools/vfa-engine/README.md`, "Known Windows limitations" |
+| Portable process contracts and the controlled helper | 2.1 | Partial: under the Desktop lock the four shared ProgramSpec and finite-helper cases pass, including the batch-file rejection. Unverified: the engine-graph async cases in `tools/vfa-engine/tests/process_contracts.rs` (`typed_launch_*`, `controlled_stdin_gate_*`, `controlled_tree_*`), the TUI-lock run and a Windows case for an unrepresentable (unpaired-surrogate) argument | evals/task-2.1.md; evals/task-2.1-dual-lock.md; `tools/vfa-desktop/tests/process_contracts.rs` |
+| Bounded output with descendant cleanup on Windows | 2.4 | UNVERIFIED; Windows stops only the root (no Job Object) | evals/task-2.4.md |
+| Lifecycle races, native feasibility barrier, `--scenario admission` on all targets | 2.6 | Not started on any target; `native_smoke` has no admission scenario, and bootstrap success alone cannot complete 2.6 | tasks.md, task 2.6 and check C5 |
+| Cancellation and shutdown of real blocking workers (`--scenario worker_shutdown`) | 4.7 | Not started on any target | tasks.md, task 4.7 and check C5 |
+| Cancellation within the R14.4 bound against a helper process tree | 2.6 / 7.3 (needs 2.3) | UNVERIFIED | requirements.md R14.4; tasks.md, tasks 2.6 and 7.3 |
+
+## Filesystem identity, ACLs, durability and profile locking
+
+| Obligation | Task | Status | Source |
+| --- | --- | --- | --- |
+| Native file identity for session snapshots | 3.1 | Fails closed as unsupported on non-unix targets | `tools/vfa-engine/README.md`; evals/task-3.1.md |
+| Integrity verification of a safe root | 3.3 | Unsupported on non-unix targets | `tools/vfa-engine/README.md`; evals/task-3.3.md |
+| Private profile paths: Windows native behavior and ACL inheritance | 4.1 | UNVERIFIED | evals/task-4.1.md |
+| Owner/ACL checks for profile and journal files | 4.1 / 4.2 | Not implemented; the lock file gets a reparse-point check, the journal rejects symlinks only | `tools/vfa-engine/README.md` |
+| Open-versus-named identity revalidation for the profile lock, the journal store and the rollback journal | 4.1 / 4.2 | Unix-only; Windows checks presence or file type only (relates to 3.1 native identity) | `tools/vfa-engine/src/engine/profile.rs`; `tools/vfa-engine/src/persistence/operation_schema.rs` |
+| Journal parent-directory durability | 4.2 | Not implemented on Windows (the parent-directory fsync is Unix-only) | `tools/vfa-engine/README.md`, "Known Windows limitations" |
+| Exclusive profile ownership with Windows byte-range locks | 4.1 / 4.2 | UNVERIFIED; a test was repaired for Windows lock semantics but not run on Windows | evals/task-4.1.md; evals/task-4.2.md |
+| Journal second-link handling on Windows | 4.2 | Reasoned from code, not run on Windows | evals/task-4.2.md |
+| A Windows counterpart to the POSIX file-mode rules of D6 | 5.2 | Not specified | design.md D6; evals/task-5.2.md |
+| Export paths: drive-relative `--repo` (`C:foo`), UNC working directory, Node's own resolution | 5.1 / 5.2 | Not run on Windows | evals/task-5.1.md; design.md |
+| Watcher shutdown and rescan on other hosts | 3.2 | UNVERIFIED | evals/task-3.2-watcher.md |
+
+## Helpers and launch
+
+| Obligation | Task | Status | Source |
+| --- | --- | --- | --- |
+| Resolve native helpers and validated launch specifications with real Windows prerequisite fixtures | 4.4 | Not started | tasks.md, task 4.4; design.md D5 and V11 |
+| Launch installed `node.exe` with an explicitly resolved `npm-cli.js` (the replacement for `.cmd` shims, which are rejected by design; that rejection already passes on the reference host) | 4.4 / 5.4 | Not started | design.md D5; `tools/vfa-engine/README.md` |
+| Resolve and check `python3` on Windows as a separate prerequisite without rewriting script commands or installing an alias, and give corrective instructions when Node, the npm CLI or Python is missing | 4.4 | Not started; on the reference host `python3` is only the Store App Execution Alias stub | design.md D5 |
+| Engine gate execution on Windows | 5.4 | Not started; `SubprocessRunner` spawns the gate `command` (default `npm`) by bare name, which Windows does not resolve to `npm.cmd` | `tools/vfa-engine/src/gates/executor.rs`; `tools/vfa-engine/src/gates/dag.rs`; design.md D5 |
+| TUI script actions on Windows | TUI follow-up | Broken: `vfa-tui` spawns bare `npm` | `tools/vfa-engine/README.md` |
+| Windows drive separators, spaces and Unicode keep their identities (R12.3) | 2.1 / 2.3 / 4.4 | Partial: the finite ProgramSpec launch keeps Unicode, space and drive-path identities and literal argv on the reference host. Unverified: the structured Job launcher (2.3), real Node/npm/Python fixtures (4.4), drive-relative and UNC forms | requirements.md R12.3; tasks.md, task 2.1; `tools/vfa-engine/tests/support/process_cases.rs` |
+
+## Native UI, interaction and accessibility
+
+| Obligation | Task | Status | Source |
+| --- | --- | --- | --- |
+| Native application/Root launch | 1.4 / 7.1 | Partial: bootstrap window handle and painted scene verified; packaged launch (V10) not | design.md facility matrix; evals/task-8.2.md |
+| UI callback mutant on Windows | 1.4 | UNVERIFIED; the `ui` test passes, its mutant ran on Linux only | evals/installation-prerequisites.md |
+| Startup diagnostic when prerequisites are missing (R12.4) | 1.4 | No Windows case; `tests/startup.rs` is Linux/FreeBSD-only | `tools/vfa-desktop/tests/startup.rs` |
+| Foreground bridge round trip (`--scenario bridge`) | 1.5 | Linux-only in the harness; 4 headless `bridge` tests pass on Windows | `tools/vfa-desktop/README.md`; evals/task-1.5.md |
+| Shared engine contracts under the TUI lock graph | 1.6 | Not run on Windows; the Desktop-lock cases ran (7) | evals/task-1.6.md |
+| Controls, dialogs, focus and appearance in real windows | 6.x / 6.9 | UNVERIFIED | design.md facility matrix |
+| Complete native workflow scenarios on all four backend configurations | 7.1 | Not started | tasks.md, task 7.1 |
+| Screen reader, IME, clipboard and application shutdown | 7.2 | UNVERIFIED; design V8 names NVDA as an example of the platform screen reader, so the Windows choice is open | design.md facility matrix and V8; tasks.md, task 7.2 |
+| 200% scaling and light/dark theme | 6.9 / 7.1 | UNVERIFIED; the probe records no DPI or theme data | requirements.md R13.6, R13.8 |
+| Offscreen pixels | 7.1 / 7.4 | Unavailable upstream on Windows; a skip is not PASS, native visual evidence is required | design.md facility matrix; `tools/vfa-desktop/provenance/toolkit.json` |
+
+## Performance, visual quality and packaging
+
+| Obligation | Task | Status | Source |
+| --- | --- | --- | --- |
+| Fixed performance corpus and measurement on Windows | 7.3 | Not started; Linux results are not extrapolated (R14.6) | requirements.md R14.6; tasks.md, task 7.3 |
+| Native visual audit and refinement | 7.4 / 7.5 | Not started; no screenshot or pixel evidence | tasks.md, tasks 7.4 and 7.5 |
+| Per-target packaging: application directory/ZIP, clean machine, unrelated CWD, unsigned status disclosed | 8.1 | Not started | design.md; tasks.md, task 8.1 |
+
+## CI, supply chain and open questions
+
+| Obligation | Task | Status | Source |
+| --- | --- | --- | --- |
+| Windows headless tests in CI | 8.2 | Not run: CI builds the Windows test binaries with `--no-run` for the Desktop and for the engine and TUI; the hosted bootstrap probe renders on WARP | `.github/workflows/cross-platform-ci.yml`; `tools/vfa-desktop/README.md`; `tools/vfa-engine/README.md` |
+| Native jobs for other targets and supply-chain acceptance | 8.2 | UNVERIFIED | evals/task-8.2.md |
+| Integrated-GPU (Radeon 610M) render path | 8.2 | Not determined why the RTX 5080 was chosen; the 610M path is UNVERIFIED | evals/task-8.2.md |
+| Lockfile hash under a CRLF (`core.autocrlf=true`) checkout | 8.2 | Untested; the reference host checks out LF | evals/task-8.2.md |
+| Windows 10 floor | R12.1 | Not exercised; the reference host is Windows 11 | requirements.md, "Required native targets" |
+| Legacy MSRV on Windows | 1.5 / 4.1 | Not run; only the pinned 1.99.1 was used | evals/task-1.5.md; evals/task-4.1.md |
+
+## Records not changed by this update
+
+- `design.md` and `requirements.md` keep their UNVERIFIED cells. Editing either
+  file breaks the recorded approval hashes that `verify.py --design --tasks`
+  checks; current status lives in this file and the task evals.
+- `tools/vfa-desktop/provenance/toolkit.json` keeps two stale records:
+  `facilities.native_bootstrap.windows_x64_msvc` ("UNVERIFIED", superseded by
+  evals/task-8.2.md) and the hand-written `verification` block, which no
+  grader reads. The file is compiled into `native_smoke` with `include_bytes!`
+  and its hash is recorded as `toolkit_provenance_sha256`, so an edit changes
+  the evidence hash and needs a fresh bootstrap run bound to the new value.

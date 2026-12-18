@@ -87,8 +87,10 @@ wire user-facing report controls into the normal bootstrap.
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or the later
 runtime/process admission proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through
-an intervening native draw turn. Linux requires reported renderer/GPU information;
-that API is unavailable on macOS/Windows and is not fabricated there.
+an intervening native draw turn. Linux requires reported renderer/GPU information.
+Windows reports it too (adapter name, driver and software flag), and the probe
+records it without requiring it; macOS does not report it, and it is not
+fabricated there.
 
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual

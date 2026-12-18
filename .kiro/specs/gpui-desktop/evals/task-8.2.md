@@ -129,7 +129,7 @@ its hash.
 | cargo-deny, both graphs | PASS (local 0.22.3) | Same argument order as the action: `advisories ok, bans ok, licenses ok, sources ok` for Desktop and for the TUI; only `multiple-versions = "warn"` duplicates are printed |
 | Toolchain inside the cargo-deny action | PASS (first CI run) | Source: the action's `entrypoint.sh` at the pinned SHA runs `rustup show \|\| rustup toolchain install` in the manifest's directory, and cargo-deny 0.22.2 (krates 0.22.1) runs `cargo metadata` with that directory as its working directory. Run: at `49671f8a` (Actions run 48635213485, job 149469595348) rustup in the action's `rust:1.85.0-alpine3.20` image reported the override toolchain not installed, then installed `1.99.1-x86_64-unknown-linux-musl`, active because "overridden by '/github/workspace/tools/vfa-desktop/rust-toolchain.toml'" |
 | The job in GitHub Actions | PASS (first run, Linux x64 only) | Same run: every step succeeded and none was skipped. Header packages installed on a fresh `ubuntu-latest` runner; fmt, both clippy steps and the tests used 1.99.1 (`x86_64-unknown-linux-gnu`); tests: 20 passed (bridge 4, engine_contracts 10, process_contracts 4, startup 1, ui 1); cargo-deny 0.22.2, the action's pinned release: `advisories ok, bans ok, licenses ok, sources ok`, with 63 `warning[duplicate]` and no error. The cache was empty (`No cache found.`) and was saved. CI on `1f5c8fa5` (Actions run 48643821822, job 149500320041) restored it (`Cache hit for: v0-rust-linux-x64-compile-Linux-x64-2c31b657-cc87c981`, `Cache restored successfully`) and passed every step: the same 20 tests and `advisories ok, bans ok, licenses ok, sources ok`, with 63 `warning[duplicate]`; its rustup override notice before installing 1.99.1 is the same as in the first run |
-| Native jobs, other targets, supply-chain acceptance | UNVERIFIED | No macOS, Windows, X11 or Wayland job; compile-only and headless-only evidence for Linux x64 (R12.5) |
+| Native jobs, other targets, supply-chain acceptance | UNVERIFIED at 2026-12-10; partly superseded 2026-12-18 | At 2026-12-10: no macOS, Windows, X11 or Wayland job; compile-only and headless-only evidence for Linux x64 (R12.5). Since then: `native-runner-probe.yml` runs `native_smoke` bootstrap probes on `macos-15` and `windows-2025` (WARP, software render); the local Windows 11 reference host passes the bootstrap on hardware rendering (section "Owner decision (2026-12-18): Windows 11 reference host"). Still UNVERIFIED: native X11/Wayland jobs, every scenario beyond bootstrap, Windows headless tests in CI, other targets and supply-chain acceptance |
 
 An independent refuter of this continuation found the `native_smoke` gap and the
 advisory comment that named only chrono; both are corrected above. A second
@@ -492,4 +492,34 @@ What the run shows:
 Status: local native probe evidence for Windows hardware rendering; the
 "Native jobs, other targets, supply-chain acceptance" row of the 2026-12-10
 continuation stays as written until the owner decides; task 8.2 stays
-unchecked.
+unchecked. (Superseded 2026-12-18 by "Owner decision" below; the wording above
+is kept as the record at the time.)
+
+### Owner decision (2026-12-18): Windows 11 reference host
+
+Asked whether this Windows 11 laptop, or Windows Server 2025, counts toward the
+"Windows 10+" target in requirements.md, and whether to update the UNVERIFIED
+row and the stale text, the owner replied "windows 11 here boii - update the
+unverified work". This record reads that reply as choosing this local
+Windows 11 host as the Windows reference host for native evidence; the reading
+is an interpretation of the reply, not the owner's wording.
+
+On that reading, the two bootstrap runs above are native runtime verification
+under R12.5, bootstrap scope only: a real desktop session, not compile-only,
+headless-only or WSL; and they render on hardware, not on the WARP software
+adapter. This supersedes the status line above and the 2026-12-10 row "Native
+jobs, other targets, supply-chain acceptance", which now records what each
+later run superseded.
+
+What the decision does not change:
+
+- It is not R12.1 alpha acceptance. That needs native build and rendered-window
+  interaction tests on every required OS, beginning with task 7.1's workflow
+  scenarios.
+- Windows 11 lies inside the "Windows 10+" target in requirements.md; the
+  Windows 10 floor itself is not exercised.
+- The hosted `windows-2025` results stay probe evidence: they render on WARP.
+- Every Windows obligation beyond the bootstrap stays UNVERIFIED. The full list
+  is in `evals/windows-unverified.md`.
+- Task 8.2 stays unchecked: native jobs for the other targets, Windows headless
+  tests in CI and supply-chain acceptance remain.

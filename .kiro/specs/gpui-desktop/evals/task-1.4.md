@@ -159,6 +159,12 @@ a nonempty scene and reported Linux renderer after the intervening native turn.
 macOS/Windows do not expose that GPU-info API; it is not fabricated there. This
 remains scene/lifecycle progress, not proof of pixel/compositor display.
 
+Correction (2026-12-18): Windows does expose it. Windows bootstrap evidence
+records `gpu.device`, `driver`, `driver_info` and `software_emulated` from
+`window.gpu_specs()`, plus the harness's derived `software_render`
+(evals/task-8.2.md). The probe still requires that information on Linux only.
+The macOS half of the sentence above is not re-examined here.
+
 The review also reproduced acceptance of a false immutable-facade claim, a wrong
 GPUI upstream commit and a redirected native target. The grader now rejects those
 mutations and checks actual archive/extracted facade bytes and snapshot metadata.
