@@ -593,3 +593,29 @@ and all were identical.
   recorded as an unexplained flake.
 
 Task 4.4 stays unchecked.
+
+## Local replay of the windows-latest CI jobs
+
+This replay ran on the Windows 11 reference host against commit `ebb9eaa0`, in
+a clean worktree. It is not a GitHub run, so no hosted Windows runner was used.
+
+The steps of both Windows jobs in `cross-platform-ci.yml` (`engine-tui` and
+`desktop`) were run from Git Bash, as the workflow's `shell: bash` does. The
+test steps that the workflow skips on Windows (`if: runner.os == 'Windows'`
+builds with `--no-run` only) were also run. The script refused to start on a
+non-Windows host, mirroring that `runner.os` condition.
+
+| Step | Toolchain | Result |
+| --- | --- | --- |
+| Engine + TUI clippy `--all-targets --locked -D warnings` | floating `stable` (rustc 1.100.1), as the workflow uses | exit 0 |
+| Engine + TUI `test --locked --no-run` | stable | exit 0 |
+| Engine + TUI `test --locked --no-fail-fast` (skipped by the workflow on Windows) | stable | exit 0; 1454 passed, 0 failed, 1 ignored, 25 targets |
+| Desktop clippy `--all-targets --locked -D warnings` | pinned 1.99.1 from `rust-toolchain.toml` | exit 0 |
+| Desktop `test --locked --no-run` | 1.99.1 | exit 0 |
+| Desktop headless `test --locked --no-fail-fast` (skipped by the workflow on Windows) | 1.99.1 | exit 0; 16 passed |
+
+The workflow's header comment says a Windows test run "would be red by
+design". That was true when it was written, but it is no longer the case at
+`ebb9eaa0`: identity and the Job Object now exist, and SafeRoot (3.3) still
+fails closed without failing a test. The workflow itself was not changed, and
+hosted Windows runners still only compile the tests.
