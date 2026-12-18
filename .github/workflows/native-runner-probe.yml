@@ -9,14 +9,14 @@ name: Native runner probe—probe, not native acceptance
 # expected to fail: the container has no desktop, and process isolation cannot
 # run a 10.0.17763 image on the 10.0.26100 host.
 # Every job is non-blocking (continue-on-error) and uploads its evidence with a
-# runner-image.txt sidecar (ImageOS, ImageVersion, runner-images manifest), so
-# native_smoke.rs and its evidence schema stay unchanged. A pass is a probe
-# result, never native or platform acceptance (R12.1, R12.2, R12.5). The macOS
-# leg is expected to FAIL with observation null and child exit 0: the child
-# quits through -[NSApplication terminate:], which exits before it writes its
-# observation (src/lib.rs), so it shows only that native_smoke builds and runs
-# there. A Windows pass counts toward GPU rendering only if
-# gpu.software_emulated is false; Windows Server 2025 stands in for the
+# runner-image.txt sidecar (ImageOS, ImageVersion, runner-images manifest). A
+# pass is a probe result, never native or platform acceptance (R12.1, R12.2,
+# R12.5). The macOS child writes its observation before cx.quit(), which ends
+# in -[NSApplication terminate:] and exits inside the event loop (src/lib.rs),
+# so its record has quit_requested instead of event_loop_returned and gpu is
+# null. A Windows pass counts toward GPU rendering only if
+# gpu.software_render is false (WARP, "Microsoft Basic Render Driver", is
+# software even without the flag); Windows Server 2025 stands in for the
 # Windows 10+ target only if the owner accepts it. The sidecar step runs right
 # after checkout, so a later failure still leaves runner-image.txt.
 on:

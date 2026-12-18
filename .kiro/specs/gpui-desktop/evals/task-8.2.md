@@ -250,3 +250,40 @@ What the run shows:
 Status: probe workflow verified statically and by its first CI run; macOS
 uninformative until the harness changes; Windows native window and paint
 observed on WARP, not GPU; container not loadable; full task 8.2 unchecked.
+
+## Harness change (2026-12-18)
+
+The owner approved both harness changes proposed above. They touch
+`tools/vfa-desktop/tests/native_smoke.rs` only, so R-4 ("no code under
+`tools/` changes") applies to the first change set, not to this one.
+
+Capability criteria:
+
+- H-1: on macOS the child writes its observation before `cx.quit()` and
+  records `quit_requested: true`; other platforms keep writing after the event
+  loop returns and record `event_loop_returned: true`.
+- H-2: the parent accepts `quit_requested` in place of `event_loop_returned`
+  only when the requested backend is `macos`; exit code 0, no timeout, the
+  backend match, frame progress and painted quads are still required.
+- H-3: `gpu.software_render` is true when the adapter flag is set or the
+  device is "Microsoft Basic Render Driver"; `gpu.software_emulated` stays the
+  raw flag.
+
+Regression criteria:
+
+- HR-1: the README fmt, clippy (`--all-targets` and `--test native_smoke`) and
+  headless test commands pass with the pinned compiler.
+- HR-2: a local Linux X11 bootstrap still passes with `event_loop_returned`
+  true and no `quit_requested`.
+
+Results:
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| H-1 | PASS static; CI pending | diff review; the macOS branch is a runtime `cfg!` test, so it compiles and lints on Linux; the `macos-15` re-run decides |
+| H-2 | PASS static | diff review of the PASS expression |
+| H-3 | PASS local (flag path) | local X11 run on llvmpipe recorded `software_emulated` true, `software_render` true; the name path waits for the `windows-2025` re-run |
+| HR-1 | PASS | compiler 1.99.1: fmt clean, both clippy commands clean, headless tests pass |
+| HR-2 | PASS | local X11 run: outcome PASS, 6 painted quads, `event_loop_returned` true |
+
+Status: harness change verified locally; macOS and Windows re-run pending.

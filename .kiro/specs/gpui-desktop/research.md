@@ -163,6 +163,7 @@ neither `aarch64-apple-darwin` nor Metal. A Windows container provides no deskto
 running macOS 15+, and a licensed Windows 10+ x64 machine. Hosted `macos-15` and
 `windows-2025` runners are untested candidates: only the probe can show whether they
 open a window, and its evidence must be read with the GPU caveats above (`gpu` is `null`
-on macOS; check `gpu.software_emulated` on Windows). The repository's local Docker-OSX
+on macOS; check `gpu.software_render` on Windows, which `native_smoke` sets for the
+software flag or the Microsoft Basic Render Driver name). The repository's local Docker-OSX
 sandbox (`tools/vfa-desktop/dev/macos/README.md`) documents a Docker Desktop WSL host,
 which is not Apple-branded; whether to keep, caveat or retire it is an owner decision.

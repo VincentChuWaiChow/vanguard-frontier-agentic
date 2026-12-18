@@ -15,8 +15,11 @@ its publication prerequisites, including `vfa-engine` 0.1.0 on crates.io, are me
 `native-runner-probe.yml` runs `native_smoke --scenario bootstrap` on the `macos-15` and
 `windows-2025` runners, and in a `microsoft/windows` container expected to fail, as
 non-blocking probes whose results are probe evidence, not native acceptance.
-The macOS probe is expected to fail until the harness changes: its child quits through
-`-[NSApplication terminate:]`, which exits before the observation is written.
+Its macOS child writes the observation before it quits, because `cx.quit()` ends in
+`-[NSApplication terminate:]`, which exits inside the event loop; the record carries
+`quit_requested` in place of `event_loop_returned`. `gpu.software_render` is true for
+the software flag or the Microsoft Basic Render Driver (WARP), and only a `false`
+value counts toward GPU rendering.
 
 ## Build and test
 
