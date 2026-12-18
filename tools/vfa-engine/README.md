@@ -73,16 +73,32 @@ acceptance.
 | --- | --- |
 | Linux x86_64 | CI builds, lints and tests (`vfa-tui-ci.yml`). |
 | macOS (`macos-latest` runner) | CI builds, lints and tests (`cross-platform-ci.yml`): compile and headless-test evidence only. |
-| Windows (`windows-latest` runner) | CI builds and lints, and compiles the tests without running them (`cross-platform-ci.yml`): the limitations below make the engine fail closed at run time. |
+| Windows (`windows-latest` runner) | CI builds and lints, and compiles the tests without running them (`cross-platform-ci.yml`). The tests run only on a local Windows host; safe-root integrity verification still fails closed (see below). |
 
 ## Known Windows limitations
 
 Paths are relative to `tools/vfa-engine`.
 
 - Integrity verification of a safe root is unsupported on non-unix targets
-  (`src/engine/findings.rs`).
-- Native file identity is unavailable on non-unix targets, so session snapshots
-  cannot verify identity (`src/engine/session.rs`).
+  (`src/engine/findings.rs`, spec task 3.3). It needs handle-relative opens
+  for every path component, which native file identity alone does not give.
+- Native file identity on Windows is the volume serial number plus the 128-bit
+  file identifier from `GetFileInformationByHandleEx(FileIdInfo)`
+  (`src/fs_identity.rs`). Each no-follow open refuses a reparse point of any
+  tag (symbolic link, junction or other) and shares delete, so a held handle
+  never blocks a rename or delete. A selected checkout keeps such a handle to
+  its root, and revalidation compares that handle and the root re-opened by
+  name with the identity taken at selection (`src/engine/session.rs`). File
+  systems may reuse identifiers, so an equal identity means the same object as
+  observed, not that nothing changed in between. Microsoft's pages name
+  ReFS among the supported file systems and NTFS works on the Windows
+  reference host; support on other file systems (FAT, exFAT, network shares)
+  is not documented, and a checkout there may fail to open rather than fall
+  back. Any
+  reparse point is refused, including non-link tags such as cloud-file
+  placeholders, so a checkout or profile inside a folder whose files are kept
+  online only is refused too. An all-zero or all-ones identifier is refused as
+  a house rule; no Microsoft page names those values.
 - Engine-owned launches (`SubprocessExecutor::spawn`, `spawn_spec`,
   `spawn_bounded`, `spawn_bounded_redacted`) start suspended, are assigned to
   a kill-on-close Job Object that refuses breakaway, and only then run
@@ -143,12 +159,20 @@ Paths are relative to `tools/vfa-engine`.
     the child, is not reached.
   - Under a foreign job that forbids nesting, assignment fails and the launch
     fails closed: the suspended child is terminated and reaped.
-- There are no owner or ACL checks for private profile and journal files. The
-  profile lock file gets a reparse-point check (`src/engine/profile.rs`); the
-  journal only rejects symlinks (`src/persistence/operation_schema.rs`).
+- There are no owner or ACL checks for private profile and journal files;
+  their privacy rests on the ACL inherited from the data root. Identity is
+  checked: the profile lock's open handle must be the file its path names
+  (`src/engine/profile.rs`). The journal and its rollback journal are opened
+  no-follow, refusing any reparse point, and each handle must be the file its
+  name identified. The rollback journal is compared with its vetted handle
+  again just before playback; SQLite then opens it by name itself, as on Unix
+  (`src/persistence/operation_schema.rs`).
 - Only `.exe` programs are admitted. `.cmd` and `.bat` shims such as `npm.cmd`
   are rejected by design (`src/subprocess/program.rs`). `vfa-tui` also spawns
   `npm` by bare name (`../vfa-tui/src/app.rs`), which Windows does not resolve
   to `npm.cmd`, so the TUI's script actions do not work on Windows yet.
-- There is no parent-directory fsync and no detection of crash-left staging
-  links (`src/persistence/operation_schema.rs`).
+- There is no parent-directory flush after a new journal is published
+  (`src/persistence/operation_schema.rs`). The `FlushFileBuffers`
+  documentation says nothing about directory handles or directory entries, so
+  no such durability is claimed. A crash-left staging name that is a second
+  link to the store is recognized by identity and removed, as on Unix.

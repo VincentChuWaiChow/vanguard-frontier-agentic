@@ -55,8 +55,9 @@ dirs-next = "=2.0.0"
 libc = "0.2"
 
 # Win32_Security only because CreateJobObjectW takes a SECURITY_ATTRIBUTES pointer; 0.61.2 is already in both consumer locks.
+# Win32_Storage_FileSystem for GetFileInformationByHandleEx (FileIdInfo, FileAttributeTagInfo) and GetFileType in src/fs_identity.rs.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
 
 [dev-dependencies]
 proptest = "1"

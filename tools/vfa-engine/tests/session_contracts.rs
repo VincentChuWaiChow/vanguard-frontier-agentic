@@ -32,7 +32,31 @@ fn fixture() -> (tempfile::TempDir, PathBuf) {
     (temp, root)
 }
 
-#[cfg(unix)]
+/// A link to a directory: a POSIX symlink on Unix. On Windows a directory
+/// symbolic link when this account may create one, otherwise a junction.
+fn dir_link(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    match std::os::windows::fs::symlink_dir(target, link) {
+        Ok(()) => {}
+        // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
+        Err(error) if error.raw_os_error() == Some(1314) => junction(target, link),
+        Err(error) => panic!("cannot create the directory link: {error}"),
+    }
+}
+
+#[cfg(windows)]
+fn junction(target: &Path, link: &Path) {
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+}
+
 #[test]
 fn exact_selected_root_has_canonical_native_identity() {
     let (_temp, root) = fixture();
@@ -52,7 +76,6 @@ fn exact_selected_root_has_canonical_native_identity() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn root_markers_and_collection_health_are_separate() {
     let (_temp, root) = fixture();
@@ -66,13 +89,11 @@ fn root_markers_and_collection_health_are_separate() {
     assert!(SourceIdentity::open(&root).is_err());
 }
 
-#[cfg(unix)]
 #[test]
 fn aliases_share_identity_but_replaced_roots_do_not() {
-    use std::os::unix::fs::symlink;
     let (temp, root) = fixture();
     let alias = temp.path().join("alias");
-    symlink(&root, &alias).unwrap();
+    dir_link(&root, &alias);
     let original = SourceIdentity::open(&root).unwrap();
     assert_eq!(SourceIdentity::open(&alias).unwrap(), original);
     let retained = temp.path().join("retained root");
@@ -85,6 +106,8 @@ fn aliases_share_identity_but_replaced_roots_do_not() {
     ));
 }
 
+// Unix-only: the non-UTF-8 byte name is built with the Unix-only
+// `OsStringExt::from_vec`.
 #[cfg(unix)]
 #[test]
 fn native_non_utf8_root_is_preserved_without_lossy_identity() {
@@ -109,10 +132,8 @@ fn native_non_utf8_root_is_preserved_without_lossy_identity() {
     assert!(identity.root().to_str().is_none());
 }
 
-#[cfg(unix)]
 #[test]
 fn invalid_directory_and_oversized_or_linked_markers_are_named_failures() {
-    use std::os::unix::fs::symlink;
     let (temp, root) = fixture();
     let package = root.join("package.json");
     std::fs::write(&package, vec![b' '; 1024 * 1024 + 1]).unwrap();
@@ -123,18 +144,35 @@ fn invalid_directory_and_oversized_or_linked_markers_are_named_failures() {
         r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
     )
     .unwrap();
-    symlink(temp.path().join("external.json"), &package).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(temp.path().join("external.json"), &package).unwrap();
+    // Windows: a file symbolic link where this account may create one,
+    // otherwise a junction (the only link it can make) under the marker name.
+    #[cfg(windows)]
+    match std::os::windows::fs::symlink_file(temp.path().join("external.json"), &package) {
+        Ok(()) => {}
+        Err(error) if error.raw_os_error() == Some(1314) => {
+            let external = temp.path().join("external directory");
+            std::fs::create_dir(&external).unwrap();
+            junction(&external, &package);
+        }
+        Err(error) => panic!("cannot create the marker link: {error}"),
+    }
     assert!(SourceIdentity::open(&root).is_err());
+    #[cfg(unix)]
     std::fs::remove_file(&package).unwrap();
+    // A directory link (symlink or junction) is removed as a directory.
+    #[cfg(windows)]
+    if std::fs::remove_file(&package).is_err() {
+        std::fs::remove_dir(&package).unwrap();
+    }
     std::fs::create_dir(&package).unwrap();
     assert!(SourceIdentity::open(&root).is_err());
     assert!(SourceIdentity::open(&root.join("missing")).is_err());
 }
 
-#[cfg(unix)]
 #[test]
 fn missing_regular_file_or_symlinked_catalog_marker_is_source_unavailable() {
-    use std::os::unix::fs::symlink;
     use vfa_engine::engine::session::SourceSession;
     let (temp, root) = fixture();
     let catalog = root.join("catalog");
@@ -161,7 +199,7 @@ fn missing_regular_file_or_symlinked_catalog_marker_is_source_unavailable() {
     ));
     // (c) catalog is a symlink to the real (moved) catalog directory.
     std::fs::remove_file(&catalog).unwrap();
-    symlink(&moved, &catalog).unwrap();
+    dir_link(&moved, &catalog);
     assert!(matches!(
         SourceIdentity::open(&root),
         Err(SessionError::SourceUnavailable { .. })
@@ -171,7 +209,11 @@ fn missing_regular_file_or_symlinked_catalog_marker_is_source_unavailable() {
         Err(SessionError::SourceUnavailable { .. })
     ));
     // Positive control: the same tree with a real catalog directory opens.
+    #[cfg(unix)]
     std::fs::remove_file(&catalog).unwrap();
+    // A Windows directory link (symlink or junction) is removed as a directory.
+    #[cfg(windows)]
+    std::fs::remove_dir(&catalog).unwrap();
     std::fs::rename(&moved, &catalog).unwrap();
     SourceIdentity::open(&root).unwrap();
 }
@@ -224,17 +266,81 @@ fn browse_path_sources_name_no_process_or_network_api() {
     }
 }
 
-#[cfg(not(unix))]
+/// Windows identity is the volume serial number and 128-bit file identifier of
+/// the root, not its spelling: other spellings of the same directory are one
+/// identity, and a recreated directory under the same name is another.
+#[cfg(windows)]
 #[test]
-fn unsupported_native_identity_backend_is_explicit() {
-    let (_temp, root) = fixture();
+fn windows_spellings_share_identity_and_a_recreated_root_does_not() {
+    use vfa_engine::engine::session::NativeFileId;
+    let (temp, root) = fixture();
+    let original = SourceIdentity::open(&root).unwrap();
+    assert!(matches!(original.native_id(), NativeFileId::Windows { .. }));
+    let upper = std::path::PathBuf::from(root.to_str().unwrap().to_uppercase());
+    assert_ne!(upper, root);
+    assert_eq!(SourceIdentity::open(&upper).unwrap(), original);
+    let dotted = root.join("catalog").join("..");
+    assert_eq!(SourceIdentity::open(&dotted).unwrap(), original);
+    let retained = temp.path().join("retained root");
+    std::fs::rename(&root, &retained).unwrap();
+    copy_tree(&retained, &root);
+    let recreated = SourceIdentity::open(&root).unwrap();
+    assert_eq!(recreated.root(), original.root());
+    assert_ne!(recreated.native_id(), original.native_id());
+    assert_ne!(recreated, original);
     assert!(matches!(
-        SourceIdentity::open(&root),
-        Err(SessionError::IdentityUnavailable)
+        original.verify_current(),
+        Err(SessionError::SourceChanged)
     ));
+    recreated.verify_current().unwrap();
 }
 
-#[cfg(unix)]
+/// A link put under the root's name is refused even when it leads back to the
+/// very directory that was selected: the name is re-opened without following
+/// it, so the reparse point itself is what is compared, and refused.
+#[cfg(windows)]
+#[test]
+fn windows_link_under_the_root_name_is_refused() {
+    let (temp, root) = fixture();
+    let original = SourceIdentity::open(&root).unwrap();
+    let retained = temp.path().join("retained root");
+    std::fs::rename(&root, &retained).unwrap();
+    dir_link(&retained, &root);
+    assert!(std::fs::symlink_metadata(&root)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert!(matches!(
+        original.verify_current(),
+        Err(SessionError::SourceChanged)
+    ));
+    // Selecting the link resolves it first, as a Unix symlink alias is, so it
+    // names the retained directory's canonical path, never the link.
+    let through = SourceIdentity::open(&root).unwrap();
+    assert_eq!(through.root(), retained.canonicalize().unwrap());
+    assert_eq!(through.native_id(), original.native_id());
+    std::fs::remove_dir(&root).unwrap();
+    std::fs::rename(&retained, &root).unwrap();
+    original.verify_current().unwrap();
+}
+
+/// The retained handle shares delete: holding a selected source never stops
+/// the user renaming it, and the rename is then observed as a change.
+#[cfg(windows)]
+#[test]
+fn windows_held_root_handle_does_not_block_renaming_it() {
+    let (temp, root) = fixture();
+    let identity = SourceIdentity::open(&root).unwrap();
+    let moved = temp.path().join("moved root");
+    std::fs::rename(&root, &moved).unwrap();
+    assert!(matches!(
+        identity.verify_current(),
+        Err(SessionError::SourceChanged)
+    ));
+    std::fs::rename(&moved, &root).unwrap();
+    identity.verify_current().unwrap();
+}
+
 mod snapshots_and_switching {
     use super::*;
     use serde_json::{json, Value};
@@ -507,7 +613,6 @@ mod snapshots_and_switching {
 
     #[test]
     fn no_op_and_failed_switches_preserve_snapshot_identity_and_epoch() {
-        use std::os::unix::fs::symlink;
         let (temp, root) = fixture();
         let mut session = SourceSession::new();
         assert!(session.snapshot().is_none());
@@ -517,7 +622,7 @@ mod snapshots_and_switching {
         ));
         let first = session.select(&root).unwrap();
         let alias = temp.path().join("alias");
-        symlink(&root, &alias).unwrap();
+        dir_link(&root, &alias);
         assert!(Arc::ptr_eq(&first, &session.select(&alias).unwrap()));
         assert!(session.select(&root.join("missing")).is_err());
         assert!(Arc::ptr_eq(&first, &session.snapshot().unwrap()));
@@ -581,7 +686,6 @@ mod snapshots_and_switching {
 
     #[test]
     fn reselecting_the_current_source_is_a_no_op_even_while_operations_run() {
-        use std::os::unix::fs::symlink;
         for stage in [
             OperationStatus::Queued,
             OperationStatus::Running,
@@ -590,7 +694,7 @@ mod snapshots_and_switching {
             let (temp, root) = fixture();
             let (_temp2, root2) = fixture();
             let alias = temp.path().join("alias");
-            symlink(&root, &alias).unwrap();
+            dir_link(&root, &alias);
             let mut session = SourceSession::new();
             let first = session.select(&root).unwrap();
             let id = session.register_operation().unwrap();
@@ -754,6 +858,8 @@ mod snapshots_and_switching {
         assert_eq!(session.epoch(), 2);
     }
 
+    // Unix-only: needs a POSIX FIFO (`libc::mkfifo`), a Unix-only primitive.
+    #[cfg(unix)]
     #[test]
     fn selecting_fifo_source_is_rejected_without_blocking() {
         use std::ffi::CString;

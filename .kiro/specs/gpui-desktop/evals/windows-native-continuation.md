@@ -362,3 +362,120 @@ Task 2.3 stays unchecked. Its Positive and Negative pass on this host for
 engine-owned launches, but the D7 crash-window probe is missing, create-in-job
 is not used, the R15.3 structured launcher for real callers is open (tasks
 4.4 and 5.4), and no CI runs the Windows tests.
+
+## Windows native file identity (task 3.1)
+
+This wave ran on the Windows 11 reference host (`x86_64-pc-windows-msvc`, rustc
+1.99.1) against base commit `7d9106c3`. The work is committed together with
+this section.
+
+The new code is in `tools/vfa-engine/src/fs_identity.rs`. Changes are in:
+
+- `src/engine/session.rs`
+- `src/engine/profile.rs`
+- `src/persistence/operation_schema.rs`
+- the test-only ingress of `src/catalog/watcher.rs`
+- four integration suites
+
+### What was built
+
+- **Identity.** Identity is the volume serial number plus the 128-bit
+  identifier from `GetFileInformationByHandleEx(FileIdInfo)`.
+  - The 64-bit `BY_HANDLE_FILE_INFORMATION` id is not used, because Microsoft
+    says it is not guaranteed unique on ReFS.
+  - An all-zero or all-ones identifier is refused. This is a house rule; no
+    Microsoft page names those values.
+  - The feature `Win32_Storage_FileSystem` was added to windows-sys. Neither
+    lock changes, so the Desktop provenance hash needs no re-pin.
+- **No-follow open.** Every no-follow open passes
+  `FILE_FLAG_OPEN_REPARSE_POINT`, with backup semantics for a directory. It
+  then refuses a handle whose `FileAttributeTagInfo` carries
+  `FILE_ATTRIBUTE_REPARSE_POINT`, whatever its tag. It also refuses a handle
+  that is not on a disk or is the wrong kind. Every handle shares read, write
+  and delete.
+- **Session.**
+  - `SourceIdentity::open` holds a no-follow handle to the checkout root.
+  - `verify_current` compares that handle, and the root re-opened no-follow
+    by name, with the identity taken at selection. It does this twice: before
+    the marker reads and after them.
+  - `read_regular_file` opens no-follow.
+- **Profile lock.** The open lock handle must be the file its path names, now
+  identified no-follow with `FILE_READ_ATTRIBUTES` only. A reparse point or a
+  non-file at the name counts as a different file.
+- **Journal.**
+  - The store and its rollback journal are identified by name and then opened
+    no-follow, and the two must be one file.
+  - The vetted rollback journal is compared with the current one just before
+    playback.
+  - A crash-left staging name that is a second link to the store is
+    recognized by identity and removed.
+- **Tests now run on Windows.** Tests gated to Unix only because identity was
+  missing now run on Windows: `session_contracts`, `catalog_session` and the
+  watcher overflow test. Still Unix-only: non-UTF-8 names and FIFOs.
+
+Decided interpretation: selecting a checkout through a junction is accepted as
+an alias, the same way the Unix tests accept a symlink alias. A link placed
+under the root's name after selection is refused
+(`windows_link_under_the_root_name_is_refused`). The implementation brief had
+said "a junction or symlink root is rejected". The post-selection reading was
+chosen to keep the two platforms the same.
+
+### Mutants
+
+These were applied one at a time by the implementer and an independent
+reviewer. Each was run with every vfa-engine target and then restored.
+
+| Probe | Result |
+| --- | --- |
+| Constant identity | killed, 13 tests |
+| Reparse point not refused | killed, 1 (`reparse_points_and_wrong_kinds_are_refused_not_followed`) |
+| `verify_current` skips both named comparisons | killed, 6 |
+| Lock comparison skipped | killed, 1 |
+| `is_second_link` always false | killed, 2 |
+| `same_sidecar` reduced to a presence check | killed, 1 |
+| Held root opened with read access and no share-delete | killed, 6 |
+| Share-delete removed from every no-follow open | killed, 4 |
+| The call in `recover_hot_journal` reverted to a presence check | **survived**; no deterministic seam sits between vetting and the recheck, and Unix has the same gap |
+| Held root with `FILE_READ_ATTRIBUTES` only and no share-delete | **survived**; such a handle does not block the rename on this host, so the flag is defence in depth |
+| `FileIdInfo` replaced by the 64-bit index and 32-bit serial | **survived**; on NTFS the two cannot be told apart, and no ReFS volume is available |
+
+### Gates
+
+These were run in a clean git worktree holding exactly this wave's files, at
+base `7d9106c3`. Every changed file was byte-compared with the main tree
+afterwards, and all were identical.
+
+| Command | Result |
+| --- | --- |
+| `cargo +1.99.1 fmt --all --check` | exit 0 |
+| `cargo +1.99.1 clippy --all-targets --locked -- -D warnings` | exit 0 |
+| `cargo +1.99.1 test --locked --no-fail-fast` | exit 0; 1430 passed, 0 failed, 1 ignored, 24 test targets (1372 passed before task 3.1's Windows work); `session_contracts` 24, `catalog_session` 25, `journal_commits` 34, `profile_ownership` 7 |
+| `cargo +1.99.1 check --manifest-path ../vfa-engine/Cargo.toml --no-default-features --lib --locked` | exit 0 |
+| Desktop gates under the Desktop lock: fmt, check, clippy `--all-targets`, clippy `native_smoke`, test | all exit 0; 16 tests |
+| Desktop static contracts: `check_bootstrap.py --documents-only --self-test`, `check_feature_boundary.py --self-test` (WSL python3), `node --test tests/gpui-ci-contracts.test.mjs` | exit 0, exit 0, 60 of 60 passed |
+| Linux in WSL Ubuntu 24.04, same toolchain (reviewer) | fmt and clippy exit 0. The vfa-engine test list is 1189 before and after the change. The full suite passes except 3 `export_protocol` tests that need Node, which WSL lacks |
+| Stability: the new Windows identity tests | 5 runs, all green, identical counts |
+
+### Residuals
+
+- No CI runs these Windows tests (`cross-platform-ci.yml` builds them with
+  `--no-run`).
+- **File reparse points are untested.** Refusing a reparse point on a file is
+  not exercised on this host. The test process lacks the symlink privilege
+  (error 1314), so file-symlink cases are skipped. A junction is stopped
+  earlier by the path-level `symlink_metadata` checks that already existed,
+  and only the directory-junction case reaches the new refusal directly.
+- **Untried volumes.** ReFS, FAT, exFAT and network shares were not tried.
+  Microsoft does not document `FileIdInfo` support on the last three, so a
+  checkout there may fail to open.
+- Cloud-file placeholders and any other reparse tag are refused, as a
+  checkout root, journal or profile.
+- `pub mod fs_identity` exists only for the integration tests. It is marked
+  `#[doc(hidden)]`.
+- Not part of this wave:
+  - owner and ACL checks (task 4.1);
+  - the journal's parent-directory flush, which has no documented Windows
+    equivalent;
+  - SafeRoot handle-relative opens (task 3.3, still failing closed).
+
+Task 3.1 stays unchecked.

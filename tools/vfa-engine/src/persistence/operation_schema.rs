@@ -78,8 +78,16 @@ pub(crate) fn open(path: &Path) -> Result<Connection, JournalError> {
         // A crash after `create` linked a new store in leaves the staging name as
         // its second link, which the single-link check below would refuse. Any
         // other file under that name is not a leftover of `create`, so it stays.
+        #[cfg(not(windows))]
         Ok(published) => {
             if is_second_link(&staging(path), &published)? {
+                discard_staging(path)?;
+            }
+        }
+        // Windows identity comes from a no-follow handle, not from metadata.
+        #[cfg(windows)]
+        Ok(_) => {
+            if is_second_link(&staging(path), path)? {
                 discard_staging(path)?;
             }
         }
@@ -135,11 +143,41 @@ fn is_second_link(staging: &Path, published: &fs::Metadata) -> Result<bool, Jour
     }
 }
 
+/// Windows: both names are opened without following a reparse point and their
+/// volume serial numbers and 128-bit file identifiers compared. As on Unix, a
+/// missing staging name, or anything there that is not the published store
+/// (a directory, a reparse point, another file), is not a second link.
+#[cfg(windows)]
+fn is_second_link(staging: &Path, published: &Path) -> Result<bool, JournalError> {
+    use crate::fs_identity::{id_of_path_no_follow, NoFollowError, NodeKind};
+    let id = |path: &Path| {
+        // A directory or link is never the store (and a directory would not
+        // even open as a file), so only a regular file is identified.
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {}
+            Ok(_) => return Ok(None),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(JournalError::Io(error)),
+        }
+        match id_of_path_no_follow(path, NodeKind::File) {
+            Ok(id) => Ok(Some(id)),
+            Err(error) if error.is_not_found() => Ok(None),
+            Err(NoFollowError::Io(error)) => Err(JournalError::Io(error)),
+            // Any other reparse point, or a name swapped since: not the store.
+            Err(_) => Ok(None),
+        }
+    };
+    match id(staging)? {
+        Some(link) => Ok(id(published)? == Some(link)),
+        None => Ok(false),
+    }
+}
+
 /// Elsewhere file identity is not compared, so no second link is recognized;
 /// the single-link check it would trip is Unix-only too. A crash between the
 /// link and the unlink there leaves the staging name as a second link to the
 /// store, which no open reads; it is removed once the journal path is absent.
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn is_second_link(_: &Path, _: &fs::Metadata) -> Result<bool, JournalError> {
     Ok(false)
 }
@@ -237,12 +275,29 @@ fn private_regular_file(path: &Path, what: &str) -> Result<File, JournalError> {
             )));
         }
     }
+    // Windows: the name is identified and then opened without following a
+    // reparse point (any tag, not only symlinks), and both must be one file.
+    #[cfg(windows)]
+    let file = {
+        use crate::fs_identity::{id_of_path_no_follow, open_no_follow, NoFollowError, NodeKind};
+        let refused = |error| match error {
+            NoFollowError::Io(error) => JournalError::Io(error),
+            _ => JournalError::InvalidStore(format!("{what} must be a regular non-symlink file")),
+        };
+        let named = id_of_path_no_follow(path, NodeKind::File).map_err(refused)?;
+        let file = open_no_follow(path, NodeKind::File).map_err(refused)?;
+        same_file(named, &file, what)?;
+        file
+    };
+    #[cfg(not(windows))]
     let mut options = OpenOptions::new();
+    #[cfg(not(windows))]
     options.read(true);
     // O_NONBLOCK keeps a FIFO swapped in after the lstat from blocking the
     // open; the identity check below then refuses it.
     #[cfg(unix)]
     options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    #[cfg(not(windows))]
     let file = options.open(path)?;
     #[cfg(unix)]
     {
@@ -254,6 +309,40 @@ fn private_regular_file(path: &Path, what: &str) -> Result<File, JournalError> {
         }
     }
     Ok(file)
+}
+
+/// Windows: the opened `file` must be the object its name identified.
+#[cfg(windows)]
+fn same_file(
+    named: crate::fs_identity::WindowsFileId,
+    file: &File,
+    what: &str,
+) -> Result<(), JournalError> {
+    let opened = crate::fs_identity::id_of(file).map_err(std::io::Error::from)?;
+    if opened != named {
+        return Err(JournalError::InvalidStore(format!(
+            "{what} identity changed"
+        )));
+    }
+    Ok(())
+}
+
+/// Windows: the sidecar about to be played back must still be present and be
+/// the vetted one. The vetted handle pins that file, so one renamed in since
+/// has another identity.
+#[cfg(windows)]
+fn same_sidecar(vetted: &File, current: Option<&File>) -> Result<(), JournalError> {
+    use crate::fs_identity::id_of;
+    let vetted = id_of(vetted).map_err(std::io::Error::from)?;
+    let current = current
+        .map(|current| id_of(current).map_err(std::io::Error::from))
+        .transpose()?;
+    if current != Some(vetted) {
+        return Err(JournalError::InvalidStore(
+            "rollback journal identity changed".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn sidecar(path: &Path, suffix: &str) -> std::path::PathBuf {
@@ -445,7 +534,9 @@ fn recover_hot_journal(path: &Path) -> Result<(), JournalError> {
             ));
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    same_sidecar(&vetted, current.as_ref())?;
+    #[cfg(not(any(unix, windows)))]
     if current.is_none() {
         return Err(JournalError::InvalidStore(
             "rollback journal identity changed".into(),
@@ -660,5 +751,71 @@ mod tests {
         writer.execute_batch("ROLLBACK").unwrap();
         drop(request);
         opener.join().unwrap().unwrap();
+    }
+
+    /// No caller-visible seam sits between vetting a rollback journal and the
+    /// recheck in `recover_hot_journal`, so the comparison it calls is driven
+    /// directly: a sidecar renamed in after vetting is another file.
+    #[cfg(windows)]
+    #[test]
+    fn a_sidecar_swapped_after_vetting_has_another_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("operations.sqlite-journal");
+        std::fs::write(&sidecar, b"vetted").unwrap();
+        let vetted = super::private_regular_file(&sidecar, "rollback journal").unwrap();
+        let again = super::private_regular_file(&sidecar, "rollback journal").unwrap();
+        super::same_sidecar(&vetted, Some(&again)).unwrap();
+        std::fs::rename(&sidecar, dir.path().join("moved")).unwrap();
+        std::fs::write(&sidecar, b"vetted").unwrap();
+        let swapped = super::private_regular_file(&sidecar, "rollback journal").unwrap();
+        for current in [Some(&swapped), None] {
+            let error = super::same_sidecar(&vetted, current).unwrap_err();
+            assert!(
+                matches!(&error, super::JournalError::InvalidStore(reason) if reason == "rollback journal identity changed"),
+                "{error:?}"
+            );
+        }
+    }
+
+    /// The name-versus-handle comparison of `private_regular_file`, driven
+    /// directly for the same reason: an identity taken before a swap differs.
+    #[cfg(windows)]
+    #[test]
+    fn a_journal_swapped_between_naming_and_opening_is_refused() {
+        use crate::fs_identity::{id_of_path_no_follow, NodeKind};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("operations.sqlite");
+        std::fs::write(&path, b"store").unwrap();
+        let named = id_of_path_no_follow(&path, NodeKind::File).unwrap();
+        std::fs::rename(&path, dir.path().join("moved")).unwrap();
+        std::fs::write(&path, b"store").unwrap();
+        let opened = std::fs::File::open(&path).unwrap();
+        let error = super::same_file(named, &opened, "journal").unwrap_err();
+        assert!(
+            matches!(&error, super::JournalError::InvalidStore(reason) if reason == "journal identity changed"),
+            "{error:?}"
+        );
+        let renamed = std::fs::File::open(dir.path().join("moved")).unwrap();
+        super::same_file(named, &renamed, "journal").unwrap();
+    }
+
+    /// The crash-left staging name is recognized only while it is a second
+    /// link to the published store; a copy or a directory there is not one.
+    #[cfg(windows)]
+    #[test]
+    fn only_a_hard_link_to_the_store_is_a_second_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("operations.sqlite");
+        let staging = super::staging(&path);
+        std::fs::write(&path, b"store").unwrap();
+        assert!(!super::is_second_link(&staging, &path).unwrap());
+        std::fs::hard_link(&path, &staging).unwrap();
+        assert!(super::is_second_link(&staging, &path).unwrap());
+        std::fs::remove_file(&staging).unwrap();
+        std::fs::copy(&path, &staging).unwrap();
+        assert!(!super::is_second_link(&staging, &path).unwrap());
+        std::fs::remove_file(&staging).unwrap();
+        std::fs::create_dir(&staging).unwrap();
+        assert!(!super::is_second_link(&staging, &path).unwrap());
     }
 }

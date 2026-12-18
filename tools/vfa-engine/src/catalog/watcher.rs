@@ -84,7 +84,7 @@ pub struct WatcherHandle {
     worker: Option<JoinHandle<Result<(), String>>>,
     completion: Option<Result<(), String>>,
     dirty: Arc<DirtySignal>,
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     ingress: mpsc::Sender<WatcherEvent>,
     config: WatchConfig,
 }
@@ -399,7 +399,7 @@ pub fn spawn_watcher(
     let worker_config = config.clone();
     let cleanup_config = config.clone();
     let worker_dirty = Arc::clone(&dirty);
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     let ingress = tx.clone();
     let worker = tokio::spawn(async move {
         let dirty = worker_dirty;
@@ -483,7 +483,7 @@ pub fn spawn_watcher(
             worker: Some(worker),
             completion: None,
             dirty,
-            #[cfg(all(test, unix))]
+            #[cfg(test)]
             ingress,
         },
         rx,
@@ -719,7 +719,6 @@ mod tests {
         .expect("closed receiver/shutdown retained retry-owned resources");
     }
 
-    #[cfg(unix)] // SourceSession native identity oracle is intentionally Unix-only.
     #[tokio::test]
     async fn overflow_coalesces_final_change_into_bounded_root_rescan() {
         let dir = TempDir::new().unwrap();

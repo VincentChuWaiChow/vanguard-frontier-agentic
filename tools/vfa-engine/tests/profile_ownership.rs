@@ -147,7 +147,36 @@ fn assert_data_unchanged(paths: &ProfilePaths) {
     assert!(!paths.root().join("recovered-by-second-instance").exists());
 }
 
-fn assert_same_lock(paths: &ProfilePaths, before: &fs::Metadata) {
+/// The lock's metadata and, on Windows, its native identity: std `Metadata`
+/// has no stable Windows file identifier, so it is read through the engine's.
+struct LockSnapshot {
+    metadata: fs::Metadata,
+    #[cfg(windows)]
+    id: vfa_engine::fs_identity::WindowsFileId,
+}
+
+impl std::ops::Deref for LockSnapshot {
+    type Target = fs::Metadata;
+    fn deref(&self) -> &fs::Metadata {
+        &self.metadata
+    }
+}
+
+#[cfg(windows)]
+fn lock_id(paths: &ProfilePaths) -> vfa_engine::fs_identity::WindowsFileId {
+    use vfa_engine::fs_identity::{id_of_path_no_follow, NodeKind};
+    id_of_path_no_follow(paths.lock_file(), NodeKind::File).unwrap()
+}
+
+fn lock_snapshot(paths: &ProfilePaths) -> LockSnapshot {
+    LockSnapshot {
+        metadata: fs::metadata(paths.lock_file()).unwrap(),
+        #[cfg(windows)]
+        id: lock_id(paths),
+    }
+}
+
+fn assert_same_lock(paths: &ProfilePaths, before: &LockSnapshot) {
     let after = fs::symlink_metadata(paths.lock_file()).unwrap();
     assert_eq!(before.len(), after.len());
     assert_eq!(before.modified().unwrap(), after.modified().unwrap());
@@ -156,6 +185,9 @@ fn assert_same_lock(paths: &ProfilePaths, before: &fs::Metadata) {
         assert_eq!(before.dev(), after.dev());
         assert_eq!(before.ino(), after.ino());
     }
+    // Volume serial number and 128-bit file identifier, read no-follow.
+    #[cfg(windows)]
+    assert_eq!(lock_id(paths), before.id);
 }
 
 #[test]
@@ -200,7 +232,7 @@ fn canonical_private_paths_and_owner_are_native_and_send_sync() {
 fn two_process_exclusion_and_normal_drop_preserve_owned_data() {
     let (fixture, root) = fixture();
     let paths = prepared(&root);
-    let before = fs::metadata(paths.lock_file()).unwrap();
+    let before = lock_snapshot(&paths);
     let mut first = OwnerProcess::start(&root, fixture.path().join("owner state"));
     let alias = root.join("..").join(root.file_name().unwrap());
     child_succeeds(&alias, "busy");
@@ -218,7 +250,7 @@ fn two_process_exclusion_and_normal_drop_preserve_owned_data() {
 fn forced_owner_death_releases_the_same_os_lock() {
     let (fixture, root) = fixture();
     let paths = prepared(&root);
-    let before = fs::metadata(paths.lock_file()).unwrap();
+    let before = lock_snapshot(&paths);
     let mut first = OwnerProcess::start(&root, fixture.path().join("owner state"));
     child_succeeds(&root, "busy");
     first.child.kill().unwrap();
@@ -296,6 +328,31 @@ fn nonregular_lock_is_rejected_without_deleting_it() {
     ));
     assert_eq!(fs::read(sentinel).unwrap(), b"unchanged");
     assert!(paths.lock_file().is_dir());
+}
+
+/// Windows: the owner's lock handle shares no delete access, so the lock path
+/// cannot be renamed or deleted while it is owned, and the open-versus-named
+/// identity check therefore has no window to observe from outside `acquire`.
+/// That check itself is driven directly by the engine's unit test
+/// `engine::profile::windows_tests`. Released, the same file can be replaced,
+/// and the next owner takes the new one.
+#[cfg(windows)]
+#[test]
+fn owned_lock_cannot_be_replaced_while_held() {
+    let (_fixture, root) = fixture();
+    let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+    let owner = ProfileOwner::acquire(paths.clone()).unwrap();
+    let held = lock_snapshot(&paths);
+    let moved = paths.root().join("moved.lock");
+    assert!(fs::rename(paths.lock_file(), &moved).is_err());
+    assert!(fs::remove_file(paths.lock_file()).is_err());
+    assert_same_lock(&paths, &held);
+    drop(owner);
+    fs::rename(paths.lock_file(), &moved).unwrap();
+    fs::write(paths.lock_file(), b"").unwrap();
+    assert_ne!(lock_id(&paths), held.id);
+    let owner = ProfileOwner::acquire(paths.clone()).unwrap();
+    assert_ne!(lock_id(owner.paths()), held.id);
 }
 
 #[cfg(unix)]

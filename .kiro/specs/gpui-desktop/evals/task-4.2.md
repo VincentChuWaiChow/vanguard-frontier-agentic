@@ -266,3 +266,18 @@ another test's open delay the append. The fence itself was not at fault, and
 the test now runs alone in a re-executed child. With the fence removed, that
 test fails (reported by the agent that made the fix; not re-run by the
 orchestrator).
+
+Note (2026-12-18, file identity): the journal store and its rollback journal
+are now opened no-follow on Windows. Each handle must be the file its name
+identified, using the native identity of task 3.1. A staging name that is a
+second link to the store is now recognized and removed, as on Unix; the
+outcome described in the note above (the staging link stays) is superseded.
+
+`windows_linked_journal_or_sidecar_is_refused_as_found` asserts that a linked
+journal or sidecar is refused. On this host the junction is stopped by the
+path-level checks that already existed before the new open runs. The recheck
+of the rollback journal just before playback has no test that fails when it is
+reverted to a presence check; Unix has the same gap.
+
+Owner and ACL checks and the parent-directory flush are still not implemented
+on Windows (evals/windows-unverified.md).

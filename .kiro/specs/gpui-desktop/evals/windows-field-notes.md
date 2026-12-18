@@ -89,7 +89,7 @@ another file is named. Paths are relative to the repository root.
 - **POSIX modes do not exist.** Node on win32 reports only the read-only bit,
   so the exporter suites compare "writable" or "read-only" on win32, and the
   never-widen rule (D6/A9) has no Windows counterpart yet.
-- **File identity (task 3.1, in review when written).** The 128-bit `FILE_ID_INFO` from
+- **File identity (task 3.1).** The 128-bit `FILE_ID_INFO` from
   `GetFileInformationByHandleEx(FileIdInfo)` is used, because Microsoft says
   the 64-bit `BY_HANDLE_FILE_INFORMATION` id is not guaranteed unique on ReFS.
   Two documentation gaps were settled by running: the `FILE_ID_INFO` page
@@ -97,6 +97,33 @@ another file is named. Paths are relative to the repository root.
   Windows 11 client; and no page states the access right it needs, while a
   test shows `FILE_READ_ATTRIBUTES` is enough on NTFS. Both are observations
   on this host, not documented guarantees.
+- **On NTFS the 64-bit id cannot be told from the 128-bit one.** A mutant
+  that swapped `FileIdInfo` for the `BY_HANDLE` index and 32-bit serial
+  passed every test: on NTFS the 64-bit index is unique and the serial is
+  constant per volume. Only a ReFS volume could catch it, and making one needs
+  admin rights. The choice rests on Microsoft's ReFS statement, not on a test.
+- **A `FILE_READ_ATTRIBUTES` handle does not block a rename, even without
+  share-delete.** A held root opened with that right alone and share read and
+  write only still let the test rename the root. With read access added, the
+  same missing share flag fails six tests. So the share-delete flag on the
+  held root is defence in depth today; it becomes decisive the moment the
+  access is widened.
+- **The old `symlink_metadata` gates catch a junction first.** With only
+  junctions available (no symlink privilege), a linked journal, sidecar or
+  marker is refused by the path-level `is_file`/`is_symlink` checks that
+  ran before the new no-follow open. Those tests would also pass without the
+  new refusal; only the directory-junction case in `fs_identity` exercises
+  it directly. A file reparse point that needs no privilege would close that
+  gap; none is used yet.
+- **Selecting a checkout through a junction is an alias, not an attack.**
+  `canonicalize` resolves the junction at selection and the identity is the
+  target's, as a Unix symlink alias is. What is refused is a link put under
+  the root's name after selection: the root re-opened by name is then a
+  reparse point, or another object than the held handle.
+- **Reparse points are not only links.** Cloud-file placeholders (for example
+  a folder kept online only) also carry `FILE_ATTRIBUTE_REPARSE_POINT`, so the
+  engine refuses them as a checkout root, journal or profile. This checkout
+  and its parent folders carry no reparse attribute on this host.
 - **Directory durability is undocumented.** `FlushFileBuffers` documents no
   directory-handle behaviour and no guarantee for directory entries, so the
   journal's parent-directory flush stays Unix-only and is recorded as a gap.

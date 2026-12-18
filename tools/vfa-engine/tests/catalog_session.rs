@@ -1,5 +1,4 @@
 //! Engine-only freshness and result-ordering contracts.
-#![cfg(unix)]
 use std::path::{Path, PathBuf};
 use vfa_engine::engine::catalog::{CatalogController, EntityId, SearchQuery};
 use vfa_engine::engine::session::{RefreshTrigger, SourceSession};
@@ -907,7 +906,27 @@ fn optional_catalog_files_go_through_the_checked_reader() {
     let (t, root) = fixture();
     let outside = t.path().join("outside-workflows.json");
     std::fs::write(&outside, WORKFLOWS).unwrap();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, root.join("catalog/workflows.json")).unwrap();
+    // Windows: a file symbolic link where this account may create one,
+    // otherwise a junction (the only link it can make) under the same name.
+    #[cfg(windows)]
+    match std::os::windows::fs::symlink_file(&outside, root.join("catalog/workflows.json")) {
+        Ok(()) => {}
+        // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
+        Err(error) if error.raw_os_error() == Some(1314) => {
+            let directory = t.path().join("outside directory");
+            std::fs::create_dir(&directory).unwrap();
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(root.join("catalog/workflows.json"))
+                .arg(&directory)
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        Err(error) => panic!("cannot create the link: {error}"),
+    }
     let snapshot = SourceSession::new().select(&root).unwrap();
     assert!(snapshot.catalog().workflows.is_none());
     assert!(snapshot
@@ -923,7 +942,9 @@ fn optional_catalog_files_go_through_the_checked_reader() {
         "the refusal is visible, not a silent absence"
     );
 
-    // A FIFO at any optional name must not block the load.
+    // A FIFO at any optional name must not block the load. Unix-only: needs a
+    // POSIX FIFO (`libc::mkfifo`), a Unix-only primitive.
+    #[cfg(unix)]
     for name in [
         "mods.json",
         "workflows.json",

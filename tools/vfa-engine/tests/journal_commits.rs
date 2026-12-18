@@ -954,23 +954,93 @@ fn interrupted_creation_does_not_poison_the_journal_path() {
         assert_eq!(profile_files(&paths), ["operations.sqlite"]);
         assert_eq!(fs::metadata(paths.journal()).unwrap().nlink(), 1);
     }
-    // Off Unix the engine compares no file identity, so it cannot tell this
-    // second link from a file the user put under the staging name, and leaves
-    // it (task 4.2 eval). No open reads it; it goes once the journal path is
-    // absent, when the next open discards it and builds a new store.
-    #[cfg(not(unix))]
+    // Windows recognizes the second link as Unix does, by identity: volume
+    // serial number and 128-bit file identifier instead of device and inode.
+    // Only the staging name is removed; the store and its receipt remain.
+    #[cfg(windows)]
     {
-        assert_eq!(
-            profile_files(&paths),
-            ["operations.sqlite", "operations.sqlite.new"]
-        );
-        fs::remove_file(paths.journal()).unwrap();
+        assert_eq!(profile_files(&paths), ["operations.sqlite"]);
         let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
         let journal = OperationJournal::open(owner).unwrap();
-        assert!(journal.event(OPERATION, 1).unwrap().is_none());
+        assert_eq!(
+            journal.event(OPERATION, 1).unwrap().unwrap().receipt,
+            receipt
+        );
         journal.close().unwrap();
-        assert_eq!(profile_files(&paths), ["operations.sqlite"]);
     }
+}
+
+/// A link under the journal or rollback-journal name is refused before SQLite
+/// sees it, and nothing it names is created, played back or deleted. The link
+/// is a junction unless this account may create a file symbolic link.
+#[cfg(windows)]
+#[test]
+fn windows_linked_journal_or_sidecar_is_refused_as_found() {
+    fn junction(target: &Path, link: &Path) {
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+    fn link(target: &Path, link_path: &Path, directory: &Path) {
+        match std::os::windows::fs::symlink_file(target, link_path) {
+            Ok(()) => {}
+            // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
+            Err(error) if error.raw_os_error() == Some(1314) => junction(directory, link_path),
+            Err(error) => panic!("cannot create the link: {error}"),
+        }
+    }
+    let (_source_fixture, source, source_owner) = fixture();
+    OperationJournal::open(source_owner)
+        .unwrap()
+        .close()
+        .unwrap();
+
+    // The journal path itself.
+    let (fixture_dir, paths, owner) = fixture();
+    let elsewhere = fixture_dir.path().join("planted.sqlite");
+    fs::copy(source.journal(), &elsewhere).unwrap();
+    let directory = fixture_dir.path().join("planted directory");
+    fs::create_dir(&directory).unwrap();
+    link(&elsewhere, paths.journal(), &directory);
+    let planted = fs::read(&elsewhere).unwrap();
+    let refused = OperationJournal::open(owner).map(drop);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("journal must be a regular non-symlink file")),
+        "{refused:?}"
+    );
+    assert!(fs::symlink_metadata(paths.journal())
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read(&elsewhere).unwrap(), planted);
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
+
+    // The rollback journal beside a store that needs playback.
+    let (fixture_dir, paths, owner) = fixture();
+    crash_copy_with_hot_journal(source.journal(), paths.journal(), "SELECT 1;");
+    let sidecar = rollback_journal(paths.journal());
+    let moved = fixture_dir.path().join("planted-journal");
+    fs::rename(&sidecar, &moved).unwrap();
+    let directory = fixture_dir.path().join("planted directory");
+    fs::create_dir(&directory).unwrap();
+    link(&moved, &sidecar, &directory);
+    let database = fs::read(paths.journal()).unwrap();
+    let planted = fs::read(&moved).unwrap();
+    let refused = OperationJournal::open(owner).map(drop);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("rollback journal")),
+        "{refused:?}"
+    );
+    assert_eq!(fs::read(paths.journal()).unwrap(), database);
+    assert_eq!(fs::read(&moved).unwrap(), planted);
+    assert!(fs::symlink_metadata(&sidecar)
+        .unwrap()
+        .file_type()
+        .is_symlink());
 }
 
 /// Profile root for the re-executed child of the test below.

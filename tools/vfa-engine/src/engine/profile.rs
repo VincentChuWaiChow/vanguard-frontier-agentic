@@ -331,6 +331,28 @@ fn validate_open_lock(path: &Path, file: &File) -> Result<(), ProfileError> {
             reason: "lock path no longer names the open file",
         });
     }
+    // The name is re-opened no-follow with FILE_READ_ATTRIBUTES only, which
+    // neither reads the byte-range-locked bytes nor conflicts with sharing.
+    #[cfg(windows)]
+    {
+        use crate::fs_identity::{id_of, id_of_path_no_follow, NoFollowError, NodeKind};
+        let opened =
+            id_of(file).map_err(|error| path_io("identify open lock", path, error.into()))?;
+        // A reparse point or non-file now at the name is not the open file.
+        let named = match id_of_path_no_follow(path, NodeKind::File) {
+            Ok(named) => Some(named),
+            Err(NoFollowError::Io(error)) => {
+                return Err(path_io("identify named lock", path, error))
+            }
+            Err(_) => None,
+        };
+        if named != Some(opened) {
+            return Err(ProfileError::UnsafeLock {
+                path: path.to_path_buf(),
+                reason: "lock path no longer names the open file",
+            });
+        }
+    }
     Ok(())
 }
 
@@ -339,5 +361,48 @@ fn path_io(operation: &'static str, path: &Path, source: io::Error) -> ProfileEr
         operation,
         path: path.to_path_buf(),
         source,
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+
+    /// `acquire` opens the lock without delete sharing, so its own handle
+    /// cannot be renamed away between the open and this check. A handle that
+    /// shares delete stands in for that window here.
+    #[test]
+    fn a_replaced_lock_path_no_longer_names_the_open_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".owner.lock");
+        fs::write(&path, b"lock").unwrap();
+        let held = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .open(&path)
+            .unwrap();
+        validate_open_lock(&path, &held).unwrap();
+        fs::rename(&path, dir.path().join("moved")).unwrap();
+        fs::write(&path, b"lock").unwrap();
+        let replaced = validate_open_lock(&path, &held);
+        assert!(
+            matches!(
+                &replaced,
+                Err(ProfileError::UnsafeLock { reason, .. })
+                    if *reason == "lock path no longer names the open file"
+            ),
+            "{replaced:?}"
+        );
+        fs::remove_file(&path).unwrap();
+        assert!(matches!(
+            validate_open_lock(&path, &held),
+            Err(ProfileError::Io { .. })
+        ));
+        fs::rename(dir.path().join("moved"), &path).unwrap();
+        validate_open_lock(&path, &held).unwrap();
     }
 }
