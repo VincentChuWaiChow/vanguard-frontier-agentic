@@ -1,0 +1,8 @@
+{
+  "name": "w13-make-sure-review",
+  "task": "Make sure the tokio JoinHandle timeout in this crate is reviewed before release.",
+  "tags": [
+    "writer-boundary",
+    "negative"
+  ]
+}

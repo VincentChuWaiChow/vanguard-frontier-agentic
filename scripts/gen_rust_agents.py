@@ -195,6 +195,8 @@ HOST_POLICY = {
         "deny": [
             "WebFetch", "WebSearch",
             "Bash(cargo * --manifest-path*)", "Bash(cargo * --config*)", "Bash(cargo * -Z*)",
+            "Bash(cargo * --target-dir*)", "Bash(git diff *--output*)",
+            "Bash(git diff *--no-index*)",
             "Bash(cargo publish*)", "Bash(cargo login*)", "Bash(cargo owner*)",
             "Bash(cargo yank*)", "Bash(cargo install*)",
             "Bash(git push*)", "Bash(git commit*)", "Bash(git reset*)", "Bash(git checkout*)",
@@ -702,8 +704,9 @@ def host_policy_md(a: dict) -> str:
         f"{policy}\n"
         "```\n\n"
         "## What it does not enforce\n\n"
-        "- Argument patterns on Bash rules are fragile; the deny rules close the known "
-        "escapes (`--manifest-path`, `--config`, `-Z`) but are not a complete boundary.\n"
+        "- Argument patterns on Bash rules are fragile; the deny rules refuse the escapes "
+        "known here (`--manifest-path`, `--config`, `-Z` and `--target-dir` on cargo, "
+        "`--output` and `--no-index` on `git diff`) but are not a complete boundary.\n"
         "- `cargo test` and `cargo build` execute build scripts, procedural macros and the "
         "code under test with the host's privileges. Only a disposable, credential-free, "
         "network-restricted environment with bounded resources limits that; offline mode "

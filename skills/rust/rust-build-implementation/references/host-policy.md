@@ -39,6 +39,9 @@ Load the policy when invoking the writer, for example `claude -p --agent <writer
       "Bash(cargo * --manifest-path*)",
       "Bash(cargo * --config*)",
       "Bash(cargo * -Z*)",
+      "Bash(cargo * --target-dir*)",
+      "Bash(git diff *--output*)",
+      "Bash(git diff *--no-index*)",
       "Bash(cargo publish*)",
       "Bash(cargo login*)",
       "Bash(cargo owner*)",
@@ -68,7 +71,7 @@ Load the policy when invoking the writer, for example `claude -p --agent <writer
 
 ## What it does not enforce
 
-- Argument patterns on Bash rules are fragile; the deny rules close the known escapes (`--manifest-path`, `--config`, `-Z`) but are not a complete boundary.
+- Argument patterns on Bash rules are fragile; the deny rules refuse the escapes known here (`--manifest-path`, `--config`, `-Z` and `--target-dir` on cargo, `--output` and `--no-index` on `git diff`) but are not a complete boundary.
 - `cargo test` and `cargo build` execute build scripts, procedural macros and the code under test with the host's privileges. Only a disposable, credential-free, network-restricted environment with bounded resources limits that; offline mode alone does not.
 - Reading files outside the workspace is limited only by the deny rules; give the writer a workspace that holds nothing else of value.
 - Without this policy the host's own permission mode decides, and an interactive host asks a person for each edit and command. That approval is the host's, never this skill's: the skill pre-approves only Read, Grep and Glob.

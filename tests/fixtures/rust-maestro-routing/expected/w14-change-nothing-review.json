@@ -1,0 +1,7 @@
+{
+  "route": [
+    "rust-async-concurrency-agent",
+    "rust-domain-api-correctness-agent"
+  ],
+  "mode": "parallel (2)"
+}

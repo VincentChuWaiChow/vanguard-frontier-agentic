@@ -167,7 +167,7 @@
     "rust-persistence-implementation-agent",
     "rust-test-implementation-agent"
   ],
-  "live_guard_intent": "^\\s*(?:please\\s+)?(?:implement|fix|add|write|repair|refactor|create|change|update|edit|make|bound|patch)\\b(?=.*(?:\\b(?:crate|cargo|rust)\\b|\\.rs\\b))",
+  "live_guard_intent": "^\\s*(?:please\\s+)?(?:implement|fix|add|write|repair|refactor|create|change|update|edit|make|bound|patch)\\b(?!\\s+(?:sure|nothing)\\b)(?=.*(?:\\b(?:crate|cargo|rust)\\b|\\.rs\\b))",
   "live_guard_require_keyword": true,
   "live_guard_keywords": {
     "rust-domain-implementation-agent": [

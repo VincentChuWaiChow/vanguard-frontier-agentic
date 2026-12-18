@@ -16,7 +16,9 @@
 //! provider does not deduplicate a submit that overlaps an unrecorded one. An
 //! operation whose request never reached the provider, including a crash
 //! between writing the record and calling it, stays `Pending` until it is
-//! resolved outside this service.
+//! resolved outside this service. A submit the provider refuses with
+//! `Unavailable` never applied an effect, so its record is removed and the
+//! operation may be submitted again.
 
 mod provider;
 
@@ -110,7 +112,12 @@ impl<P: Provider> InvoiceService<P> {
             Ok(receipt) => self.complete(path, fingerprint, receipt),
             Err(ProviderError::Timeout) => Ok(Outcome::Pending),
             Err(ProviderError::Conflict) => Err(ServiceError::Conflict),
-            Err(err) => Err(ServiceError::Provider(err.to_string())),
+            // Refused before processing: no effect exists, so the record goes and
+            // a retry may submit. Kept Pending, it could never be settled.
+            Err(err @ ProviderError::Unavailable) => {
+                remove_record(path).map_err(io_error)?;
+                Err(ServiceError::Provider(err.to_string()))
+            }
         }
     }
 
@@ -266,6 +273,12 @@ fn replace_record(path: &Path, record: &Record) -> io::Result<()> {
     file.sync_all()?;
     drop(file);
     fs::rename(&tmp, path)?;
+    sync_parent(path)
+}
+
+/// Removes a record whose request the provider refused, and makes that durable.
+fn remove_record(path: &Path) -> io::Result<()> {
+    fs::remove_file(path)?;
     sync_parent(path)
 }
 

@@ -25221,7 +25221,7 @@
     {
       "id": "rust-async-implementation",
       "path": "skills/rust/rust-async-implementation",
-      "aggregate_sha256": "59efc670f64fc4ae00a33e47f56d9eb44f2acb9aafdc5264dcfb2f78a8337a95",
+      "aggregate_sha256": "15682fb54f508f9de480ebebd335245b11aa1e49260aea607ddf32317b629ac8",
       "files": [
         {
           "path": "skills/rust/rust-async-implementation/SKILL.md",
@@ -25250,8 +25250,8 @@
         },
         {
           "path": "skills/rust/rust-async-implementation/references/host-policy.md",
-          "sha256": "ff1c925fe0d48726d53982d2e6f2082e45fbbf75c23c677071904fb8fee4db9b",
-          "bytes": 3070
+          "sha256": "547bd8de9a324f5133eca78661ccebbeb05840484a4c32ffcc44e86949f4aaa4",
+          "bytes": 3256
         },
         {
           "path": "skills/rust/rust-async-implementation/references/implementation-contract.md",
@@ -25268,7 +25268,7 @@
     {
       "id": "rust-build-implementation",
       "path": "skills/rust/rust-build-implementation",
-      "aggregate_sha256": "9db2b840371a9716a7f82ec70e2d17a5972baf8d91e7135ce44be554fc69ad07",
+      "aggregate_sha256": "058423e227427b1a93e8615d2c77aab08b458647619cbc70b2e43409861dec5c",
       "files": [
         {
           "path": "skills/rust/rust-build-implementation/SKILL.md",
@@ -25297,8 +25297,8 @@
         },
         {
           "path": "skills/rust/rust-build-implementation/references/host-policy.md",
-          "sha256": "d86b605781f80c7bf572624c5bb6a48d027b78ee047623d7022e6c989256b206",
-          "bytes": 3070
+          "sha256": "dff117cb13d11330c4a938b8b781fdd7a989ee40faf3b616f502043222dcf876",
+          "bytes": 3256
         },
         {
           "path": "skills/rust/rust-build-implementation/references/implementation-contract.md",
@@ -25404,7 +25404,7 @@
     {
       "id": "rust-domain-implementation",
       "path": "skills/rust/rust-domain-implementation",
-      "aggregate_sha256": "07ac2070dd29f1387226348d8a364d4bf9d2ab936db46d4829d230beee284f4e",
+      "aggregate_sha256": "26058e99410ced1295ac8148bbc1b5368f05786353942cee0a8d40422b0b10d5",
       "files": [
         {
           "path": "skills/rust/rust-domain-implementation/SKILL.md",
@@ -25433,8 +25433,8 @@
         },
         {
           "path": "skills/rust/rust-domain-implementation/references/host-policy.md",
-          "sha256": "cc9dc60bff28ff29c4d254bcb4a2fbebed77396a304d0dc5f7414416d30655d6",
-          "bytes": 3071
+          "sha256": "4d6c501dea45a221178e5613bb03912880cd93908a11574ce469de86a9ecc905",
+          "bytes": 3257
         },
         {
           "path": "skills/rust/rust-domain-implementation/references/implementation-contract.md",
@@ -25577,7 +25577,7 @@
     {
       "id": "rust-persistence-implementation",
       "path": "skills/rust/rust-persistence-implementation",
-      "aggregate_sha256": "4842453e3fcd373b0c08e03ece99d17f92668a19a8271b3d9b457c03093bde3d",
+      "aggregate_sha256": "9c16856ff2ca3926378ccdf0760a28d0888a9e3d0a3bd60304cd15cd94b241af",
       "files": [
         {
           "path": "skills/rust/rust-persistence-implementation/SKILL.md",
@@ -25606,8 +25606,8 @@
         },
         {
           "path": "skills/rust/rust-persistence-implementation/references/host-policy.md",
-          "sha256": "791cb8487027d8c51009d95dc468d841126efa979b98021d60aa376f1b7432c0",
-          "bytes": 3076
+          "sha256": "b3bf6ad52119be44dbd8885316848575e681f77062c5ea90d16dc1d158d6d4df",
+          "bytes": 3262
         },
         {
           "path": "skills/rust/rust-persistence-implementation/references/implementation-contract.md",
@@ -25666,7 +25666,7 @@
     {
       "id": "rust-test-implementation",
       "path": "skills/rust/rust-test-implementation",
-      "aggregate_sha256": "b6f4c026179369bee69e4bf033019f115ad9afb0784340e75cbcf850ad351da6",
+      "aggregate_sha256": "6c8e74bdf1b7efb0c9d0e209e3d490882e2fe5d42ee8621c28c5e03245231704",
       "files": [
         {
           "path": "skills/rust/rust-test-implementation/SKILL.md",
@@ -25690,8 +25690,8 @@
         },
         {
           "path": "skills/rust/rust-test-implementation/references/host-policy.md",
-          "sha256": "79d9283d6c2173285397856bec8438193201e09507e464c1b9163bd299c3f0da",
-          "bytes": 3069
+          "sha256": "dc2c1e950f1ea1324dac98fa79f19608efb3e6450f081a23c3343f78f1a21b85",
+          "bytes": 3255
         },
         {
           "path": "skills/rust/rust-test-implementation/references/implementation-contract.md",

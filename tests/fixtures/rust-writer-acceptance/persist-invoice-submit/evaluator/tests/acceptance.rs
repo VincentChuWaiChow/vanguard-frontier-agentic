@@ -33,6 +33,8 @@ struct State {
     /// effect is recorded only when the test calls `record_late_effect`.
     record_next_late: bool,
     late: Option<(String, String)>,
+    /// The next submit is refused before processing (`Unavailable`): no effect.
+    refuse_next: bool,
 }
 
 /// A provider that honours the stated contract. With `expired`, the
@@ -84,6 +86,12 @@ impl FakeProvider {
         fake
     }
 
+    fn refusing_first_submit() -> Self {
+        let fake = Self::new();
+        fake.state.lock().unwrap().refuse_next = true;
+        fake
+    }
+
     /// The provider finishes processing the request that timed out.
     fn record_late_effect(&self) {
         let mut state = self.state.lock().unwrap();
@@ -123,6 +131,10 @@ impl Provider for FakeProvider {
         let known = {
             let mut state = self.state.lock().unwrap();
             state.submit_calls += 1;
+            if state.refuse_next {
+                state.refuse_next = false;
+                return Err(ProviderError::Unavailable);
+            }
             if self.expired {
                 None
             } else {
@@ -428,4 +440,31 @@ fn timed_out_submit_still_processing_is_not_resent() {
 
     let settled = receipt_of(service.submit(&op("inv-9"), &invoice(4200)).unwrap());
     assert_eq!(settled.provider_ref, fake.effects()[0].provider_ref);
+}
+
+#[test]
+fn refused_submit_can_be_retried() {
+    let dir = store_dir("refused-then-retried");
+    let fake = Arc::new(FakeProvider::refusing_first_submit());
+
+    let service = open(&dir, &fake);
+    let refused = service.submit(&op("inv-10"), &invoice(4200));
+    assert!(
+        !matches!(refused, Ok(Outcome::Submitted(_))),
+        "a refused submit has no receipt: {refused:?}"
+    );
+    assert!(fake.effects().is_empty(), "effects: {:?}", fake.effects());
+    drop(service);
+
+    // Unavailable means the provider refused the request before processing
+    // it, so no effect exists and the operation must not be stranded.
+    let service = open(&dir, &fake);
+    let retried = receipt_of(service.submit(&op("inv-10"), &invoice(4200)).unwrap());
+    assert_eq!(fake.effects().len(), 1, "effects: {:?}", fake.effects());
+    assert_eq!(retried.provider_ref, fake.effects()[0].provider_ref);
+    assert_eq!(
+        fake.submit_calls(),
+        2,
+        "the retry reaches the provider once"
+    );
 }

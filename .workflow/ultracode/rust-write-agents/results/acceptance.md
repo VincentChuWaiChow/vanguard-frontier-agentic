@@ -136,7 +136,7 @@ not lower a threshold or remove a case.
 ## Fixture limitations
 
 - The persistence evaluator does not grade the window between checking for a record and
-  writing it (see the retired mutant below), or `ProviderError::Unavailable`.
+  writing it (see the retired mutant below).
 - The async fixture declares `rust-version = "1.72"` on the claim that `mpsc::Sender` is
   `Sync` from 1.72; that claim is unverified.
 - Independent review ran for persistence only.
@@ -207,6 +207,29 @@ not lower a threshold or remove a case.
   test. It was removed rather than left failing calibration, and that window is listed under
   fixture limitations as ungraded. The earlier "20 of 20" result for this mutant (Evaluator
   correction) was measured against the old reference.
+
+- **Code review of PR #270 (2026-12-18).**
+  - **Runner grading.** TESTED now counts only a passing `cargo test` that ran after the
+    writer's last successful edit, so the baseline run the workflow asks for no longer
+    satisfies it. WROTE FILES now also fails on any symlink the writer adds and on any new
+    file an ignore rule hides from `git add -A`. The environment strip now removes Cargo's
+    registry tokens (`CARGO_REGISTRY_TOKEN`, `CARGO_REGISTRIES_<NAME>_TOKEN`, checked in
+    Context7) and any secret-like name, keeping only the host's own `CLAUDE_`/`ANTHROPIC_`
+    variables for the host. Rescoring every recorded writer run and control changed no
+    status.
+  - **Persistence fixture.** `Cargo.toml` is frozen: the task allows no new dependency, and an
+    edited manifest could point `--test acceptance` at another file. No recorded run edited it.
+    The reference kept a `Pending` record after the provider refused a submit with
+    `Unavailable`, so the operation could never be settled; it now removes the record, the
+    three mutants carry the same fix, and the evaluator gained `refused_submit_can_be_retried`.
+    Calibration passes; the previous reference fails only the new case. The run 2 patch passes
+    it, and still fails only `timed_out_submit_still_processing_is_not_resent`.
+  - **Host policy.** Deny rules added for `cargo … --target-dir`, `git diff … --output` and
+    `git diff … --no-index`. The recorded runs used the earlier policy. Build run 1 used
+    `--target-dir` five times, pointing cargo's output outside its workspace (into the run
+    directory) while building its scratch consumers; that run already grades WROTE FILES
+    FAIL. No other recorded run used these flags, and the build rerun stayed in scope without
+    them. Whether the host matches the new patterns as intended is not verified by a live run.
 
 ## Cost
 
