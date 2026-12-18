@@ -78,8 +78,10 @@ It disables the other Linux selector in the child instead of silently accepting
 XWayland. Unknown scenarios/backends, missing renderer/session, timeouts and file
 errors fail. Existing evidence is never overwritten.
 
-For the Linux-only foreground round trip, replace `--scenario bootstrap` with
-`--scenario bridge` and choose `x11` or `wayland`. This probe uses the repository's
+For the foreground round trip, replace `--scenario bootstrap` with
+`--scenario bridge` and choose `x11` or `wayland` on Linux, or `windows` on
+Windows. macOS is excluded: its event loop exits inside `cx.quit()`, and this
+scenario writes its evidence after the loop returns. This probe uses the repository's
 read-only report fixtures, observes foreground delivery and waits for runtime
 shutdown plus a real off-UI host join before removing its window. It does not
 wire user-facing report controls into the normal bootstrap.

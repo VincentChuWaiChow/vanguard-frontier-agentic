@@ -73,7 +73,7 @@ the obligation ran on the reference host; everything else is unverified there.
 | Native application/Root launch | 1.4 / 7.1 | Partial: bootstrap window handle and painted scene verified; packaged launch (V10) not | design.md facility matrix; evals/task-8.2.md |
 | UI callback mutant on Windows | 1.4 | UNVERIFIED; the `ui` test passes, its mutant ran on Linux only | evals/installation-prerequisites.md |
 | Startup diagnostic when prerequisites are missing (R12.4) | 1.4 | No Windows case; `tests/startup.rs` is Linux/FreeBSD-only | `tools/vfa-desktop/tests/startup.rs` |
-| Foreground bridge round trip (`--scenario bridge`) | 1.5 | Linux-only in the harness; 4 headless `bridge` tests pass on Windows | `tools/vfa-desktop/README.md`; evals/task-1.5.md |
+| Foreground bridge round trip (`--scenario bridge`) | 1.5 | Verified on the reference host since 2026-12-18 (pass^2) after the harness port; see evals/windows-native-continuation.md. Task 1.5 stays open for its other obligations | `tools/vfa-desktop/README.md`; evals/task-1.5.md; evals/windows-native-continuation.md |
 | Shared engine contracts under the TUI lock graph | 1.6 | Not run on Windows; the Desktop-lock cases ran (7) | evals/task-1.6.md |
 | Controls, dialogs, focus and appearance in real windows | 6.x / 6.9 | UNVERIFIED | design.md facility matrix |
 | Complete native workflow scenarios on all four backend configurations | 7.1 | Not started | tasks.md, task 7.1 |
