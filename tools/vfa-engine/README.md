@@ -168,9 +168,13 @@ Paths are relative to `tools/vfa-engine`.
   again just before playback; SQLite then opens it by name itself, as on Unix
   (`src/persistence/operation_schema.rs`).
 - Only `.exe` programs are admitted. `.cmd` and `.bat` shims such as `npm.cmd`
-  are rejected by design (`src/subprocess/program.rs`). `vfa-tui` also spawns
-  `npm` by bare name (`../vfa-tui/src/app.rs`), which Windows does not resolve
-  to `npm.cmd`, so the TUI's script actions do not work on Windows yet.
+  are rejected by design (`src/subprocess/program.rs`). Instead, the helper
+  resolver (`src/engine/helper_runtime.rs`) finds `node.exe` and npm's own
+  `npm-cli.js` and builds a `node npm-cli.js run <script>` launch, but no
+  caller uses it yet: `vfa-tui` still spawns `npm` by bare name
+  (`../vfa-tui/src/app.rs`), which Windows does not resolve to `npm.cmd`, so
+  the TUI's script actions do not work on Windows yet, and the gate executor
+  (`src/gates/executor.rs`) is not wired to it either.
 - There is no parent-directory flush after a new journal is published
   (`src/persistence/operation_schema.rs`). The `FlushFileBuffers`
   documentation says nothing about directory handles or directory entries, so

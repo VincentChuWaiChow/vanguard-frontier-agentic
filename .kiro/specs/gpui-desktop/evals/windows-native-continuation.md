@@ -479,3 +479,117 @@ afterwards, and all were identical.
   - SafeRoot handle-relative opens (task 3.3, still failing closed).
 
 Task 3.1 stays unchecked.
+
+## Windows helper resolution (task 4.4)
+
+This wave ran on the Windows 11 reference host (`x86_64-pc-windows-msvc`, rustc
+1.99.1, Node 24.15.0, npm 11.17.0) against base commit `ed086796`. The work is
+committed together with this section.
+
+- New: `tools/vfa-engine/src/engine/helper_runtime.rs`, with unit tests, and
+  `tools/vfa-engine/tests/helper_runtime.rs`.
+- Changed: `src/engine/mod.rs` and the engine README.
+- No dependency or feature change, so neither lock changed.
+
+The API and its scope are in evals/task-4.4.md.
+
+### Host evidence
+
+- Real `node --version` and `node npm-cli.js --version` run through
+  `ProgramSpec` and the owned Job launcher.
+- `npm run` executes a temp package whose directory name holds a space, an
+  accented letter and CJK characters. The child's cwd canonicalizes to that
+  directory.
+- These script arguments reached the script exactly: `a b`, `q"uote`, `x&y`,
+  `%PATH%`, `c^d`, `東京 é` and `--prefix=elsewhere`.
+- The independent reviewer also confirmed `""`, `trail\`, `x\"y`, `!PATH!`,
+  `a  b` and Ctrl-Z.
+- An argument holding LF or CRLF was cut at the line break by `cmd.exe`. Every
+  later argument was dropped, with exit 0. Those arguments are now refused.
+- Node through the `C:\nvm4w\nodejs` symlink resolves to its canonical path
+  and runs.
+- npm cannot open `npm-cli.js` by a `\\?\` path (`EISDIR ... lstat 'C:'`). The
+  prefix is stripped only when the plain path canonicalizes back to the same
+  file.
+- On this host python3 resolves to Refused: only the Store stub exists. The
+  real-python test prints `SKIP real_python3_runs_when_installed: ...` here.
+  In WSL it ran against `/usr/bin/python3`.
+
+### Mutants
+
+Implementer, (a) to (f); each was applied alone and restored with its hash
+checked:
+
+| Mutant | Result |
+| --- | --- |
+| (a) stub check disabled | killed |
+| (b) script names accept everything | killed |
+| (c) environment unfiltered | killed |
+| (d) npm layout order swapped | killed |
+| (e) `python.exe` accepted as python3 | killed |
+| (f) relative PATH entries accepted | killed |
+
+Independent reviewer, in its own worktree, restored with `cmp`:
+
+| Mutant | Result |
+| --- | --- |
+| M1 `--` separator dropped | killed |
+| M2 explicit setting skips admission | killed |
+| M3b secret filter disabled in `helper_environment` | **survived**, equivalent: no allowlisted name matches a secret pattern, so the filter only guards future allowlist edits |
+| M4 alias refused only if canonicalize fails | killed |
+| M5 cwd ignored | killed |
+| M6 verbatim prefix kept | killed |
+| M7 leading `-` allowed in script names | killed |
+| M8 environment dedupe removed | killed |
+| M9 Windows environment names matched case-sensitively | killed |
+| M10 `python.exe` explanation dropped | killed |
+
+Two of the reviewer's findings were fixed after review, each with a test that
+fails without the fix:
+
+- CR and LF in script arguments are now refused.
+- An explicit setting that fails is listed as the one searched candidate.
+
+### Gates
+
+These were run in a clean git worktree holding exactly this wave's files, at
+base `ed086796`. The files were byte-compared with the main tree afterwards,
+and all were identical.
+
+| Command | Result |
+| --- | --- |
+| `cargo +1.99.1 fmt --all --check` | exit 0 |
+| `cargo +1.99.1 clippy --all-targets --locked -- -D warnings` | exit 0 |
+| `cargo +1.99.1 test --locked --no-fail-fast` | exit 0; 1454 passed, 0 failed, 1 ignored (1430 before; 18 integration and 6 unit tests added) |
+| `cargo +1.99.1 check --manifest-path ../vfa-engine/Cargo.toml --no-default-features --lib --locked` | exit 0 |
+| `helper_runtime` integration target, 5 runs | 18 of 18 each run |
+| Desktop gates under the Desktop lock: fmt, check, clippy `--all-targets`, clippy `native_smoke`, test | all exit 0; 16 tests |
+| Desktop static contracts: `check_bootstrap.py`, `check_feature_boundary.py` (WSL python3), `node --test tests/gpui-ci-contracts.test.mjs` | exit 0, exit 0, 60 of 60 passed |
+| Linux in WSL Ubuntu 24.04, same toolchain (reviewer, before the two fixes) | fmt and clippy exit 0. The `helper_runtime` target ran 9 passed and 8 failed; all 8 failures are the intended `installed Node is required; never skip or install` panic, because WSL has no Node. The unit tests passed 3 of 3 |
+
+### Residuals
+
+- No caller uses the resolver. The TUI's four bare `node`/`npm` spawns and the
+  gate executor's bare `npm` are task 5.4 and a TUI follow-up.
+- No real Python fixture ran on Windows.
+- **Store stub spellings.** The Store stub's 8.3 short-name, trailing-dot and
+  junction spellings get past the `Microsoft\WindowsApps` name check. The stub
+  is still refused, because canonicalize fails on the App Execution Alias (OS
+  error 1920), but it is diagnosed as "not found" rather than "stub".
+- **Unverified off Windows.** The node tests have not run off Windows, so npm's
+  argument handling under `sh` and the Unix environment allowlist are
+  unverified. Linux and macOS CI will run them with Node installed.
+- **Tests that need node without running it.** Three tests need node on PATH
+  only to build a search value, so they fail on a host without node before
+  checking anything. The unit tests cover script-name validation there.
+- **Script names.** `npm run env` is an accepted script name. Approving names
+  against the package's `scripts` is the caller's job (task 5.4).
+- npm's update notifier is not disabled.
+- `npm-cli.js` paths longer than MAX_PATH are untested.
+- **Unrelated flake.** During the implementer's second full run,
+  `governance_contracts::legacy_layout_warning_is_preserved_without_a_second_directory_scan`
+  failed once (expected 2 log lines, got 1). It passed on rerun (8 of 8 alone)
+  and in both later full runs. It is not touched by this change and is
+  recorded as an unexplained flake.
+
+Task 4.4 stays unchecked.

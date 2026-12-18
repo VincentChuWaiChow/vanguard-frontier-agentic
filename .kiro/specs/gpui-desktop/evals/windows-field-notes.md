@@ -154,9 +154,56 @@ another file is named. Paths are relative to the repository root.
   runs the whole suite again. Use `--list --exact __vfa_never_matches__` for a
   harmless child.
 - **`.cmd` shims cannot be launched without a shell.** Bare `npm` does not
-  resolve to `npm.cmd`, and `.cmd`/`.bat` files are rejected by design, so TUI
-  script actions and engine gates do not work on Windows until task 4.4
-  resolves `node.exe` plus `npm-cli.js`.
+  resolve to `npm.cmd`, and `.cmd`/`.bat` files are rejected by design. Task
+  4.4 added an engine resolver for `node.exe` plus `npm-cli.js`, but TUI
+  script actions and engine gates do not use it yet (task 5.4).
+
+## Helpers: Node, npm and Python (task 4.4)
+
+- **npm lives beside node, not on PATH as an executable.** `where npm`
+  returns the extensionless `npm` (a shell script) and `npm.cmd`. Neither can
+  be launched without a shell. `npm.cmd` itself runs
+  `"%dp0%\node.exe" "%dp0%\node_modules\npm\bin\npm-cli.js"`, so the
+  resolver looks for `<node dir>\node_modules\npm\bin\npm-cli.js`. This was
+  read from the installed file; no npm page documents the layout.
+- **The node on PATH is a symlink.** Here `C:\nvm4w\nodejs` is a symbolic
+  link into the nvm version directory, so the canonical node path is not the
+  one on PATH. Resolution uses the canonical path.
+- **Node needs `SystemRoot` to run any JavaScript.** `node --version` runs
+  with an empty environment. Anything that executes JavaScript aborts with
+  exit 134 (`Assertion failed: ncrypto::CSPRNG`) when `SystemRoot` is missing.
+  No Node page says so. `npm run` also needs `PATH`, or it fails with
+  `spawn cmd.exe ENOENT`. Without `TEMP`/`TMP`, `os.tmpdir()` falls back to
+  the Windows temp directory. Without `LOCALAPPDATA`, npm moves its cache
+  into the user profile.
+- **Windows environment names that are not identifiers cannot be passed.**
+  `ProgramSpec` admits only ASCII identifier names, so `ProgramFiles(x86)`
+  and similar can never reach a helper. Nothing observed so far needs them.
+- **npm cannot open its CLI by a verbatim path.** `canonicalize` returns
+  `\\?\C:\...`. Node starts fine from a verbatim executable path, and
+  `npm run` works from a verbatim working directory. Given `npm-cli.js` as
+  `\\?\C:\...`, npm fails with `EISDIR: illegal operation on a directory,
+  lstat 'C:'`. The resolver therefore strips the prefix, and only when the
+  plain path canonicalizes back to the same file.
+- **cmd.exe cuts a script argument at a line break.** `npm run <script> --
+  args` goes through `cmd.exe` on Windows. An argument holding LF or CRLF
+  reached the script cut at the line break. Every later argument was dropped,
+  and the exit code was still 0. No injected command ran. The resolver now
+  refuses CR and LF in script arguments.
+- **Every other byte reached the script exactly.** This includes spaces,
+  quotes, `&`, `%PATH%`, `!PATH!`, `^`, a trailing backslash, a double space,
+  Ctrl-Z, an empty argument and CJK or accented text. npm's own banner line
+  prints them unescaped, which looks alarming, but the script's argv is exact.
+- **The Store stub has more than one spelling.** The resolver refuses
+  `python3.exe` under the components `Microsoft\WindowsApps`. The 8.3 short
+  names (`MICROS~1\WINDOW~1`), a trailing dot (`Microsoft.`) or a junction to
+  that directory get past the name check. The stub is still never run:
+  `canonicalize` fails on the App Execution Alias with OS error 1920, so
+  launch admission refuses it. Only the diagnosis is weaker (not found, not
+  "stub").
+- **No real Python exists on this host.** Only the stub is present, so the
+  real-python test prints an explicit SKIP here. In WSL it ran against
+  `/usr/bin/python3`.
 
 ## Rendering
 
