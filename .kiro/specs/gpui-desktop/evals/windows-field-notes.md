@@ -1,0 +1,152 @@
+# Windows field notes: what held on a real host (2026-12-18)
+
+Hands-on lessons from running `vfa-engine`, `vfa-tui` and `vfa-desktop`
+natively on the Windows 11 reference host (build 10.0.26300, x64, NTFS,
+rustc 1.99.1, MSVC target). Each entry says what we expected (often from
+documentation), what the host actually did, and how the code now handles it.
+Documentation describes the API; only a run shows the behaviour. Where an
+entry rests on a single host it says so: it is an observation, not a
+guarantee for every Windows machine.
+
+Evidence for each entry lives in `evals/windows-native-continuation.md` unless
+another file is named. Paths are relative to the repository root.
+
+## The host and its tools
+
+- **Python is not really there.** `python3` and `python` on Windows are the
+  Microsoft Store App Execution Alias stubs, which fail instead of running.
+  Every Python gate (`check_bootstrap.py`, `check_feature_boundary.py`,
+  `verify.py`, `tests/validate-asset-integrity.py`) was run through WSL
+  (Ubuntu 24.04). WSL in turn has no Node, so `npm run validate` cannot run in
+  full in either environment. Plan for that split, and say which gate ran
+  where.
+- **Two Rust toolchains.** The project pins 1.99.1; the `rustc` on `PATH` was
+  1.100.1. Use `cargo +1.99.1` and put `%USERPROFILE%\.cargo\bin` first on
+  `PATH` in each PowerShell session.
+- **Shell traps.** Git Bash rewrites `/mnt/c/...` arguments, so call `wsl`
+  from PowerShell. In PowerShell, a bash `$?` inside double quotes is expanded
+  by PowerShell first: use single quotes or `$LASTEXITCODE`. A here-string
+  piped to `git commit -F -` was taken as a pathspec; write the message to a
+  file and use `git commit -F <file>`.
+- **No `sleep`.** Tests that need a long-running child use `ping -n 30
+  127.0.0.1` on Windows and `sleep 30` elsewhere.
+
+## CI does not see Windows behaviour
+
+- `cross-platform-ci.yml` builds the Windows test binaries with `--no-run`.
+  Every Windows regression in this file was invisible to CI and found only by
+  running locally. A green CI run says nothing about Windows behaviour.
+- **Run the neighbours, not just the target.** Two misses this week came from
+  running only the tests next to the change: task 2.3 broke two
+  `output_budget` tests that were not run, and a one-line `Cargo.lock` change
+  broke the Desktop static contract (`provenance/toolkit.json`
+  `lockfile_sha256`), which only a Python script checks. After any change to
+  `tools/vfa-engine`, run the whole workspace suite and the Desktop static
+  contracts (`check_bootstrap.py --documents-only --self-test`,
+  `check_feature_boundary.py --self-test`, `node --test
+  tests/gpui-ci-contracts.test.mjs`).
+- **A Desktop lock change needs a provenance re-pin.** Any dependency change
+  in the engine graph changes `tools/vfa-desktop/Cargo.lock`, which must be
+  re-pinned in `tools/vfa-desktop/provenance/toolkit.json` (precedents:
+  c15c5515, c3400978). Cargo features do not change a lock; new crates do.
+
+## Files and directories
+
+- **A directory opens only with backup semantics.** `CreateFileW` refuses a
+  directory without `FILE_FLAG_BACKUP_SEMANTICS`, so the catalog loader failed
+  with "Access is denied" before its own "not a regular file" check could run.
+  The loader now sets the flag on Windows.
+- **An open handle blocks renaming its ancestors.** notify's Windows backend
+  keeps one directory handle per watched root, and Windows refuses to rename
+  a directory while a handle is open anywhere below it. The catalog watch
+  therefore locked the workspace that held it. The watcher now gives a nested root no watch of its own when
+  a containing recursive watch covers it under the same spelling. Production
+  callers still pass no workspace roots, so the checkout root stays pinned
+  while the watcher runs.
+- **Sharing delete matters for the handle's own object.** A handle the engine
+  holds on a root (session identity) must share read, write and delete, or
+  the user cannot rename or delete that root while the engine runs.
+- **Paths are not spellings.** `canonicalize` returns `\\?\` verbatim paths,
+  NTFS is case-insensitive, and Windows can report an 8.3 short name. Code
+  that compares path text (the watcher's `classify_path`) must compare the
+  spelling it will actually receive, not an equivalent one.
+- **`/tmp` is not a temp directory.** It resolves to `<drive>:\tmp`, which
+  usually does not exist. Use `std::env::temp_dir()`.
+- **A Windows path is not a TOML basic string.** `C:\Users\...` contains `\U`,
+  a TOML escape. Encode paths through the `toml` crate.
+- **The argument validator rejected every backslash**, so no native path
+  could be an export target. Paths now go through `validate_path_argument`,
+  which admits `\` on Windows only. `(`, `)`, `&` and `?` stay rejected, so
+  `C:\Program Files (x86)\...` and `\\?\` paths are refused.
+- **Byte-range locks deny reads through a second handle.** The profile lock
+  test could read the lock bytes only after release. This is the lock working,
+  not a weaker lock.
+- **Symlinks need a privilege; junctions do not.** The test process on this
+  host lacks `SeCreateSymbolicLinkPrivilege`, so file-link test cases are
+  skipped and say so. Directory cases use junctions (`cmd /C mklink /J`),
+  which need no privilege. Tests must probe for the privilege and report a
+  skip, never a pass.
+- **POSIX modes do not exist.** Node on win32 reports only the read-only bit,
+  so the exporter suites compare "writable" or "read-only" on win32, and the
+  never-widen rule (D6/A9) has no Windows counterpart yet.
+- **File identity (task 3.1, in review when written).** The 128-bit `FILE_ID_INFO` from
+  `GetFileInformationByHandleEx(FileIdInfo)` is used, because Microsoft says
+  the 64-bit `BY_HANDLE_FILE_INFORMATION` id is not guaranteed unique on ReFS.
+  Two documentation gaps were settled by running: the `FILE_ID_INFO` page
+  lists its minimum client as "None supported", yet the call works on this
+  Windows 11 client; and no page states the access right it needs, while a
+  test shows `FILE_READ_ATTRIBUTES` is enough on NTFS. Both are observations
+  on this host, not documented guarantees.
+- **Directory durability is undocumented.** `FlushFileBuffers` documents no
+  directory-handle behaviour and no guarantee for directory entries, so the
+  journal's parent-directory flush stays Unix-only and is recorded as a gap.
+
+## Processes and Job Objects
+
+- **Test processes already run inside a job.** `IsProcessInJob(current,
+  NULL)` was true for every test process on this host, and that ambient job
+  denies breakaway. A test of "the engine's job denies breakaway" therefore
+  passes even with no engine job; tie the assertion to membership of the
+  engine's own job. Nested jobs work on this host (the nested-job test
+  passes).
+- **Every std child inherits the engine's pipes.** std creates children with
+  handle inheritance on, so even a grandchild with all-null stdio holds the
+  engine's pipe handles open and keeps EOF from arriving.
+  `CommandExt::inherit_handles` is nightly-only. A test that needs a
+  descendant without the pipes clears `HANDLE_FLAG_INHERIT` with
+  `SetHandleInformation` (one allowed unsafe call in the test helper).
+- **Create-in-job is nightly-only.** `PROC_THREAD_ATTRIBUTE_JOB_LIST` needs
+  std's `spawn_with_attributes`, which rustc 1.99.1 rejects (E0658). The
+  engine creates the child suspended, assigns it, then resumes it, and
+  records the crash window.
+- **"Job empty" comes before "process exited".** The job's accounting count
+  reached 0 about 0.5 to 0.8 ms before a terminated member's process object
+  was signalled (measured five times out of five). The engine now holds a
+  handle to each member and waits for both.
+- **The lib test binary is a dangerous child.** Running it without arguments
+  runs the whole suite again. Use `--list --exact __vfa_never_matches__` for a
+  harmless child.
+- **`.cmd` shims cannot be launched without a shell.** Bare `npm` does not
+  resolve to `npm.cmd`, and `.cmd`/`.bat` files are rejected by design, so TUI
+  script actions and engine gates do not work on Windows until task 4.4
+  resolves `node.exe` plus `npm-cli.js`.
+
+## Rendering
+
+- **The hosted runner is not a GPU.** `windows-2025` runners render on WARP
+  ("Microsoft Basic Render Driver", `software_render` true). The local host
+  renders on the RTX 5080 with `software_render` false (evals/task-8.2.md).
+  Which adapter was chosen, and why the Radeon 610M was not, is still
+  undetermined.
+
+## Lessons for the next Windows session
+
+1. Run the code on the host before trusting a document about it, and record
+   which claims came from a run and which from a page.
+2. Measure timing instead of assuming it (the 0.5 ms job-accounting gap).
+3. Run the full workspace suite and the Desktop static contracts after every
+   engine change; CI will not catch Windows behaviour.
+4. Prove each new check with a deliberate break that a test catches; four
+   review rounds of task 2.3 each found a check no test exercised.
+5. Probe for privileges and ambient state (symlink privilege, ambient job)
+   and report a skip or a confound, never a silent pass.

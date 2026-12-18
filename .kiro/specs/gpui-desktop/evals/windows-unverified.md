@@ -6,6 +6,10 @@ points at the file that owns the obligation, and that file stays the source of
 truth. Paths are relative to `.kiro/specs/gpui-desktop/` unless they start
 with `tools/`.
 
+Hands-on behaviour of the Windows host that documentation did not predict
+(toolchain split, CI blind spots, file, process and rendering behaviour) is
+collected in evals/windows-field-notes.md.
+
 ## Reference host and what is verified
 
 The Windows reference host is a local Windows 11 laptop (build 10.0.26300, x64,
