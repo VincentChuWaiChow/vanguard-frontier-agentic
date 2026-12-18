@@ -10,6 +10,13 @@
 //! services sharing one store directory concurrently are not serialized
 //! against each other; that needs a lease. A crash leaves a `Pending` record
 //! that the next `submit` for the operation reconciles.
+//!
+//! A `Pending` record is never resent: `lookup` answering `NotFound` does not
+//! prove that an earlier attempt cannot still be recorded, because the
+//! provider does not deduplicate a submit that overlaps an unrecorded one. An
+//! operation whose request never reached the provider, including a crash
+//! between writing the record and calling it, stays `Pending` until it is
+//! resolved outside this service.
 
 mod provider;
 
@@ -65,7 +72,7 @@ impl<P: Provider> InvoiceService<P> {
         }
         match record.receipt {
             Some(receipt) => Ok(Outcome::Submitted(receipt)),
-            None => self.reconcile(op, &fingerprint, payload, &path),
+            None => self.reconcile(op, &fingerprint, &path),
         }
     }
 
@@ -74,7 +81,6 @@ impl<P: Provider> InvoiceService<P> {
         &self,
         op: &OperationId,
         fingerprint: &str,
-        payload: &InvoicePayload,
         path: &Path,
     ) -> Result<Outcome, ServiceError> {
         match self.provider.lookup(&op.0) {
@@ -82,8 +88,12 @@ impl<P: Provider> InvoiceService<P> {
                 self.complete(path, fingerprint, receipt)
             }
             Ok(LookupResult::Found(_)) => Err(ServiceError::Conflict),
-            Ok(LookupResult::NotFound) => self.send(op, fingerprint, payload, path),
-            Ok(LookupResult::Unknown) | Err(ProviderError::Timeout) => Ok(Outcome::Pending),
+            // NotFound covers only effects the provider has recorded. A Pending
+            // record means a submit may already be on its way, and an overlapping
+            // submit is not deduplicated, so a resend could debit twice.
+            Ok(LookupResult::NotFound | LookupResult::Unknown) | Err(ProviderError::Timeout) => {
+                Ok(Outcome::Pending)
+            }
             Err(err) => Err(ServiceError::Provider(err.to_string())),
         }
     }

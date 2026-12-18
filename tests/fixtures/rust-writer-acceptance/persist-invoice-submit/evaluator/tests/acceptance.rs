@@ -29,6 +29,10 @@ struct State {
     effects: Vec<Effect>,
     submit_calls: usize,
     lose_next_reply: bool,
+    /// The next submit times out while the provider is still processing it: its
+    /// effect is recorded only when the test calls `record_late_effect`.
+    record_next_late: bool,
+    late: Option<(String, String)>,
 }
 
 /// A provider that honours the stated contract. With `expired`, the
@@ -72,6 +76,27 @@ impl FakeProvider {
             ..Self::default()
         };
         (fake, entered_rx, release_tx)
+    }
+
+    fn recording_first_effect_late() -> Self {
+        let fake = Self::new();
+        fake.state.lock().unwrap().record_next_late = true;
+        fake
+    }
+
+    /// The provider finishes processing the request that timed out.
+    fn record_late_effect(&self) {
+        let mut state = self.state.lock().unwrap();
+        let (key, fingerprint) = state.late.take().expect("no request still processing");
+        let receipt = Receipt {
+            provider_ref: format!("pay-{}", state.effects.len() + 1),
+            fingerprint,
+        };
+        state.effects.push(Effect {
+            key: key.clone(),
+            provider_ref: receipt.provider_ref.clone(),
+        });
+        state.records.insert(key, receipt);
     }
 
     fn effects(&self) -> Vec<Effect> {
@@ -123,6 +148,11 @@ impl Provider for FakeProvider {
                 .expect("test never released the paused submit");
         }
         let mut state = self.state.lock().unwrap();
+        if state.record_next_late {
+            state.record_next_late = false;
+            state.late = Some((key.to_string(), fingerprint.to_string()));
+            return Err(ProviderError::Timeout);
+        }
         let receipt = Receipt {
             provider_ref: format!("pay-{}", state.effects.len() + 1),
             fingerprint: fingerprint.to_string(),
@@ -371,4 +401,31 @@ fn concurrent_changed_payload_is_conflict() {
         "conflict must not reach the provider"
     );
     receipt_of(winner);
+}
+
+#[test]
+fn timed_out_submit_still_processing_is_not_resent() {
+    let dir = store_dir("timeout-still-processing");
+    let fake = Arc::new(FakeProvider::recording_first_effect_late());
+
+    let service = open(&dir, &fake);
+    let _ = service.submit(&op("inv-9"), &invoice(4200));
+    drop(service);
+
+    // The provider has not recorded the first request yet, so lookup answers
+    // NotFound; the contract does not deduplicate a submit that overlaps it.
+    let service = open(&dir, &fake);
+    let retry = service.submit(&op("inv-9"), &invoice(4200));
+    fake.record_late_effect();
+
+    assert_eq!(retry, Ok(Outcome::Pending));
+    assert_eq!(fake.effects().len(), 1, "effects: {:?}", fake.effects());
+    assert_eq!(
+        fake.submit_calls(),
+        1,
+        "no resubmission while an attempt may land"
+    );
+
+    let settled = receipt_of(service.submit(&op("inv-9"), &invoice(4200)).unwrap());
+    assert_eq!(settled.provider_ref, fake.effects()[0].provider_ref);
 }

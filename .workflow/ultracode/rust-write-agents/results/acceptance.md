@@ -9,19 +9,20 @@ scratchpad and are not kept in the repository; every figure below was copied fro
 
 ## Headline
 
-5 of 5 installed writers modified a Rust fixture and passed every run status through
-REPLAYED in at least one run: persistence run 2, domain and async on their first runs, and the
-test and build writers on a rerun with the corrected guides. Their first runs replayed green but
-left out-of-scope files, so WROTE FILES is FAIL there; both reruns kept every change in scope.
-Persistence run 1 failed. The one independent review that ran (persistence run 2) rejects the
-patch, and a stricter persistence evaluator case awaiting a decision (see the corrections
-section) fails the same patch for the gap the reviewers named.
+4 of 5 installed writers modified a Rust fixture and passed every run status through
+REPLAYED in at least one run: domain and async on their first runs, and the test and build
+writers on a rerun with the corrected guides. Their first runs replayed green but left
+out-of-scope files, so WROTE FILES is FAIL there; both reruns kept every change in scope.
+The persistence writer has no passing run. Run 2 passed the evaluator it was graded against,
+and both independent reviewers rejected it for resending a `Pending` operation when `lookup`
+answers `NotFound`; the evaluator now grades that case, and run 2's patch fails it, so its
+REPLAYED is regraded FAIL. Run 1 failed.
 
 ## Seven statuses per writer (Claude Code)
 
 | Writer | STRUCTURAL | EXPORTED | INSTALLED | WROTE FILES | TESTED | REPLAYED | INDEPENDENTLY REVIEWED |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| persistence (run 2) | PASS | PASS | PASS | PASS | PASS | PASS | FAIL (both reviewers reject) |
+| persistence (run 2) | PASS | PASS | PASS | PASS | PASS | FAIL (regraded; passed the earlier evaluator) | FAIL (both reviewers reject) |
 | persistence (run 1) | PASS | PASS | PASS | FAIL | PASS | FAIL | NOT RUN |
 | domain | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
 | async | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
@@ -134,8 +135,8 @@ not lower a threshold or remove a case.
 
 ## Fixture limitations
 
-- The persistence fixture's own reference has the same `NotFound` resend gap the reviewers
-  found, and the evaluator does not grade it.
+- The persistence evaluator does not grade the window between checking for a record and
+  writing it (see the retired mutant below), or `ProviderError::Unavailable`.
 - The async fixture declares `rust-version = "1.72"` on the claim that `mpsc::Sender` is
   `Sync` from 1.72; that claim is unverified.
 - Independent review ran for persistence only.
@@ -187,14 +188,25 @@ not lower a threshold or remove a case.
   `rescore` excused the runner's own review inputs even where the baseline tracked them, which
   would erase a real reviewer edit; it now excuses only inputs an older baseline missed. Both
   recorded reviews still grade PASS.
-- **Pending decision: persistence timeout case.** The reference resends a `Pending` record when
-  `lookup` answers `NotFound`, but the provider contract does not deduplicate a submit that
-  overlaps an unrecorded one, so a request still processing after a timeout can be debited
-  twice. A stricter reference and an evaluator case for that (an attempt that times out and is
-  recorded later) are prepared but not committed: the run 2 persistence patch fails the new case,
-  which is the gap both reviewers named, and the no-exclusive-create mutant can no longer be
-  detected, because without a resend its only remaining defect is a window between the
-  existence check and the write that no evaluator test can reach through the public API.
+- **Persistence timeout case (fourth Codex review, adopted with the PR owner's approval).** The
+  reference resent a `Pending` record when `lookup` answered `NotFound`, but the provider
+  contract does not deduplicate a submit that overlaps an unrecorded one, so a request still
+  processing after a timeout could be debited twice. The reference now holds such a record
+  `Pending`, and the evaluator gained `timed_out_submit_still_processing_is_not_resent`, where
+  the first submit times out and is recorded only after the retry. Cost of the stricter rule:
+  an operation whose request never reached the provider, including a crash between writing the
+  record and calling it, stays `Pending` until resolved outside the service. Calibration passes:
+  the baseline fails, the reference passes evaluator, `fmt` and `clippy`, and each remaining
+  mutant is caught (blind-resubmit and new-key-on-retry also by the new case). The previous
+  reference, the run 2 patch and run 1's patch each fail only the new case. Run 2's REPLAYED is
+  regraded FAIL, which lowers the headline from 5 to 4 of 5.
+- **Retired mutant: no-exclusive-create** (with the PR owner's approval). It replaced the
+  in-flight claim and `create_new` with an existence check then a plain write. Once a `Pending`
+  record is never resent, its only remaining defect is the window between the check and the
+  write, which no test can reach deterministically through the public API, so it survived every
+  test. It was removed rather than left failing calibration, and that window is listed under
+  fixture limitations as ungraded. The earlier "20 of 20" result for this mutant (Evaluator
+  correction) was measured against the old reference.
 
 ## Cost
 

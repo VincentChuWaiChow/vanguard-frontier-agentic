@@ -10,6 +10,13 @@
 //! services sharing one store directory concurrently are not serialized
 //! against each other; that needs a lease. A crash leaves a `Pending` record
 //! that the next `submit` for the operation reconciles.
+//!
+//! A `Pending` record is never resent: `lookup` answering `NotFound` does not
+//! prove that an earlier attempt cannot still be recorded, because the
+//! provider does not deduplicate a submit that overlaps an unrecorded one. An
+//! operation whose request never reached the provider, including a crash
+//! between writing the record and calling it, stays `Pending` until it is
+//! resolved outside this service.
 
 mod provider;
 

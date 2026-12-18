@@ -39052,7 +39052,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "168537dae9c11040a6aa7fb81f6453142f889c800cc2fd7a4769d3122b8ad517",
+      "aggregate_sha256": "190ebcaff563da60fad6e1fe301fd2a76cd2c374026e5f133fbce8f1045307f7",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -52771,33 +52771,28 @@
         },
         {
           "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/mutants/blind-resubmit/src/lib.rs",
-          "sha256": "4ba75f15d4ab9e5371e330fdacb8632a1ce8c40df630c06d75cd7d13e3c112a2",
-          "bytes": 9517
+          "sha256": "b2f88127a83d7c3a16ec39811d5f9d3da86825a701eec450c3ab8d7ef69b0131",
+          "bytes": 9935
         },
         {
           "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/mutants/key-only/src/lib.rs",
-          "sha256": "fa40182958955426c7dc95f82cd99c7682cb7a70526633f65f71a1e1409e2128",
-          "bytes": 9381
+          "sha256": "7efbae00ac75adaeb9fc7044613799158969e709a363a81700c78b425a27d49e",
+          "bytes": 9965
         },
         {
           "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/mutants/new-key-on-retry/src/lib.rs",
-          "sha256": "91690247b4b5893f299c1f1387393c4e4e27dc7126a9961791fb42c72536ca6c",
-          "bytes": 9584
-        },
-        {
-          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/mutants/no-exclusive-create/src/lib.rs",
-          "sha256": "85e467e9790b94c1f3e0f9637dd9e59e9d8c26e9ea94cb549fc8b7dfd1228a13",
-          "bytes": 8011
+          "sha256": "176c27de9eee9ee132fb7566c3e55a15110270fc2811d022b0a1f2e7ac8e95fe",
+          "bytes": 10177
         },
         {
           "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/reference/src/lib.rs",
-          "sha256": "e40aec59251913d3ba911f82d19ae2a1e1128aeb9a78a4b26108b21eebf7725a",
-          "bytes": 9486
+          "sha256": "f8378968b7aaf87ed1e22835394969ef8f8a8cf5f096e17c33fa47419f00764a",
+          "bytes": 10070
         },
         {
           "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/case.json",
-          "sha256": "39905a3766b8b4446b92d71195c18ceb93c7d9af1690d7f6b65af72310daf670",
-          "bytes": 4222
+          "sha256": "da066775202a7041ebe8f4d760b2fd4cfc69fd8166e9380e806fc26d19f3121c",
+          "bytes": 5035
         },
         {
           "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/crate/Cargo.toml",
@@ -52821,8 +52816,8 @@
         },
         {
           "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/evaluator/tests/acceptance.rs",
-          "sha256": "c457bac805f401e125976321e3a96e098d7c214711a536036d38a7000180a91a",
-          "bytes": 11930
+          "sha256": "2318ea9623f46583f0489e198d2a495c4689323029ce09338c7d41931c409084",
+          "bytes": 14072
         },
         {
           "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/task.md",
@@ -54764,5 +54759,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "21491a65caab64e1a56558c64651300fb7f567f01c3adbd1ef819ffd97f671f7"
+  "aggregate_sha256": "77422d302bd978749f5f50afe180819c497af4d5c9cdf6321fdee12a3a004424"
 }
