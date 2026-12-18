@@ -377,3 +377,119 @@ The container gets past every load and setup cause, then stops at the missing
 interactive window station, which no container setting provides. It is not a
 path to native acceptance. A full Windows VM with a desktop session remains
 the next option; task 8.2 stays open.
+
+## Local Windows native run (2026-12-18)
+
+This is local native probe evidence, not native acceptance (R12.5);
+acceptance is the owner's call. The owner authorized the local Windows run
+under R16.6 to get a Windows bootstrap that renders on hardware, which the
+`windows-2025` runner (WARP) and the container (no window station) could not
+provide. Task 8.2 stays unchecked.
+
+Host and build:
+
+- Windows 11 Home, build 10.0.26300, x64, a laptop with two GPUs that
+  `Win32_VideoController` lists as NVIDIA GeForce RTX 5080 Laptop GPU (driver
+  32.0.15.9636) and AMD Radeon(TM) 610M (driver 32.0.21039.7002).
+- The probe ran in the user's interactive, unlocked desktop session (session 1),
+  not in a service, SSH session or scheduled task.
+- rustc 1.99.1 (`58cf8f9c3` 2026-10-13, host `x86_64-pc-windows-msvc`, LLVM
+  23.1.1) and cargo 1.99.1 (`5f94df478` 2026-08-27), with rustfmt and clippy,
+  matching the `rust-toolchain.toml` pin. VS 2022 Build Tools 17.14.47 with the
+  VC x86/x64 tools; Windows SDK 10.0.26100.0. Debug build, as in CI.
+- Commit `002b4106` (`002b410649c2316679c9819341ca46cf564eb0b6`), clean tree.
+  Git checks `Cargo.lock` out with LF endings here (`core.autocrlf=input`,
+  `git ls-files --eol` reports `w/lf`), so the CRLF hash question raised in the
+  2026-12-18 prediction does not arise on this host.
+
+Commands, run in PowerShell from the repository root. The README gates:
+
+```powershell
+cargo +1.99.1 fmt --manifest-path tools/vfa-desktop/Cargo.toml --check
+cargo +1.99.1 check --manifest-path tools/vfa-desktop/Cargo.toml --locked --all-targets
+cargo +1.99.1 clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --all-targets -- -D warnings
+cargo +1.99.1 clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke -- -D warnings
+cargo +1.99.1 test --manifest-path tools/vfa-desktop/Cargo.toml --locked
+```
+
+The bootstrap, run twice, each time into a new evidence directory:
+
+```powershell
+$ev = Join-Path $env:TEMP ("vfa-win-bootstrap-" + (Get-Date -Format yyyyMMdd-HHmmss))
+New-Item -ItemType Directory $ev | Out-Null
+cargo +1.99.1 test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke -- --scenario bootstrap --backend windows --evidence-dir "$ev"
+```
+
+Results:
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| fmt `--check` | PASS | exit 0 |
+| check `--locked --all-targets` | PASS | exit 0 |
+| clippy `--all-targets -D warnings` | PASS | exit 0, no warnings |
+| clippy `--test native_smoke -D warnings` | PASS | exit 0, no warnings |
+| Headless tests | PASS | exit 0; 16 passed, 0 failed (`bridge` 4, `engine_contracts` 7, `process_contracts` 4, `ui` 1; the other targets hold no tests) |
+| Bootstrap pass^2 | PASS, 2 of 2 | both `outcome` `PASS`, `child_exit_code` 0, `timed_out` false; 998 ms and 793 ms |
+| `gpu.software_render` | false, both runs | `software_emulated` false |
+| Adapter | NVIDIA GeForce RTX 5080 Laptop GPU, both runs | `driver` "NVIDIA Corporation", `driver_info` "596.36 r596_25" |
+| `quit_requested` | absent, both runs | as designed: only the macOS child records it; both records carry `event_loop_returned` true |
+| Painted quads | 6, both runs | `native_frame_progress_observed` true, `observed_backend` `windows` |
+
+Evidence, SHA-256 of each file. The raw directories are not committed.
+
+| Run | File | SHA-256 |
+| --- | --- | --- |
+| 1, `%TEMP%\vfa-win-bootstrap-20261218-171550` | `bootstrap-windows-30296-1797599755992072900.json` | `c909a7ea85e0d1fb45843326edc6bcc30bb8cd6ccaa24519928c6720c3c23fd8` |
+| 1 | `bootstrap-windows-30296-1797599755992072900-observation.json` | `60f7ba994c5d9c7764a9a6f4ab6ac0ad7bd45da3789781a5081dfb6e6170ef04` |
+| 1 | `bootstrap-windows-30296-1797599755992072900.log` (empty) | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| 2, `%TEMP%\vfa-win-bootstrap-20261218-171607` | `bootstrap-windows-8160-1797599768135142700.json` | `950001a6e95d6a5cd1f8d74bd196b24e508100166de0bc2687faedde4da809f7` |
+| 2 | `bootstrap-windows-8160-1797599768135142700-observation.json` | `60f7ba994c5d9c7764a9a6f4ab6ac0ad7bd45da3789781a5081dfb6e6170ef04` |
+| 2 | `bootstrap-windows-8160-1797599768135142700.log` (empty) | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
+Build-bound hashes that both result files record, identical in the two runs:
+
+| Field | SHA-256 |
+| --- | --- |
+| `binary_sha256` | `875c110f5df5690f4fa72cc375fbbf1382baddce7ab3b097d1be9baf30191b6c` |
+| `lockfile_sha256` | `f9a775c9bd630756749dd3236436994fbaec95b37036423fda8a889d88bf2a9b` |
+| `bootstrap_source_sha256` | `c4a2af0957a4d10055cee1633f9d6f216cb2f13731cc489132d3eb90d1746018` |
+| `bridge_source_sha256` | `d3d143cfe4f0258b6b6fde8bca1f45bec7eccf710c21cfbc4db62fa8655f75de` |
+| `toolkit_provenance_sha256` | `424e24d10829cfb280360f778dfce927b269929024aac07b32f41f501e0fefa1` |
+
+Each value matches a separate `Get-FileHash` of the test binary,
+`Cargo.lock`, `src/lib.rs`, `src/engine_bridge.rs` and
+`provenance/toolkit.json`. The two observation files are byte-identical. The
+runs differ only in process ID, timestamp and elapsed time, and so in the
+result-file hash.
+
+Compared with the `windows-2025` hosted runner:
+
+| Field | `windows-2025` (runs 50278906801, 50285297238) | This host |
+| --- | --- | --- |
+| `gpu.device` | Microsoft Basic Render Driver (WARP, vendor 0x1414) | NVIDIA GeForce RTX 5080 Laptop GPU |
+| `gpu.software_emulated` | false | false |
+| `gpu.software_render` | true (run 50285297238) | false |
+| Painted quads | 6 (run 50278906801) | 6 |
+| `event_loop_returned` | true | true |
+| Counts toward GPU rendering | no | yes, as probe evidence |
+
+What the run shows:
+
+- On a real Windows desktop the bootstrap opens a native window and paints on
+  the discrete GPU through the hardware driver, twice in a row with identical
+  observations. This is the first Windows observation with
+  `gpu.software_render` false.
+- Not determined: why the RTX 5080 rendered rather than the Radeon 610M (DXGI
+  adapter order, the Windows graphics preference or GPUI's own selection). The
+  integrated-GPU path stays UNVERIFIED.
+- `compositor` is an empty string on Windows; recorded as data, not
+  interpreted.
+- Outside this probe's limits, as its own `limits` field states: pixels and
+  compositor display, AT, IME, clipboard, full application shutdown and
+  runtime/process admission. It is one Windows 11 host, not a Windows 10+
+  support matrix.
+
+Status: local native probe evidence for Windows hardware rendering; the
+"Native jobs, other targets, supply-chain acceptance" row of the 2026-12-10
+continuation stays as written until the owner decides; task 8.2 stays
+unchecked.
