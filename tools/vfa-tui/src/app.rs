@@ -86,6 +86,69 @@ pub enum ModelPolicyStage {
     IntegrityRefresh,
 }
 
+/// Which observation a subprocess handle gets once the tick loop lets go of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SubprocessCleanup {
+    /// The root has exited: `wait()`, which on Windows also stops any job
+    /// member that outlived the root and observes the job empty.
+    Wait,
+    /// The handle timed out: `cancel()`, which stops the tree and observes it.
+    Cancel,
+}
+
+/// The operation a subprocess handle runs, named for cleanup diagnostics.
+fn subprocess_operation(
+    running_gate: bool,
+    model_policy_stage: Option<ModelPolicyStage>,
+) -> &'static str {
+    match (running_gate, model_policy_stage) {
+        (true, _) => "validation gate",
+        (false, Some(ModelPolicyStage::Apply)) => "model policy",
+        (false, Some(ModelPolicyStage::IntegrityRefresh)) => "asset-integrity refresh",
+        (false, None) => "export",
+    }
+}
+
+/// Hand a subprocess handle the tick loop is done with to a detached task
+/// that observes its cleanup, instead of dropping it unobserved; a cleanup
+/// error is logged with the operation's name. The task is spawned with
+/// `tokio::spawn`, as the cancel actions do. Without an ambient runtime (a
+/// synchronous caller such as a unit test) nothing can run the task, so the
+/// handle is dropped as before and that is logged.
+///
+/// Returns the detached task, which resolves to whether the cleanup was
+/// observed; production callers let it run detached, and tests await it.
+fn observe_subprocess_cleanup(
+    mut handle: SubprocessHandle,
+    operation: &'static str,
+    cleanup: SubprocessCleanup,
+) -> Option<tokio::task::JoinHandle<bool>> {
+    if tokio::runtime::Handle::try_current().is_err() {
+        tracing::warn!(
+            operation,
+            ?cleanup,
+            "no async runtime to observe the subprocess cleanup; dropping the handle unobserved"
+        );
+        return None;
+    }
+    Some(tokio::spawn(async move {
+        let result = match cleanup {
+            SubprocessCleanup::Wait => handle.wait().await.map(drop),
+            SubprocessCleanup::Cancel => handle.cancel().await,
+        };
+        if let Err(error) = result {
+            tracing::warn!(
+                operation,
+                ?cleanup,
+                error = %error,
+                "the subprocess cleanup was not observed"
+            );
+            return false;
+        }
+        true
+    }))
+}
+
 /// State for the model policy builder UI.
 pub struct ModelPolicyBuilderState {
     pub scope: ModelScope,
@@ -296,6 +359,10 @@ pub struct App {
     pub filtered_indices: Vec<usize>,
     pub subprocess_output: Vec<output::OutputLine>,
     pub subprocess_handle: Option<SubprocessHandle>,
+    /// The last cleanup task the tick loop handed a subprocess handle to, kept
+    /// only so tests can await it.
+    #[cfg(test)]
+    last_subprocess_cleanup: Option<tokio::task::JoinHandle<bool>>,
     pub validation_gates: Vec<ValidationGate>,
     pub export_state: ExportBuilderState,
     pub model_policy_state: ModelPolicyBuilderState,
@@ -348,6 +415,8 @@ impl App {
             filtered_indices,
             subprocess_output: Vec::new(),
             subprocess_handle: None,
+            #[cfg(test)]
+            last_subprocess_cleanup: None,
             validation_gates,
             export_state: ExportBuilderState::new(),
             model_policy_state: ModelPolicyBuilderState::new(),
@@ -868,7 +937,12 @@ impl App {
     fn cancel_export_subprocess(&mut self) {
         if let Some(mut handle) = self.subprocess_handle.take() {
             tokio::spawn(async move {
-                handle.cancel().await.ok();
+                if let Err(error) = handle.cancel().await {
+                    tracing::warn!(
+                        error = %error,
+                        "cancelling the export subprocess did not complete its cleanup"
+                    );
+                }
             });
             self.status_message = Some(("Export cancelled by user".to_string(), Instant::now()));
         }
@@ -1268,7 +1342,12 @@ impl App {
     fn cancel_model_policy_subprocess(&mut self) {
         if let Some(mut handle) = self.subprocess_handle.take() {
             tokio::spawn(async move {
-                handle.cancel().await.ok();
+                if let Err(error) = handle.cancel().await {
+                    tracing::warn!(
+                        error = %error,
+                        "cancelling the model policy subprocess did not complete its cleanup"
+                    );
+                }
             });
             self.model_policy_stage = None;
             self.status_message = Some((
@@ -1713,12 +1792,25 @@ impl App {
                         gate.status = GateStatus::TimedOut;
                     }
                 }
+                let operation =
+                    subprocess_operation(self.running_gate.is_some(), self.model_policy_stage);
                 self.running_gate = None;
                 self.running_gate_start = None;
                 self.status_message = Some(("Subprocess timed out".to_string(), Instant::now()));
-                self.subprocess_handle = None;
+                if let Some(handle) = self.subprocess_handle.take() {
+                    let task =
+                        observe_subprocess_cleanup(handle, operation, SubprocessCleanup::Cancel);
+                    #[cfg(test)]
+                    {
+                        self.last_subprocess_cleanup = task;
+                    }
+                    #[cfg(not(test))]
+                    drop(task);
+                }
             } else if !handle.is_running() {
                 // Subprocess has finished — update gate status based on exit code
+                let operation =
+                    subprocess_operation(self.running_gate.is_some(), self.model_policy_stage);
                 let exit_code = handle.exit_code();
                 let duration = self.running_gate_start.map(|s| s.elapsed());
 
@@ -1858,7 +1950,16 @@ impl App {
                         });
                     }
                 }
-                self.subprocess_handle = None;
+                if let Some(handle) = self.subprocess_handle.take() {
+                    let task =
+                        observe_subprocess_cleanup(handle, operation, SubprocessCleanup::Wait);
+                    #[cfg(test)]
+                    {
+                        self.last_subprocess_cleanup = task;
+                    }
+                    #[cfg(not(test))]
+                    drop(task);
+                }
             }
         }
 
@@ -4501,5 +4602,74 @@ mod tests {
         assert_eq!(lines[0].0, "codex");
         assert_eq!(lines[1].0, "warning");
         assert_eq!(lines[1].1, format!("warning: {warning}"));
+    }
+
+    /// Wait until the app's subprocess has exited, without touching the app.
+    async fn wait_for_subprocess_exit(app: &mut App) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !app.subprocess_handle.as_mut().unwrap().try_poll_exit() {
+            assert!(Instant::now() < deadline, "the subprocess did not exit");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    /// A handle the tick loop is done with is handed to an observed cleanup
+    /// (`wait()` once finished, `cancel()` once timed out), never dropped.
+    #[tokio::test]
+    async fn tick_observes_the_cleanup_of_finished_and_timed_out_subprocesses() {
+        let mut app = make_app();
+        let exe = std::env::current_exe().unwrap();
+        app.subprocess_handle = Some(
+            SubprocessExecutor::spawn(
+                exe.to_str().unwrap(),
+                &[
+                    "--list".to_string(),
+                    "--exact".to_string(),
+                    "__vfa_never_matches__".to_string(),
+                ],
+                &app.workspace_root,
+                Duration::from_secs(60),
+            )
+            .await
+            .unwrap(),
+        );
+        wait_for_subprocess_exit(&mut app).await;
+        app.tick();
+        assert!(app.subprocess_handle.is_none());
+        let finished = app
+            .last_subprocess_cleanup
+            .take()
+            .expect("a finished handle is handed to wait(), not dropped");
+        assert!(finished.await.unwrap(), "wait() observed the cleanup");
+
+        let mut app = make_app();
+        let (program, args): (&str, &[&str]) = if cfg!(windows) {
+            ("ping", &["-n", "30", "127.0.0.1"])
+        } else {
+            ("sleep", &["30"])
+        };
+        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        app.subprocess_handle = Some(
+            SubprocessExecutor::spawn(
+                program,
+                &args,
+                &app.workspace_root,
+                Duration::from_millis(1),
+            )
+            .await
+            .unwrap(),
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        app.tick();
+        assert!(app.subprocess_handle.is_none());
+        assert_eq!(
+            app.status_message.as_ref().map(|(text, _)| text.as_str()),
+            Some("Subprocess timed out")
+        );
+        let timed_out = app
+            .last_subprocess_cleanup
+            .take()
+            .expect("a timed-out handle is handed to cancel(), not dropped");
+        assert!(timed_out.await.unwrap(), "cancel() observed the cleanup");
     }
 }

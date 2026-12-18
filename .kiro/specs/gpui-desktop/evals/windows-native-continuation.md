@@ -184,3 +184,181 @@ agent destination records 0o666); and an unchecked race on win32, where
 `writeArtifact` does not re-check the opened file's identity after
 `checkPath` because Windows has no `O_NOFOLLOW`. The exporter treats
 same-user races as out of scope.
+
+## Windows owned Job launcher (task 2.3)
+
+Run on the Windows 11 reference host (`x86_64-pc-windows-msvc`, rustc
+1.99.1) against base commit `dc5f2586`; the work is committed together with
+this section. The code is `tools/vfa-engine/src/subprocess/windows.rs`
+(new), with changes in the engine's subprocess and gate executors and in
+`tools/vfa-tui/src/app.rs`.
+
+### What was built
+
+- Every engine launch (`SubprocessExecutor::spawn`, `spawn_spec`,
+  `spawn_bounded`, `spawn_bounded_redacted`) is created with
+  `CREATE_SUSPENDED`, assigned to a fresh unnamed Job Object (non-inheritable
+  handle) whose only limit is `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (never
+  `BREAKAWAY_OK` or `SILENT_BREAKAWAY_OK`), then resumed.
+- Resume checks: the primary thread is found by a Toolhelp thread snapshot
+  (exactly one thread required) and opened with `THREAD_SUSPEND_RESUME |
+  THREAD_QUERY_LIMITED_INFORMATION`. `GetProcessIdOfThread` must equal the
+  child pid, and `ResumeThread` must report a previous suspend count of
+  exactly 1.
+- Any containment failure (create job, assign, find thread, resume)
+  terminates the suspended child with `LAUNCH_ABORT_EXIT_CODE`
+  (0x56464101) and reaps it while the job is still held, then returns
+  `Contained`. If that cleanup fails it returns `Uncontained`.
+- A job stop uses exit code `JOB_TERMINATE_EXIT_CODE` (0x56464102). The
+  empty-job bound `JOB_EMPTY_BOUND` is 5 s.
+- "Observed empty" means: within the bound, the job's accounting counts no
+  active process and every pinned member is signalled. Members are pinned
+  (opened by pid with `SYNCHRONIZE`, kept only if `IsProcessInJob` confirms
+  membership, as a pid-reuse guard) just before every job stop and on every
+  10 ms poll of the observation. Reason: a review probe measured the
+  accounting count reaching 0 about 0.5–0.8 ms before a terminated member's
+  process object is signalled.
+- `cancel()` terminates the job, then reaps the root and observes the job
+  empty within one shared 5 s deadline. Failure is `Err`.
+- A bounded stop or timeout (`spawn_bounded`) terminates the job. An
+  unobserved drain is `io_error` `JobDrain`; a failed stop is `JobStop`.
+- When the root exits first on its own, a bounded completion and
+  `SubprocessHandle::wait()` terminate any member still in the job and
+  require it observed empty (bounded: `io_error`; `wait()`: `Err`).
+- `OutputCompletion::descendant_cleanup_verified` is true on Windows only
+  when the root was reaped, every job stop succeeded, the job was observed
+  empty and no pipe was abandoned without EOF. On Unix it stays false
+  (unchanged).
+- TUI (`tools/vfa-tui/src/app.rs`): the tick loop hands each finished handle
+  to a detached `wait()` and each timed-out handle to a detached `cancel()`,
+  and logs a cleanup error with `tracing::warn!`. The gate executor, the TUI
+  cancel actions and `check_timeout` log a cancel error instead of
+  discarding it. On Unix the TUI timeout branch now runs `cancel()`
+  (SIGTERM to the group, 5 s grace, SIGKILL) instead of dropping the handle
+  (kill-on-drop of the root only).
+- Test helper `tools/vfa-engine/tests/support/process_helper.rs`:
+  `#![forbid(unsafe_code)]` is relaxed to `#![deny(unsafe_code)]` with one
+  `#[allow(unsafe_code)]` Windows-only function that calls
+  `SetHandleInformation` to clear `HANDLE_FLAG_INHERIT` on the root's own
+  stdout and stderr. std on stable cannot spawn a Windows child that does not
+  inherit the engine's pipes (`CommandExt::inherit_handles` is nightly-only).
+  This is needed only to build a descendant that outlives the root without
+  holding the pipes.
+- `windows-sys` `=0.61.2` is added as a `cfg(windows)` dependency of
+  `vfa-engine` (features `Win32_Foundation`, `Win32_Security`,
+  `Win32_System_JobObjects`, `Win32_System_Threading`,
+  `Win32_System_Diagnostics_ToolHelp`). 0.61.2 was already in both consumer
+  locks; each lock gains one line.
+
+### Correction of the record
+
+The first version of task 2.3 was reported locally as passing on the strength
+of the 3 unit tests and `process_contracts` only. It actually broke 2 of the
+15 Windows `output_budget` tests
+(`stop_grace_bounds_wait_when_a_descendant_escapes_the_group` and
+`export_is_incomplete_when_stdout_ends_without_eof`), because the Job now
+kills the descendant those tests expected to survive. Those two tests now
+keep their Unix assertions under `cfg(unix)` and assert the Windows contract:
+both pipes reach EOF, no `io_error`, the descendant is gone and cleanup is
+verified.
+
+### How it was reviewed
+
+Four adversarial review rounds (Opus reviewers in isolated worktrees, with
+mutation probes). Each round's findings were fixed by an Opus implementer or
+the orchestrator.
+
+- Round 1: reject. The `output_budget` regression; bounded stop untested;
+  `wait_empty` and resume-failure cleanup untested; README overclaims.
+- Round 2: accept with fixes. Root-first exit not observed; resume checks
+  untested.
+- Round 3: accept with fixes. "Job empty" was observed about 0.5–0.8 ms before
+  the member is signalled; the fail-closed verdict was untested; the TUI
+  dropped handles.
+- Round 4: accept with fixes. The pid-reuse guard and TUI cleanup were
+  untested; the README list was incomplete. The orchestrator closed these.
+
+Mutation probes, each applied alone and restored byte-identical. Each one
+below is killed by at least one test:
+
+- no job assignment
+- `BREAKAWAY_OK` on the job
+- no `CREATE_SUSPENDED`
+- `cancel()` back to a direct-child kill
+- bounded `stop_job` a no-op
+- `wait_empty` returns `Ok` at once
+- resume-failure cleanup skipped or forged
+- previous-count check removed
+- thread-owner check removed
+- natural-exit job stop removed (bounded and `wait()`)
+- `wait_empty` skipped on the natural path (bounded and `wait()`)
+- `terminate()` does not pin
+- pinning only at entry instead of every poll
+- `IsProcessInJob` guard removed
+- `descendant_cleanup_verified` forced true
+- TUI finished branch back to drop
+- TUI timeout branch back to drop
+
+One mutant survives: `pipe_abandoned` forced false at the call site. The pure
+verdict function itself is unit-tested; the call site that feeds it is not.
+
+### Gates
+
+Run in a clean git worktree holding exactly this wave's files, at base
+`dc5f2586`.
+
+| Command | Result |
+| --- | --- |
+| `cargo +1.99.1 fmt --all --check` | exit 0 |
+| `cargo +1.99.1 clippy --all-targets --locked -- -D warnings` | exit 0 |
+| `cargo +1.99.1 test --locked --no-fail-fast` | exit 0; 1372 passed, 0 failed, 1 ignored, 24 test targets (1345 passed at `dc5f2586`); includes vfa-engine lib, `process_contracts` 18 (9 before task 2.3), `output_budget` 15, `streaming_redaction` 15 |
+| `cargo +1.99.1 check --manifest-path ../vfa-engine/Cargo.toml --no-default-features --lib --locked` | exit 0 |
+| Desktop gates under the Desktop lock: fmt, check, clippy `--all-targets`, clippy `native_smoke`, test | all exit 0; 16 tests (bridge 4, engine_contracts 7, process_contracts 4, ui 1) |
+| Stability: the Windows Job tests, serial runs and concurrent binaries | 5–10 serial runs and 3 rounds of 3 concurrent binaries, no failure |
+
+### Deviations and residuals
+
+- **Create-in-job not used.** D7 says to use a create-in-job facility where
+  available. `PROC_THREAD_ATTRIBUTE_JOB_LIST` needs std's
+  `spawn_with_attributes`, which rustc 1.99.1 rejects (E0658,
+  `windows_process_extensions_raw_attribute`, nightly-only). The
+  suspended-create, assign, resume fallback is used instead. Residual: if the
+  engine dies between create and assign, a suspended child that never ran is
+  left orphaned. No test probes that crash window, although the design.md D7
+  Windows probe list asks for it.
+- Processes created outside the job (for example by a service acting for the
+  child) are not reached.
+- Under a foreign job that forbids nesting, assignment fails and the launch
+  fails closed.
+- Residual of "observed empty": a member that leaves the accounting before the
+  first pin, or is created and exits between two polls (about 10 ms), is seen
+  only through the accounting count.
+- Remaining unobserved paths: a caller that drops a handle without `wait()` or
+  `cancel()` (kill-on-close only); the TUI fallback with no async runtime
+  (logged, dropped); a detached TUI cleanup task still running when the TUI
+  quits; `check_timeout` after a failed cancel (logged); unreachable early
+  returns where pipes are unavailable.
+- On Windows a `spawn_bounded` timeout now kills a pipe-holding descendant, so
+  stdout reaches EOF. An export whose protocol is complete is still reported
+  with `stop_reason` `Timeout`. Accepting or rejecting that result is task
+  2.4's decision (R9.8). On Unix the same case stays `Incomplete`.
+- Untested: an abandoned pipe on Windows (it needs a holder outside the job).
+  The call site that feeds it into the verdict survives a mutation.
+- Not done in 2.3: the structured-launcher half of R15.3 for real callers. The
+  TUI and gate executor still spawn bare `npm` and `node` (task 4.4 / 5.4
+  resolve `node.exe` plus `npm-cli.js`, and python3). R15.4 has no mapping in
+  this task's work.
+- The breakaway test's "denied" branch is confounded on this host: the test
+  process already runs inside an ambient job that denies breakaway, so the
+  test also asserts the helper root is a member of the engine job. The
+  spawned branch is what killed the `BREAKAWAY_OK` mutant.
+- No CI runs these Windows tests (`cross-platform-ci.yml` only builds Windows
+  test binaries with `--no-run`). Unix was not compiled on this host (only the
+  MSVC target is installed); Unix-unchanged is by reading the diff, and CI's
+  Linux Gate job will compile and run it.
+- `check_feature_boundary.py` was not run (no Python on this host).
+
+Task 2.3 stays unchecked. Its Positive and Negative pass on this host for
+engine-owned launches, but the D7 crash-window probe is missing, create-in-job
+is not used, the R15.3 structured launcher for real callers is open (tasks
+4.4 and 5.4), and no CI runs the Windows tests.

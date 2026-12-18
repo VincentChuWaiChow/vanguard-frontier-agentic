@@ -3,13 +3,23 @@
 //! engine data, not automatically safe audit output. Stop is not descendant
 //! ownership: on Unix the child leads its own process group and a stop or
 //! timeout SIGKILLs that group, which misses descendants that leave it; Windows
-//! stops only the root (no Job Object here). The root is reaped only after both
-//! pipes close or the stop is sent, so the group is signalled only while the
-//! unreaped root pins its id. Either way, once stopped, draining
-//! is bounded by STOP_DRAIN_GRACE, so a descendant holding the pipes cannot keep
-//! wait() pending; an abandoned pipe reports `eof: false`. Dropping a handle
-//! does not abort its supervisor; runtime destruction is not shutdown/cleanup
-//! acceptance.
+//! starts the child suspended inside a Job Object (kill on job close, no
+//! breakaway), so a stop or timeout terminates every process still in that job.
+//! Every Windows completion, stopped or not, then waits up to JOB_EMPTY_BOUND
+//! for the job to be observed empty (JobDrain otherwise): its accounting
+//! counts no active process and every member pinned before the stop or the
+//! observation is signalled. A root that exits on its own with no stop has
+//! any descendant still in the job terminated first, so
+//! `descendant_cleanup_verified` is true only once the root is reaped, the
+//! job observed empty and no pipe abandoned without EOF. A process created
+//! outside the job is not reached. The root is reaped only after both pipes
+//! close or the stop is sent, so the group is signalled only while the
+//! unreaped root pins its id.
+//! Either way, once stopped, draining is bounded by STOP_DRAIN_GRACE, so a
+//! descendant holding the pipes cannot keep wait() pending; on Windows wait()
+//! can then take up to JOB_EMPTY_BOUND more while the job drain is observed. An
+//! abandoned pipe reports `eof: false`. Dropping a handle does not abort its
+//! supervisor; runtime destruction is not shutdown/cleanup acceptance.
 //!
 //! Conservative reservation, NOT RSS/allocator metering: each pipe reserves
 //! 4KiB read + 4KiB prefix + 4KiB construction. Export reserves32*64KiB for
@@ -22,6 +32,8 @@
 //! external copies of borrowed text are outside this contract.
 
 use super::program::ProgramSpec;
+#[cfg(windows)]
+use super::windows::{WindowsJob, JOB_EMPTY_BOUND, JOB_TERMINATE_EXIT_CODE};
 use crate::engine::export_protocol::{
     ExpectedFile, ExportProtocol, ProtocolError, MAX_RECORD_BYTES,
 };
@@ -74,6 +86,10 @@ pub enum IoOperation {
     RootStop,
     /// Signalling the child's own process group (Unix only).
     GroupStop,
+    /// Terminating the child's Job Object (Windows only).
+    JobStop,
+    /// Observing the child's Job Object empty after a stop (Windows only).
+    JobDrain,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IoFailure {
@@ -207,6 +223,14 @@ pub struct OutputCompletion {
     pub stderr: StreamStats,
     pub root_wait_observed: bool,
     pub root_reaped: bool,
+    /// Windows: true only when the root was reaped, every job stop succeeded,
+    /// the Job Object was observed empty within JOB_EMPTY_BOUND (its
+    /// accounting counts no active process and every member pinned before
+    /// the stop or the observation is signalled), and neither pipe was
+    /// abandoned without EOF. An abandoned pipe was still held by a process
+    /// no job stop reached, so outside the job; `true` therefore also means
+    /// no such holder was seen. Always false on Unix, where no stop is proven
+    /// to reach every descendant.
     pub descendant_cleanup_verified: bool,
     pub io_error: Option<IoFailure>,
     pub protocol_error: Option<ProtocolError>,
@@ -238,8 +262,11 @@ impl BoundedOutputHandle {
     pub fn take_stderr(&mut self) -> Option<mpsc::Receiver<OutputRecord>> {
         self.stderr.take()
     }
-    /// Stops the root and, on Unix, its own process group; caller must still
-    /// observe wait(), which the stop bounds by STOP_DRAIN_GRACE.
+    /// Stops the root and, on Unix, its own process group, or on Windows,
+    /// every process in its Job Object; caller must still
+    /// observe wait(), which the stop bounds by STOP_DRAIN_GRACE plus, on
+    /// Windows, up to JOB_EMPTY_BOUND for the job to be observed empty (an
+    /// unobserved drain is reported as `io_error` with `IoOperation::JobDrain`).
     pub fn request_root_stop(&self) {
         self.stop.send_replace(true);
     }
@@ -477,13 +504,20 @@ async fn spawn_mode(
     // the descendants that stayed in it.
     #[cfg(unix)]
     command.process_group(0);
+    #[cfg(not(windows))]
     let mut child = command.spawn()?;
+    #[cfg(windows)]
+    let (mut child, job) = super::windows::spawn_contained(&mut command, 0).await?;
     let pipes = (child.stdout.take(), child.stderr.take());
     let (stdout, stderr) = match pipes {
         (Some(stdout), Some(stderr)) => (stdout, stderr),
         _ => {
+            #[cfg(windows)]
+            let job_stop = job.terminate(JOB_TERMINATE_EXIT_CODE);
             let stop = child.start_kill();
             let waited = child.wait().await;
+            #[cfg(windows)]
+            job_stop?;
             stop?;
             waited?;
             anyhow::bail!("bounded subprocess pipes unavailable");
@@ -505,6 +539,8 @@ async fn spawn_mode(
             parser,
             stop_rx,
             timeout,
+            #[cfg(windows)]
+            job,
         )
         .await;
         terminal_tx.send_replace(Some(Arc::new(completion)));
@@ -533,6 +569,7 @@ async fn supervise(
     mut parser: Option<ExportProtocol>,
     mut stop: watch::Receiver<bool>,
     timeout: Duration,
+    #[cfg(windows)] job: WindowsJob,
 ) -> OutputCompletion {
     let mut out_buffer = [0; CHUNK];
     let mut err_buffer = [0; CHUNK];
@@ -542,6 +579,9 @@ async fn supervise(
     let mut stop_reason = None;
     let mut io_error = None;
     let mut protocol_error = None;
+    // The first failed job stop, for the cleanup verdict.
+    #[cfg(windows)]
+    let mut job_stop: Result<(), io::ErrorKind> = Ok(());
     // Captured before any wait: tokio forgets the id once the root is reaped.
     #[cfg(unix)]
     let group = child.id();
@@ -633,12 +673,50 @@ async fn supervise(
                         kind: error.kind(),
                     });
                 }
+                // A job handle names only this job, so unlike the group it
+                // needs no unreaped root to stay unambiguous.
+                #[cfg(windows)]
+                stop_job(&job, &mut job_stop, &mut io_error);
+            }
+            // Reached only when the root wait completed in this same iteration
+            // and set the stop reason, which only a failed root wait does
+            // (RootWait, StopReason::Io): a successful reap sets none, and
+            // ends the loop. The root is then not signalled, but the job
+            // handle still names only this job, so its members are stopped.
+            #[cfg(windows)]
+            if wait_done {
+                stop_job(&job, &mut job_stop, &mut io_error);
             }
             grace
                 .as_mut()
                 .reset(tokio::time::Instant::now() + STOP_DRAIN_GRACE);
         }
     }
+    // Every completion observes the job (see post_run_job_stop_needed and
+    // job_cleanup_verdict for the decision itself).
+    #[cfg(windows)]
+    let descendant_cleanup_verified = {
+        let active = job.active_processes().map_err(|error| error.io_kind());
+        if post_run_job_stop_needed(requested_stop, active) {
+            stop_job(&job, &mut job_stop, &mut io_error);
+        }
+        // One bound for every path. io_kind() reports NotEmpty as TimedOut
+        // and a query failure as its own kind.
+        let drain = job
+            .wait_empty(JOB_EMPTY_BOUND)
+            .await
+            .map_err(|error| error.io_kind());
+        // The grace abandoned a pipe that had not reached EOF: something
+        // still held it, which no job stop reached.
+        let pipe_abandoned = abandoned && !(out_done && err_done);
+        let (verified, failure) = job_cleanup_verdict(root_reaped, job_stop, drain, pipe_abandoned);
+        if let Some(failure) = failure {
+            io_error.get_or_insert(failure);
+        }
+        verified
+    };
+    #[cfg(not(windows))]
+    let descendant_cleanup_verified = false;
     if let Some(parser) = parser.as_mut() {
         // ExportProtocol::finish is valid only at stdout EOF. A read failure or
         // an abandoned drain leaves an unseen tail, so the protocol stays
@@ -661,12 +739,69 @@ async fn supervise(
         stderr: err.stats,
         root_wait_observed: wait_done,
         root_reaped,
-        descendant_cleanup_verified: false,
+        descendant_cleanup_verified,
         io_error,
         protocol_error,
         export: parser,
         _budget: Arc::clone(&out.budget),
     }
+}
+/// Terminate every process in the child's job. The first failure is kept in
+/// `job_stop` for the cleanup verdict, and recorded in `io_error` now, so a
+/// stop that fails during the run keeps its place among the run's failures.
+#[cfg(windows)]
+fn stop_job(
+    job: &WindowsJob,
+    job_stop: &mut Result<(), io::ErrorKind>,
+    io_error: &mut Option<IoFailure>,
+) {
+    if let Err(error) = job.terminate(JOB_TERMINATE_EXIT_CODE) {
+        let kind = error.io_kind();
+        if job_stop.is_ok() {
+            *job_stop = Err(kind);
+        }
+        io_error.get_or_insert(IoFailure {
+            operation: IoOperation::JobStop,
+            kind,
+        });
+    }
+}
+/// Whether a completion must terminate the job itself after the run. With no
+/// stop sent during the run, members still active after the root's end are
+/// descendants that outlived it; a failed count query is not proof of an
+/// empty job, so it terminates too. After a stop the job was terminated then.
+#[cfg(any(windows, test))]
+fn post_run_job_stop_needed(requested_stop: bool, active: Result<u32, io::ErrorKind>) -> bool {
+    !requested_stop && !matches!(active, Ok(0))
+}
+/// The Windows completion's verdict on descendant cleanup:
+/// `(descendant_cleanup_verified, failure to record)`.
+///
+/// Verified only when the root was reaped, every job stop succeeded, the job
+/// was observed empty (`drain`), and no pipe was abandoned without EOF (its
+/// holder is outside the job, since a job stop would have closed it). The
+/// first failure wins: a failed stop (JobStop) is reported before a drain
+/// that was not observed (JobDrain).
+#[cfg(any(windows, test))]
+fn job_cleanup_verdict(
+    root_reaped: bool,
+    job_stop: Result<(), io::ErrorKind>,
+    drain: Result<(), io::ErrorKind>,
+    pipe_abandoned: bool,
+) -> (bool, Option<IoFailure>) {
+    let failure = match (job_stop, drain) {
+        (Err(kind), _) => Some(IoFailure {
+            operation: IoOperation::JobStop,
+            kind,
+        }),
+        (Ok(()), Err(kind)) => Some(IoFailure {
+            operation: IoOperation::JobDrain,
+            kind,
+        }),
+        (Ok(()), Ok(())) => None,
+    };
+    let verified = root_reaped && failure.is_none() && !pipe_abandoned;
+    (verified, failure)
 }
 /// Kill the unreaped root. It may already have exited: Linux delivers the
 /// signal to the zombie, while other Unix kernels may answer ESRCH, which here
@@ -714,5 +849,84 @@ fn kill_group(leader: u32) -> io::Result<()> {
         Ok(())
     } else {
         Err(error)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DENIED: io::ErrorKind = io::ErrorKind::PermissionDenied;
+    const TIMED_OUT: io::ErrorKind = io::ErrorKind::TimedOut;
+
+    fn failure(operation: IoOperation, kind: io::ErrorKind) -> Option<IoFailure> {
+        Some(IoFailure { operation, kind })
+    }
+
+    #[test]
+    fn post_run_job_stop_runs_only_without_a_stop_and_without_a_proven_empty_job() {
+        assert!(
+            !post_run_job_stop_needed(false, Ok(0)),
+            "a proven-empty job"
+        );
+        assert!(
+            post_run_job_stop_needed(false, Ok(1)),
+            "a member outlived the root"
+        );
+        assert!(
+            post_run_job_stop_needed(false, Err(DENIED)),
+            "a failed query is not proof of an empty job, so the stop is attempted"
+        );
+        for active in [Ok(0), Ok(3), Err(DENIED)] {
+            assert!(
+                !post_run_job_stop_needed(true, active),
+                "a stopped run already terminated the job: {active:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn cleanup_is_verified_only_for_a_reaped_root_and_an_observed_drain() {
+        assert_eq!(
+            job_cleanup_verdict(true, Ok(()), Ok(()), false),
+            (true, None)
+        );
+    }
+
+    #[test]
+    fn cleanup_is_not_verified_when_the_root_was_not_reaped() {
+        assert_eq!(
+            job_cleanup_verdict(false, Ok(()), Ok(()), false),
+            (false, None)
+        );
+    }
+
+    #[test]
+    fn cleanup_is_not_verified_when_the_drain_was_not_observed() {
+        assert_eq!(
+            job_cleanup_verdict(true, Ok(()), Err(TIMED_OUT), false),
+            (false, failure(IoOperation::JobDrain, TIMED_OUT))
+        );
+    }
+
+    #[test]
+    fn a_failed_stop_is_not_verified_and_wins_over_a_failed_drain() {
+        assert_eq!(
+            job_cleanup_verdict(true, Err(DENIED), Ok(()), false),
+            (false, failure(IoOperation::JobStop, DENIED))
+        );
+        assert_eq!(
+            job_cleanup_verdict(true, Err(DENIED), Err(TIMED_OUT), false),
+            (false, failure(IoOperation::JobStop, DENIED)),
+            "first failure wins: JobStop before JobDrain"
+        );
+    }
+
+    #[test]
+    fn an_abandoned_pipe_is_not_verified_even_with_an_observed_drain() {
+        assert_eq!(
+            job_cleanup_verdict(true, Ok(()), Ok(()), true),
+            (false, None),
+            "a pipe abandoned without EOF had a holder outside the job"
+        );
     }
 }

@@ -83,9 +83,66 @@ Paths are relative to `tools/vfa-engine`.
   (`src/engine/findings.rs`).
 - Native file identity is unavailable on non-unix targets, so session snapshots
   cannot verify identity (`src/engine/session.rs`).
-- Subprocess cancellation kills only the direct child. There is no Job Object
-  yet, so grandchildren can survive (`src/subprocess/bounded.rs`,
-  `src/subprocess/signal.rs`; spec task 2.3).
+- Engine-owned launches (`SubprocessExecutor::spawn`, `spawn_spec`,
+  `spawn_bounded`, `spawn_bounded_redacted`) start suspended, are assigned to
+  a kill-on-close Job Object that refuses breakaway, and only then run
+  (`src/subprocess/windows.rs`; spec task 2.3). What that covers:
+  - An explicit `SubprocessHandle::cancel()` terminates the job and returns
+    `Err` unless the root is reaped and the job is observed empty within
+    `JOB_EMPTY_BOUND`. A bounded stop or timeout (`spawn_bounded`) terminates
+    the job and reports a job that is not observed empty as `io_error` with
+    `IoOperation::JobDrain`, not as an `Err`. The production callers (the gate
+    executor and the TUI's cancel actions) log a cancel error with
+    `tracing::warn!` and carry on; `SubprocessHandle::check_timeout()` logs
+    its cancel error the same way.
+  - A root that exits on its own, first, is checked against the job too. A
+    bounded completion and `SubprocessHandle::wait()` terminate any descendant
+    still in the job and then require the job observed empty within
+    `JOB_EMPTY_BOUND`. The bounded path reports a failure as `io_error`
+    (`JobStop` or `JobDrain`); `wait()` returns `Err`. On Windows
+    `OutputCompletion::descendant_cleanup_verified` is `true` only when the
+    root was reaped, every job stop succeeded, the job was observed empty,
+    and neither pipe was abandoned without EOF (a holder outside the job);
+    on Unix it stays `false`.
+  - "Observed empty" means two things within the bound: the job's accounting
+    counts no active process, and every member pinned (opened by pid and
+    confirmed in the job) just before a job stop or on any poll of the
+    observation is signalled. The count alone reaches 0 slightly before a
+    terminated member's process object is signalled. Residual: a member that
+    leaves the accounting before the first pin, or is created and exits
+    between two polls (about 10 ms apart), is seen only through the count.
+  - The TUI's tick loop (`tools/vfa-tui/src/app.rs`) hands each finished
+    handle to a detached `wait()` and each timed-out handle to a detached
+    `cancel()`, and logs a cleanup error with `tracing::warn!`. The remaining
+    unobserved paths are:
+    - the TUI's fallback when no async runtime is running (a synchronous
+      caller such as a unit test), which logs and drops the handle;
+    - a detached TUI cleanup task still running when the TUI quits and its
+      runtime shuts down, which drops the handle mid-cleanup;
+    - a caller that drops a handle without `wait()` or `cancel()`
+      (`try_poll_exit()` looks at the root alone, so the job's kill-on-close
+      is left to stop the survivors, which nothing observes);
+    - `SubprocessHandle::check_timeout()` after a failed cancel, which is
+      logged and then marks the handle finished;
+    - the early returns in `SubprocessExecutor::spawn_command`
+      (`src/subprocess/executor.rs`) and in `bounded::spawn_mode` for pipes
+      that are unavailable. Neither is reachable in practice, since both
+      pipes are always requested.
+  - `signal::graceful_kill` called on its own still kills only the direct
+    child.
+  - On Windows a `spawn_bounded` timeout kills a pipe-holding descendant, so
+    stdout reaches EOF and an export whose protocol is complete is still
+    reported with `stop_reason` `Timeout`. Whether that result is acceptable
+    is task 2.4's decision.
+- Residual limits of that containment:
+  - The child is created first and assigned to the job second. If the engine
+    dies in that window, a suspended child that never ran is left orphaned.
+    Creating the child inside the job (`PROC_THREAD_ATTRIBUTE_JOB_LIST`) needs
+    std's `spawn_with_attributes`, which is nightly-only.
+  - A process created outside the job, for example by a service acting for
+    the child, is not reached.
+  - Under a foreign job that forbids nesting, assignment fails and the launch
+    fails closed: the suspended child is terminated and reaped.
 - There are no owner or ACL checks for private profile and journal files. The
   profile lock file gets a reparse-point check (`src/engine/profile.rs`); the
   journal only rejects symlinks (`src/persistence/operation_schema.rs`).

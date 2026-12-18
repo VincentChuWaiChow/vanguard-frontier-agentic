@@ -158,7 +158,13 @@ impl GateRunner for SubprocessRunner {
                     skip_reason: None,
                 },
                 Err(_) => {
-                    handle.cancel().await.ok();
+                    if let Err(error) = handle.cancel().await {
+                        tracing::warn!(
+                            gate = %def.name,
+                            error = %error,
+                            "cancelling the timed-out gate subprocess did not complete its cleanup"
+                        );
+                    }
                     GateResult {
                         name: def.name.clone(),
                         status: DagGateStatus::TimedOut,

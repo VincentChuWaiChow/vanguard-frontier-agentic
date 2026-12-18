@@ -54,6 +54,10 @@ dirs-next = "=2.0.0"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Win32_Security only because CreateJobObjectW takes a SECURITY_ATTRIBUTES pointer; 0.61.2 is already in both consumer locks.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
+
 [dev-dependencies]
 proptest = "1"
 tempfile = "3"

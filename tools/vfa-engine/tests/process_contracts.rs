@@ -9,6 +9,24 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use vfa_engine::subprocess::{SubprocessExecutor, SubprocessHandle};
 
+#[cfg(windows)]
+use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
+#[cfg(windows)]
+use vfa_engine::subprocess::bounded::{BoundedOutputHandle, OutputProtocol, StopReason};
+#[cfg(windows)]
+use vfa_engine::subprocess::windows::{
+    spawn_contained, WindowsJob, WindowsJobError, JOB_EMPTY_BOUND, JOB_TERMINATE_EXIT_CODE,
+};
+#[cfg(windows)]
+use windows_sys::Win32::Foundation::{FALSE, WAIT_OBJECT_0};
+#[cfg(windows)]
+use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+#[cfg(windows)]
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, GetExitCodeProcess, OpenProcess, TerminateProcess, WaitForSingleObject,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+};
+
 #[path = "support/process_cases.rs"]
 mod process_cases;
 
@@ -341,4 +359,608 @@ fn windows_batch_files_are_not_admitted_as_shell_free_executables() {
 #[test]
 fn finite_program_launch_preserves_literal_inputs_and_reaps_child() {
     process_cases::finite_launch_contracts(&helper());
+}
+
+/// Opens a waitable, query-only handle. Callers open it while the target is
+/// known to be holding, so the PID still names that process; the handle then
+/// stays valid after the process terminates, so no later PID reuse aliases it.
+#[cfg(windows)]
+fn open_waitable(pid: u32) -> OwnedHandle {
+    open_process(pid, PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION)
+}
+
+/// As [`open_waitable`], with PROCESS_TERMINATE so a test can kill a process
+/// it finds outside every engine job instead of leaking it.
+#[cfg(windows)]
+fn open_terminable(pid: u32) -> OwnedHandle {
+    open_process(
+        pid,
+        PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+    )
+}
+
+#[cfg(windows)]
+fn open_process(pid: u32, access: u32) -> OwnedHandle {
+    // SAFETY: OpenProcess takes only plain values and dereferences no pointer.
+    // The result is checked for NULL before ownership is taken, and the
+    // OwnedHandle is its sole owner, so the handle is closed exactly once.
+    unsafe {
+        let raw = OpenProcess(access, FALSE, pid);
+        assert!(
+            !raw.is_null(),
+            "OpenProcess({pid}) failed: {}",
+            std::io::Error::last_os_error()
+        );
+        OwnedHandle::from_raw_handle(raw)
+    }
+}
+
+/// Best-effort kill of a process opened by [`open_terminable`]; the caller
+/// is about to fail, so a failure here is reported, not raised.
+#[cfg(windows)]
+fn terminate(process: &OwnedHandle) {
+    // SAFETY: `process` is a live owned handle opened with PROCESS_TERMINATE
+    // and borrowed for the whole call.
+    if unsafe { TerminateProcess(process.as_raw_handle(), JOB_TERMINATE_EXIT_CODE) } == 0 {
+        eprintln!(
+            "TerminateProcess failed: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+}
+
+/// True only when the process object is observed signaled (terminated)
+/// within `bound`. Never INFINITE: every wait in these tests is bounded.
+#[cfg(windows)]
+fn gone_within(process: &OwnedHandle, bound: Duration) -> bool {
+    let millis = u32::try_from(bound.as_millis())
+        .unwrap_or(u32::MAX - 1)
+        .min(u32::MAX - 1);
+    // SAFETY: `process` is a live owned handle opened with SYNCHRONIZE and
+    // borrowed for the whole call, so it cannot be closed while the wait runs.
+    unsafe { WaitForSingleObject(process.as_raw_handle(), millis) == WAIT_OBJECT_0 }
+}
+
+/// The nested-job inner role proves it really runs inside the outer job.
+#[cfg(windows)]
+fn current_process_in_any_job() -> bool {
+    let mut in_job = 0;
+    // SAFETY: GetCurrentProcess returns a pseudo-handle that needs no close; a
+    // null job handle asks about any job; `in_job` is a live, writable BOOL.
+    let ok = unsafe { IsProcessInJob(GetCurrentProcess(), std::ptr::null_mut(), &mut in_job) };
+    assert_ne!(
+        ok,
+        0,
+        "IsProcessInJob failed: {}",
+        std::io::Error::last_os_error()
+    );
+    in_job != 0
+}
+
+#[cfg(windows)]
+fn pid(value: &Value) -> u32 {
+    u32::try_from(value.as_u64().expect("helper must report a numeric pid")).unwrap()
+}
+
+/// Shared by the top-level and the nested-job tests: the root exits first and
+/// cancel must still reach both held descendants through the job.
+#[cfg(windows)]
+async fn job_cancel_kills_tree_after_root_exits() {
+    let helper = helper();
+    let spec = helper.spec(vec!["job-tree".into(), "30000".into()], Vec::new());
+    let mut handle = SubprocessExecutor::spawn_spec(&spec, Duration::from_secs(10))
+        .await
+        .unwrap();
+    let (stdout, _) = lines(&mut handle, 1, 0).await;
+    let tree: Value = serde_json::from_str(&stdout[0]).unwrap();
+    // Both descendants hold for 30 s, so these PIDs still name them here.
+    let child = open_waitable(pid(&tree["child"]));
+    let grandchild = open_waitable(pid(&tree["grandchild"]));
+    // Polled, not wait(): wait() would itself stop the surviving descendants
+    // (see windows_wait_*), and this test needs them alive for cancel().
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !handle.try_poll_exit() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the root must exit on its own; no sleep-as-proof");
+    assert_eq!(handle.exit_code(), Some(0));
+    assert!(
+        !gone_within(&child, Duration::ZERO) && !gone_within(&grandchild, Duration::ZERO),
+        "descendants must outlive the root, so the root really exited first"
+    );
+    assert!(
+        handle.job().active_processes().unwrap() >= 2,
+        "the job must still own the root's live descendants"
+    );
+    assert!(
+        handle.job().contains(grandchild.as_handle()).unwrap(),
+        "the grandchild must be in the root's job"
+    );
+    handle
+        .cancel()
+        .await
+        .expect("cancel after root exit must terminate the job and observe it empty");
+    // Zero-timeout checks: a clean cancel means every member it stopped has
+    // already exited when it returns, not that it will within some bound.
+    assert!(
+        gone_within(&child, Duration::ZERO),
+        "the child must already be signalled when cancel returns"
+    );
+    assert!(
+        gone_within(&grandchild, Duration::ZERO),
+        "the grandchild must already be signalled when cancel returns"
+    );
+    assert_eq!(
+        handle.job().active_processes().unwrap(),
+        0,
+        "a clean cancel leaves no live job member"
+    );
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_job_cancel_kills_tree_after_root_exits() {
+    job_cancel_kills_tree_after_root_exits().await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_job_refuses_breakaway() {
+    let helper = helper();
+    let spec = helper.spec(vec!["breakaway".into(), "30000".into()], Vec::new());
+    let mut handle = SubprocessExecutor::spawn_spec(&spec, Duration::from_secs(10))
+        .await
+        .unwrap();
+    let (stdout, _) = lines(&mut handle, 1, 0).await;
+    let attempt: Value = serde_json::from_str(&stdout[0]).unwrap();
+    let (branch, escaped) = match attempt["breakaway"].as_str() {
+        Some("denied") => {
+            assert_eq!(
+                attempt["code"], 5,
+                "denied branch: breakaway must fail with ERROR_ACCESS_DENIED"
+            );
+            // An ambient job around the test process (present on this host)
+            // can deny breakaway too, so the denial alone does not prove the
+            // engine job's limits: the root that asked must be in that job.
+            // The root holds for 30 s, so its PID still names it here.
+            let root = open_waitable(pid(&attempt["root"]));
+            assert!(
+                handle.job().contains(root.as_handle()).unwrap(),
+                "denied branch: the helper root must be a member of the engine job"
+            );
+            ("denied", None)
+        }
+        Some("spawned") => {
+            // The would-be escapee holds for 30 s, so its PID still names it.
+            let process = open_terminable(pid(&attempt["pid"]));
+            let contained = handle.job().contains(process.as_handle());
+            if !matches!(contained, Ok(true)) {
+                // Outside the job (or unknown), nothing the engine does is
+                // proven to reach it: kill it here so a failing run leaks no
+                // process.
+                terminate(&process);
+                panic!(
+                    "spawned branch: a CREATE_BREAKAWAY_FROM_JOB child must stay in the job: {contained:?}"
+                );
+            }
+            ("spawned", Some(process))
+        }
+        _ => panic!("unexpected breakaway record: {attempt}"),
+    };
+    handle.cancel().await.unwrap_or_else(|error| {
+        panic!("{branch} branch: cancel must observe the job empty: {error}")
+    });
+    if let Some(process) = &escaped {
+        assert!(
+            gone_within(process, Duration::ZERO),
+            "{branch} branch: cancel must kill the would-be escapee before it returns"
+        );
+    }
+    assert_eq!(
+        handle.job().active_processes().unwrap(),
+        0,
+        "{branch} branch: no job member may survive cancel"
+    );
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_suspended_bounded_launch_preserves_literal_argv() {
+    let helper = helper();
+    // The same literal values as the typed launch test, through the bounded
+    // (suspended, then job-assigned and resumed) entry point.
+    let values = [
+        "space argument",
+        "Ω 空",
+        "; touch injected-marker",
+        "$(touch injected-marker)",
+        "& echo injected>injected-marker",
+        "C:\\native\\path with spaces",
+        "a\"quoted\\value",
+    ];
+    let arguments = std::iter::once(OsString::from("snapshot"))
+        .chain(values.iter().map(OsString::from))
+        .collect();
+    let spec = helper.spec(arguments, Vec::new());
+    let mut handle =
+        SubprocessExecutor::spawn_bounded(&spec, Duration::from_secs(10), OutputProtocol::Text)
+            .await
+            .unwrap();
+    let mut stdout = handle.take_stdout().unwrap();
+    let completion = tokio::time::timeout(Duration::from_secs(15), handle.wait())
+        .await
+        .expect("wait() must be bounded by the timeout and the stop grace")
+        .unwrap();
+    assert_eq!(completion.exit_code, Some(0));
+    let record = tokio::time::timeout(Duration::from_secs(10), stdout.recv())
+        .await
+        .expect("the snapshot record must actually arrive; no sleep-as-proof")
+        .expect("the helper must emit its snapshot record");
+    assert!(!record.truncated);
+    let actual: Value = serde_json::from_str(record.text()).unwrap();
+    assert_eq!(
+        actual["arguments"],
+        json!(values),
+        "a resumed suspended launch must keep native argv literal"
+    );
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_nested_job_inside_outer_job() {
+    if std::env::var_os("VFA_NESTED_JOB_CHILD").is_some_and(|value| value == "1") {
+        assert!(
+            current_process_in_any_job(),
+            "the inner role must run inside the outer job"
+        );
+        job_cancel_kills_tree_after_root_exits().await;
+        return;
+    }
+    let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args([
+            "windows_nested_job_inside_outer_job",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env("VFA_NESTED_JOB_CHILD", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // The outer job comes from the same launcher, so it refuses breakaway too.
+    let (child, outer): (tokio::process::Child, WindowsJob) = spawn_contained(&mut command, 0)
+        .await
+        .expect("the outer role must launch inside its own job");
+    // The unreaped tokio Child keeps this PID bound to the inner role.
+    let inner = open_waitable(child.id().expect("an unreaped child has a pid"));
+    assert!(
+        outer.contains(inner.as_handle()).unwrap(),
+        "the inner role must be a member of the outer job"
+    );
+    // The inner role compiles the helper before it runs the scenario.
+    let output =
+        match tokio::time::timeout(Duration::from_secs(180), child.wait_with_output()).await {
+            Ok(output) => output.expect("the inner role's output must be collected"),
+            Err(_) => {
+                let _ = outer.terminate(JOB_TERMINATE_EXIT_CODE);
+                panic!("the nested inner role must finish within 180 s");
+            }
+        };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "the nested inner role failed:\n{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        stdout.contains("test result: ok. 1 passed;"),
+        "exactly one inner test must run; a filtered-out run cannot pass vacuously:\n{stdout}"
+    );
+    outer
+        .wait_empty(JOB_EMPTY_BOUND)
+        .await
+        .expect("the inner nested job's members must be gone from the outer job too");
+}
+
+/// Reads the helper's Windows-only `descendant <pid>` stderr record and opens
+/// the descendant while it still holds (30 s), so the PID names it. The
+/// record can carry heartbeat dots in front, never inside.
+#[cfg(windows)]
+async fn bounded_descendant(handle: &mut BoundedOutputHandle) -> OwnedHandle {
+    let mut stderr = handle.take_stderr().unwrap();
+    let pid = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let record = stderr
+                .recv()
+                .await
+                .expect("the helper reports its descendant on stderr");
+            if let Some((_, pid)) = record.text().rsplit_once("descendant ") {
+                break pid.trim().parse::<u32>().expect("numeric descendant pid");
+            }
+        }
+    })
+    .await
+    .expect("the descendant record must actually arrive; no sleep-as-proof");
+    open_waitable(pid)
+}
+
+/// The bounded path's Job Object stop, for a root that exits first while its
+/// descendant inherits and holds both output pipes. Fails if the stop does
+/// not terminate the job: the descendant then keeps the pipes open past the
+/// stop grace (no EOF) and the job is never observed empty (JobDrain).
+#[cfg(windows)]
+async fn bounded_job_stop_reaches_pipe_holder_after_root_exits(requested: bool) {
+    let helper = helper();
+    let arguments = ["output-descendant", "30000", "0", "shared", "text"]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+    let spec = helper.spec(arguments, Vec::new());
+    let timeout = if requested {
+        Duration::from_secs(60)
+    } else {
+        Duration::from_secs(5)
+    };
+    let mut handle = SubprocessExecutor::spawn_bounded(&spec, timeout, OutputProtocol::Text)
+        .await
+        .unwrap();
+    let descendant = bounded_descendant(&mut handle).await;
+    let mut stdout = handle.take_stdout().unwrap();
+    let mut next = async || {
+        tokio::time::timeout(Duration::from_secs(10), stdout.recv())
+            .await
+            .expect("the helper reports its root")
+            .expect("stdout record")
+            .text()
+            .to_owned()
+    };
+    assert_eq!(next().await, "descendant-started");
+    let root: u32 = next()
+        .await
+        .strip_prefix("root ")
+        .expect("root record")
+        .parse()
+        .unwrap();
+    drop(stdout);
+    // The supervisor does not reap the root while the pipes are open and no
+    // stop was sent, so its PID still names it here.
+    let root = open_waitable(root);
+    assert!(
+        gone_within(&root, Duration::from_secs(3)),
+        "the root must exit on its own first; no sleep-as-proof"
+    );
+    assert!(
+        !gone_within(&descendant, Duration::ZERO),
+        "the descendant must outlive the root and still hold the pipes"
+    );
+    if requested {
+        handle.request_root_stop();
+    }
+    let completion = tokio::time::timeout(Duration::from_secs(30), handle.wait())
+        .await
+        .expect("wait() must be bounded by the timeout, the stop grace and the job drain")
+        .unwrap();
+    let expected = if requested {
+        StopReason::Requested
+    } else {
+        StopReason::Timeout
+    };
+    assert_eq!(completion.stop_reason, Some(expected));
+    assert!(completion.root_wait_observed && completion.root_reaped);
+    assert_eq!(
+        completion.exit_code,
+        Some(0),
+        "the root exited on its own before the stop"
+    );
+    assert!(
+        completion.stdout.eof && completion.stderr.eof,
+        "the job stop must reach the pipe-holding descendant, so both pipes reach EOF"
+    );
+    assert_eq!(
+        completion.io_error, None,
+        "the job stop must succeed and the job must be observed empty"
+    );
+    assert!(completion.descendant_cleanup_verified);
+    assert!(
+        gone_within(&descendant, Duration::ZERO),
+        "the job stop must kill the descendant, which is already signalled at return"
+    );
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_bounded_requested_stop_kills_job_after_root_exits() {
+    bounded_job_stop_reaches_pipe_holder_after_root_exits(true).await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_bounded_timeout_kills_job_after_root_exits() {
+    bounded_job_stop_reaches_pipe_holder_after_root_exits(false).await;
+}
+
+/// wait_empty must report a live member, not only accept an empty job: the
+/// member is assigned but never terminated before the first wait.
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_job_wait_empty_reports_a_live_member() {
+    let helper = helper();
+    let mut child = std::process::Command::new(&helper.executable)
+        .args(["output-hold", "30000"])
+        .current_dir(&helper.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let job = WindowsJob::new().unwrap();
+    if let Err(error) = job.assign(child.as_handle()) {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("cannot assign the held helper to a job: {error}");
+    }
+    // From here a failing assertion drops `job`, and KILL_ON_JOB_CLOSE kills
+    // the held member, so nothing leaks.
+    match job.wait_empty(Duration::from_millis(300)).await {
+        Err(WindowsJobError::NotEmpty {
+            active,
+            unsignalled,
+        }) => {
+            assert!(active >= 1, "a live member must be counted: {active}");
+            assert!(
+                unsignalled >= 1,
+                "the live member must be pinned and unsignalled: {unsignalled}"
+            );
+        }
+        other => panic!("a job with a live member must not be observed empty: {other:?}"),
+    }
+    assert!(
+        child.try_wait().unwrap().is_none(),
+        "wait_empty must only observe; the member must still be alive"
+    );
+    job.terminate(JOB_TERMINATE_EXIT_CODE).unwrap();
+    job.wait_empty(JOB_EMPTY_BOUND)
+        .await
+        .expect("a terminated job must be observed empty within the bound");
+    let status = child.wait().unwrap();
+    assert_eq!(
+        status.code(),
+        Some(JOB_TERMINATE_EXIT_CODE as i32),
+        "the member must carry the engine's distinctive job-stop exit code"
+    );
+}
+
+#[cfg(windows)]
+fn exit_code_of(process: &OwnedHandle) -> u32 {
+    let mut code = 0u32;
+    // SAFETY: `process` is a live owned handle opened with
+    // PROCESS_QUERY_LIMITED_INFORMATION and borrowed for the whole call, and
+    // `code` is a writable u32 that outlives it.
+    let queried = unsafe { GetExitCodeProcess(process.as_raw_handle(), &mut code) };
+    assert_ne!(
+        queried,
+        0,
+        "GetExitCodeProcess failed: {}",
+        std::io::Error::last_os_error()
+    );
+    code
+}
+
+/// The `job-orphan` root and its held descendant, opened while the root waits
+/// for its release, so both PIDs still name them; then the root is released.
+#[cfg(windows)]
+struct Orphan {
+    root: OwnedHandle,
+    descendant: OwnedHandle,
+}
+
+#[cfg(windows)]
+fn open_orphan_and_release(helper: &process_cases::Helper, record: &str) -> Orphan {
+    let tree: Value = serde_json::from_str(record).unwrap();
+    // The root waits for the release file and the descendant holds for 30 s,
+    // so both PIDs still name them here.
+    let orphan = Orphan {
+        root: open_waitable(pid(&tree["root"])),
+        descendant: open_waitable(pid(&tree["descendant"])),
+    };
+    assert!(
+        !gone_within(&orphan.descendant, Duration::ZERO),
+        "the descendant must be alive before the root is released"
+    );
+    std::fs::write(helper.cwd.join("job-orphan-release"), b"release").unwrap();
+    assert!(
+        gone_within(&orphan.root, Duration::from_secs(10)),
+        "the released root must exit on its own first; no sleep-as-proof"
+    );
+    orphan
+}
+
+/// The descendant outlived the root and was then stopped through the job:
+/// it is already signalled when the observing call returns (a zero-timeout
+/// check, not a bounded wait) and carries the job-stop exit code, not the 0
+/// it would return after its 30 s hold.
+#[cfg(windows)]
+fn assert_stopped_through_job(orphan: &Orphan) {
+    assert_eq!(exit_code_of(&orphan.root), 0, "the root exits on its own");
+    assert!(
+        gone_within(&orphan.descendant, Duration::ZERO),
+        "the descendant that outlived the root must already be signalled at return"
+    );
+    assert_eq!(
+        exit_code_of(&orphan.descendant),
+        JOB_TERMINATE_EXIT_CODE,
+        "the descendant must be stopped by the job, not by its own exit"
+    );
+}
+
+/// A bounded run whose root exits first, on its own, with no stop, while a
+/// descendant that does not hold the pipes outlives it: the completion stops
+/// that descendant through the job and observes the job empty (task 2.3
+/// Negative: root-first exit leaves no unobserved live descendant).
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_bounded_natural_root_first_exit_stops_and_observes_descendants() {
+    let helper = helper();
+    let spec = helper.spec(vec!["job-orphan".into(), "30000".into()], Vec::new());
+    let mut handle =
+        SubprocessExecutor::spawn_bounded(&spec, Duration::from_secs(60), OutputProtocol::Text)
+            .await
+            .unwrap();
+    let mut stdout = handle.take_stdout().unwrap();
+    let record = tokio::time::timeout(Duration::from_secs(10), stdout.recv())
+        .await
+        .expect("the helper reports its root and descendant; no sleep-as-proof")
+        .expect("stdout record")
+        .text()
+        .to_owned();
+    let orphan = open_orphan_and_release(&helper, &record);
+    let completion = tokio::time::timeout(Duration::from_secs(20), handle.wait())
+        .await
+        .expect("wait() must be bounded by the pipes' EOF and the job drain")
+        .unwrap();
+    assert_eq!(completion.stop_reason, None, "no stop was requested");
+    assert_eq!(completion.exit_code, Some(0));
+    assert!(completion.root_wait_observed && completion.root_reaped);
+    assert!(
+        completion.stdout.eof && completion.stderr.eof,
+        "the descendant does not hold the pipes"
+    );
+    assert_eq!(
+        completion.io_error, None,
+        "the job must be stopped and observed empty"
+    );
+    assert!(
+        completion.descendant_cleanup_verified,
+        "a reaped root and an observed-empty job verify the cleanup"
+    );
+    assert_stopped_through_job(&orphan);
+}
+
+/// The same root-first tree through `SubprocessHandle::wait()`: it returns the
+/// root's code only after stopping the surviving descendant through the job
+/// and observing the job empty.
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_wait_stops_and_observes_descendants_after_root_first_exit() {
+    let helper = helper();
+    let spec = helper.spec(vec!["job-orphan".into(), "30000".into()], Vec::new());
+    let mut handle = SubprocessExecutor::spawn_spec(&spec, Duration::from_secs(60))
+        .await
+        .unwrap();
+    let (stdout, _) = lines(&mut handle, 1, 0).await;
+    let orphan = open_orphan_and_release(&helper, &stdout[0]);
+    let code = tokio::time::timeout(Duration::from_secs(20), handle.wait())
+        .await
+        .expect("wait() must be bounded by the root and the job drain")
+        .expect("wait() must stop the surviving descendant and observe the job empty");
+    assert_eq!(code, 0);
+    assert_stopped_through_job(&orphan);
+    assert_eq!(
+        handle.job().active_processes().unwrap(),
+        0,
+        "no job member may survive wait()"
+    );
 }
