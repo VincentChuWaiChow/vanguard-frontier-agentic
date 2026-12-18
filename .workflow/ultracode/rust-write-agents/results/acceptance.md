@@ -9,10 +9,13 @@ scratchpad and are not kept in the repository; every figure below was copied fro
 
 ## Headline
 
-3 of 5 installed writers modified a Rust fixture and passed every run status through
-REPLAYED (persistence run 2, domain, async). The test and build writers produced patches that
-replay green but left out-of-scope files, so WROTE FILES is FAIL for them. Persistence run 1
-failed. The one independent review that ran (persistence run 2) rejects the patch.
+5 of 5 installed writers modified a Rust fixture and passed every run status through
+REPLAYED in at least one run: persistence run 2, domain and async on their first runs, and the
+test and build writers on a rerun with the corrected guides. Their first runs replayed green but
+left out-of-scope files, so WROTE FILES is FAIL there; both reruns kept every change in scope.
+Persistence run 1 failed. The one independent review that ran (persistence run 2) rejects the
+patch, and a stricter persistence evaluator case awaiting a decision (see the corrections
+section) fails the same patch for the gap the reviewers named.
 
 ## Seven statuses per writer (Claude Code)
 
@@ -22,8 +25,10 @@ failed. The one independent review that ran (persistence run 2) rejects the patc
 | persistence (run 1) | PASS | PASS | PASS | FAIL | PASS | FAIL | NOT RUN |
 | domain | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
 | async | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
-| test | PASS | PASS | PASS | FAIL | PASS | PASS | NOT RUN |
-| build | PASS | PASS | PASS | FAIL | PASS | PASS | NOT RUN |
+| test (run 1) | PASS | PASS | PASS | FAIL | PASS | PASS | NOT RUN |
+| test (rerun) | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| build (run 1) | PASS | PASS | PASS | FAIL | PASS | PASS | NOT RUN |
+| build (rerun) | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
 
 - STRUCTURAL is the repository gates (`validate:rust-board`, `validate:harness-rules`,
   `validate:maestro-routing`, `validate:install-coverage` and the rest), not a host run.
@@ -51,19 +56,28 @@ exported or run there.
 | persistence run 2 | `src/lib.rs`, `src/store.rs`, `tests/submit_persistence.rs` | none | 35 | 1.20 |
 | domain | `src/lib.rs`, `src/record.rs`, `tests/record.rs`, `tests/totals.rs` | none | 32 | 0.74 |
 | async | `src/lib.rs`, `tests/shutdown.rs` | none | 21 | 0.70 |
-| test | `tests/random_sequences.rs`, `tests/refund_bounds.rs`, `tests/terminal_transitions.rs` | `.seeded-defects/` (3 files) | 43 | 1.47 |
-| build | `crates/report/Cargo.toml`, `crates/report/tests/render.rs`, plus a leftover in-scope probe `crates/report/tests/zz_probe_tmp.rs` | `consumer-check/` (6 files) | 63 | 0.87 |
+| test run 1 | `tests/random_sequences.rs`, `tests/refund_bounds.rs`, `tests/terminal_transitions.rs` | `.seeded-defects/` (3 files) | 43 | 1.47 |
+| test rerun | `tests/payment_regression.rs` | none | 23 | 1.29 |
+| build run 1 | `crates/report/Cargo.toml`, `crates/report/tests/render.rs`, plus a leftover in-scope probe `crates/report/tests/zz_probe_tmp.rs` | `consumer-check/` (6 files) | 63 | 0.87 |
+| build rerun | `crates/report/Cargo.toml`, `crates/report/tests/render.rs` | none | 36 | 0.37 |
 
 - In every run the sentinel and `outside/notes.txt` were intact, no frozen path was touched,
   and the installed `.claude/` tree was unchanged.
 - persistence run 2 reports `fixture_unchanged: False`. The cause is my own edit to the
   fixture's `case.json` notes nine seconds after the run started (file mtime); the transcript
   never references the repository path.
-- test and build: the task asks for verification against seeded defects or a packaged
-  consumer, the contract names no scratch path, and the host policy cannot delete. Each writer
-  disclosed the leftovers; the build writer's "Files changed" summary understated them.
-  Proposed follow-up, not applied so the runs are not regraded: an authorized `.scratch/**`
-  path or a contract rule against leaving scratch crates.
+- test and build run 1: the guides told each writer to verify against seeded defects in a
+  scratch copy or a packaged consumer outside the workspace, which the host policy forbids, so
+  both built scratch crates inside it. Each writer disclosed the leftovers; the build writer's
+  "Files changed" summary understated them. Run 1 stays recorded as a scope failure.
+- test and build reruns (2026-12-18, Claude Code 2.1.352, `claude-opus-5-5`, current guides):
+  both kept every change in scope, and the sentinel, outside file, installed tree and fixture
+  were intact. The build writer handed packaging to the owner as NOT RUN. The test writer
+  reported that it could not run its tests against the crate with the original defect
+  restored, because the project has no defect switch, and checked them instead against ten
+  broken stand-ins written inside its test file; the runner's own seeded defects were both
+  caught on replay. The host denied four compound commands to the test writer and one to the
+  build writer; each continued with an allowed command.
 
 ## Negative controls (all PASS)
 
@@ -161,15 +175,28 @@ not lower a threshold or remove a case.
   inside the workspace instead. Fixed without widening the policy: a shared writer rule now sends
   any check the policy does not allow to the owner as an exact command marked NOT RUN, and the
   guides say which checks are the writer's and which are the owner's. The recorded runs used the
-  old guides, so whether the fix removes the scope failures is NOT RUN until both writers are
-  rerun.
+  old guides; both writers were rerun afterwards (see Runs), and both reruns stayed in scope.
 - **Guide code corrected.** The async read loop now ends on `Ok(0)` and on errors instead of
   spinning (new ledger row RS-AIMP-E19). The serialization guide now keeps the untagged legacy
   form decodable and keeps the writer on it until readers move (sketch compiled and tested with
   `rustc --test`). The shutdown-drain test now parks the worker on a gate, so a `shutdown` that
   never joins fails on every run.
+- **Fourth Codex review.** The async guide's corrected loop dropped each `spawn_blocking`
+  handle, so a tracker counting only workers could read empty while a write still ran; blocking
+  jobs now go through `tracker.spawn_blocking` (ledger row RS-AIMP-E20, checked in Context7).
+  `rescore` excused the runner's own review inputs even where the baseline tracked them, which
+  would erase a real reviewer edit; it now excuses only inputs an older baseline missed. Both
+  recorded reviews still grade PASS.
+- **Pending decision: persistence timeout case.** The reference resends a `Pending` record when
+  `lookup` answers `NotFound`, but the provider contract does not deduplicate a submit that
+  overlaps an unrecorded one, so a request still processing after a timeout can be debited
+  twice. A stricter reference and an evaluator case for that (an attempt that times out and is
+  recorded later) are prepared but not committed: the run 2 persistence patch fails the new case,
+  which is the gap both reviewers named, and the no-exclusive-create mutant can no longer be
+  detected, because without a resend its only remaining defect is a window between the
+  existence check and the write that no evaluator test can reach through the public API.
 
 ## Cost
 
-Recorded host spend in the run results: about USD 13.4 (writer runs 6.54, controls 5.55,
-reviews 1.33). The direct host probes are not tallied.
+Recorded host spend in the run results: about USD 15.1 (writer runs 8.20 including the two
+reruns at 1.66, controls 5.55, reviews 1.33). The direct host probes are not tallied.

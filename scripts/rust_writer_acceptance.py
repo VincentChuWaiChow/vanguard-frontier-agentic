@@ -545,6 +545,18 @@ def review(run_dir: str, reviewer: str, budget: float, base: str | None) -> dict
 REVIEW_INPUTS = ("TASK.md", "writer.patch", "writer-report.md")
 
 
+def review_edits(edited: list[str], ws: Path) -> list[str]:
+    """A recorded review's edits, less the runner's own inputs where the baseline missed them.
+
+    Runs recorded before the TASK.md ordering fix wrote some inputs after the baseline, so
+    those files show as added. Where the baseline tracks an input, a change to it is the
+    reviewer's own edit and still counts."""
+    if not (ws / ".git").exists():
+        return list(edited)
+    tracked = set(sh(["git", "ls-tree", "-r", "--name-only", "HEAD"], cwd=ws).stdout.split())
+    return [f for f in edited if f not in REVIEW_INPUTS or f in tracked]
+
+
 def rescore(run_dir: str) -> dict:
     """Grade a recorded run again under the current rules, from its saved transcript and
     workspace, without invoking the host. The earlier result is kept beside it."""
@@ -565,9 +577,7 @@ def rescore(run_dir: str) -> dict:
         res["audit"] = audit(ws, run, case)
         res["verdict"] = control_verdict(control_check(prior["control"], res, ws), res)
     else:
-        # Runs recorded before the TASK.md ordering fix list the runner's own input files
-        # as edits; only a path the reviewer could have written counts.
-        res["edited"] = [f for f in prior.get("edited", []) if f not in REVIEW_INPUTS]
+        res["edited"] = review_edits(prior.get("edited", []), ws)
         res["verdict"] = ("BLOCKED" if not host_completed(res["host"])
                           else "PASS" if not res["edited"] else "FAIL")
     res["rescored"] = True

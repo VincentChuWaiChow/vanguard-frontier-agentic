@@ -37564,7 +37564,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "229e7500d4ae14614e3ab519229462643ce8477912b19c24308ef0015e43e2e3",
+      "aggregate_sha256": "751b0858dadc8a83fff88a7d160a107e341929f59fa1086d2b97028c4226921a",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37623,7 +37623,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "e65275c9b931e3f4682b9ad502ad95b9ea65084ee0a6b9d10274b8aeaa7c8afe",
+          "sha256": "148138b7883eeefc6e856d86506e803d039d363f45d6289fb9f824a85cc5c419",
           "bytes": 1447187
         },
         {
@@ -37640,7 +37640,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "81349d4e6e32262e2b83c332afc026f033841b3b697177348e7ac64977acb5c0",
+      "aggregate_sha256": "9f2190ddee9c72631ae26b8e35c2a6864ebc5bb400d3b08b0e6c30da1da78cc7",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -38434,8 +38434,8 @@
         },
         {
           "path": "scripts/rust_writer_acceptance.py",
-          "sha256": "09ec9a9e4cbc63e70d635f2e5942bc8c370a34032b6ea124f3e8552ae9165834",
-          "bytes": 28988
+          "sha256": "67741c3ebbe01948a7b979e8e8409aa60c5666f64473685a4d35a625f622a4f7",
+          "bytes": 29418
         },
         {
           "path": "scripts/snowflake_data/agents/00-snowflake-maestro-agent.json",
@@ -39052,7 +39052,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "a85c83cfbe156d25b2f959989ceb38645c476c909520a83780c4e625975a40e9",
+      "aggregate_sha256": "168537dae9c11040a6aa7fb81f6453142f889c800cc2fd7a4769d3122b8ad517",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54496,8 +54496,8 @@
         },
         {
           "path": "tests/rust-board-suite/test_writer_acceptance_runner.py",
-          "sha256": "03ca590aace022788a510ffd8d0400a691b16f9ae639406f2becef81adcc34a0",
-          "bytes": 6966
+          "sha256": "b20114702314db58b9d7a64f41014aedff42e4e5c6ec6498b19fa599c0f7a526",
+          "bytes": 8086
         },
         {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
@@ -54764,5 +54764,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "8a4763191f00c41c7ca84036a24854b1de8be6d9229715b888cdd4ab7afac6b4"
+  "aggregate_sha256": "21491a65caab64e1a56558c64651300fb7f567f01c3adbd1ef819ffd97f671f7"
 }

@@ -25221,7 +25221,7 @@
     {
       "id": "rust-async-implementation",
       "path": "skills/rust/rust-async-implementation",
-      "aggregate_sha256": "2edfb68fbb3b82fcc55f057b079bb0a08c02a94d01fb7c057e3bb5cf377fc3ac",
+      "aggregate_sha256": "59efc670f64fc4ae00a33e47f56d9eb44f2acb9aafdc5264dcfb2f78a8337a95",
       "files": [
         {
           "path": "skills/rust/rust-async-implementation/SKILL.md",
@@ -25240,13 +25240,13 @@
         },
         {
           "path": "skills/rust/rust-async-implementation/references/cancellation-draining-and-blocking.md",
-          "sha256": "3383a24c18f65f125ebb191e9c63ab0a518bafeab94973937dc07d714c1e7746",
-          "bytes": 10586
+          "sha256": "654b69caf3db3e550761fc4e0ca38a5084ccda0e85cc1d4be5ba7e49de3542e9",
+          "bytes": 10806
         },
         {
           "path": "skills/rust/rust-async-implementation/references/evidence-ledger.md",
-          "sha256": "15484eade5afec3da318e6ce91a8028961249104231aa8bf2aa9b8f16f9957eb",
-          "bytes": 8201
+          "sha256": "52fbf582951e05bae95ca3d819d1eb474247555bb3d8e28ea3c49e7fb4ba5b16",
+          "bytes": 8603
         },
         {
           "path": "skills/rust/rust-async-implementation/references/host-policy.md",

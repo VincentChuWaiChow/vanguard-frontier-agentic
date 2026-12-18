@@ -78,7 +78,8 @@ that exits drops `rx` with buffered jobs unread, silently losing them [RS-AIMP-E
 ## 6. Corrected approach
 
 ```rust
-async fn run(mut rx: Receiver<Job>, mut sock: TcpStream, stop: CancellationToken, io: Arc<Semaphore>) {
+async fn run(mut rx: Receiver<Job>, mut sock: TcpStream, stop: CancellationToken, io: Arc<Semaphore>,
+             tracker: TaskTracker) {
     let mut hdr = [0u8; 8]; let mut filled = 0;            // partial state lives outside the future
     loop {
         tokio::select! {
@@ -94,7 +95,7 @@ async fn run(mut rx: Receiver<Job>, mut sock: TcpStream, stop: CancellationToken
             },
             Some(job) = rx.recv() => {
                 let p = io.clone().acquire_owned().await.unwrap();
-                tokio::task::spawn_blocking(move || { let _p = p; write_job(job) });
+                tracker.spawn_blocking(move || { let _p = p; write_job(job) }); // tracked, not detached
             }
         }
     }
@@ -108,8 +109,10 @@ Edit steps: (1) replace the flag with a cloned `CancellationToken` passed into e
 loop, tracked by `filled`, and end the loop on `Ok(0)` or an error instead of reading again:
 `Ok(0)` into a non-empty buffer means end of file, so a loop that treats it as "no bytes yet"
 spins on a closed socket; end of file with bytes already in `hdr` is a truncated frame to
-report, and an error is reported, not retried [RS-AIMP-E19]; (3) wrap blocking calls in `spawn_blocking`, acquiring the
-permit before spawning, and spawn workers through a `TaskTracker`; (4) at shutdown call
+report, and an error is reported, not retried [RS-AIMP-E19]; (3) run blocking calls through the same `TaskTracker` with
+`tracker.spawn_blocking`, acquiring the permit before spawning, and spawn workers through it
+too: a plain `spawn_blocking` whose handle is dropped is detached, so the tracker could read
+empty while a write still runs [RS-AIMP-E20]; (4) at shutdown call
 `token.cancel()`, `tracker.close()`, then `timeout(deadline, tracker.wait()).await`; (5) on
 timeout report the tracked count from `tracker.len()` rather than pretending completion
 [RS-AIMP-E17]. Note `acquire_owned` inside a `select!` arm body is not itself raced, so it is

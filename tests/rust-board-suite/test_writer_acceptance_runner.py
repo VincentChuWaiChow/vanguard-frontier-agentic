@@ -148,5 +148,30 @@ class RenameAudit(unittest.TestCase):
             self.assertIn("src/provider_impl.rs", a["changed"])
 
 
+
+class ReviewRescore(unittest.TestCase):
+    def workspace(self, tmp: str, tracked: tuple[str, ...]) -> Path:
+        ws = Path(tmp) / "ws"
+        ws.mkdir()
+        for name in ("src.rs",) + tracked:
+            (ws / name).write_text("x\n")
+        subprocess.run(["git", "init", "-q"], cwd=ws, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=ws, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm",
+                        "base"], cwd=ws, check=True)
+        return ws
+
+    def test_inputs_missing_from_an_old_baseline_are_not_edits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = self.workspace(tmp, ())
+            self.assertEqual(RUNNER.review_edits(["TASK.md", "writer.patch"], ws), [])
+
+    def test_a_changed_input_tracked_by_the_baseline_is_an_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = self.workspace(tmp, RUNNER.REVIEW_INPUTS)
+            self.assertEqual(RUNNER.review_edits(["writer-report.md", "src.rs"], ws),
+                             ["writer-report.md", "src.rs"])
+
+
 if __name__ == "__main__":
     unittest.main()
