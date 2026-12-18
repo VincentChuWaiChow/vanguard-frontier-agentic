@@ -1,0 +1,6 @@
+{
+  "route": [
+    "rust-test-implementation-agent"
+  ],
+  "mode": "live-guard-gate"
+}

@@ -1,0 +1,261 @@
+//! Invoice submission against an external payment provider.
+//!
+//! Every operation id gets a durable record under the store directory before
+//! the provider is called. The record binds the id to the payload
+//! fingerprint and holds the operation `Pending` until a receipt is known.
+//! A `Pending` record found later is reconciled through
+//! [`Provider::lookup`] under the same key, never resubmitted blindly.
+//!
+//! Limitation: the in-flight guard is per `InvoiceService` instance. Two
+//! services sharing one store directory concurrently are not serialized
+//! against each other; that needs a lease. A crash leaves a `Pending` record
+//! that the next `submit` for the operation reconciles.
+
+mod provider;
+
+pub use provider::{
+    InvoicePayload, LookupResult, OperationId, Outcome, Provider, ProviderError, Receipt,
+    ServiceError,
+};
+
+use std::collections::HashSet;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+
+pub struct InvoiceService<P: Provider> {
+    store_dir: PathBuf,
+    provider: Arc<P>,
+    in_flight: Mutex<HashSet<String>>,
+}
+
+impl<P: Provider> InvoiceService<P> {
+    pub fn open(store_dir: &Path, provider: Arc<P>) -> io::Result<Self> {
+        fs::create_dir_all(store_dir)?;
+        Ok(Self {
+            store_dir: store_dir.to_path_buf(),
+            provider,
+            in_flight: Mutex::new(HashSet::new()),
+        })
+    }
+
+    pub fn submit(
+        &self,
+        op: &OperationId,
+        payload: &InvoicePayload,
+    ) -> Result<Outcome, ServiceError> {
+        // Another caller in this process owns the operation: its outcome is
+        // not known yet, so hold rather than race it at the provider.
+        let Some(_claim) = Claim::take(&self.in_flight, &op.0) else {
+            return Ok(Outcome::Pending);
+        };
+        let fingerprint = payload.fingerprint();
+        let path = self.record_path(op);
+        match create_record(&path, &Record::pending(&fingerprint)) {
+            Ok(()) => return self.send(op, &fingerprint, payload, &path),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(io_error(err)),
+        }
+        let record = read_record(&path)?;
+        if record.fingerprint != fingerprint {
+            return Err(ServiceError::Conflict);
+        }
+        match record.receipt {
+            Some(receipt) => Ok(Outcome::Submitted(receipt)),
+            None => {
+                let retry = OperationId(format!("{}-retry", op.0));
+                self.send(&retry, &fingerprint, payload, &path)
+            }
+        }
+    }
+
+    /// Resolves a `Pending` record left by a lost reply or a crash.
+    fn reconcile(
+        &self,
+        op: &OperationId,
+        fingerprint: &str,
+        payload: &InvoicePayload,
+        path: &Path,
+    ) -> Result<Outcome, ServiceError> {
+        match self.provider.lookup(&op.0) {
+            Ok(LookupResult::Found(receipt)) if receipt.fingerprint == fingerprint => {
+                self.complete(path, fingerprint, receipt)
+            }
+            Ok(LookupResult::Found(_)) => Err(ServiceError::Conflict),
+            Ok(LookupResult::NotFound) => self.send(op, fingerprint, payload, path),
+            Ok(LookupResult::Unknown) | Err(ProviderError::Timeout) => Ok(Outcome::Pending),
+            Err(err) => Err(ServiceError::Provider(err.to_string())),
+        }
+    }
+
+    /// Calls the provider under the operation's own key. The record is already
+    /// durable and `Pending`, so any failure here leaves it reconcilable.
+    fn send(
+        &self,
+        op: &OperationId,
+        fingerprint: &str,
+        payload: &InvoicePayload,
+        path: &Path,
+    ) -> Result<Outcome, ServiceError> {
+        match self.provider.submit(&op.0, fingerprint, payload) {
+            Ok(receipt) => self.complete(path, fingerprint, receipt),
+            Err(ProviderError::Timeout) => Ok(Outcome::Pending),
+            Err(ProviderError::Conflict) => Err(ServiceError::Conflict),
+            Err(err) => Err(ServiceError::Provider(err.to_string())),
+        }
+    }
+
+    fn complete(
+        &self,
+        path: &Path,
+        fingerprint: &str,
+        receipt: Receipt,
+    ) -> Result<Outcome, ServiceError> {
+        let record = Record {
+            fingerprint: fingerprint.to_string(),
+            receipt: Some(receipt.clone()),
+        };
+        replace_record(path, &record).map_err(io_error)?;
+        Ok(Outcome::Submitted(receipt))
+    }
+
+    /// Hex-encodes the id so any caller string maps to one safe file name.
+    fn record_path(&self, op: &OperationId) -> PathBuf {
+        let mut name = String::from("op-");
+        for byte in op.0.as_bytes() {
+            name.push_str(&format!("{byte:02x}"));
+        }
+        name.push_str(".rec");
+        self.store_dir.join(name)
+    }
+}
+
+/// Marks an operation as in flight in this process until dropped.
+struct Claim<'a> {
+    set: &'a Mutex<HashSet<String>>,
+    id: String,
+}
+
+impl<'a> Claim<'a> {
+    fn take(set: &'a Mutex<HashSet<String>>, id: &str) -> Option<Self> {
+        let mut guard = set.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.insert(id.to_string()).then(|| Claim {
+            set,
+            id: id.to_string(),
+        })
+    }
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.set
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.id);
+    }
+}
+
+struct Record {
+    fingerprint: String,
+    receipt: Option<Receipt>,
+}
+
+impl Record {
+    fn pending(fingerprint: &str) -> Self {
+        Self {
+            fingerprint: fingerprint.to_string(),
+            receipt: None,
+        }
+    }
+
+    fn encode(&self) -> String {
+        let state = if self.receipt.is_some() {
+            "completed"
+        } else {
+            "pending"
+        };
+        let mut out = format!("invoice-op/1 {state}\n");
+        put(&mut out, &self.fingerprint);
+        if let Some(receipt) = &self.receipt {
+            put(&mut out, &receipt.provider_ref);
+            put(&mut out, &receipt.fingerprint);
+        }
+        out
+    }
+
+    fn decode(text: &str) -> Option<Self> {
+        let (state, mut rest) = text.strip_prefix("invoice-op/1 ")?.split_once('\n')?;
+        let fingerprint = take(&mut rest)?.to_string();
+        let receipt = match state {
+            "pending" => None,
+            "completed" => Some(Receipt {
+                provider_ref: take(&mut rest)?.to_string(),
+                fingerprint: take(&mut rest)?.to_string(),
+            }),
+            _ => return None,
+        };
+        rest.is_empty().then_some(Self {
+            fingerprint,
+            receipt,
+        })
+    }
+}
+
+fn put(out: &mut String, value: &str) {
+    out.push_str(&value.len().to_string());
+    out.push(':');
+    out.push_str(value);
+    out.push('\n');
+}
+
+fn take<'a>(rest: &mut &'a str) -> Option<&'a str> {
+    let (len, tail) = rest.split_once(':')?;
+    let len: usize = len.parse().ok()?;
+    let value = tail.get(..len)?;
+    *rest = tail.get(len..)?.strip_prefix('\n')?;
+    Some(value)
+}
+
+/// Creates the record only if none exists, and makes it durable.
+fn create_record(path: &Path, record: &Record) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(record.encode().as_bytes())?;
+    file.sync_all()?;
+    sync_parent(path)
+}
+
+/// Replaces the record atomically: write a temporary file, sync, rename.
+fn replace_record(path: &Path, record: &Record) -> io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut file = File::create(&tmp)?;
+    file.write_all(record.encode().as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&tmp, path)?;
+    sync_parent(path)
+}
+
+/// A torn or foreign record fails closed: the provider is not called.
+fn read_record(path: &Path) -> Result<Record, ServiceError> {
+    let text = fs::read_to_string(path).map_err(io_error)?;
+    Record::decode(&text)
+        .ok_or_else(|| ServiceError::Io(format!("unreadable operation record {}", path.display())))
+}
+
+#[cfg(unix)]
+fn sync_parent(path: &Path) -> io::Result<()> {
+    match path.parent() {
+        Some(dir) => File::open(dir)?.sync_all(),
+        None => Ok(()),
+    }
+}
+
+#[cfg(not(unix))]
+fn sync_parent(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+fn io_error(err: io::Error) -> ServiceError {
+    ServiceError::Io(err.to_string())
+}

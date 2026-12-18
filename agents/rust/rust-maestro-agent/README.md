@@ -21,6 +21,16 @@ Entry point for the Rust engineering board. Classifies a Rust task, names the im
 | `build-release` | `rust-build-release-agent` | Which toolchain, feature, and target combinations are supported at which build stage, and whether each release artifact is linked to source, builder, parameters, and inputs by verified evidence rather than by declaration or signature alone. | `MSRV`, `rust-version`, `--locked`, `--all-features`, `--no-default-features` |
 | `operational-reliability` | `rust-operational-reliability-agent` | What this service promises at startup, while serving, during drain, and across a rollout or rollback, and whether each recovery claim is backed by evidence appropriate to its scope and tied to the exact artifact and business invariants. | `readiness`, `liveness`, `SIGTERM`, `panic=abort`, `drain` |
 
+## Local workspace writers (gate-only)
+
+An implementation request in a Rust workspace is gated: the maestro may name one of these writers as the candidate implementation owner, never dispatches it and never puts it in a review route. Only an authorized host invokes a writer (Claude Code only, under the host policy in its skill), and its diff goes to the reviewer above that owns the decision.
+
+- `rust-domain-implementation-agent`: Which local code change makes the domain types, amount arithmetic, public API and serialization satisfy the stated invariant and compatibility promise, and which evidence the change still lacks.
+- `rust-async-implementation-agent`: Which local code change makes the queue capacity, admission rule, cancellation path and shutdown behaviour match the stated overload and shutdown contract, and which evidence the change still lacks.
+- `rust-persistence-implementation-agent`: Which local code change makes the operation record, key binding and recovery path establish at most one external effect per authorized operation under the provider's stated contract, and which evidence the change still lacks.
+- `rust-test-implementation-agent`: Which local tests establish, with expected behaviour independent of the implementation, that the stated property holds, failing on the seeded defect and passing on correct code, and which evidence the tests still lack.
+- `rust-build-implementation-agent`: Which local manifest and build change makes the features, targets, consumer build and MSRV declaration match the stated support promise, with every lockfile change explained, and which evidence the change still lacks.
+
 See `agents/rust/README.md` for the board contract, accountability model, and research provenance.
 
 ## Eval coverage

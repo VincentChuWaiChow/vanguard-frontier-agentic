@@ -1,0 +1,7 @@
+{
+  "name": "w09-async-writer",
+  "task": "Bound the worker queue in this crate so a slow consumer gets an explicit rejection and shutdown drains accepted jobs.",
+  "tags": [
+    "writer-boundary"
+  ]
+}

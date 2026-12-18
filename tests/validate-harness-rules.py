@@ -40,6 +40,11 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                baselined: every legacy generator has moved onto the base.
   HR-PROFILE   catalog/harness-profiles.json matches its schema and the base's checks,
                and the generated block in the rules page is current. Never baselined.
+  HR-WRITE     A tool of a supported harness's ``workspace_writer.marks`` capability (an
+               edit tool) in a shipped grant marks a local workspace writer. The agent then declares
+               ``mutating-runtime``, is no maestro, names every writer capability of that
+               harness, carries none of its forbidden keys, and ships no adapter for a
+               harness whose profile marks writers unsupported. Never baselined.
   HR-RULE      .agents/rules/harness-authoring.md cites exactly the rule ids the rules
                page defines, its ``paths`` globs each match a file, and it is a regular
                file; .claude/rules/ and .codex/rules/ hold committed symlinks to it, never
@@ -149,6 +154,15 @@ CLAUDE_DISPATCH = set(PROFILES["claude-code"]["dispatch_tools"])
 
 # Every harness's static-review grant is checked here, against its own profile.
 GRANT_HARNESSES = tuple(PROFILE_BY_FILE)
+
+# HR-WRITE: adapter file -> (the tools that mark a writer: its workspace_writer ``marks``
+# capability, every tool a writer must hold there). Only a supported harness has an entry.
+WRITER_TIER = "mutating-runtime"
+WRITE_TOOLS = {f: (set(p["grant"]["capabilities"][p["workspace_writer"]["marks"]]),
+                   {t for c in p["workspace_writer"]["capabilities"]
+                    for t in p["grant"]["capabilities"][c]})
+               for f, p in PROFILE_BY_FILE.items()
+               if p["workspace_writer"]["status"] == "supported"}
 
 # HR-RULE: the rule our own agents load must cite exactly the rule ids the rules page
 # defines (HR-GRANT-* count as one family), so neither can drift from the other. It lives
@@ -665,6 +679,39 @@ def grant_problems(fname: str, data: dict) -> list[str]:
     return problems + [f"tool:{t}" for t in sorted(set(tools) - allowed)]
 
 
+def writer_problems(tier, maestro: bool, adapters: dict) -> list[str]:
+    """HR-WRITE problems for one agent's parsed adapters; empty unless it holds a write tool."""
+    held = {}
+    for fname, (data, _body) in adapters.items():
+        if fname in WRITE_TOOLS:
+            field = PROFILE_BY_FILE[fname]["grant"]["field"]
+            tools = tool_list(data[field]) if field in data else None
+            if tools is not None and set(tools) & WRITE_TOOLS[fname][0]:
+                held[fname] = set(tools)
+    if not held:
+        return []
+    out = []
+    if tier != WRITER_TIER:
+        out.append(f"a write grant in {', '.join(sorted(held))} needs execution_tier "
+                   f"{WRITER_TIER!r}, not {tier!r}")
+    if maestro:
+        out.append("a maestro never holds a write grant")
+    for fname in sorted(adapters):
+        if fname not in WRITE_TOOLS:
+            out.append(f"{fname}: a writer ships no adapter for a harness whose profile "
+                       "marks workspace writers unsupported")
+        elif fname not in held:
+            out.append(f"{fname}: a writer names its write grant explicitly here")
+        else:
+            missing = sorted(WRITE_TOOLS[fname][1] - held[fname])
+            if missing:
+                out.append(f"{fname}: a writer names every writer capability; missing "
+                           f"{', '.join(missing)}")
+            data = adapters[fname][0]
+            out += [f"{fname}: key:{k}" for k in FORBIDDEN_KEYS[fname] if k in data]
+    return out
+
+
 def dispatch_problems(data: dict) -> list[str]:
     """Problem codes for a maestro's Claude Code adapter; empty when it cannot dispatch."""
     if "tools" not in data:
@@ -791,6 +838,7 @@ def collect(repo: Path = REPO) -> dict:
                 errors.append(f"HR-PARSE {rel_dir}/harnesses/{extra}: not named by "
                               "harness_variants, so no rule checks it; map it or delete it")
 
+        errors += [f"HR-WRITE {rel_dir}: {p}" for p in writer_problems(tier, maestro, adapters)]
         if tier == STATIC:
             bad = {f: probs for f in GRANT_HARNESSES if f in adapters
                    and (probs := grant_problems(f, adapters[f][0]))}

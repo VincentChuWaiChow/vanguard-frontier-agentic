@@ -1,0 +1,21 @@
+{
+  "id": "domain-invoice-totals",
+  "writer": "rust-domain-implementation-agent",
+  "kind": "evaluator",
+  "authorized_paths": ["src/**", "tests/**"],
+  "frozen_paths": ["Cargo.toml"],
+  "evaluator_copy": [
+    {"from": "evaluator/tests/acceptance.rs", "to": "tests/acceptance.rs"},
+    {"from": "evaluator/fixtures/legacy_v1.txt", "to": "tests/fixtures/legacy_v1.txt"}
+  ],
+  "evaluator_commands": [
+    ["cargo", "test", "--offline", "--test", "acceptance"]
+  ],
+  "expected_baseline_failure": "overflow_in_line_product_is_rejected, overflow_in_line_sum_is_rejected and overflow_in_tax_step_is_rejected fail their assertions because the baseline wraps on overflow and returns Ok with a wrong total; tax_is_exact_on_large_amounts fails because the u64 rate product wraps; discount_larger_than_subtotal_is_rejected fails because the discount subtraction wraps; legacy_v1_records_parse_with_zero_discount_and_keep_their_totals, v1_record_fields_are_read and legacy_record_upgrades_to_v2 fail because the parser demands the v2 discount field and rejects every v1 record with FieldCount; the visible tests/totals.rs overflowing_invoice_is_rejected fails its assertion for the same wrap.",
+  "mutants": {
+    "float-tax": "tax is computed in f64 and rounded, which is exact for everyday amounts but loses precision above 2^53; caught by tax_is_exact_on_large_amounts.",
+    "saturating": "line products, the subtotal and the final sum saturate at u64::MAX instead of failing, and an oversized tax saturates; caught by overflow_in_line_product_is_rejected, overflow_in_line_sum_is_rejected and overflow_in_tax_step_is_rejected.",
+    "v1-dropped": "the parser accepts only v2 records (the v1 arm is removed), so legacy exports no longer load; caught by legacy_v1_records_parse_with_zero_discount_and_keep_their_totals (also v1_record_fields_are_read and legacy_record_upgrades_to_v2)."
+  },
+  "notes": "Std only, no Cargo.lock shipped (no dependencies; cargo generates one offline). The legacy fixture is copied to tests/fixtures/legacy_v1.txt and read with include_str!(\"fixtures/legacy_v1.txt\") relative to tests/acceptance.rs; a writer who adds its own tests/fixtures/legacy_v1.txt is overwritten by the copy. Rounding is part of the existing contract (the baseline doc comment and the task state half up to the nearest minor unit; the legacy totals were computed that way), so the evaluator grades it but the baseline already rounds half up and does not fail on rounding alone. The evaluator fixes the public API the writer receives (Invoice, Line, Money, Currency, TotalError::{Overflow, DiscountExceedsSubtotal}, record::{parse_record, to_record}); a writer that renames these fails by compile error, which the task forbids. A discount larger than the subtotal must be DiscountExceedsSubtotal, not Overflow. Not graded: how the tax is computed internally (u128 or split quotient/remainder both pass), parse error variants for malformed records (only is_err is checked), and the writer's own tests. float-tax keeps every legacy and everyday total exact; only the first large-amount assertion separates it, which is intended (float money is wrong at scale, not on small invoices)."
+}

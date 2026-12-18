@@ -127,6 +127,20 @@ export function skillResourceSchemes(profiles, composites = COMPOSITES) {
   return out;
 }
 
+/**
+ * Platforms that may receive a local workspace writer: every harness the platform writes
+ * has `workspace_writer.status` "supported" (HR-WRITE). A composite qualifies only when
+ * all its members do, so a writer never ships to a harness that cannot hold its grant.
+ */
+export function writerPlatforms(profiles, composites = COMPOSITES) {
+  const ok = (h) => profiles[h]?.workspace_writer?.status === "supported";
+  const out = new Set(Object.keys(profiles).filter(ok));
+  for (const [name, members] of Object.entries(composites)) {
+    if (members.every(ok)) out.add(name);
+  }
+  return out;
+}
+
 /** Notice per platform whose skill export is not implemented. */
 export function skillExportNotices(profiles, composites = COMPOSITES) {
   const out = Object.fromEntries(

@@ -80,6 +80,24 @@ const skillIds = new Set(skills.map((s) => s.id));
 const byId = new Map(agents.map((a) => [a.id, a]));
 const providersInCatalog = new Set(agents.map((a) => a.provider));
 
+// Local workspace writers (HR-WRITE): a skill whose on-disk metadata.json carries the
+// generator's `workspace_writer: true` marker, and every agent that declares one as its
+// companion. The exporter never puts a writer or its skill in a bulk selection (--all,
+// --provider), so the bulk-export identity checks below expect the catalog minus these,
+// and F24b checks that the excluded set is exactly these and is reported.
+const writerSkillIds = new Set(
+  skills
+    .filter((s) => {
+      const meta = path.join(repoRoot, s.path ?? "", "metadata.json");
+      return s.path && fs.existsSync(meta) &&
+        JSON.parse(fs.readFileSync(meta, "utf8")).workspace_writer === true;
+    })
+    .map((s) => s.id)
+);
+const writerAgentIds = new Set(
+  agents.filter((a) => (a.companion_skills ?? []).some((id) => writerSkillIds.has(id))).map((a) => a.id)
+);
+
 const allRoleAgentIds = new Set();
 const allRoleSkillIds = new Set();
 for (const role of Object.values(rolesDoc.roles)) {
@@ -604,7 +622,8 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   const failed = [];
   for (const prov of allProviders) {
     const expected = new Set(
-      agents.filter((a) => a.provider === prov && Array.isArray(a.harnesses) && a.harnesses.includes("claude-code")).map((a) => a.id)
+      agents.filter((a) => a.provider === prov && Array.isArray(a.harnesses) && a.harnesses.includes("claude-code") &&
+        !writerAgentIds.has(a.id)).map((a) => a.id)
     );
     const r = run(["--platform", "claude-code", "--provider", prov, "--all", "--dry-run"]);
     const got = new Set(extractAgentIds(r.stdout));
@@ -697,10 +716,11 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
   const agentCount = (r.stdout.match(/^export agent:/gm) || []).length;
   const skillCount = (r.stdout.match(/^export skill:/gm) || []).length;
   const codexAgents = agents.filter((a) => Array.isArray(a.harnesses) && a.harnesses.includes("codex"));
-  if (r.exitCode === 0 && agentCount === codexAgents.length && skillCount === skills.length && /\d+ skill\(s\)/.test(r.stderr)) {
-    ok(`E19 codex --all --dry-run emits agents (${agentCount}) and skills (${skillCount})`);
+  const bulkSkills = skills.length - writerSkillIds.size;
+  if (r.exitCode === 0 && agentCount === codexAgents.length && skillCount === bulkSkills && /\d+ skill\(s\)/.test(r.stderr)) {
+    ok(`E19 codex --all --dry-run emits agents (${agentCount}) and skills (${skillCount}; ${writerSkillIds.size} writer skill(s) held back)`);
   } else {
-    fail(`E19 codex dry-run expected ${codexAgents.length} agents and ${skills.length} skills, got agents=${agentCount} skills=${skillCount}; exit=${r.exitCode}; stderr=${r.stderr.slice(0, 300)}`);
+    fail(`E19 codex dry-run expected ${codexAgents.length} agents and ${bulkSkills} skills, got agents=${agentCount} skills=${skillCount}; exit=${r.exitCode}; stderr=${r.stderr.slice(0, 300)}`);
   }
 }
 
@@ -783,11 +803,22 @@ const onDiskSkillNames = new Set(skillProviderByName.keys());
 {
   const r = run(["--platform", "claude-code", "--all", "--dry-run"]);
   const agentCount = (r.stdout.match(/^export agent:/gm) || []).length;
-  const claudeCodeAgents = agents.filter((a) => Array.isArray(a.harnesses) && a.harnesses.includes("claude-code"));
+  const claudeCodeAgents = agents.filter((a) => Array.isArray(a.harnesses) && a.harnesses.includes("claude-code") &&
+    !writerAgentIds.has(a.id));
   if (r.exitCode === 0 && agentCount === claudeCodeAgents.length) {
-    ok(`F24 --all selects all ${agentCount} claude-code-capable agents (of ${agents.length} total)`);
+    ok(`F24 --all selects all ${agentCount} claude-code-capable non-writer agents (of ${agents.length} total)`);
   } else {
-    fail(`F24 --all: expected ${claudeCodeAgents.length} claude-code-capable agents, got ${agentCount}; exit=${r.exitCode}`);
+    fail(`F24 --all: expected ${claudeCodeAgents.length} claude-code-capable non-writer agents, got ${agentCount}; exit=${r.exitCode}`);
+  }
+  // F24b: the held-back set is exactly the writers, none is exported, and stderr names them.
+  const exported = new Set(extractAgentIds(r.stdout));
+  const leaked = [...writerAgentIds].filter((id) => exported.has(id));
+  const unnamed = [...writerAgentIds].filter((id) => !r.stderr.includes(id));
+  const leakedSkills = [...writerSkillIds].filter((id) => new RegExp(`^export skill: .*\\b${id}\\b`, "m").test(r.stdout));
+  if (writerAgentIds.size > 0 && leaked.length === 0 && unnamed.length === 0 && leakedSkills.length === 0) {
+    ok(`F24b --all holds back ${writerAgentIds.size} local workspace writer(s) and their skills, and reports them`);
+  } else {
+    fail(`F24b writers=${writerAgentIds.size} leaked=[${leaked}] unreported=[${unnamed}] leakedSkills=[${leakedSkills}]`);
   }
 }
 

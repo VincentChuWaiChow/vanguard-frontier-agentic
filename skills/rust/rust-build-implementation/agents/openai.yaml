@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Build Implementation"
+  short_description: "Which local manifest and build change makes the features, targets, consumer build and MSRV declaration match the stated support promise, with every lockfile change explained, and which evidence the change still lacks."
+  default_prompt: "Use $rust-build-implementation to add this optional feature to the crate as an additive feature, build each supported feature combination and target on its own, build a separate consumer against it, check the declared MSRV, and explain every Cargo.lock change."
+policy:
+  allow_implicit_invocation: true

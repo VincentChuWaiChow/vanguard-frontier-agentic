@@ -187,6 +187,71 @@
         "dispatch_tools": {
           "$ref": "#/$defs/names"
         },
+        "workspace_writer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "reason"
+          ],
+          "description": "Whether a local workspace writer (an agent that edits files and runs a restricted test command in an authorized workspace) may ship on this harness. Fail closed: only 'supported' harnesses get a writer adapter, and the writer must name every capability listed here. reason names the facts behind the status.",
+          "properties": {
+            "status": {
+              "enum": [
+                "supported",
+                "unsupported"
+              ]
+            },
+            "capabilities": {
+              "$ref": "#/$defs/names",
+              "minItems": 1
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "marks": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The capability whose tools identify a writer in a shipped grant (HR-WRITE); one of capabilities."
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "supported"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "capabilities",
+                  "marks"
+                ]
+              },
+              "else": {
+                "allOf": [
+                  {
+                    "not": {
+                      "required": [
+                        "capabilities"
+                      ]
+                    }
+                  },
+                  {
+                    "not": {
+                      "required": [
+                        "marks"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "forbidden_keys": {
           "$ref": "#/$defs/names"
         },

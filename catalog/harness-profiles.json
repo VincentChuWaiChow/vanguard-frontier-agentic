@@ -12,8 +12,10 @@
   "harnesses": {
     "claude-code": {
       "adapter": {"file": "claude-code.agent.md", "format": "markdown", "variant_keys": ["claude-code"], "export_dir": ".claude/agents", "export_ext": ".md"},
-      "grant": {"check": "tool_list", "field": "tools", "style": "csv", "read_only_allowlist": ["Read", "Grep", "Glob", "WebFetch", "WebSearch"], "static_review": ["Read", "Grep", "Glob"]},
+      "grant": {"check": "tool_list", "field": "tools", "style": "csv", "read_only_allowlist": ["Read", "Grep", "Glob", "WebFetch", "WebSearch"], "static_review": ["Read", "Grep", "Glob"],
+        "capabilities": {"workspace-edit": ["Edit", "Write"], "local-shell": ["Bash"]}},
       "dispatch_tools": ["Agent", "Task"],
+      "workspace_writer": {"status": "supported", "capabilities": ["workspace-edit", "local-shell"], "marks": "workspace-edit", "reason": "The adapter names Edit, Write and Bash explicitly (subagent-tools-names). The adapter cannot narrow Bash to commands, so the host must load the writer's host policy: dontAsk mode, allow rules for the named cargo commands, deny rules, and blockWritesOutsideWorkingDirectories (host-rules-enforced). Argument-level Bash patterns are fragile (allow-rule-arguments)."},
       "forbidden_keys": ["permissionMode", "memory", "mcp-servers"],
       "skill_export": {"status": "shipped", "dir": ".claude/skills"},
       "facts": [
@@ -22,10 +24,14 @@
         {"id": "plugin-ignored-keys", "status": "documented", "claim": "Plugin installs ignore hooks, mcpServers and permissionMode; agents in .claude/agents/ honour them.", "source": "https://code.claude.com/docs/en/plugins/components"},
         {"id": "nesting-default", "status": "documented", "claim": "A subagent can spawn subagents of its own, up to three layers below the main conversation, by default.", "source": "https://code.claude.com/docs/en/sub-agents"},
         {"id": "agent-type-list", "status": "documented", "claim": "Agent(agent_type) narrows spawning only under claude --agent; in a subagent definition the type list is ignored.", "source": "https://code.claude.com/docs/en/sub-agents"},
-        {"id": "copilot-cli-loads", "status": "documented", "claim": "Copilot CLI looks for a legacy plugin manifest at .plugin/plugin.json, plugin.json, .github/plugin/plugin.json and then .claude-plugin/plugin.json. This repository ships only the last, so its Copilot CLI marketplace install loads these adapters, and Copilot's own mcp-servers field would configure MCP servers there.", "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference"}
+        {"id": "copilot-cli-loads", "status": "documented", "claim": "Copilot CLI looks for a legacy plugin manifest at .plugin/plugin.json, plugin.json, .github/plugin/plugin.json and then .claude-plugin/plugin.json. This repository ships only the last, so its Copilot CLI marketplace install loads these adapters, and Copilot's own mcp-servers field would configure MCP servers there.", "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference"},
+        {"id": "subagent-tools-names", "status": "documented", "claim": "A subagent's tools field takes tool names; a disallowedTools entry with a specifier such as Bash(git push *) still removes the whole tool. Restricting Bash to commands takes permissions rules in settings or a PreToolUse hook.", "source": "https://code.claude.com/docs/en/sub-agents"},
+        {"id": "host-rules-enforced", "status": "observed", "read_on": "2026-12-18", "claim": "Claude Code 2.1.351 (2026-12-17) and 2.1.352 (2026-12-18), claude -p --agent with --settings: in dontAsk mode Bash commands outside the allow rules were denied (cat, ls, rm, touch, curl, python3, find), Write outside the working directory was refused by permissions.blockWritesOutsideWorkingDirectories, a Write through a symlink to a path outside it was refused, Read and Write under a denied path (.claude/settings.json) were refused, and a tool missing from the agent's tools list was unavailable. --agent selects by the frontmatter name, not the file name.", "source": "https://code.claude.com/docs/en/permissions"},
+        {"id": "allow-rule-arguments", "status": "documented", "claim": "Bash permission patterns that try to constrain command arguments are fragile; every subcommand of a compound command must be allowed, and deny rules apply when any subcommand matches. Observed 2026-12-17: an allow rule for cargo test also allowed cargo test --manifest-path outside the workspace. Observed 2026-12-18 on 2.1.352: a deny rule for cargo * --manifest-path* refused it.", "source": "https://code.claude.com/docs/en/permissions"}
       ]
     },
     "gemini": {
+      "workspace_writer": {"status": "unsupported", "reason": "No per-agent command restriction for run_shell_command in a subagent tools list is documented or tested here, and an omitted grant inherits every tool (omitted-grant)."},
       "adapter": {"file": "gemini.agent.md", "format": "markdown", "variant_keys": ["gemini"], "export_dir": ".gemini/agents", "export_ext": ".md"},
       "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read_file", "grep_search", "glob", "list_directory"], "static_review": ["read_file", "grep_search", "glob", "list_directory"]},
       "forbidden_keys": ["mcp_servers"],
@@ -39,6 +45,7 @@
       ]
     },
     "cursor": {
+      "workspace_writer": {"status": "unsupported", "reason": "The only grant is readonly; a writer would drop it and inherit every parent tool, MCP tools included (tool-inheritance), with no way to name an edit tool or narrow the shell."},
       "adapter": {"file": "cursor.agent.md", "format": "markdown", "variant_keys": ["cursor"], "export_dir": ".cursor/agents", "export_ext": ".md"},
       "grant": {"check": "bool_true", "field": "readonly"},
       "skill_export": {"status": "shipped", "dir": ".cursor/skills"},
@@ -52,6 +59,7 @@
       ]
     },
     "kiro-ide": {
+      "workspace_writer": {"status": "unsupported", "reason": "A tools list is documented (tools-field) but untested live (markdown-parity-live), and no command or path restriction for write and shell tools has been verified here."},
       "adapter": {"file": "kiro-ide.agent.md", "format": "markdown", "variant_keys": ["kiro-ide"], "export_dir": ".kiro/agents", "export_ext": ".md"},
       "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "web"], "static_review": ["read"]},
       "forbidden_keys": ["toolAliases"],
@@ -73,6 +81,7 @@
       "extends": "kiro-ide"
     },
     "codex": {
+      "workspace_writer": {"status": "unsupported", "reason": "A custom agent file cannot set the sandbox or approval policy (parent-settings), and shell_tool = false removes the shell while edits stay possible (shell-tool-only), so a writer could edit but could not run its own tests."},
       "adapter": {"file": "codex.toml", "format": "toml", "variant_keys": ["codex"], "export_dir": ".codex/agents", "export_ext": ".toml"},
       "grant": {"check": "toml_feature_false", "field": "features.shell_tool"},
       "forbidden_keys_exempt": true,
@@ -85,6 +94,7 @@
       ]
     },
     "copilot": {
+      "workspace_writer": {"status": "unsupported", "reason": "The terminal capability is an unrestricted shell (execute/runInTerminal); no per-agent command restriction is documented, and a writer that cannot run tests under a restriction is not shipped."},
       "adapter": {"file": "copilot.agent.md", "format": "markdown", "variant_keys": ["copilot"], "export_dir": ".github/agents", "export_ext": ".agent.md"},
       "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "read/problems", "read/terminalLastCommand", "read/terminalSelection", "search", "search/codebase", "web/fetch", "web/githubRepo"], "static_review": ["read", "search", "search/codebase"],
         "capabilities": {"web-fetch": ["web/fetch"], "github-repo": ["web/githubRepo"], "terminal": ["read/problems", "execute/runInTerminal", "execute/getTerminalOutput", "read/terminalLastCommand"], "terminal-selection": ["read/terminalSelection"]}},

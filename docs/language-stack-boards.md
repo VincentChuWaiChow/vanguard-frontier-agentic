@@ -670,8 +670,8 @@ risk, and never settles a concrete counterexample by majority vote.
 | ID prefix | `rust-*` |
 | Agent directory | `agents/rust/` (board contract and research provenance in `agents/rust/README.md`) |
 | Skill directory | `skills/rust/` |
-| Agents | <!-- count:board:rust:agents -->11<!-- /count --> |
-| Skills | <!-- count:board:rust:skills -->11<!-- /count --> (1:1 companion skill per agent; each self-contained with its own evidence ledger) |
+| Agents | <!-- count:board:rust:agents -->16<!-- /count --> |
+| Skills | <!-- count:board:rust:skills -->16<!-- /count --> (1:1 companion skill per agent; each self-contained with its own evidence ledger) |
 | Install roles | `rust-service-review-engineer`, `rust-systems-interop-engineer`, `rust-library-maintainer`, `rust-platform-adoption-lead` |
 | Execution tier | `static-review` for every agent. Compilation runs build scripts and proc macros, so no agent builds or tests code |
 | Lifecycle | `experimental`. Behavioural evaluations are specified but not run |

@@ -1,0 +1,26 @@
+{
+  "id": "rust-build-implementation",
+  "name": "rust-build-implementation",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "claude-code"
+  ],
+  "summary": "Implements local Rust changes to Cargo manifests, additive features isolated from workspace feature unification, the supported target matrix, a separately built consumer, the MSRV declaration, and an explanation of every lockfile change inside a workspace an authorized host names. Edits files and runs the host-allowed cargo commands; never publishes, never changes release, CI or signing configuration, never commits or deploys.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/reference/features.html",
+    "https://doc.rust-lang.org/cargo/reference/resolver.html",
+    "https://doc.rust-lang.org/cargo/reference/rust-version.html",
+    "https://doc.rust-lang.org/cargo/reference/workspaces.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-build.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-test.html"
+  ],
+  "security_notes": "Local workspace writer (mutating-runtime, Claude Code only). Edits manifests and build files inside the workspace an authorized host names and runs only the cargo commands the host policy in its companion skill allows; the adapter cannot narrow Bash, so the host enforces the command and path boundary. Never publishes a crate, changes release, CI or signing configuration, reads credentials, commits, pushes or deploys. Builds execute build scripts and procedural macros, so it works only in a disposable, credential-free, network-restricted copy. Its diff goes to a separate reviewer; it never approves its own work.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-build-implementation",
+  "author": "github: VincentChuWaiChow",
+  "execution_tier": "sandbox-mutating",
+  "workspace_writer": true
+}

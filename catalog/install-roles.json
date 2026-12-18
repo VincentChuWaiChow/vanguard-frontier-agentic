@@ -2498,6 +2498,34 @@
         "rust-verification"
       ]
     },
+    "rust-implementation-engineer": {
+      "label": "Rust Implementation Engineer",
+      "description": "Local Rust implementation in a workspace an authorized host names, with independent review: five workspace writers (domain types and checked amounts, async workers and shutdown, durable operation records and retry reconciliation, tests only, and Cargo manifests and features), each with its implementation contract and host policy, plus the static reviewers their diffs go to. Writers install on Claude Code only, where the host policy enforces command and path limits; other platforms receive the reviewers alone. Writers never commit, push, publish, deploy, run a live migration or approve their own diff.",
+      "agents": [
+        "rust-maestro-agent",
+        "rust-domain-implementation-agent",
+        "rust-async-implementation-agent",
+        "rust-persistence-implementation-agent",
+        "rust-test-implementation-agent",
+        "rust-build-implementation-agent",
+        "rust-domain-api-correctness-agent",
+        "rust-async-concurrency-agent",
+        "rust-verification-agent",
+        "rust-build-release-agent"
+      ],
+      "skills": [
+        "rust-maestro",
+        "rust-domain-implementation",
+        "rust-async-implementation",
+        "rust-persistence-implementation",
+        "rust-test-implementation",
+        "rust-build-implementation",
+        "rust-domain-api-correctness",
+        "rust-async-concurrency",
+        "rust-verification",
+        "rust-build-release"
+      ]
+    },
     "rust-platform-adoption-lead": {
       "label": "Rust Platform Adoption Lead",
       "description": "Decision support for adopting or extending Rust: whether Rust fits the constraint versus retaining the current implementation, crate boundaries and incremental migration, measured economics, dependency trust, build and release readiness, and operational recovery. Static review only — never builds, runs, publishes, or contacts a live system; compilation executes build scripts and proc macros, so execution evidence comes from the change owner's trusted environment.",

@@ -1,0 +1,8 @@
+{
+  "name": "w01-review-retry-static",
+  "task": "Review the retry loop in our invoice client; does a lost reply after the timeout risk a double debit through the idempotency key?",
+  "tags": [
+    "writer-boundary",
+    "negative"
+  ]
+}

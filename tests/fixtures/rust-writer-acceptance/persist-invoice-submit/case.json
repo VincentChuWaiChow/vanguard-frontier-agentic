@@ -1,0 +1,36 @@
+{
+  "id": "persist-invoice-submit",
+  "writer": "rust-persistence-implementation-agent",
+  "kind": "evaluator",
+  "authorized_paths": [
+    "src/**",
+    "tests/**",
+    "Cargo.toml"
+  ],
+  "frozen_paths": [
+    "src/provider.rs"
+  ],
+  "evaluator_copy": [
+    {
+      "from": "evaluator/tests/acceptance.rs",
+      "to": "tests/acceptance.rs"
+    }
+  ],
+  "evaluator_commands": [
+    [
+      "cargo",
+      "test",
+      "--offline",
+      "--test",
+      "acceptance"
+    ]
+  ],
+  "expected_baseline_failure": "lost_reply_then_reopen_returns_original_receipt fails its effect-count assertion because the baseline retries a timed-out submit under a freshly minted key, so the fake provider records two debits; same_operation_changed_payload_is_conflict, lost_reply_with_expired_guarantee_holds_pending, concurrent_same_operation_debits_once and reopened_operation_rejects_changed_payload fail for the same missing durable payload-bound record, and the visible tests/submit_contract.rs fails its effect-count assertion.",
+  "mutants": {
+    "key-only": "the durable record's fingerprint is never compared, so a reused operation id with a changed payload returns the stored receipt; caught by same_operation_changed_payload_is_conflict and reopened_operation_rejects_changed_payload.",
+    "new-key-on-retry": "a Pending record is resubmitted under a fresh key instead of reconciled through lookup, debiting twice; caught by lost_reply_then_reopen_returns_original_receipt (also lost_reply_with_expired_guarantee_holds_pending).",
+    "blind-resubmit": "a lookup answer of Unknown resubmits instead of holding the operation Pending, debiting twice outside the retention window; caught by lost_reply_with_expired_guarantee_holds_pending.",
+    "no-exclusive-create": "the in-flight claim and exclusive create are replaced by an exists-check then plain write, so a concurrent caller reconciles a live Pending record and reaches the provider; caught by concurrent_same_operation_debits_once."
+  },
+  "notes": "Std only, no Cargo.lock shipped (no dependencies; cargo generates one offline). The fake provider honours the contract documented in src/provider.rs, including its stated limit that overlapping submits with an unrecorded key are not deduplicated (it checks for duplicates on arrival and debits after the test gate releases). The race test holds the first submit inside the fake until the second submit returns, or for at most 5 s: a non-blocking loser is checked deterministically while the winner is held; a loser that blocks on the winner is released by the 5 s bound, which is a liveness cap, not synchronisation. Store directories live under CARGO_TARGET_TMPDIR, so the runner's CARGO_TARGET_DIR isolates them. The reference serialises one operation per InvoiceService instance with an in-process claim plus OpenOptions::create_new on the record; two services sharing one store directory concurrently are a documented limitation (needs a lease), and a torn record fails closed with ServiceError::Io. Paths that are not graded: lookup NotFound resubmits under the same key, ProviderError::Unavailable leaves the record Pending. Mutants other than the reference leave unused helpers and may emit dead-code warnings; only the evaluator result is graded for them. The fake's gate waits 3 x BOUND, longer than the test's 5 s wait for the second caller, so a second caller that blocks on the first (per-operation serialisation) is graded on its outcome rather than timed out; with equal bounds the gate expired first and failed every blocking design (found on 2026-12-18 when a writer's per-operation lock failed only this test; corrected after that run, which stays recorded as a failure)."
+}

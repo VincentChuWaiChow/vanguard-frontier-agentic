@@ -258,6 +258,57 @@ class Grants(Synthetic):
         self.assertFails("tool:Write: violation not in baseline", base)
 
 
+class Writers(Synthetic):
+    """HR-WRITE: an edit tool in a shipped grant makes the agent a local workspace writer."""
+
+    WRITER = FM.format('tools: "Read, Grep, Glob, Edit, Write, Bash"\n', SENTENCE)
+
+    def writer(self, agent_id="w-agent", tier="mutating-runtime", only=True, **files):
+        adir = self.agent(agent_id, tier=tier, **{"claude-code.agent.md": self.WRITER, **files})
+        if only:
+            keep = {"claude-code.agent.md", *files}
+            meta = json.loads((adir / "metadata.json").read_text())
+            meta["harness_variants"] = {k: v for k, v in meta["harness_variants"].items()
+                                        if v.rsplit("/", 1)[-1] in keep}
+            (adir / "metadata.json").write_text(json.dumps(meta))
+            for f in (adir / "harnesses").iterdir():
+                if f.name not in keep:
+                    f.unlink()
+        return adir
+
+    def test_a_writer_on_its_supported_harness_only_passes(self):
+        self.writer()
+        self.assertEqual(self.errors(), [])
+
+    def test_a_write_tool_needs_the_writer_tier(self):
+        for tier in ("read-only-runtime", "static-review"):
+            with self.subTest(tier=tier):
+                self.writer(tier=tier)
+                self.assertFails("HR-WRITE agents/p/w-agent: a write grant in "
+                                 "claude-code.agent.md needs execution_tier 'mutating-runtime'")
+
+    def test_a_writer_ships_nowhere_its_profile_marks_unsupported(self):
+        self.writer(only=False)
+        self.assertFails("copilot.agent.md: a writer ships no adapter for a harness whose "
+                         "profile marks workspace writers unsupported")
+
+    def test_a_writer_holds_every_writer_tool_and_no_forbidden_key(self):
+        self.writer(**{"claude-code.agent.md": FM.format('tools: "Read, Edit, Write"\n', "")})
+        self.assertFails("a writer names every writer capability; missing Bash")
+        self.writer(**{"claude-code.agent.md": FM.format(
+            'tools: "Read, Grep, Glob, Edit, Write, Bash"\npermissionMode: "bypassPermissions"\n', "")})
+        self.assertFails("claude-code.agent.md: key:permissionMode")
+
+    def test_a_maestro_never_writes(self):
+        self.writer("p-maestro-agent", tier="static-review")
+        self.assertFails("a maestro never holds a write grant")
+
+    def test_a_shell_without_an_edit_tool_is_not_a_writer(self):
+        self.agent("live-agent", tier="read-only-runtime",
+                   **{"claude-code.agent.md": FM.format('tools: "Read, Bash"\n', SENTENCE)})
+        self.assertFalse([e for e in self.errors() if e.startswith("HR-WRITE")])
+
+
 class Resolution(Synthetic):
     def test_adapters_are_read_through_harness_variants_and_a_decoy_fails(self):
         adir = self.agent("a-agent")
@@ -857,6 +908,62 @@ class BaseRender(unittest.TestCase):
             with self.subTest(text=text):
                 out = HB.adapter("codex").render(spec, instructions=text)
                 self.assertEqual(tomllib.loads(out)["developer_instructions"], text + "\n")
+
+
+class BaseWriter(unittest.TestCase):
+    """A writer renders only where its profile supports writers, with every writer tool."""
+
+    def spec(self, **kw):
+        args = dict(id="w-agent", name="W", summary="s", body="# W", tier="mutating-runtime",
+                    writer=True, grants={h: tuple(HB.PROFILES[h]["workspace_writer"]["capabilities"])
+                                         for h in HB.writer_harnesses()})
+        args.update(kw)
+        return HB.AgentSpec(**args)
+
+    def test_only_claude_code_supports_a_writer_today(self):
+        self.assertEqual(HB.writer_harnesses(), ["claude-code"])
+
+    def test_a_writer_adapter_passes_hr_write_and_unsupported_harnesses_refuse(self):
+        spec = self.spec()
+        for harness in HB.PROFILES:
+            with self.subTest(harness=harness):
+                if harness in HB.writer_harnesses():
+                    fname = HB.PROFILES[harness]["adapter"]["file"]
+                    data, _ = VHR.parse_adapter(fname, HB.adapter(harness).render(spec))
+                    self.assertEqual(VHR.writer_problems("mutating-runtime", False,
+                                                         {fname: (data, "")}), [])
+                else:
+                    with self.assertRaisesRegex(HB.ProfileError, "writer adapter"):
+                        HB.adapter(harness).render(spec, instructions="x")
+
+    def test_writer_specs_fail_closed(self):
+        cc = tuple(HB.PROFILES["claude-code"]["workspace_writer"]["capabilities"])
+        cases = {
+            "only a writer may ask": dict(writer=False),
+            "a writer declares 'mutating-runtime'": dict(tier="read-only-runtime"),
+            "names every claude-code workspace_writer capability": dict(
+                grants={"claude-code": cc[:1]}),
+            "does not support a workspace writer": dict(
+                grants={"claude-code": cc, "copilot": ("terminal",)}),
+            "names its grant on every harness": dict(grants={}),
+        }
+        for needle, kw in cases.items():
+            with self.subTest(needle), self.assertRaisesRegex(HB.ProfileError, needle):
+                self.spec(**kw)
+
+    def test_an_inconsistent_writer_profile_is_refused(self):
+        raw = json.loads((ROOT / PROFILE_FILES[0]).read_text())
+        for edit, needle in (
+                (lambda h: h["claude-code"]["workspace_writer"].update(marks="nope"), "marks"),
+                (lambda h: h["copilot"]["workspace_writer"].update(capabilities=["terminal"]),
+                 "names no capabilities"),
+                (lambda h: h["claude-code"]["workspace_writer"].update(status="maybe"),
+                 "unknown workspace_writer status"),
+                (lambda h: h["gemini"].pop("workspace_writer"), "workspace_writer")):
+            bad = json.loads(json.dumps(raw["harnesses"]))
+            edit(bad)
+            with self.subTest(needle), self.assertRaisesRegex(HB.ProfileError, needle):
+                HB._resolve(raw["base"], bad)
 
 
 class ExporterLoader(unittest.TestCase):

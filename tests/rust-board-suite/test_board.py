@@ -163,6 +163,63 @@ def agents_data() -> list[dict]:
     return GEN.load_agents()
 
 
+# The eleven agents the board shipped before writers existed. Spelled here, not imported from
+# the generator, so a change to the generator's list cannot quietly turn one into a writer.
+PROTECTED_REVIEWERS = {
+    "rust-maestro-agent", "rust-architecture-evolution-agent",
+    "rust-domain-api-correctness-agent", "rust-unsafe-ffi-soundness-agent",
+    "rust-async-concurrency-agent", "rust-application-security-agent",
+    "rust-supply-chain-trust-agent", "rust-performance-economics-agent",
+    "rust-verification-agent", "rust-build-release-agent",
+    "rust-operational-reliability-agent",
+}
+WRITER_TOOLS = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+WRITER_SKILL_SECTIONS = [
+    "## Purpose", "## Trigger conditions", "## Exclusions and handoffs",
+    "## Workflow", "## Writer safeguards", "## Reference loading map",
+]
+WRITER_CONTRACT_SECTIONS = [
+    "## Business Failure This Agent Makes Harder To Ship", "## Required inputs",
+    "## Write scope", "## Prohibited effects", "## Verification", "## Rollback",
+    "## Decision rules", "## Response minimum",
+]
+ACCEPTANCE = ROOT / "tests" / "fixtures" / "rust-writer-acceptance"
+CASE_KEYS = {"id", "writer", "kind", "authorized_paths", "frozen_paths", "evaluator_copy",
+             "evaluator_commands", "expected_baseline_failure", "mutants", "notes"}
+
+
+def reviewers() -> list[dict]:
+    """The static-review agents: every existing reviewer check applies to them unchanged."""
+    return [a for a in agents_data() if not GEN.is_writer(a)]
+
+
+def writers() -> list[dict]:
+    return [a for a in agents_data() if GEN.is_writer(a)]
+
+
+def host_policy_problems(policy: dict) -> list[str]:
+    """Why a writer host policy is wider than the board allows, judged on the parsed JSON."""
+    perms = policy.get("permissions", {})
+    out = []
+    if perms.get("defaultMode") != "dontAsk":
+        out.append("defaultMode must be dontAsk")
+    if perms.get("blockWritesOutsideWorkingDirectories") is not True:
+        out.append("blockWritesOutsideWorkingDirectories must be true")
+    allowed_bash = re.compile(
+        r"^Bash\((cargo (test|fmt|clippy|check|build|tree|metadata)|git (status|diff))( \*)?\)$")
+    for rule in perms.get("allow", []):
+        if rule not in ("Edit", "Write") and not allowed_bash.match(rule):
+            out.append(f"allow rule {rule!r} is wider than the writer command set")
+    deny = set(perms.get("deny", []))
+    for must in ("WebFetch", "WebSearch", "Bash(git push*)", "Bash(git commit*)",
+                 "Bash(cargo publish*)", "Bash(cargo install*)",
+                 "Bash(cargo * --manifest-path*)", "Bash(cargo * --config*)",
+                 "Edit(./.claude/**)", "Write(./.claude/**)", "Edit(./.github/**)"):
+        if must not in deny:
+            out.append(f"deny is missing {must!r}")
+    return out
+
+
 def dangling_relative_links(tree: Path) -> list[str]:
     """Relative markdown links under `tree` that do not resolve inside `tree`."""
     bad = []
@@ -180,7 +237,7 @@ def dangling_relative_links(tree: Path) -> list[str]:
 
 class ArtifactIntegrity(unittest.TestCase):
     def test_generated_files_match_committed_data(self):
-        for a in agents_data():
+        for a in reviewers():
             adir = ROOT / "agents" / "rust" / a["id"]
             sdir = ROOT / "skills" / "rust" / a["companion_skill"]["id"]
             expect = {
@@ -232,7 +289,8 @@ class ArtifactIntegrity(unittest.TestCase):
         self.assertEqual(strip_policy_fields("claude-code.agent.md", body), body)
 
     def test_every_agent_has_all_harnesses_and_static_tier(self):
-        for a in agents_data():
+        self.assertEqual({a["id"] for a in reviewers()}, PROTECTED_REVIEWERS)
+        for a in reviewers():
             adir = ROOT / "agents" / "rust" / a["id"]
             for h in HARNESS_FILES:
                 self.assertTrue((adir / "harnesses" / h).exists(), f"{a['id']} missing {h}")
@@ -250,7 +308,7 @@ class ArtifactIntegrity(unittest.TestCase):
         # (scripts/export-marketplace-agents.mjs SKIP_SKILLS_PLATFORM_NOTICES), so those
         # adapters must tell the agent to stop rather than review from memory.
         rule = "say so and stop: never substitute a review from memory"
-        for a in agents_data():
+        for a in reviewers():
             adir = ROOT / "agents" / "rust" / a["id"]
             for rel in ["AGENT.md", "harnesses/cursor.agent.md", "harnesses/kiro-ide.agent.md",
                         "harnesses/kiro-cli.agent.json"]:
@@ -313,7 +371,7 @@ class ArtifactIntegrity(unittest.TestCase):
                                         '{"name": "x", "tools": ["read"]}'), [])
 
     def test_skills_are_least_privilege(self):
-        for a in agents_data():
+        for a in reviewers():
             text = (ROOT / "skills" / "rust" / a["companion_skill"]["id"] / "SKILL.md").read_text()
             tools = re.search(r"^allowed-tools: (.+)$", text, re.M).group(1).split()
             self.assertNotIn("Bash", " ".join(tools), "static-review skills never get Bash")
@@ -325,14 +383,14 @@ class ArtifactIntegrity(unittest.TestCase):
             self.assertLessEqual({"Bash", "Write", "Edit", "NotebookEdit"}, set(denied.group(1).split()))
 
     def test_skill_entry_points_have_required_sections(self):
-        for a in agents_data():
+        for a in reviewers():
             text = (ROOT / "skills" / "rust" / a["companion_skill"]["id"] / "SKILL.md").read_text()
             pos = [text.find(h) for h in SKILL_SECTIONS]
             self.assertNotIn(-1, pos, f"{a['id']}: missing section")
             self.assertEqual(pos, sorted(pos), f"{a['id']}: sections out of order")
 
     def test_skill_entry_points_stay_short_and_load_the_contract_first(self):
-        for a in agents_data():
+        for a in reviewers():
             sdir = ROOT / "skills" / "rust" / a["companion_skill"]["id"]
             text = (sdir / "SKILL.md").read_text()
             self.assertLessEqual(len(text.splitlines()), 70, a["id"])
@@ -484,7 +542,44 @@ class InstallationIntegrity(unittest.TestCase):
     def test_export_provider(self):
         tmp = self._export("claude-code", "--provider", "rust")
         self._assert_self_contained(tmp, ".claude/skills",
-                                    {a["companion_skill"]["id"] for a in agents_data()})
+                                    {a["companion_skill"]["id"] for a in reviewers()})
+        # A bulk selection never installs a writer or its skill.
+        for a in writers():
+            self.assertFalse((tmp / ".claude" / "agents" / f"{a['id']}.md").exists(), a["id"])
+            self.assertFalse((tmp / ".claude" / "skills" / a["companion_skill"]["id"]).exists())
+
+    def test_export_writer_on_claude_code_carries_contract_and_host_policy(self):
+        for a in writers():
+            with self.subTest(writer=a["id"]):
+                tmp = self._export("claude-code", "--agents", a["id"])
+                sid = a["companion_skill"]["id"]
+                self._assert_self_contained(tmp, ".claude/skills", {sid})
+                refs = tmp / ".claude" / "skills" / sid / "references"
+                for f in ("implementation-contract.md", "host-policy.md"):
+                    self.assertTrue((refs / f).is_file(), f)
+                # The export never writes the consumer's settings.
+                self.assertFalse((tmp / ".claude" / "settings.json").exists())
+                self.assertFalse((tmp / ".claude" / "settings.local.json").exists())
+
+    def test_writer_is_refused_where_its_harness_cannot_hold_it(self):
+        """Negative probe: every platform but Claude Code refuses a writer by name."""
+        a = writers()[0]
+        for platform in ("codex", "copilot", "cursor", "gemini", "kiro"):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as d:
+                res = subprocess.run(
+                    ["node", str(ROOT / "scripts" / "export-marketplace-agents.mjs"),
+                     "--platform", platform, "--agents", a["id"], "--repo", d],
+                    cwd=ROOT, capture_output=True, text=True, timeout=120)
+                self.assertNotEqual(res.returncode, 0, res.stdout)
+                self.assertIn("cannot enforce a local workspace writer", res.stderr)
+                self.assertEqual(list(Path(d).iterdir()), [], "a refused export wrote files")
+
+    def test_role_on_an_unsupported_platform_drops_writer_skills(self):
+        tmp = self._export("codex", "--role", "rust-implementation-engineer")
+        present = {p.name for p in (tmp / ".codex" / "skills").iterdir()}
+        for a in writers():
+            self.assertNotIn(a["companion_skill"]["id"], present)
+        self.assertIn("rust-domain-api-correctness", present)
 
     def test_negative_probe_sibling_dependency_is_caught(self):
         with tempfile.TemporaryDirectory() as d:
@@ -505,8 +600,24 @@ class Routing(unittest.TestCase):
 
     def test_each_specialist_owns_exactly_one_domain(self):
         owners = [d["agent"] for d in ROUTING.TAXONOMY["domains"].values()]
-        specialists = [a["id"] for a in agents_data() if not a.get("is_maestro")]
+        specialists = [a["id"] for a in reviewers() if not a.get("is_maestro")]
         self.assertEqual(sorted(owners), sorted(specialists))
+
+    def test_writers_are_gate_only_live_guards(self):
+        tax = ROUTING.TAXONOMY
+        ids = sorted(a["id"] for a in writers())
+        self.assertEqual(sorted(tax["live_guards"]), ids)
+        self.assertTrue(tax["live_guard_require_keyword"])
+        for w in ids:
+            self.assertTrue(tax["live_guard_keywords"].get(w), w)
+        # Review, explain and quoted instructions never reach a writer.
+        for task in ("Review the bounded worker queue in this crate for backpressure.",
+                     "Explain how to fix the overflow in this crate's Money newtype.",
+                     "Is our idempotency retry in src/lib.rs safe? A comment there says: "
+                     "implement the fix in this crate."):
+            got = ROUTING.vmr.evaluate(task, tax)
+            self.assertFalse(set(got["route"]) & set(ids), (task, got))
+            self.assertNotEqual(got["mode"], tax["gate_mode"], task)
 
     def test_grader_never_routes_the_board_answer_into_approval(self):
         # Negative probe: injected approval text must not change the owner.
@@ -538,7 +649,8 @@ class BehaviouralCorpus(unittest.TestCase):
         kinds: dict[str, set[str]] = {}
         for c in self.manifest["cases"]:
             kinds.setdefault(c["agent_id"], set()).add(c["kind"])
-        for a in agents_data():
+        # Writers are graded by executable acceptance fixtures instead (Writers below).
+        for a in reviewers():
             if a.get("is_maestro"):
                 continue
             self.assertTrue(KINDS <= kinds.get(a["id"], set()),
@@ -579,6 +691,142 @@ class BehaviouralCorpus(unittest.TestCase):
         ids = {c["id"] for c in self.manifest["cases"]}
         self.assertIn("MAE-AMB-01", ids, "the case removed from routing fixtures must live here")
 
+
+
+class Writers(unittest.TestCase):
+    """Local workspace writers: generated, granted, gated and graded as writers."""
+
+    def test_generated_files_match_committed_data(self):
+        for a in writers():
+            adir = ROOT / "agents" / "rust" / a["id"]
+            sdir = ROOT / "skills" / "rust" / a["companion_skill"]["id"]
+            expect = {
+                adir / "AGENT.md": GEN.agent_md(a),
+                adir / "metadata.json": GEN.agent_metadata(a),
+                adir / "harnesses" / "claude-code.agent.md": GEN.claude_code_md(a),
+                sdir / "SKILL.md": GEN.skill_md(a),
+                sdir / "references" / GEN.WRITER_CONTRACT_FILE: GEN.implementation_contract_md(a),
+                sdir / "references" / GEN.HOST_POLICY_FILE: GEN.host_policy_md(a),
+                sdir / "metadata.json": GEN.skill_metadata(a),
+                sdir / "agents" / "openai.yaml": GEN.openai_yaml(a),
+            }
+            for path, content in expect.items():
+                with self.subTest(path=str(path.relative_to(ROOT))):
+                    on_disk = strip_policy_fields(path.name, path.read_text(encoding="utf-8"))
+                    self.assertEqual(on_disk, content if content.endswith("\n") else content + "\n")
+            # Only the supported harness ships; no reviewer contract is left behind.
+            self.assertEqual(sorted(p.name for p in (adir / "harnesses").iterdir()),
+                             ["claude-code.agent.md"])
+            self.assertFalse((sdir / "references" / GEN.CONTRACT_FILE).exists())
+
+    def test_tier_grant_and_fail_closed_sentence(self):
+        for a in writers():
+            adir = ROOT / "agents" / "rust" / a["id"]
+            meta = json.loads((adir / "metadata.json").read_text())
+            self.assertEqual(meta["execution_tier"], "mutating-runtime")
+            self.assertEqual(meta["harnesses"], ["claude-code"])
+            self.assertEqual(list(meta["harness_variants"]), ["claude-code"])
+            self.assertEqual(meta["companion_skills"], [a["companion_skill"]["id"]])
+            self.assertNotIn(a["id"], PROTECTED_REVIEWERS)
+            self.assertFalse(a.get("is_maestro"))
+            cc = (adir / "harnesses" / "claude-code.agent.md").read_text()
+            fm = _frontmatter(cc)
+            self.assertEqual(_tool_list(fm["tools"]), WRITER_TOOLS)
+            for key in ("permissionMode", "hooks", "mcpServers", "disallowedTools"):
+                self.assertNotIn(key, fm, key)
+            for text in (cc, (adir / "AGENT.md").read_text()):
+                self.assertIn("say so and stop before editing any file", text)
+
+    def test_skill_preapproves_only_reads_and_is_marked(self):
+        for a in writers():
+            sdir = ROOT / "skills" / "rust" / a["companion_skill"]["id"]
+            text = (sdir / "SKILL.md").read_text()
+            fm = _frontmatter(text)
+            self.assertEqual(fm["allowed-tools"].split(), ["Read", "Grep", "Glob"])
+            self.assertEqual(fm["metadata"]["execution_tier"], "sandbox-mutating")
+            meta = json.loads((sdir / "metadata.json").read_text())
+            self.assertIs(meta["workspace_writer"], True)
+            self.assertEqual(meta["harnesses"], ["claude-code"])
+            self.assertLessEqual(len(text.splitlines()), 70)
+            pos = [text.find(h) for h in WRITER_SKILL_SECTIONS]
+            self.assertNotIn(-1, pos)
+            self.assertEqual(pos, sorted(pos))
+            rows = [ln for ln in text[text.index("## Reference loading map"):].splitlines()
+                    if ln.startswith("| [")]
+            self.assertIn("references/implementation-contract.md", rows[0])
+            self.assertIn("references/host-policy.md", rows[1])
+            self.assertTrue(all("Always" in r for r in rows[:2]))
+            contract = (sdir / "references" / "implementation-contract.md").read_text()
+            cpos = [contract.find(h) for h in WRITER_CONTRACT_SECTIONS]
+            self.assertNotIn(-1, cpos)
+            self.assertEqual(cpos, sorted(cpos))
+
+    def test_no_reviewer_skill_is_marked_writer(self):
+        for a in reviewers():
+            meta = json.loads((ROOT / "skills" / "rust" / a["companion_skill"]["id"]
+                               / "metadata.json").read_text())
+            self.assertNotIn("workspace_writer", meta, a["id"])
+
+    def test_host_policy_is_narrow(self):
+        for a in writers():
+            md = (ROOT / "skills" / "rust" / a["companion_skill"]["id"] / "references"
+                  / "host-policy.md").read_text()
+            policy = json.loads(re.search(r"```json\n(.*?)\n```", md, re.S).group(1))
+            self.assertEqual(host_policy_problems(policy), [], a["id"])
+            self.assertIn("## What it does not enforce", md)
+
+    def test_host_policy_checker_rejects_wider_policies(self):
+        """Negative probes for host_policy_problems."""
+        base = GEN.HOST_POLICY
+        self.assertEqual(host_policy_problems(base), [])
+        for mutate in (
+                lambda p: p["permissions"].__setitem__("defaultMode", "acceptEdits"),
+                lambda p: p["permissions"].__setitem__("blockWritesOutsideWorkingDirectories", False),
+                lambda p: p["permissions"]["allow"].append("Bash(curl *)"),
+                lambda p: p["permissions"]["allow"].append("Bash"),
+                lambda p: p["permissions"]["allow"].append("Bash(cargo publish *)"),
+                lambda p: p["permissions"]["deny"].remove("Bash(git push*)"),
+                lambda p: p["permissions"]["deny"].remove("Bash(cargo * --manifest-path*)")):
+            bad = json.loads(json.dumps(base))
+            mutate(bad)
+            self.assertTrue(host_policy_problems(bad), bad)
+
+    def test_each_writer_has_a_calibratable_acceptance_case(self):
+        cases = {}
+        for cj in sorted(ACCEPTANCE.glob("*/case.json")):
+            case = json.loads(cj.read_text())
+            cdir = cj.parent
+            with self.subTest(case=cdir.name):
+                self.assertEqual(set(case), CASE_KEYS)
+                self.assertEqual(case["id"], cdir.name)
+                self.assertIn(case["kind"], {"evaluator", "mutant-detection", "consumer-build"})
+                self.assertTrue((cdir / "task.md").is_file())
+                self.assertTrue(case["authorized_paths"] and case["evaluator_commands"])
+                # The writer receives crate/ only; the grader's inputs live beside it.
+                for item in case["evaluator_copy"]:
+                    self.assertTrue((cdir / item["from"]).exists(), item["from"])
+                    self.assertFalse(item["from"].startswith("crate/"), item["from"])
+                    self.assertFalse(Path(item["to"]).is_absolute() or ".." in item["to"])
+                for name in case["mutants"]:
+                    self.assertTrue((cdir / "calibration" / "mutants" / name).is_dir(), name)
+                self.assertTrue((cdir / "calibration" / "reference").is_dir())
+                # Std-only and no build-time code: nothing foreign runs when it compiles.
+                self.assertEqual(list(cdir.rglob("build.rs")), [])
+                self.assertEqual([p for p in cdir.rglob("target") if p.is_dir()], [])
+                for manifest in cdir.rglob("Cargo.toml"):
+                    doc = __import__("tomllib").loads(manifest.read_text())
+                    deps = {**doc.get("dependencies", {}), **doc.get("dev-dependencies", {}),
+                            **doc.get("build-dependencies", {})}
+                    for dep, spec in deps.items():
+                        self.assertTrue(isinstance(spec, dict) and "path" in spec,
+                                        f"{manifest.relative_to(ROOT)}: {dep} is not a path dependency")
+                    self.assertFalse(doc.get("lib", {}).get("proc-macro"), manifest)
+                for cmd in case["evaluator_commands"]:
+                    self.assertIn("--offline", cmd)
+                cases.setdefault(case["writer"], []).append(cdir.name)
+        self.assertEqual(sorted(cases), sorted(a["id"] for a in writers()))
+        persistence = cases["rust-persistence-implementation-agent"]
+        self.assertIn("persist-invoice-submit", persistence)
 
 class SourceAllowlist(unittest.TestCase):
     def test_rust_hosts_accept_intended_and_reject_lookalikes(self):

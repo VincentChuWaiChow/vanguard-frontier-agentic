@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Persistence Implementation"
+  short_description: "Which local code change makes the operation record, key binding and recovery path establish at most one external effect per authorized operation under the provider's stated contract, and which evidence the change still lacks."
+  default_prompt: "Use $rust-persistence-implementation to implement payload-bound submission and reconciliation in this crate so that a lost reply or a restart never causes a second external effect; keep the public API and add focused tests."
+policy:
+  allow_implicit_invocation: true

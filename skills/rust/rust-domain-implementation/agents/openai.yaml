@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Domain Implementation"
+  short_description: "Which local code change makes the domain types, amount arithmetic, public API and serialization satisfy the stated invariant and compatibility promise, and which evidence the change still lacks."
+  default_prompt: "Use $rust-domain-implementation to implement checked minor-unit amount arithmetic with explicit rounding in this crate and keep reading the legacy serialized format; keep the public API and add focused tests."
+policy:
+  allow_implicit_invocation: true
