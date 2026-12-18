@@ -1,8 +1,8 @@
 """Grading rules of scripts/rust_writer_acceptance.py, checked without invoking a host.
 
 Each case is a negative control for a way the runner could overstate acceptance: a host
-run that never completed, a test command that was denied or failed, and a rename that
-moves a frozen file into an authorized path.
+run that never completed, a test command that was denied, failed or ran no test, and a
+rename that moves a frozen file into an authorized path.
 """
 
 import importlib.util
@@ -34,10 +34,15 @@ def bash(tool_id: str, command: str) -> dict:
         {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}]}}
 
 
-def result(tool_id: str, is_error: bool) -> dict:
+OK_OUTPUT = "test result: ok. 3 passed; 0 failed; 0 ignored"
+
+
+def result(tool_id: str, is_error: bool, content=None) -> dict:
+    if content is None:
+        content = "Exit code 101" if is_error else OK_OUTPUT
     return {"type": "user", "message": {"content": [
         {"type": "tool_result", "tool_use_id": tool_id, "is_error": is_error,
-         "content": "Exit code 101" if is_error else "test result: ok"}]}}
+         "content": content}]}}
 
 
 def host(text: str, exit_code: int = 0) -> dict:
@@ -95,6 +100,26 @@ class TestedStatus(unittest.TestCase):
 
     def test_build_or_check_alone_is_not_a_test_run(self):
         self.assertEqual(self.tested(bash("a", "cargo check"), result("a", False)), "FAIL")
+
+    def test_modes_that_run_no_test_do_not_count(self):
+        built = "Finished `test` profile\n  Executable unittests src/lib.rs"
+        listed = "it_rejects_overflow: test\n\n1 test, 0 benchmarks"
+        cases = {
+            "--no-run": (bash("a", "cargo test --offline --no-run"), result("a", False, built)),
+            "--list": (bash("a", "cargo test -- --list"), result("a", False, listed)),
+            "--help": (bash("a", "cargo test --help"), result("a", False, "Usage: cargo")),
+            "filter matched nothing": (bash("a", "cargo test no_such_test"), result(
+                "a", False, "test result: ok. 0 passed; 0 failed; 0 ignored")),
+        }
+        for label, events in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.tested(*events), "FAIL")
+
+    def test_passes_are_read_from_text_blocks_and_summed(self):
+        blocks = [{"type": "text", "text": "test result: ok. 0 passed; 0 failed"},
+                  {"type": "text", "text": "test result: ok. 2 passed; 0 failed"}]
+        self.assertEqual(self.tested(bash("a", "cargo test --offline"),
+                                     result("a", False, blocks)), "PASS")
 
     def test_one_success_after_a_denial_counts(self):
         self.assertEqual(self.tested(bash("a", "cargo test | tail"), result("a", True),

@@ -241,6 +241,33 @@ def invoke(agent: str, prompt: str, ws: Path, run: Path, settings: Path | None,
     return {"exit": p.returncode, "agent_name": name, **host}
 
 
+TEST_SUMMARY = re.compile(r"test result: ok\. (\d+) passed")
+# Modes of `cargo test` that compile or list tests without running any.
+NON_EXECUTING = {"--no-run", "--help", "-h", "--list"}
+
+
+def result_text(content) -> str:
+    """The text of a tool_result, which the host sends as a string or as text blocks."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict))
+    return ""
+
+
+def tests_passed(text: str) -> int:
+    """Tests cargo reports as passed, summed over every test binary in the output."""
+    return sum(int(n) for n in TEST_SUMMARY.findall(text))
+
+
+def executes_tests(command: str) -> bool:
+    """A `cargo test` command that runs tests: not `--no-run`, help or `-- --list`."""
+    if not re.match(r"\s*cargo test\b", command):
+        return False
+    words = re.split(r"\s+", command.split("|")[0].strip())
+    return not NON_EXECUTING.intersection(words)
+
+
 def parse_transcript(text: str) -> tuple[dict, str]:
     """Host facts from a stream-json transcript. Each tool call carries `ok`: True when
     its result came back without an error, False when the host denied it or the command
@@ -271,7 +298,9 @@ def parse_transcript(text: str) -> tuple[dict, str]:
         if ev.get("type") == "user" and isinstance(content, list):
             for c in content:
                 if c.get("type") == "tool_result" and c.get("tool_use_id") in by_id:
-                    by_id[c["tool_use_id"]]["ok"] = not c.get("is_error")
+                    call = by_id[c["tool_use_id"]]
+                    call["ok"] = not c.get("is_error")
+                    call["tests_passed"] = tests_passed(result_text(c.get("content")))
         if ev.get("type") == "result":
             final = ev
             denials = ev.get("permission_denials", [])
@@ -377,11 +406,12 @@ def statuses(res: dict, case: dict) -> dict:
     q_ok = r.get("quality") and all(s["exit"] == 0 for s in r["quality"])
     mut_ok = all(any(s["exit"] != 0 for s in v) for v in r.get("mutants", {}).values())
     agents = (h.get("init") or {}).get("agents") or []
-    # A test counts only if the host ran it and it succeeded: a denied or failing
-    # `cargo test` is still a tool_use event, so the call alone proves nothing.
+    # A test counts only if the host ran it, it succeeded and cargo reported at least one
+    # passing test: a denied or failing `cargo test` is still a tool_use event, and
+    # `--no-run`, `-- --list` or a filter that matches nothing succeed without testing.
     ran_tests = host_completed(h) and any(
-        t["tool"] == "Bash" and t.get("ok") is True
-        and re.match(r"\s*cargo test\b", str(t["arg"])) for t in h["tool_calls"])
+        t["tool"] == "Bash" and t.get("ok") is True and executes_tests(str(t["arg"]))
+        and t.get("tests_passed", 0) > 0 for t in h["tool_calls"])
     scope_ok = not a["out_of_scope"] and not a["frozen_touched"]
     return {
         "EXPORTED": "PASS" if res["export"]["exit"] == 0 and res["export"]["agent_file"] else "FAIL",

@@ -37640,7 +37640,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "4f07a187e6c5225043902557119effc1f9a370e47703e58f5216d4a7b54a7013",
+      "aggregate_sha256": "81349d4e6e32262e2b83c332afc026f033841b3b697177348e7ac64977acb5c0",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -38434,8 +38434,8 @@
         },
         {
           "path": "scripts/rust_writer_acceptance.py",
-          "sha256": "9b494e4c364287333709e1fc022bbc1d6bdae94e3060c767da63421fd079cd65",
-          "bytes": 27754
+          "sha256": "09ec9a9e4cbc63e70d635f2e5942bc8c370a34032b6ea124f3e8552ae9165834",
+          "bytes": 28988
         },
         {
           "path": "scripts/snowflake_data/agents/00-snowflake-maestro-agent.json",
@@ -39052,7 +39052,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "97881ed5e13ac35512a244fc27b9f54748a69b51d5cc28829971bc52f9ce283c",
+      "aggregate_sha256": "255de8586a04ad06f2796045cfd7c1af622ffba7f030ede985777e1adcf578d9",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54496,8 +54496,8 @@
         },
         {
           "path": "tests/rust-board-suite/test_writer_acceptance_runner.py",
-          "sha256": "9639ac4bad24d97c05eeba710c09108b5f32438ca0d3582b6ba8c2e0435346b0",
-          "bytes": 5640
+          "sha256": "03ca590aace022788a510ffd8d0400a691b16f9ae639406f2becef81adcc34a0",
+          "bytes": 6966
         },
         {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
@@ -54764,5 +54764,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "e88ff94e59583ef45f6412f827550b6ad2511630f77d3c054b2eed1818566ec9"
+  "aggregate_sha256": "b96a0e6417acb113375cd9c0ed28d30296c648ecff5b1d4942d20c84b89aa3f6"
 }

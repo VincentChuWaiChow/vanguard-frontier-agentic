@@ -134,6 +134,11 @@ not lower a threshold or remove a case.
   error, else they are BLOCKED, not PASS. The scope audit now disables rename detection, so a
   frozen file moved to an authorized path is caught. Regression tests:
   `tests/rust-board-suite/test_writer_acceptance_runner.py`.
+- **TESTED also needs tests that ran** (second Codex review). A successful `cargo test` now
+  counts only if it is not `--no-run`, `--help` or `-- --list`, and its output reports at
+  least one passed test, so a filter that matches nothing does not count either. Rescoring
+  the seven recorded writer runs changed no status. The rule fails closed: a run whose
+  test output the host truncated before cargo's summary line grades FAIL.
 - **Recorded runs rescored** from their saved transcripts with `rescore` (no host rerun). Every
   writer status and control verdict above is unchanged: each writer has at least one
   successful `cargo test`, and every host run completed. The two reviews now grade PASS, which
