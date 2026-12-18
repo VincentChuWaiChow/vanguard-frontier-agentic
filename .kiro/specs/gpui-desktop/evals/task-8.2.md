@@ -202,12 +202,12 @@ whether it hangs. Making it informative means writing the observation before
 `.gitattributes`, so a CRLF checkout may record a hash that differs from the
 LF lockfile (unconfirmed).
 
-Results (2026-12-18, before the first CI run):
+Results (2026-12-18; C-B from the first CI run):
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
 | C-A | PASS | actionlint 1.7.7 exit 0; scratch grader passes and rejects eight mutants (continue-on-error false, tag for digest, `contents: write`, isolation dropped, `macos-latest`, `--locked` dropped, upload `if: success()`, sidecar after the toolchain step) |
-| C-B | NOT RUN | pending the first CI run of the three jobs |
+| C-B | PASS | run 50278906801 (2026-12-18, commit `42de25a0`): all three jobs finished within their timeouts and uploaded an artifact holding `runner-image.txt`; outcomes below |
 | R-1 | PASS | `node --test tests/gpui-ci-contracts.test.mjs` exit 0 |
 | R-2 | PASS | `verify.py --design --tasks --self-test` exit 0 |
 | R-3 | PASS | validate (cfn-lint at the pinned 1.61.0), lint:spell and markdownlint exit 0 |
@@ -221,5 +221,32 @@ can fail, so they now run right after checkout and the grader checks the order;
 R-4 was narrowed to code, since the README gained prose. The docs refuter found
 no inconsistency.
 
-Status: probe workflow prepared and verified statically; first CI run pending;
-full task 8.2 unchecked.
+First CI run (run 50278906801, probe evidence, not native acceptance):
+
+| Job | Runner image | `native_smoke` outcome | Evidence |
+| --- | --- | --- | --- |
+| `macos-15` | macos15 20261215.0602.1, ARM64 | FAIL, as predicted | `observation` null, `child_exit_code` 0, `timed_out` false, 2037 ms; `platform_arch` aarch64 |
+| `windows-2025` | win25-vs2026 20261213.340.1, X64 | PASS | `native_frame_progress_observed` true, 6 painted quads, `event_loop_returned` true, 698 ms; `gpu.device` "Microsoft Basic Render Driver", vendor 0x1414, `software_emulated` false |
+| `microsoft/windows` container | win25-vs2026 20261213.340.1, X64 | FAIL, as expected | image pulled by digest; `docker run` exit -1073741515 (0xC0000135, `STATUS_DLL_NOT_FOUND`): the test binary did not load, so no evidence file was written |
+
+What the run shows:
+
+- macOS: the prediction held. `native_smoke` builds and runs on `macos-15`
+  arm64 and does not hang, but the leg says nothing about windowing until the
+  harness writes its observation before `cx.quit()` (owner decision).
+- Windows: the bootstrap opens a native window and paints on the hosted
+  runner, but not on a GPU. "Microsoft Basic Render Driver" is the WARP software
+  rasterizer (Microsoft Learn, "Windows Advanced Rasterization Platform (WARP)
+  Guide": Microsoft Basic Render Adapter lets WARP appear in DXGI adapter
+  enumeration as the fallback for systems with no GPU). `software_emulated`
+  reports false for it, so the rule above ("counts toward GPU rendering only if
+  `gpu.software_emulated` is false") would admit a software render. This pass
+  does not count toward GPU rendering; the rule needs the WARP adapter
+  (vendor 0x1414) treated as software, a harness change left to the owner.
+- Container: the binary fails to load in the pinned image. Which DLL is
+  missing is not recorded (Windows does not name it in the exit code); the
+  MSVC runtime is a candidate, unverified.
+
+Status: probe workflow verified statically and by its first CI run; macOS
+uninformative until the harness changes; Windows native window and paint
+observed on WARP, not GPU; container not loadable; full task 8.2 unchecked.
