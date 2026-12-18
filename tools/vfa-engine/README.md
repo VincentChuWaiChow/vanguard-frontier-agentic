@@ -170,11 +170,24 @@ Paths are relative to `tools/vfa-engine`.
 - Only `.exe` programs are admitted. `.cmd` and `.bat` shims such as `npm.cmd`
   are rejected by design (`src/subprocess/program.rs`). Instead, the helper
   resolver (`src/engine/helper_runtime.rs`) finds `node.exe` and npm's own
-  `npm-cli.js` and builds a `node npm-cli.js run <script>` launch, but no
-  caller uses it yet: `vfa-tui` still spawns `npm` by bare name
-  (`../vfa-tui/src/app.rs`), which Windows does not resolve to `npm.cmd`, so
-  the TUI's script actions do not work on Windows yet, and the gate executor
-  (`src/gates/executor.rs`) is not wired to it either.
+  `npm-cli.js`, and `gates::executor::spawn_resolved` launches a `node` or
+  `npm` command as the resolved `node`, or `node npm-cli.js <args...>` with
+  the arguments unchanged. The gate executor's `SubprocessRunner` and the
+  TUI's export, model policy, asset-integrity refresh and validation gate
+  actions (`../vfa-tui/src/app.rs`) all launch through it, so they no longer
+  depend on Windows resolving a bare `npm`. A missing Node or `npm-cli.js`
+  fails the launch with the resolver's corrective message and starts nothing.
+  Residuals:
+  - A custom gate command other than exactly `node` or `npm` (including
+    `node.exe`, `npm.cmd` or a path) still launches by bare name.
+  - Resolved launches keep only environment names a `ProgramSpec` admits
+    (`admissible_environment`), so variables such as `ProgramFiles(x86)` no
+    longer reach the scripts they start; their stdin is null.
+  - `python3`, which several repository scripts call by name, stays a
+    prerequisite on PATH that nothing resolves for them; on a host without a
+    real Python 3 those scripts fail as before.
+  - Only the default settings are used: there is no operator setting for the
+    explicit Node or `npm-cli.js` paths yet.
 - There is no parent-directory flush after a new journal is published
   (`src/persistence/operation_schema.rs`). The `FlushFileBuffers`
   documentation says nothing about directory handles or directory entries, so

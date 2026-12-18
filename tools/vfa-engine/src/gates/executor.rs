@@ -4,7 +4,9 @@
 //!
 //! The core execution logic is parameterised over a `GateRunner` trait so that:
 //! - **Production** path uses [`SubprocessRunner`] which delegates to
-//!   [`SubprocessExecutor::spawn`] (no shell, sanitized env).
+//!   [`spawn_resolved`] (no shell, sanitized env): `node` and `npm` launch
+//!   through the helper resolver, any other command by bare name through
+//!   [`SubprocessExecutor::spawn`].
 //! - **Tests / property tests** inject a [`MockRunner`] (or any closure) to
 //!   produce deterministic pass/fail outcomes without spawning real processes.
 //!
@@ -21,8 +23,12 @@ use std::time::{Duration, Instant};
 use futures_util::future::join_all;
 use tokio::sync::Semaphore;
 
+use crate::engine::helper_runtime::{
+    admissible_environment, helper_launch, HelperError, HelperSearch, HelperSettings,
+};
 use crate::models::gate::{DagGateStatus, GateDAG, GateDefinition, GateResult};
-use crate::subprocess::SubprocessExecutor;
+use crate::security::redact::sanitized_child_env;
+use crate::subprocess::{SubprocessExecutor, SubprocessHandle};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GateRunOutcome — headless report row (Req 2.7)
@@ -80,11 +86,72 @@ pub trait GateRunner: Send + Sync {
 // SubprocessRunner — production implementation
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Production gate runner that delegates to [`SubprocessExecutor`].
+/// Why [`spawn_resolved`] started nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum ResolvedSpawnError {
+    /// A required helper (Node or npm's CLI script) is missing or refused, or
+    /// its launch was refused; the Display is the actionable correction.
+    #[error(transparent)]
+    Helper(#[from] HelperError),
+    /// The launch itself failed.
+    #[error(transparent)]
+    Spawn(#[from] anyhow::Error),
+}
+
+/// Start `command` with `args` in `working_directory`, bounded by `timeout`.
+///
+/// `node` and `npm` (compared exactly) launch through the helper resolver as
+/// [`helper_launch`] describes: the resolved `node`, or
+/// `node <npm-cli.js> <args...>` with `args` unchanged, shell-free and through
+/// [`SubprocessExecutor::spawn_spec`] (on Windows, the owned Job launcher). A
+/// missing or refused helper returns [`ResolvedSpawnError::Helper`] and starts
+/// nothing. Any other command keeps the bare-name
+/// [`SubprocessExecutor::spawn`]. Both get the secret-filtered process
+/// environment; the resolved launch keeps only its [`admissible_environment`]
+/// names, and a relative `working_directory` is made absolute against the
+/// current directory first, as the bare-name launch would resolve it.
+pub async fn spawn_resolved(
+    command: &str,
+    args: &[String],
+    working_directory: &Path,
+    timeout: Duration,
+    search: &HelperSearch,
+    settings: &HelperSettings,
+) -> Result<SubprocessHandle, ResolvedSpawnError> {
+    let absolute =
+        std::path::absolute(working_directory).unwrap_or_else(|_| working_directory.to_path_buf());
+    let environment = admissible_environment(sanitized_child_env());
+    match helper_launch(command, args, &absolute, search, settings, environment)? {
+        Some(spec) => Ok(SubprocessExecutor::spawn_spec(&spec, timeout).await?),
+        None => Ok(SubprocessExecutor::spawn(command, args, working_directory, timeout).await?),
+    }
+}
+
+/// Production gate runner that delegates to [`spawn_resolved`].
 ///
 /// Runs `def.command` with `def.args` in `workspace_root`, bounded by
 /// `def.timeout`.  Captures combined stdout + stderr as the gate output.
+/// Node and npm are resolved from this process's PATH when the gate runs; use
+/// [`SubprocessRunner::with_helpers`] to supply the PATH value and settings.
 pub struct SubprocessRunner;
+
+impl SubprocessRunner {
+    /// A runner that resolves Node and npm from `search` and `settings`
+    /// instead of this process's PATH.
+    pub fn with_helpers(
+        search: HelperSearch,
+        settings: HelperSettings,
+    ) -> ConfiguredSubprocessRunner {
+        ConfiguredSubprocessRunner { search, settings }
+    }
+}
+
+/// [`SubprocessRunner`] with explicit helper inputs; see
+/// [`SubprocessRunner::with_helpers`].
+pub struct ConfiguredSubprocessRunner {
+    search: HelperSearch,
+    settings: HelperSettings,
+}
 
 impl GateRunner for SubprocessRunner {
     fn run<'a>(
@@ -93,90 +160,120 @@ impl GateRunner for SubprocessRunner {
         workspace_root: &'a Path,
     ) -> Pin<Box<dyn Future<Output = GateResult> + Send + 'a>> {
         Box::pin(async move {
-            let start = Instant::now();
-            let timestamp = crate::clock::now_millis();
-
-            let spawn_result =
-                SubprocessExecutor::spawn(&def.command, &def.args, workspace_root, def.timeout)
-                    .await;
-
-            let mut handle = match spawn_result {
-                Ok(h) => h,
-                Err(e) => {
-                    return GateResult {
-                        name: def.name.clone(),
-                        status: DagGateStatus::Failed,
-                        exit_code: None,
-                        duration: start.elapsed(),
-                        timestamp,
-                        output: format!("failed to spawn: {e}"),
-                        skip_reason: None,
-                    };
-                }
-            };
-
-            // Wait with a grace-period timeout.
-            let wait_result =
-                tokio::time::timeout(def.timeout + Duration::from_secs(5), handle.wait()).await;
-
-            let duration = start.elapsed();
-
-            // Drain any buffered output lines (best-effort).
-            let mut output_lines: Vec<String> = Vec::new();
-            while let Some(line) = handle.try_recv_stdout() {
-                output_lines.push(line.content);
-            }
-            while let Some(line) = handle.try_recv_stderr() {
-                output_lines.push(line.content);
-            }
-            let output = output_lines.join("\n");
-
-            match wait_result {
-                Ok(Ok(code)) => {
-                    let status = if code == 0 {
-                        DagGateStatus::Passed
-                    } else {
-                        DagGateStatus::Failed
-                    };
-                    GateResult {
-                        name: def.name.clone(),
-                        status,
-                        exit_code: Some(code),
-                        duration,
-                        timestamp,
-                        output,
-                        skip_reason: None,
-                    }
-                }
-                Ok(Err(e)) => GateResult {
-                    name: def.name.clone(),
-                    status: DagGateStatus::Failed,
-                    exit_code: None,
-                    duration,
-                    timestamp,
-                    output: format!("wait error: {e}"),
-                    skip_reason: None,
-                },
-                Err(_) => {
-                    if let Err(error) = handle.cancel().await {
-                        tracing::warn!(
-                            gate = %def.name,
-                            error = %error,
-                            "cancelling the timed-out gate subprocess did not complete its cleanup"
-                        );
-                    }
-                    GateResult {
-                        name: def.name.clone(),
-                        status: DagGateStatus::TimedOut,
-                        exit_code: None,
-                        duration,
-                        timestamp,
-                        output,
-                        skip_reason: None,
-                    }
-                }
-            }
+            let search = HelperSearch::from_process_path();
+            run_gate(def, workspace_root, &search, &HelperSettings::default()).await
         })
+    }
+}
+
+impl GateRunner for ConfiguredSubprocessRunner {
+    fn run<'a>(
+        &'a self,
+        def: &'a GateDefinition,
+        workspace_root: &'a Path,
+    ) -> Pin<Box<dyn Future<Output = GateResult> + Send + 'a>> {
+        Box::pin(run_gate(def, workspace_root, &self.search, &self.settings))
+    }
+}
+
+async fn run_gate(
+    def: &GateDefinition,
+    workspace_root: &Path,
+    search: &HelperSearch,
+    settings: &HelperSettings,
+) -> GateResult {
+    let start = Instant::now();
+    let timestamp = crate::clock::now_millis();
+
+    let spawn_result = spawn_resolved(
+        &def.command,
+        &def.args,
+        workspace_root,
+        def.timeout,
+        search,
+        settings,
+    )
+    .await;
+
+    let mut handle = match spawn_result {
+        Ok(h) => h,
+        Err(error) => {
+            let output = match error {
+                ResolvedSpawnError::Helper(e) => e.to_string(),
+                ResolvedSpawnError::Spawn(e) => format!("failed to spawn: {e}"),
+            };
+            return GateResult {
+                name: def.name.clone(),
+                status: DagGateStatus::Failed,
+                exit_code: None,
+                duration: start.elapsed(),
+                timestamp,
+                output,
+                skip_reason: None,
+            };
+        }
+    };
+
+    // Wait with a grace-period timeout.
+    let wait_result =
+        tokio::time::timeout(def.timeout + Duration::from_secs(5), handle.wait()).await;
+
+    let duration = start.elapsed();
+
+    // Drain any buffered output lines (best-effort).
+    let mut output_lines: Vec<String> = Vec::new();
+    while let Some(line) = handle.try_recv_stdout() {
+        output_lines.push(line.content);
+    }
+    while let Some(line) = handle.try_recv_stderr() {
+        output_lines.push(line.content);
+    }
+    let output = output_lines.join("\n");
+
+    match wait_result {
+        Ok(Ok(code)) => {
+            let status = if code == 0 {
+                DagGateStatus::Passed
+            } else {
+                DagGateStatus::Failed
+            };
+            GateResult {
+                name: def.name.clone(),
+                status,
+                exit_code: Some(code),
+                duration,
+                timestamp,
+                output,
+                skip_reason: None,
+            }
+        }
+        Ok(Err(e)) => GateResult {
+            name: def.name.clone(),
+            status: DagGateStatus::Failed,
+            exit_code: None,
+            duration,
+            timestamp,
+            output: format!("wait error: {e}"),
+            skip_reason: None,
+        },
+        Err(_) => {
+            if let Err(error) = handle.cancel().await {
+                tracing::warn!(
+                    gate = %def.name,
+                    error = %error,
+                    "cancelling the timed-out gate subprocess did not complete its cleanup"
+                );
+            }
+            GateResult {
+                name: def.name.clone(),
+                status: DagGateStatus::TimedOut,
+                exit_code: None,
+                duration,
+                timestamp,
+                output,
+                skip_reason: None,
+            }
+        }
     }
 }
 

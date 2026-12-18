@@ -7,13 +7,15 @@ use ratatui::Frame;
 use uuid::Uuid;
 
 use crate::catalog::store::CatalogStore;
+use crate::engine::helper_runtime::{HelperSearch, HelperSettings};
+use crate::gates::executor::spawn_resolved;
 use crate::models::export::{ExportCommand, ExportSelection};
 use crate::models::gate::{extract_validation_gates, GateStatus, ValidationGate};
 use crate::models::model_policy::{ModelPolicyCommand, ModelScope, CAPABLE_HARNESSES};
 use crate::models::model_registry::{ModelChoice, ModelRegistry};
 use crate::search::fuzzy::SearchEngine;
 use crate::security::sanitize::sanitize_subprocess_output;
-use crate::subprocess::{SubprocessExecutor, SubprocessHandle};
+use crate::subprocess::SubprocessHandle;
 
 use crate::ui::layout::compute_layout;
 use crate::ui::nav::{NavigationState, View, SIDEBAR_SECTIONS};
@@ -107,6 +109,28 @@ fn subprocess_operation(
         (false, Some(ModelPolicyStage::IntegrityRefresh)) => "asset-integrity refresh",
         (false, None) => "export",
     }
+}
+
+/// Launch a `node` or `npm` action through the engine's helper resolver
+/// (`gates::executor::spawn_resolved`), shell-free, with Node and npm's CLI
+/// script resolved from `search` and default settings. A missing or refused
+/// helper comes back as the engine's actionable error and starts nothing.
+async fn spawn_helper(
+    command: &str,
+    args: &[String],
+    workspace: &std::path::Path,
+    timeout: Duration,
+    search: &HelperSearch,
+) -> anyhow::Result<SubprocessHandle> {
+    Ok(spawn_resolved(
+        command,
+        args,
+        workspace,
+        timeout,
+        search,
+        &HelperSettings::default(),
+    )
+    .await?)
 }
 
 /// Hand a subprocess handle the tick loop is done with to a detached task
@@ -394,6 +418,10 @@ pub struct App {
     pub completion_index: usize,
     /// Dirty flag for async event loop — render only when true (250ms tick resets).
     pub dirty: bool,
+    /// The PATH value Node and npm are resolved from; `None` reads this
+    /// process's PATH at each launch. Tests set it so they never depend on
+    /// the host's PATH.
+    helper_search: Option<HelperSearch>,
 }
 
 impl App {
@@ -436,6 +464,7 @@ impl App {
             completion_suggestions: Vec::new(),
             completion_index: 0,
             dirty: true,
+            helper_search: None,
         }
     }
 
@@ -922,15 +951,28 @@ impl App {
             args,
         ]
         .concat();
+        let search = self.helper_search();
         tokio::spawn(async move {
-            let result =
-                SubprocessExecutor::spawn("node", &all_args, &workspace, Duration::from_secs(300))
-                    .await;
+            let result = spawn_helper(
+                "node",
+                &all_args,
+                &workspace,
+                Duration::from_secs(300),
+                &search,
+            )
+            .await;
             let _ = tx.send(result);
         });
         // Store receiver to poll in tick()
         self.pending_subprocess = Some(rx);
         self.nav.push_view(View::ExportOutput);
+    }
+
+    /// The PATH value to resolve Node and npm from for the next launch.
+    fn helper_search(&self) -> HelperSearch {
+        self.helper_search
+            .clone()
+            .unwrap_or_else(HelperSearch::from_process_path)
     }
 
     /// Cancel the export subprocess.
@@ -1297,10 +1339,11 @@ impl App {
         let workspace = self.workspace_root.clone();
 
         let (tx, rx) = tokio::sync::oneshot::channel();
+        let search = self.helper_search();
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
                 let result =
-                    SubprocessExecutor::spawn("node", &args, &workspace, Duration::from_secs(300))
+                    spawn_helper("node", &args, &workspace, Duration::from_secs(300), &search)
                         .await;
                 let _ = tx.send(result);
             });
@@ -1325,11 +1368,11 @@ impl App {
         let workspace = self.workspace_root.clone();
         let args = vec!["run".to_string(), "asset-integrity:write".to_string()];
         let (tx, rx) = tokio::sync::oneshot::channel();
+        let search = self.helper_search();
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
                 let result =
-                    SubprocessExecutor::spawn("npm", &args, &workspace, Duration::from_secs(300))
-                        .await;
+                    spawn_helper("npm", &args, &workspace, Duration::from_secs(300), &search).await;
                 let _ = tx.send(result);
             });
             self.pending_subprocess = Some(rx);
@@ -1553,15 +1596,14 @@ impl App {
         let args = vec!["run".to_string(), script_name.clone()];
 
         let (tx, rx) = tokio::sync::oneshot::channel();
+        let search = self.helper_search();
         // Only spawn when a Tokio runtime is in context — always true inside the
         // real TUI event loop (`run_tui_async`). Synchronous tests that drive
         // `handle_key_event` directly have no reactor, so skip the spawn there
         // rather than panicking ("there is no reactor running").
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
-                let result =
-                    crate::subprocess::SubprocessExecutor::spawn("npm", &args, &workspace, timeout)
-                        .await;
+                let result = spawn_helper("npm", &args, &workspace, timeout, &search).await;
                 let _ = tx.send(result);
             });
             // Store receiver to poll in tick().
@@ -3496,6 +3538,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::subprocess::SubprocessExecutor;
     use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
     use std::path::Path;
 
@@ -4671,5 +4714,58 @@ mod tests {
             .take()
             .expect("a timed-out handle is handed to cancel(), not dropped");
         assert!(timed_out.await.unwrap(), "cancel() observed the cleanup");
+    }
+
+    /// Poll `tick()` until the pending launch has been received.
+    async fn settle_pending_launch(app: &mut App) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while app.pending_subprocess.is_some() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            app.tick();
+        }
+        assert!(
+            app.pending_subprocess.is_none(),
+            "the launch never resolved"
+        );
+    }
+
+    #[tokio::test]
+    async fn validation_gate_launch_goes_through_the_helper_resolver() {
+        let mut app = make_app();
+        // A PATH without node: a bare `npm` spawn would fail differently (or,
+        // with npm on the host PATH, run); the resolver refuses with its
+        // corrective text and starts nothing.
+        let empty = tempfile::tempdir().unwrap();
+        app.helper_search = Some(HelperSearch::new(Some(empty.path().as_os_str().to_owned())));
+        let gate = "validate:model-policy".to_string();
+        app.spawn_validation_gate(gate.clone(), gate.clone());
+        assert_eq!(app.running_gate.as_deref(), Some(gate.as_str()));
+        settle_pending_launch(&mut app).await;
+
+        assert!(app.subprocess_handle.is_none(), "something was started");
+        assert!(app.running_gate.is_none(), "the gate was not marked failed");
+        let (message, _) = app.status_message.clone().expect("a failure message");
+        for expected in [
+            "Failed to start subprocess",
+            "Node.js (node) is required",
+            "Install Node.js yourself",
+            "Nothing is downloaded or installed",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[tokio::test]
+    async fn export_launch_goes_through_the_helper_resolver() {
+        let mut app = make_app();
+        let empty = tempfile::tempdir().unwrap();
+        app.helper_search = Some(HelperSearch::new(Some(empty.path().as_os_str().to_owned())));
+        app.export_state.platform = "kiro".to_string();
+        app.export_state.target_repo = existing_export_target();
+        app.execute_export();
+        settle_pending_launch(&mut app).await;
+        assert!(app.subprocess_handle.is_none(), "something was started");
+        let (message, _) = app.status_message.clone().expect("a failure message");
+        assert!(message.contains("Install Node.js yourself"), "{message}");
     }
 }

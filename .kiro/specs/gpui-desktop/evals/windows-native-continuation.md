@@ -619,3 +619,75 @@ design". That was true when it was written, but it is no longer the case at
 `ebb9eaa0`: identity and the Job Object now exist, and SafeRoot (3.3) still
 fails closed without failing a test. The workflow itself was not changed, and
 hosted Windows runners still only compile the tests.
+
+## Helper wiring: gate executor and TUI (part of task 5.4)
+
+This wave ran on the Windows 11 reference host against base commit `782c4cd1`.
+The work is committed together with this section. The independent review was
+still running at commit time, and its result is recorded in a later section.
+
+### What changed
+
+- `helper_launch` maps a command named exactly `node` or `npm` to a resolved
+  `ProgramSpec`. `npm` arguments are passed through unchanged as
+  `node <npm-cli.js> <args>`, and CR and LF are refused. Any other command
+  returns `None` and keeps the existing bare-name launch.
+- `resolve_npm_cli` gains a third candidate: an `npm` entry on PATH whose
+  canonical target is `npm-cli.js`. This covers Debian/apt, nvm and Homebrew
+  symlinks, so wiring does not regress those Unix hosts.
+- `admissible_environment` keeps the existing non-secret environment, minus
+  the names `ProgramSpec` cannot carry (for example `ProgramFiles(x86)`).
+- `gates::executor::spawn_resolved` is the one launch path for the gate
+  executor and all four TUI sites.
+  - A helper error fails the gate with exit code `None`, and the output is
+    the corrective message. Nothing is started.
+  - Waiting, timeouts, output capture and cleanup are unchanged.
+
+### Host evidence
+
+- The real repo gate `npm run validate:model-policy` passed through the default
+  `SubprocessRunner` (exit 0). The previous bare spawn of `npm` failed with
+  "program not found".
+- A `node -p process.cwd()` gate printed the plain path, without the `\\?\`
+  prefix, although `ProgramSpec` canonicalizes the working directory.
+
+### Gates
+
+Run by the orchestrator on the main tree:
+
+| Command | Result |
+| --- | --- |
+| fmt | exit 0 |
+| clippy `-D warnings` | exit 0 |
+| `test --locked --no-fail-fast` | exit 0; 1466 passed, 0 failed, 1 ignored (1454 before) |
+| no-default-features check | exit 0 |
+| Desktop check | exit 0 |
+| README markdownlint | 0 issues |
+
+The implementer applied six mutants, one at a time, and the tests caught all
+six:
+
+- the npm mapping removed;
+- the CR/LF check removed;
+- a fallback to a bare spawn on error;
+- non-identifier environment names kept;
+- any PATH `npm` accepted;
+- a TUI site reverted.
+
+In WSL (no Node), the node-free tests passed, including the simulated Debian
+symlink case. The Node gate tests failed with the intended "installed Node is
+required" message.
+
+### Residuals
+
+- Gate commands other than exactly `node`/`npm` still launch by bare name.
+- Resolved launches no longer pass non-identifier environment names, and their
+  stdin is null where the bare spawn inherited it.
+- `python3` is still a PATH prerequisite that the repository scripts call by
+  name.
+- There are no operator settings for explicit helper paths yet.
+- The model-policy and integrity-refresh TUI sites are not individually
+  tested.
+- The node tests have not run off Windows.
+
+Task 5.4 stays unchecked.

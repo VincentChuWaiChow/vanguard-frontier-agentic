@@ -35,6 +35,11 @@ const PYTHON3_NAME: &str = "python3";
 const PYTHON_ALIAS_NAME: &str = "python.exe";
 #[cfg(not(windows))]
 const PYTHON_ALIAS_NAME: &str = "python";
+/// The npm launcher looked for on PATH by the last npm CLI candidate, on every
+/// OS: exactly this name, never `npm.cmd`.
+const NPM_LAUNCHER_NAME: &str = "npm";
+/// The file name the PATH npm launcher must canonicalize to.
+const NPM_CLI_NAME: &str = "npm-cli.js";
 
 /// The PATH value to scan. Resolution never reads the environment itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -116,6 +121,9 @@ pub enum CandidateRejection {
     NotAccepted,
     /// Present, but not a regular file.
     NotAFile,
+    /// A PATH `npm` launcher whose canonical target is not named `npm-cli.js`,
+    /// such as the `sh` launcher script beside `node.exe` on Windows; never run.
+    NotNpmCli,
     /// Present, but refused by native launch admission.
     Program(ProgramError),
     /// The explicit setting, refused by native launch admission; the error's
@@ -247,10 +255,17 @@ pub fn resolve_python3(
 
 /// Resolve the npm CLI script: the explicit setting, else beside the canonical
 /// Node, first in the Windows layout `<node dir>\node_modules\npm\bin\npm-cli.js`,
-/// then in the Unix prefix layout `<node dir>/../lib/node_modules/npm/bin/npm-cli.js`.
-/// Both layouts are checked on every OS.
+/// then in the Unix prefix layout `<node dir>/../lib/node_modules/npm/bin/npm-cli.js`,
+/// and last the first absolute PATH entry holding a file named exactly `npm`
+/// whose canonical target is a regular file named `npm-cli.js`. nvm, Homebrew,
+/// the CI tool cache and Debian's apt package (`/usr/bin/npm` ->
+/// `/usr/share/nodejs/npm/bin/npm-cli.js`, which neither layout finds) all link
+/// `npm` that way. On Windows the PATH `npm` beside `node.exe` is a `sh`
+/// script, so it is listed as searched and refused. Every candidate is checked
+/// on every OS, and nothing is run.
 pub fn resolve_npm_cli(
     node: &ResolvedHelper,
+    search: &HelperSearch,
     settings: &HelperSettings,
 ) -> Result<ResolvedHelper, HelperError> {
     if let Some(explicit) = settings.npm_cli.as_deref() {
@@ -291,11 +306,50 @@ pub fn resolve_npm_cli(
             }),
         }
     }
+    for entry in path_entries(search) {
+        let candidate = entry.join(NPM_LAUNCHER_NAME);
+        if !entry.is_absolute() {
+            searched.push(SearchedCandidate {
+                path: candidate,
+                rejection: CandidateRejection::RelativeEntry,
+            });
+            continue;
+        }
+        if std::fs::symlink_metadata(&candidate).is_err() {
+            searched.push(SearchedCandidate {
+                path: candidate,
+                rejection: CandidateRejection::Missing,
+            });
+            continue;
+        }
+        match admit_script(&candidate) {
+            Ok(resolved) if resolved.path.file_name() == Some(OsStr::new(NPM_CLI_NAME)) => {
+                return Ok(resolved)
+            }
+            Ok(_) => searched.push(SearchedCandidate {
+                path: candidate,
+                rejection: CandidateRejection::NotNpmCli,
+            }),
+            Err(rejection) => searched.push(SearchedCandidate {
+                path: candidate,
+                rejection,
+            }),
+        }
+    }
     Err(HelperError::new(
         Helper::NpmCli,
         HelperErrorKind::NotFound,
         searched,
     ))
+}
+
+/// The PATH entries to scan, in order, relative ones included.
+fn path_entries(search: &HelperSearch) -> Vec<PathBuf> {
+    search
+        .path
+        .as_deref()
+        .map(|path| std::env::split_paths(path).collect())
+        .unwrap_or_default()
 }
 
 /// An absolute npm CLI path that canonicalizes to a regular file.
@@ -372,11 +426,7 @@ fn resolve_executable(
 
     let mut searched = Vec::new();
     let mut refused_alias = false;
-    let entries: Vec<PathBuf> = search
-        .path
-        .as_deref()
-        .map(|path| std::env::split_paths(path).collect())
-        .unwrap_or_default();
+    let entries = path_entries(search);
     for entry in &entries {
         let candidate = entry.join(name);
         if !entry.is_absolute() {
@@ -533,6 +583,43 @@ fn names_match(allowed: &str, name: &str) -> bool {
     }
 }
 
+/// Keep, in source order, every variable from `source` that [`ProgramSpec`]
+/// admits: a portable ASCII identifier name (`[A-Za-z_][A-Za-z0-9_]*`) that is
+/// not secret-named, with no NUL in its value, deduplicated case-insensitively
+/// on Windows and exactly elsewhere (the first wins). There is no allowlist,
+/// unlike [`helper_environment`]: given
+/// [`sanitized_child_env`](crate::security::redact::sanitized_child_env), it
+/// keeps what a bare-name launch passed except the names `ProgramSpec` refuses,
+/// such as `ProgramFiles(x86)` or Windows' hidden `=C:` entries.
+pub fn admissible_environment(
+    source: impl IntoIterator<Item = (OsString, OsString)>,
+) -> Vec<(OsString, OsString)> {
+    let mut seen = BTreeSet::new();
+    let mut kept = Vec::new();
+    for (name, value) in source {
+        let Some(text) = name.to_str() else { continue };
+        let identifier = text
+            .bytes()
+            .next()
+            .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+        if !identifier || is_secret_env_var(text) || value.as_encoded_bytes().contains(&0) {
+            continue;
+        }
+        let identity = if cfg!(windows) {
+            text.to_ascii_uppercase()
+        } else {
+            text.to_owned()
+        };
+        if seen.insert(identity) {
+            kept.push((name, value));
+        }
+    }
+    kept
+}
+
 /// A Node launch with structured argv; no shell and no PATH lookup.
 pub fn node_spec(
     node: &Path,
@@ -570,6 +657,66 @@ pub fn npm_script_spec(
         arguments.extend(script_arguments);
     }
     node_spec(node, arguments, working_directory, environment)
+}
+
+/// `node <npm-cli.js> <arguments...>`: npm with its own arguments passed
+/// through unchanged, for example `run <script>` or `test`. Every argument
+/// holding a carriage return or line feed is refused, for the reason given on
+/// [`npm_script_spec`]; nothing else is checked, as npm itself parses them.
+pub fn npm_cli_spec(
+    node: &Path,
+    npm_cli: &Path,
+    arguments: Vec<OsString>,
+    working_directory: &Path,
+    environment: Vec<(OsString, OsString)>,
+) -> Result<ProgramSpec, HelperError> {
+    validate_script_arguments(&arguments)?;
+    let resolved = admit_script(npm_cli).map_err(|rejection| script_error(npm_cli, rejection))?;
+    let mut argv = vec![node_script_path(&resolved.path)?.into_os_string()];
+    argv.extend(arguments);
+    node_spec(node, argv, working_directory, environment)
+}
+
+/// The launch for a `node` or `npm` command through the resolver, or `Ok(None)`
+/// for any other command, which the caller keeps launching as before.
+///
+/// The command name is compared exactly: `node.exe`, `npm.cmd` or a path is
+/// not recognised and gets `Ok(None)`. `node` becomes the resolved Node with
+/// `arguments`; `npm` becomes [`npm_cli_spec`] with `arguments` unchanged, and
+/// a carriage return or line feed in any of them is refused before anything
+/// is resolved. A missing or refused helper is an actionable [`HelperError`]
+/// (R7.3), and nothing may be started in its place. `working_directory` must
+/// be absolute, and `environment` must already be admissible (see
+/// [`admissible_environment`]).
+pub fn helper_launch(
+    command: &str,
+    arguments: &[String],
+    working_directory: &Path,
+    search: &HelperSearch,
+    settings: &HelperSettings,
+    environment: Vec<(OsString, OsString)>,
+) -> Result<Option<ProgramSpec>, HelperError> {
+    let arguments: Vec<OsString> = arguments.iter().map(OsString::from).collect();
+    match command {
+        "node" => {
+            let node = resolve_node(search, settings)?;
+            node_spec(node.path(), arguments, working_directory, environment).map(Some)
+        }
+        "npm" => {
+            validate_script_arguments(&arguments)?;
+            let node = resolve_node(search, settings)?;
+            let cli = resolve_npm_cli(&node, search, settings)?;
+            npm_cli_spec(
+                node.path(),
+                cli.path(),
+                arguments,
+                working_directory,
+                environment,
+            )
+            .map(Some)
+        }
+        _ => Ok(None),
+    }
 }
 
 /// Refuse a script argument that the script shell would not pass intact. Only

@@ -155,7 +155,12 @@ async fn node_resolves_from_an_explicit_path_value_and_runs() {
 async fn npm_cli_resolves_beside_node_and_reports_its_version() {
     let entry = node_path_entry();
     let node = resolve_node(&search(&[&entry]), &HelperSettings::default()).expect(NODE_REQUIRED);
-    let cli = resolve_npm_cli(&node, &HelperSettings::default()).expect("npm ships with Node");
+    let cli = resolve_npm_cli(
+        &node,
+        &HelperSearch::from_process_path(),
+        &HelperSettings::default(),
+    )
+    .expect("npm ships with Node");
     assert_eq!(cli.helper(), Helper::NpmCli);
     assert!(cli
         .path()
@@ -184,7 +189,12 @@ async fn npm_cli_resolves_beside_node_and_reports_its_version() {
 async fn npm_script_keeps_argv_and_unicode_cwd_identity() {
     let entry = node_path_entry();
     let node = resolve_node(&search(&[&entry]), &HelperSettings::default()).expect(NODE_REQUIRED);
-    let cli = resolve_npm_cli(&node, &HelperSettings::default()).expect("npm ships with Node");
+    let cli = resolve_npm_cli(
+        &node,
+        &HelperSearch::from_process_path(),
+        &HelperSettings::default(),
+    )
+    .expect("npm ships with Node");
 
     let temp = tempfile::tempdir().unwrap();
     let package = temp.path().join("pkg dir é 名");
@@ -241,7 +251,12 @@ async fn npm_script_keeps_argv_and_unicode_cwd_identity() {
 fn script_spec_omits_the_separator_without_arguments() {
     let node = resolve_node(&search(&[&node_path_entry()]), &HelperSettings::default())
         .expect(NODE_REQUIRED);
-    let cli = resolve_npm_cli(&node, &HelperSettings::default()).expect("npm ships with Node");
+    let cli = resolve_npm_cli(
+        &node,
+        &HelperSearch::from_process_path(),
+        &HelperSettings::default(),
+    )
+    .expect("npm ships with Node");
     let cwd = tempfile::tempdir().unwrap();
     let spec = npm_script_spec(
         node.path(),
@@ -265,7 +280,12 @@ fn script_spec_omits_the_separator_without_arguments() {
 fn injection_like_script_names_never_become_argv() {
     let node = resolve_node(&search(&[&node_path_entry()]), &HelperSettings::default())
         .expect(NODE_REQUIRED);
-    let cli = resolve_npm_cli(&node, &HelperSettings::default()).expect("npm ships with Node");
+    let cli = resolve_npm_cli(
+        &node,
+        &HelperSearch::from_process_path(),
+        &HelperSettings::default(),
+    )
+    .expect("npm ships with Node");
     let cwd = tempfile::tempdir().unwrap();
     for name in [
         "validate & calc",
@@ -478,7 +498,8 @@ fn node_without_bundled_npm_reports_both_layouts() {
     let bin = temp.path().join("bin");
     fake_executable(&bin.join(NODE));
     let node = resolve_node(&search(&[&bin]), &HelperSettings::default()).unwrap();
-    let error = resolve_npm_cli(&node, &HelperSettings::default()).unwrap_err();
+    let error =
+        resolve_npm_cli(&node, &HelperSearch::new(None), &HelperSettings::default()).unwrap_err();
     assert_eq!(error.helper(), Helper::NpmCli);
     assert!(matches!(error.kind(), HelperErrorKind::NotFound));
     let canonical_bin = std::fs::canonicalize(&bin).unwrap();
@@ -516,12 +537,14 @@ fn npm_layouts_are_tried_windows_first_then_unix_prefix() {
 
     std::fs::create_dir_all(unix_layout.parent().unwrap()).unwrap();
     std::fs::write(&unix_layout, "").unwrap();
-    let found = resolve_npm_cli(&node, &HelperSettings::default()).unwrap();
+    let found =
+        resolve_npm_cli(&node, &HelperSearch::new(None), &HelperSettings::default()).unwrap();
     assert_eq!(found.path(), std::fs::canonicalize(&unix_layout).unwrap());
 
     std::fs::create_dir_all(windows_layout.parent().unwrap()).unwrap();
     std::fs::write(&windows_layout, "").unwrap();
-    let found = resolve_npm_cli(&node, &HelperSettings::default()).unwrap();
+    let found =
+        resolve_npm_cli(&node, &HelperSearch::new(None), &HelperSettings::default()).unwrap();
     assert_eq!(
         found.path(),
         std::fs::canonicalize(&windows_layout).unwrap()
@@ -540,7 +563,8 @@ fn npm_cli_must_be_a_regular_file() {
         .join("bin")
         .join("npm-cli.js");
     std::fs::create_dir_all(&windows_layout).unwrap();
-    let error = resolve_npm_cli(&node, &HelperSettings::default()).unwrap_err();
+    let error =
+        resolve_npm_cli(&node, &HelperSearch::new(None), &HelperSettings::default()).unwrap_err();
     assert!(matches!(
         error.searched()[0].rejection,
         CandidateRejection::NotAFile
@@ -550,7 +574,7 @@ fn npm_cli_must_be_a_regular_file() {
         npm_cli: Some(windows_layout),
         ..HelperSettings::default()
     };
-    let error = resolve_npm_cli(&node, &settings).unwrap_err();
+    let error = resolve_npm_cli(&node, &HelperSearch::new(None), &settings).unwrap_err();
     assert!(matches!(error.kind(), HelperErrorKind::Refused { .. }));
 }
 
@@ -714,4 +738,146 @@ async fn real_python3_runs_when_installed() {
         .find(|line| line.starts_with("Python 3."))
         .cloned();
     assert!(line.is_some(), "{:?} {:?}", ran.stdout, ran.stderr);
+}
+
+/// The npm CLI candidates for a fake node in `bin` with neither layout present.
+fn layout_candidates(bin: &Path) -> Vec<PathBuf> {
+    let canonical_bin = std::fs::canonicalize(bin).unwrap();
+    let cli = Path::new("node_modules")
+        .join("npm")
+        .join("bin")
+        .join("npm-cli.js");
+    vec![
+        canonical_bin.join(&cli),
+        canonical_bin.parent().unwrap().join("lib").join(&cli),
+    ]
+}
+
+#[test]
+fn path_npm_that_is_not_npm_cli_is_listed_and_refused() {
+    let temp = tempfile::tempdir().unwrap();
+    let bin = temp.path().join("bin");
+    fake_executable(&bin.join(NODE));
+    let node = resolve_node(&search(&[&bin]), &HelperSettings::default()).unwrap();
+    // npm's own sh launcher, as installed beside node.exe on Windows, plus a
+    // batch shim that must never be looked at.
+    let launchers = temp.path().join("launchers");
+    std::fs::create_dir(&launchers).unwrap();
+    std::fs::write(
+        launchers.join("npm"),
+        "#!/usr/bin/env bash\nexec node \"$basedir/node_modules/npm/bin/npm-cli.js\" \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::write(launchers.join("npm.cmd"), "@echo ran\r\n").unwrap();
+    let empty = tempfile::tempdir().unwrap();
+    let relative = PathBuf::from("tests");
+    let error = resolve_npm_cli(
+        &node,
+        &search(&[&relative, &launchers, empty.path()]),
+        &HelperSettings::default(),
+    )
+    .unwrap_err();
+    assert_eq!(error.helper(), Helper::NpmCli);
+    assert!(
+        matches!(error.kind(), HelperErrorKind::NotFound),
+        "{error:?}"
+    );
+    let mut expected = layout_candidates(&bin);
+    expected.extend([
+        relative.join("npm"),
+        launchers.join("npm"),
+        empty.path().join("npm"),
+    ]);
+    let searched: Vec<&Path> = error.searched().iter().map(|c| c.path.as_path()).collect();
+    assert_eq!(searched, expected);
+    let rejections: Vec<&CandidateRejection> =
+        error.searched().iter().map(|c| &c.rejection).collect();
+    assert!(matches!(rejections[0], CandidateRejection::Missing));
+    assert!(matches!(rejections[1], CandidateRejection::Missing));
+    assert!(matches!(rejections[2], CandidateRejection::RelativeEntry));
+    assert!(
+        matches!(rejections[3], CandidateRejection::NotNpmCli),
+        "{:?}",
+        rejections[3]
+    );
+    assert!(matches!(rejections[4], CandidateRejection::Missing));
+    assert!(error.to_string().contains("npm-cli.js"), "{error}");
+}
+
+/// On Windows, the real PATH `npm` beside `node.exe` is npm's sh launcher
+/// script, which is not `npm-cli.js`.
+#[cfg(windows)]
+#[test]
+fn real_windows_path_npm_launcher_is_refused() {
+    let entry = node_path_entry();
+    if !entry.join("npm").is_file() {
+        println!("note: no extensionless npm beside node on this host");
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let bin = temp.path().join("bin");
+    fake_executable(&bin.join(NODE));
+    let node = resolve_node(&search(&[&bin]), &HelperSettings::default()).unwrap();
+    let error = resolve_npm_cli(&node, &search(&[&entry]), &HelperSettings::default())
+        .expect_err("the sh launcher was accepted as npm-cli.js");
+    let launcher = error
+        .searched()
+        .iter()
+        .find(|candidate| candidate.path == entry.join("npm"))
+        .expect("the PATH npm is listed");
+    assert!(
+        matches!(launcher.rejection, CandidateRejection::NotNpmCli),
+        "{:?}",
+        launcher.rejection
+    );
+}
+
+/// Debian's apt layout: `/usr/bin/node` and `/usr/bin/npm` ->
+/// `/usr/share/nodejs/npm/bin/npm-cli.js`, which neither layout finds.
+#[cfg(unix)]
+#[test]
+fn path_npm_symlink_to_npm_cli_resolves_after_the_layouts() {
+    let temp = tempfile::tempdir().unwrap();
+    let bin = temp.path().join("usr").join("bin");
+    fake_executable(&bin.join(NODE));
+    let cli = temp
+        .path()
+        .join("usr")
+        .join("share")
+        .join("nodejs")
+        .join("npm")
+        .join("bin")
+        .join("npm-cli.js");
+    std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+    std::fs::write(&cli, "").unwrap();
+    std::os::unix::fs::symlink(&cli, bin.join("npm")).unwrap();
+    let node = resolve_node(&search(&[&bin]), &HelperSettings::default()).unwrap();
+    let found = resolve_npm_cli(&node, &search(&[&bin]), &HelperSettings::default()).unwrap();
+    assert_eq!(found.helper(), Helper::NpmCli);
+    assert_eq!(found.path(), std::fs::canonicalize(&cli).unwrap());
+
+    // A link to anything not named npm-cli.js is refused.
+    let other = temp.path().join("elsewhere").join("other.js");
+    std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+    std::fs::write(&other, "").unwrap();
+    let decoy = temp.path().join("decoy");
+    std::fs::create_dir(&decoy).unwrap();
+    std::os::unix::fs::symlink(&other, decoy.join("npm")).unwrap();
+    let error = resolve_npm_cli(&node, &search(&[&decoy]), &HelperSettings::default())
+        .expect_err("a link to other.js was accepted");
+    assert!(matches!(
+        error.searched().last().unwrap().rejection,
+        CandidateRejection::NotNpmCli
+    ));
+
+    // A layout beside node still wins over the PATH link.
+    let layout = bin
+        .join("node_modules")
+        .join("npm")
+        .join("bin")
+        .join("npm-cli.js");
+    std::fs::create_dir_all(layout.parent().unwrap()).unwrap();
+    std::fs::write(&layout, "").unwrap();
+    let found = resolve_npm_cli(&node, &search(&[&bin]), &HelperSettings::default()).unwrap();
+    assert_eq!(found.path(), std::fs::canonicalize(&layout).unwrap());
 }
