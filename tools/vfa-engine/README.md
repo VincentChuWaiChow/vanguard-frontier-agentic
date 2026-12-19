@@ -186,7 +186,10 @@ Paths are relative to `tools/vfa-engine`.
   their privacy rests on the ACL inherited from the data root. That ACL is
   not necessarily private: on the reference host `%LOCALAPPDATA%` also
   grants read and execute to a local group that another tool created, so
-  its two accounts could read a profile there (2026-12-19). Identity is
+  its two accounts could read a profile there (2026-12-19). Since then every
+  profile directory the engine creates gets its own protected ACL with one
+  entry for the current user, and files inside inherit only that entry; an
+  existing directory keeps the ACL it has. Identity is
   checked: the profile lock's open handle must be the file its path names
   (`src/engine/profile.rs`). The journal and its rollback journal are opened
   no-follow, refusing any reparse point, and each handle must be the file its

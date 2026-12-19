@@ -172,6 +172,10 @@ another file is named. Paths are relative to the repository root.
   the inherited ACL" holds only when the data root's own ACL is private, and
   here it was not. Another tool added that entry, so other hosts will differ.
   The probe changed no ACL, and its directory was removed afterwards.
+  Owner decision and fix: the engine now creates profile directories with
+  `CreateDirectoryW` and the descriptor `D:P(A;OICI;FA;;;<user SID>)`, one
+  protected entry for the current user and nothing for SYSTEM, Administrators
+  or the sandbox group; the lock and preferences files inherit only it.
 
 ## Processes and Job Objects
 

@@ -52,8 +52,10 @@ impl ProfilePaths {
     /// data directories. When none can be named, discovery fails: nothing falls
     /// back to HOME itself, a temporary directory, or an in-memory profile.
     /// Existing directory permissions are never changed.
-    /// On Windows, private ACL inheritance from the selected data root remains
-    /// a platform admission requirement; this is not a general ACL auditor.
+    /// On Windows, each directory created here gets a protected DACL with one
+    /// inheritable full-access entry for the process token's user, so it never
+    /// inherits the data root's ACL. An existing directory keeps its ACL; this
+    /// is not a general ACL auditor.
     pub fn resolve(explicit_root: Option<&Path>) -> Result<Self, ProfileError> {
         let selected = match explicit_root {
             Some(path) => path.to_path_buf(),
@@ -233,7 +235,9 @@ fn ensure_directory(path: &Path) -> Result<(), ProfileError> {
             }
             #[cfg(unix)]
             let created = fs::DirBuilder::new().mode(0o700).create(path);
-            #[cfg(not(unix))]
+            #[cfg(windows)]
+            let created = owner_only::create_dir(path);
+            #[cfg(not(any(unix, windows)))]
             let created = fs::create_dir(path);
             match created {
                 Ok(()) => {
@@ -356,6 +360,201 @@ fn validate_open_lock(path: &Path, file: &File) -> Result<(), ProfileError> {
     Ok(())
 }
 
+/// Owner-only directory creation: the security descriptor is applied by
+/// `CreateDirectoryW` itself, so the directory never exists with the parent's
+/// inherited ACL, not even briefly.
+#[cfg(windows)]
+mod owner_only {
+    use std::ffi::c_void;
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+    use std::ptr;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenUser, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    /// Frees a `LocalAlloc`-ed buffer returned by a Win32 conversion call.
+    struct LocalBuffer(*mut c_void);
+
+    impl Drop for LocalBuffer {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: the pointer came from a Win32 call documented to
+                // allocate with LocalAlloc, and it is freed exactly once here.
+                unsafe { LocalFree(self.0) };
+            }
+        }
+    }
+
+    /// Closes a token handle opened by `OpenProcessToken`.
+    struct Token(HANDLE);
+
+    impl Drop for Token {
+        fn drop(&mut self) {
+            // SAFETY: the handle was opened by OpenProcessToken, is owned only
+            // by this guard, and is closed exactly once here.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    /// The process token's user SID (`TokenUser`), in a buffer it owns.
+    pub(super) struct TokenUserSid {
+        // u64 words keep the TOKEN_USER header aligned for pointer reads.
+        buffer: Vec<u64>,
+    }
+
+    impl TokenUserSid {
+        pub(super) fn current() -> io::Result<Self> {
+            let mut handle: HANDLE = ptr::null_mut();
+            // SAFETY: GetCurrentProcess returns a pseudo-handle that needs no
+            // closing; the out pointer is a valid local.
+            if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let token = Token(handle);
+            let mut needed = 0u32;
+            // SAFETY: a size query with a null buffer of length zero writes
+            // only the required length to a valid local; failure is expected.
+            unsafe { GetTokenInformation(token.0, TokenUser, ptr::null_mut(), 0, &mut needed) };
+            if needed == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let mut buffer = vec![0u64; (needed as usize).div_ceil(8)];
+            // SAFETY: the buffer is writable for at least `needed` bytes and
+            // 8-byte aligned, which satisfies TOKEN_USER's alignment.
+            let filled = unsafe {
+                GetTokenInformation(
+                    token.0,
+                    TokenUser,
+                    buffer.as_mut_ptr().cast(),
+                    needed,
+                    &mut needed,
+                )
+            };
+            if filled == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self { buffer })
+        }
+
+        /// Valid for as long as `self` lives: the SID points into `buffer`.
+        pub(super) fn sid(&self) -> PSID {
+            // SAFETY: GetTokenInformation(TokenUser) filled the buffer with a
+            // TOKEN_USER header whose SID pointer refers to the same buffer.
+            unsafe { (*self.buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid }
+        }
+
+        /// The SID in string form, for example `S-1-5-21-...`.
+        pub(super) fn to_sid_string(&self) -> io::Result<String> {
+            let mut text: *mut u16 = ptr::null_mut();
+            // SAFETY: `sid()` is a valid SID while `self` lives; the out
+            // pointer is a valid local.
+            if unsafe { ConvertSidToStringSidW(self.sid(), &mut text) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let text = LocalBuffer(text.cast());
+            let start = text.0.cast::<u16>().cast_const();
+            let mut len = 0;
+            // SAFETY: on success the call returns a NUL-terminated UTF-16
+            // string, read here only up to its terminator while `text` lives.
+            let wide = unsafe {
+                while *start.add(len) != 0 {
+                    len += 1;
+                }
+                std::slice::from_raw_parts(start, len)
+            };
+            Ok(String::from_utf16_lossy(wide))
+        }
+    }
+
+    /// Create one directory whose DACL is protected (nothing inherited from
+    /// the parent) and holds exactly one entry: the current user, full access,
+    /// inherited by files and subdirectories. No SYSTEM or Administrators.
+    pub(super) fn create_dir(path: &Path) -> io::Result<()> {
+        let sid = TokenUserSid::current()?.to_sid_string()?;
+        let sddl: Vec<u16> = format!("D:P(A;OICI;FA;;;{sid})")
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let mut descriptor: *mut c_void = ptr::null_mut();
+        // SAFETY: `sddl` is NUL-terminated and outlives the call; the
+        // descriptor out pointer is a valid local; the size pointer may be null.
+        let converted = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                ptr::null_mut(),
+            )
+        };
+        if converted == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let descriptor = LocalBuffer(descriptor);
+        let wide = native_path(path)?;
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor.0,
+            bInheritHandle: 0,
+        };
+        // SAFETY: `wide` is NUL-terminated; `attributes` and the descriptor it
+        // points to stay alive until the call returns.
+        if unsafe { CreateDirectoryW(wide.as_ptr(), &attributes) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// NUL-terminated wide path, as `fs::create_dir` would pass it: an interior
+    /// NUL is refused, and a path too long for the plain Win32 form is made
+    /// absolute (normalized like any Win32 path) and given the `\\?\` prefix.
+    fn native_path(path: &Path) -> io::Result<Vec<u16>> {
+        // CreateDirectoryW's plain-path limit: MAX_PATH less an 8.3 file name.
+        const PLAIN_LIMIT: usize = 248;
+        let plain: Vec<u16> = path.as_os_str().encode_wide().collect();
+        if plain.contains(&0) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "path contains an interior NUL",
+            ));
+        }
+        let mut wide = if plain.len() < PLAIN_LIMIT || plain.starts_with(&wide_str(r"\\?\")) {
+            plain
+        } else {
+            let full: Vec<u16> = std::path::absolute(path)?
+                .as_os_str()
+                .encode_wide()
+                .collect();
+            if full.starts_with(&wide_str(r"\\?\")) {
+                full
+            } else if let Some(share) = full.strip_prefix(&wide_str(r"\\")[..]) {
+                let mut verbatim = wide_str(r"\\?\UNC\");
+                verbatim.extend_from_slice(share);
+                verbatim
+            } else {
+                let mut verbatim = wide_str(r"\\?\");
+                verbatim.extend_from_slice(&full);
+                verbatim
+            }
+        };
+        wide.push(0);
+        Ok(wide)
+    }
+
+    fn wide_str(text: &str) -> Vec<u16> {
+        text.encode_utf16().collect()
+    }
+}
+
 fn path_io(operation: &'static str, path: &Path, source: io::Error) -> ProfileError {
     ProfileError::Io {
         operation,
@@ -367,9 +566,144 @@ fn path_io(operation: &'static str, path: &Path, source: io::Error) -> ProfileEr
 #[cfg(all(test, windows))]
 mod windows_tests {
     use super::*;
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::{
+        EqualSid, GetAce, GetSecurityDescriptorControl, ACCESS_ALLOWED_ACE, ACE_HEADER, ACL,
+        CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, INHERITED_ACE, OBJECT_INHERIT_ACE,
+        SE_DACL_PROTECTED,
     };
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ALL_ACCESS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+
+    /// winnt.h `ACCESS_ALLOWED_ACE_TYPE`, without enabling another feature.
+    const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct Ace {
+        kind: u8,
+        flags: u8,
+        mask: u32,
+        current_user: bool,
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct Dacl {
+        protected: bool,
+        aces: Vec<Ace>,
+    }
+
+    /// Read a path's DACL as the OS stores it; a null DACL fails the test.
+    fn dacl_of(path: &Path, user: &owner_only::TokenUserSid) -> Dacl {
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut dacl: *mut ACL = ptr::null_mut();
+        let mut descriptor = ptr::null_mut();
+        // SAFETY: `wide` is NUL-terminated; every out pointer is a valid local
+        // or null for information not requested.
+        let status = unsafe {
+            GetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut dacl,
+                ptr::null_mut(),
+                &mut descriptor,
+            )
+        };
+        assert_eq!(status, 0, "GetNamedSecurityInfoW({path:?})");
+        assert!(!dacl.is_null(), "a null DACL grants everyone access");
+        let mut control = 0u16;
+        let mut revision = 0u32;
+        // SAFETY: `descriptor` is the live descriptor returned above.
+        let read = unsafe { GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) };
+        assert_ne!(read, 0, "GetSecurityDescriptorControl({path:?})");
+        let mut aces = Vec::new();
+        // SAFETY: `dacl` points into the live descriptor; each ACE pointer is
+        // read only within its header-declared type before the descriptor is
+        // freed, exactly once, at the end of this block.
+        unsafe {
+            for index in 0..u32::from((*dacl).AceCount) {
+                let mut entry = ptr::null_mut();
+                assert_ne!(GetAce(dacl, index, &mut entry), 0, "GetAce({index})");
+                let header = &*entry.cast::<ACE_HEADER>();
+                let (mask, current_user) = if header.AceType == ACCESS_ALLOWED_ACE_TYPE {
+                    let allowed = &*entry.cast::<ACCESS_ALLOWED_ACE>();
+                    let sid = ptr::addr_of!(allowed.SidStart).cast_mut().cast();
+                    (allowed.Mask, EqualSid(sid, user.sid()) != 0)
+                } else {
+                    (0, false)
+                };
+                aces.push(Ace {
+                    kind: header.AceType,
+                    flags: header.AceFlags,
+                    mask,
+                    current_user,
+                });
+            }
+            LocalFree(descriptor);
+        }
+        Dacl {
+            protected: control & SE_DACL_PROTECTED != 0,
+            aces,
+        }
+    }
+
+    #[test]
+    fn created_profile_directories_get_one_protected_current_user_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path().join("missing parent");
+        let root = parent.join("desktop");
+        let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+        let owner = ProfileOwner::acquire(paths.clone()).unwrap();
+        fs::write(owner.paths().preferences(), b"{}").unwrap();
+        let user = owner_only::TokenUserSid::current().unwrap();
+        assert!(user.to_sid_string().unwrap().starts_with("S-1-"));
+        let own = Ace {
+            kind: ACCESS_ALLOWED_ACE_TYPE,
+            flags: (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) as u8,
+            mask: FILE_ALL_ACCESS,
+            current_user: true,
+        };
+        for created in [&parent, paths.root()] {
+            assert_eq!(
+                dacl_of(created, &user),
+                Dacl {
+                    protected: true,
+                    aces: vec![Ace { ..own }],
+                },
+                "{created:?}"
+            );
+        }
+        let inherited = Ace {
+            flags: INHERITED_ACE as u8,
+            ..own
+        };
+        for file in [paths.lock_file(), paths.preferences()] {
+            assert_eq!(
+                dacl_of(file, &user),
+                Dacl {
+                    protected: false,
+                    aces: vec![Ace { ..inherited }],
+                },
+                "{file:?}"
+            );
+        }
+        drop(owner);
+    }
+
+    #[test]
+    fn an_existing_profile_directory_keeps_its_acl() {
+        let dir = tempfile::tempdir().unwrap();
+        let user = owner_only::TokenUserSid::current().unwrap();
+        let before = dacl_of(dir.path(), &user);
+        let paths = ProfilePaths::resolve(Some(dir.path())).unwrap();
+        assert_eq!(dacl_of(paths.root(), &user), before);
+    }
 
     /// `acquire` opens the lock without delete sharing, so its own handle
     /// cannot be renamed away between the open and this check. A handle that
