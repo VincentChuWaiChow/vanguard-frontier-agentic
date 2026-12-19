@@ -523,3 +523,23 @@ What the decision does not change:
   is in `evals/windows-unverified.md`.
 - Task 8.2 stays unchecked: native jobs for the other targets, Windows headless
   tests in CI and supply-chain acceptance remain.
+
+Rerun at the current lock (2026-12-19, reference host, commit `fe949ca9`):
+the bootstrap ran twice with the commands above against Desktop lock
+`f8becddc081a40c40b7e8fa7668dea1b5ba3dd72462c59fe73dde94a953cd798` (matches a
+separate `Get-FileHash` of `tools/vfa-desktop/Cargo.lock`). Both runs:
+`outcome` `PASS`, `child_exit_code` 0, `timed_out` false, 775 ms and 696 ms;
+GPU NVIDIA GeForce RTX 5080 Laptop GPU, `software_render` false; 6 painted
+quads; `event_loop_returned` true. Recorded hashes, identical in both runs:
+`binary_sha256` `3daa0011…`, `bootstrap_source_sha256` `c4a2af09…`,
+`bridge_source_sha256` `d3d143cf…`, `toolkit_provenance_sha256` `4c21e030…`.
+Evidence: `%TEMP%\vfa-win-bootstrap-20261219-182423` (result
+`c25d76c5…`) and `%TEMP%\vfa-win-bootstrap-20261219-182450` (result
+`226604b2…`); both observation files hash `60f7ba99…`, as before. Not
+committed. This is bootstrap evidence only: a bootstrap probe or a
+compile-only job cannot establish native acceptance (R12.1, R12.5, R16.6).
+The bridge scenario (`--scenario bridge`) also ran twice at the same lock:
+`outcome` `PASS`, `child_exit_code` 0, `timed_out` false, 591 ms and 572 ms
+(`%TEMP%\vfa-win-bridge-20261219-182531` and `-182534`; both observation
+files hash `9d7b21e0…`). Task 8.2 stays unchecked.
+
