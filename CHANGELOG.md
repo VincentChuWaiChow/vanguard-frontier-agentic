@@ -1,3 +1,153 @@
+## 🛡️ v3.28.0 — *Provenance · Policy · Portability*
+_Released 2026-12-19_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **rust:** add local workspace writer agents with host-enforced limits ([`07d636f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/07d636f87a7bbb27b1f0387c3936afeb6d13d942))
+  Add five Rust local workspace writers (domain, async, persistence, test,
+  build) with companion skills, implementation contracts, topic guides and
+  evidence ledgers. Writers declare mutating-runtime, ship only on harnesses
+  whose profile supports a workspace writer (Claude Code today), and leave
+  command and path limits to a host policy in the skill.
+
+  - harness profiles: workspace_writer fact per harness; HR-WRITE gate
+  - exporter: refuses writers on unsupported platforms, bulk export skips
+    writers, a declared companion missing on disk fails closed
+  - routing: writers are gate-only live guards the maestro names but never
+    dispatches; 12 new intent cases
+  - acceptance: std-only fixtures, calibration, and a host-driven runner that
+    exports, installs, invokes, audits scope and replays the patch
+  - record today's Claude Code 2.1.352 host observations
+
+  Installed-host results (3 of 5 writers passed through replay; test and
+  build left out-of-scope files; reviewers reject the persistence patch) and
+  a disclosed evaluator correction are in
+  .workflow/ultracode/rust-write-agents/results/acceptance.md.
+
+### 🐛 Bug Fixes
+
+* **harness-profiles:** use one literal for the profile table header ([`2e543f4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2e543f443f55dd53265799844b165fc1ea27b084))
+  CodeQL flagged implicit string concatenation in a list. The split was
+  intentional and the generated table is byte-identical; a single literal
+  removes the ambiguity.
+* **rust-board:** bind idempotency keys to payloads and own build cost ([`4b6ad97`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4b6ad973eb4ba1c1a8eb1f8a6c27162ea4f1752e))
+  The async skill's corrected design deduplicated on the key alone, so a
+  changed payload under a reused key got the first payload's receipt, and
+  local key uniqueness stood in for proof of one external charge. The
+  domain agent claimed idempotency ownership with no reference behind it.
+
+  - async reference: fingerprint bound to the key; changed payload is a
+    conflict; retry rows marked local scope
+  - domain skill: new operation-identity and ambiguous-outcome reference,
+    ledger rows RS-DOM-E16/E17 (std DefaultHasher, HashMap order)
+  - executable retry protocol model: crash points, races, two provider
+    modes, nine mutants each killed by its intended invariant
+  - performance agent owns build and CI cost handed over by build-release;
+    routing cases 022-025
+  - eval cases DOM-VAL-02, DOM-DEF-03, OPS-DEF-03, MAE-RTE-05, MAE-OOS-02;
+    scenarios S21-S23 (not run; same-session authorship disclosed)
+  - asset-integrity refresh also fixes stale hashes for package.json and
+    tests/requirements-ci.txt that failed the gate at the base commit
+  - ultracode run records
+* **rust:** bind in-flight persistence submissions to their payload ([`510a4dc`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/510a4dcbef97a72e48d486a779d5fbb5cb72cab0))
+  While one submission was held inside the provider, the persistence
+  fixture's reference answered the same operation id with another payload
+  Pending instead of a conflict, and no evaluator test covered it. The
+  in-flight claim now carries the holder's fingerprint, and the durable
+  record, once written, decides the bound payload. The three mutants that
+  keep the claim carry the same fix. The evaluator gains
+  concurrent_changed_payload_is_conflict; calibration passes, the previous
+  reference fails only that test, and the recorded passing writer patch
+  passes it.
+* **rust:** close writer-acceptance grading gaps and strand-free refusal from code review ([`c2291bd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c2291bd93c3c04bf4e7bc902e43b41b79c753776))
+  - TESTED counts only a passing cargo test run after the writer's last successful edit.
+  - The scope audit fails on added symlinks and on new files an ignore rule hides.
+  - The environment strip removes Cargo registry tokens and secret-like names; the host
+    keeps only its own CLAUDE_/ANTHROPIC_ variables.
+  - Persistence fixture: Cargo.toml is frozen so the evaluator target cannot be redirected;
+    the reference (and its mutants) remove the Pending record when the provider refuses a
+    submit with Unavailable, graded by refused_submit_can_be_retried.
+  - Routing: "make sure" and "change nothing" no longer open the writer gate (w13, w14).
+  - Host policy denies cargo --target-dir and git diff --output/--no-index.
+
+  Recorded runs rescored with no status change; persistence calibration passes.
+* **rust:** grade TESTED only on cargo test runs that executed tests ([`0382fe0`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0382fe03778c1920bfcb13ea0c3072d08fe2176c))
+  A successful `cargo test --no-run`, `--help` or `-- --list`, or a filter that
+  matched nothing, earned TESTED: PASS without running a test. TESTED now also
+  needs an executing mode and at least one passed test in cargo's summary.
+  Rescoring the seven recorded writer runs changed no status.
+* **rust:** grade writer runs on real outcomes and align guides with host policy ([`120cd20`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/120cd2026bbe1b88618f1186e31e6f099478f699))
+  Address the Codex review of the local workspace writers.
+
+  Acceptance runner:
+  - TESTED needs a cargo test the host ran and that succeeded; a denied or
+    failing call no longer counts.
+  - Negative controls and reviews are BLOCKED unless the host run started and
+    finished without error, so an unstarted run cannot pass by changing nothing.
+  - The scope audit disables rename detection, so moving a frozen file into an
+    authorized path is caught.
+  - New `rescore` subcommand regrades a recorded run from its transcript.
+    Rescoring every recorded run left all writer statuses and control
+    verdicts unchanged.
+  - Regression tests in tests/rust-board-suite/test_writer_acceptance_runner.py.
+
+  Writer guides and rules:
+  - Shared writer rule: a check the host policy does not allow (another
+    toolchain, packaging, a crate outside the workspace, an env-var prefix)
+    goes to the owner as an exact command marked NOT RUN, never as a scratch
+    crate inside the workspace. The build and test guides told writers to do
+    exactly those things, which caused both recorded scope failures; the
+    host policy is unchanged.
+  - Async read loop ends on Ok(0) and on errors (ledger RS-AIMP-E19, docs.rs
+    tokio 1.54.2).
+  - Serialization guide keeps the untagged legacy form decodable and the
+    writer on it until readers move; the sketch was compiled and tested.
+  - Shutdown-drain test parks the worker on a gate so a non-joining shutdown
+    fails on every run.
+* **rust:** hold timed-out persistence submissions pending instead of resending ([`710d17f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/710d17f7e85ac1e8f1a6197f0f389a022fdd2f76))
+  The persistence fixture's reference resent a Pending record when lookup
+  answered NotFound, but the provider contract does not deduplicate a
+  submit that overlaps an unrecorded one, so a request still processing
+  after a timeout could be debited twice. The reference now holds such a
+  record Pending, and the evaluator gains
+  timed_out_submit_still_processing_is_not_resent.
+
+  The persistence writer's run 2 patch fails the new case (the gap both
+  reviewers named), so its REPLAYED status is regraded FAIL and the
+  headline drops from 5 to 4 of 5 writers.
+
+  With the PR owner's approval, the no-exclusive-create mutant is retired:
+  without a resend its only remaining defect is the window between the
+  existence check and the write, which no test can reach through the
+  public API. That window is recorded as ungraded.
+* **rust:** track blocking jobs in the async guide and keep real review edits on rescore ([`b1cefb7`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/b1cefb79ad719041579f2dc4a8dcec14b9b5a6f2))
+  The async guide's corrected loop dropped each spawn_blocking handle, so a
+  tracker counting only workers could read empty while a write still ran;
+  blocking jobs now go through tracker.spawn_blocking (ledger RS-AIMP-E20).
+  rescore excused the runner's review inputs even where the baseline
+  tracked them, erasing a real reviewer edit; it now excuses only inputs an
+  older baseline missed.
+
+  Records the test and build writer reruns on the corrected guides: both
+  kept every change in scope and passed every run status through REPLAYED.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.28.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.27.1...v3.28.0
+
 ## 🛡️ v3.27.1 — *Provenance · Policy · Portability*
 _Released 2026-12-11_
 
@@ -14233,7 +14383,7 @@ Collateral: regenerate asset-integrity.json, plugin manifests
 
 ## 🔴 v2.0.0 — *Zero-Trust Scope Enforcement* &mdash; 2026-05-16
 
-> _Provider-scoped exports are now strict and auditable. 770 agents · 807 skills · 47 providers · 81 roles_
+> _Provider-scoped exports are now strict and auditable. 775 agents · 812 skills · 47 providers · 82 roles_
 >
 > This release closes a class of privilege-escalation bugs in the export CLI and hardens the
 > entire provider-scope boundary from user input through to CI attestation.
