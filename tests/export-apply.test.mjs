@@ -56,7 +56,6 @@ const symlinkCapability = process.platform !== "win32" || (() => {
   }
 })();
 const NO_SYMLINK = "UNVERIFIED on this host: a file symbolic link needs SeCreateSymbolicLinkPrivilege (Developer Mode or elevation), which this Windows runner lacks";
-const dirLink = (target, link) => fs.symlinkSync(target, link, process.platform === "win32" && !symlinkCapability ? "junction" : "dir");
 function resign(plan) {
   const { digest: _digest, ...body } = plan;
   plan.digest = hash(canonical(body));
