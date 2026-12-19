@@ -1782,7 +1782,7 @@ def main(argv: list[str]) -> int:
     files = build()
     if "--check" in argv:
         stale = []
-        on_disk = {str(p.relative_to(OUT)) for p in OUT.rglob("*.json")} if OUT.exists() else set()
+        on_disk = {p.relative_to(OUT).as_posix() for p in OUT.rglob("*.json")} if OUT.exists() else set()
         for rel, text in files.items():
             p = OUT / rel
             if not p.exists() or p.read_text(encoding="utf-8") != text:
@@ -1797,7 +1797,7 @@ def main(argv: list[str]) -> int:
         for p in d.glob("*.json"):
             p.unlink()
     for rel, text in files.items():
-        (OUT / rel).write_text(text, encoding="utf-8")
+        (OUT / rel).write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {len(files)} fixtures")
     return 0
 

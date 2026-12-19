@@ -86,6 +86,31 @@ another file is named. Paths are relative to the repository root.
     files. These need symlink privilege (Developer Mode) or a skip when it is
     missing; none was changed.
 
+- **With the packages installed, 39 of 46 gates passed (2026-12-19).** The
+  owner authorized project-local installs: a virtual environment beside the
+  clone (`vanguard-frontier-agentic.venv`, Python 3.15.3; inside the clone,
+  `markdownlint-cli2 "**/*.md"` and codespell would walk it) with
+  `tests/requirements-ci.txt`, and `npm ci` from the committed lockfile. A
+  Windows venv has no `python3.exe`, and every gate calls `python3`; a copy of
+  the venv's `python.exe` named `python3.exe` resolves first on `PATH` and
+  reports the venv as `sys.prefix`. Node 24.15.0 satisfies 480 of 482 engine
+  ranges in the lockfile; `semantic-release` and `@semantic-release/core` ask
+  for `>=26.13` (release CI uses Node 26), yet `validate:release-notes` passed.
+  Of the 8 gates that had failed only for packages, 6 now pass:
+  - `validate:agentic-board` failed for a defect the missing PyYAML had hidden.
+    `_build_fixtures.py --check` compared `str(relative_to(...))`, which has
+    backslashes on Windows, with `/` keys, and reported all 199 fixtures stale.
+    Its writer also used `write_text` without `newline`, which writes CRLF on
+    Windows. It now compares `as_posix()` keys and writes LF; an extra or
+    edited fixture is still reported stale, and a rewrite changes no file.
+  - `validate:nosql-pattern-evals` passed 7 of 16 files. Its failures run Bash
+    snippets against fake CLIs: symlinks (WinError 1314), a fake CLI written
+    with CRLF (`/usr/bin/env: 'python3\r'`), a Windows path with its
+    backslashes eaten by Bash, `syntax error: unexpected end of file`, and
+    temporary directories still locked at cleanup (WinError 32 and 5).
+  The other 5 failures (`install-coverage`, `eval-tooling`, `harness-rules`,
+  `istio-review-suite`, `mods`) are the symlink tests above.
+
 ## Files and directories
 
 - **A directory opens only with backup semantics.** `CreateFileW` refuses a
