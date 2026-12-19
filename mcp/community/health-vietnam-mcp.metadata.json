@@ -1,0 +1,36 @@
+{
+  "id": "health-vietnam-mcp",
+  "name": "Health Vietnam MCP Server",
+  "type": "mcp-reference",
+  "provider": "generic",
+  "harnesses": [
+    "codex",
+    "claude-code",
+    "cursor",
+    "gemini",
+    "kiro",
+    "other"
+  ],
+  "summary": "Community zero-auth read-only Remote MCP reference providing 12 clinical guidance, medical knowledge graph, and stateless WHO Asia-Pacific calculator tools in 8 languages.",
+  "source_type": "reference-only",
+  "official_docs": [
+    "https://github.com/healthvietnam/healthvietnam.com",
+    "https://healthvietnam.com/en/ai-agent",
+    "https://healthvietnam.com/.well-known/mcp.json"
+  ],
+  "security_notes": "Remote stateless HTTPS MCP server requiring zero credentials and no write/mutation capabilities. Treat all outputs as educational reference material only; never transmit PHI or patient-identifiable inputs.",
+  "last_verified": "2026-12-19",
+  "path": "mcp/community/health-vietnam-mcp.md",
+  "official_project_url": "https://github.com/healthvietnam/healthvietnam.com",
+  "vendor": "Health Vietnam (Community, CC-BY-4.0)",
+  "auth_model": "Zero-authentication public Streamable HTTP endpoint (https://healthvietnam.com/mcp) and OpenAPI JSON specification; strictly read-only.",
+  "install_example": "Configure Remote Streamable HTTP MCP server at https://healthvietnam.com/mcp (no API key required; see github.com/healthvietnam/healthvietnam.com).",
+  "unofficial_warning": "Community third-party CC-BY-4.0 healthcare reference resource; informational only and not an official cloud vendor integration or clinical diagnostic tool.",
+  "trust_matrix": {
+    "mutation_capable": false,
+    "requires_egress": true,
+    "requires_credentials": false,
+    "signed_release": "unsigned",
+    "pin_strategy": "none"
+  }
+}
