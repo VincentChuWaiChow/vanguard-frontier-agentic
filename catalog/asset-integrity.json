@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "f3315f958ba6441418886393583089f362f661c8a8a662807a5b8a0604485451",
+      "aggregate_sha256": "e9eb61f80f8e25356745588274f04c1d0b5236923c755e6904ec682ed6c010c3",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -39991,8 +39991,8 @@
         },
         {
           "path": "tests/eval-harness-capsule.test.mjs",
-          "sha256": "6654a0b7183d9b5545179e47b4f0df23d2277992a25d98a228cbdd0675a70f5a",
-          "bytes": 3997
+          "sha256": "6ffa3f49193b8f5b1f3b32fc6fb5091fc0a3e37d33688bfe87a048d281fce958",
+          "bytes": 4872
         },
         {
           "path": "tests/eval-qa-cluster.mjs",
@@ -40001,18 +40001,18 @@
         },
         {
           "path": "tests/export-apply.test.mjs",
-          "sha256": "11dcc826e025570019f905e19c052436f9f05d7fbdaaa46faf02495eda6f1829",
-          "bytes": 92064
+          "sha256": "50f2570fdaa42e2b412714fd184fde4ea7a2b229db861ef48283d3bb2f709c13",
+          "bytes": 92617
         },
         {
           "path": "tests/export-plan.test.mjs",
-          "sha256": "11894b4e234f6179279b7a61155fdb833c0a4a9f3a4cce5a23647a43333f984a",
-          "bytes": 116044
+          "sha256": "d465faad4d542d9c11814b2f956ae9537fa855a2412e2056f665d74a1b97e2c0",
+          "bytes": 117169
         },
         {
           "path": "tests/export-review-regressions.test.mjs",
-          "sha256": "9fd2bdd0a78c1501f93995d1232d164bde7d7a185d6bcf608f3842647ba657b9",
-          "bytes": 11174
+          "sha256": "ef618add4e9a96bf865760fce44f7c46287a2f98ddf3df226c9652e7a5b3d9e7",
+          "bytes": 12005
         },
         {
           "path": "tests/export-skill-references.test.mjs",
@@ -54349,5 +54349,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "9423d4ba0b0b0912d716c4d374cbcf906ef96d48b18ec03290260c324518b7be"
+  "aggregate_sha256": "cbc9cd3fe80915d2cff2c6dbbe64aea52416e13fb21b3dd9c27177f527a3b179"
 }

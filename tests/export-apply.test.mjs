@@ -38,9 +38,10 @@ function canonical(value) {
 // evals/windows-unverified.md.)
 const winMode = (mode) => process.platform === "win32" ? ((mode & 0o200) ? 0o666 : 0o444) : mode;
 // Creating a file or directory symbolic link on Windows needs SeCreateSymbolicLinkPrivilege
-// (Developer Mode or an elevated runner). Without it, a case about a linked directory uses
-// a directory junction, which needs no privilege and which the exporter refuses as a
-// symbolic link; a case that needs a file link is reported as skipped with the reason,
+// (Developer Mode or an elevated runner). Without it, a case about a linked directory that a
+// junction can stand in for uses a directory junction, which needs no privilege and which the
+// exporter refuses as a symbolic link; any other case that needs a link (a file link, a
+// relative link, or a link the exporter must follow) is reported as skipped with the reason,
 // never as passed. Off Windows, links are always created as before.
 const symlinkCapability = process.platform !== "win32" || (() => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vfa-symlink-probe-"));
@@ -55,7 +56,7 @@ const symlinkCapability = process.platform !== "win32" || (() => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 })();
-const NO_SYMLINK = "UNVERIFIED on this host: a file symbolic link needs SeCreateSymbolicLinkPrivilege (Developer Mode or elevation), which this Windows runner lacks";
+const NO_SYMLINK = "UNVERIFIED on this host: a file or directory symbolic link needs SeCreateSymbolicLinkPrivilege (Developer Mode or elevation), which this Windows runner lacks";
 function resign(plan) {
   const { digest: _digest, ...body } = plan;
   plan.digest = hash(canonical(body));
@@ -360,7 +361,7 @@ test("bounded plan reader rejects malformed, oversized, non-regular, symlink and
 });
 
 test("a plan reached through a linked directory is read, as under macOS /tmp; a link put in after that is refused", (t) => {
-  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   // macOS reaches /tmp and /var/folders through links into /private. The plan's directory
   // is resolved once, as the destination root is (R15.4), so a plan kept there applies.
   const contract = contracts.find((item) => item.name === "codex");
@@ -375,24 +376,6 @@ test("a plan reached through a linked directory is read, as under macOS /tmp; a 
   assertSuccess(applied, plan, expected);
   assert.equal(applied.stderr, "");
   assertFiles(env, expected);
-  // A link whose target climbs with ".." out of another link is followed where the kernel
-  // leads: links/plans -> "a/../store" with links/a -> "../elsewhere/deep/dir" reaches
-  // elsewhere/deep/store. Applying ".." to the text would name links/store, an empty decoy.
-  const climbing = setup(t);
-  const climbingPlan = climbing.preview(contract.args);
-  const links = path.join(climbing.root, "links");
-  fs.mkdirSync(path.join(climbing.root, "elsewhere", "deep", "dir"), { recursive: true });
-  fs.mkdirSync(path.join(links, "store"), { recursive: true });
-  fs.renameSync(path.dirname(climbing.planFile), path.join(climbing.root, "elsewhere", "deep", "store"));
-  fs.symlinkSync(path.join("..", "elsewhere", "deep", "dir"), path.join(links, "a"), "dir");
-  // The target is spelled as text: path.join would fold "a/.." away before the link exists.
-  fs.symlinkSync("a/../store", path.join(links, "plans"), "dir");
-  const climbingExpected = expectedFiles(contract, climbing.target);
-  const climbed = climbing.run(["--apply-plan", path.join(links, "plans", path.basename(climbing.planFile))]);
-  assertSuccess(climbed, climbingPlan, climbingExpected);
-  assert.equal(climbed.stderr, "");
-  assertFiles(climbing, climbingExpected);
-  assert.deepEqual(fs.readdirSync(path.join(links, "store")), [], "the textual spelling is never read or written");
   // The resolved path is vetted again before the read: right after the plan directory's
   // identity lstat (the first bigint lstat of the resolved directory), move it aside and put
   // a link to it in its place. The plan file itself stays where it was.
@@ -461,8 +444,31 @@ fs.lstatSync = function (file, ...rest) {
   assert.deepEqual(snapshot(third.target), grandBefore, "nothing written");
 });
 
+test("a plan reached through a link whose target climbs with \"..\" out of another link is read where the kernel leads", (t) => {
+  if (process.platform === "win32") return t.skip("POSIX-only: Windows applies \"..\" in a relative link target to the text, so links/plans -> \"a/../store\" names the empty decoy links/store, never where links/a leads (Microsoft Learn, Creating Symbolic Links: \"Any dots (..) in this new path replace components that appear before the dots\")");
+  // A link whose target climbs with ".." out of another link is followed where the kernel
+  // leads: links/plans -> "a/../store" with links/a -> "../elsewhere/deep/dir" reaches
+  // elsewhere/deep/store. Applying ".." to the text would name links/store, an empty decoy.
+  const contract = contracts.find((item) => item.name === "codex");
+  const climbing = setup(t);
+  const climbingPlan = climbing.preview(contract.args);
+  const links = path.join(climbing.root, "links");
+  fs.mkdirSync(path.join(climbing.root, "elsewhere", "deep", "dir"), { recursive: true });
+  fs.mkdirSync(path.join(links, "store"), { recursive: true });
+  fs.renameSync(path.dirname(climbing.planFile), path.join(climbing.root, "elsewhere", "deep", "store"));
+  fs.symlinkSync(path.join("..", "elsewhere", "deep", "dir"), path.join(links, "a"), "dir");
+  // The target is spelled as text: path.join would fold "a/.." away before the link exists.
+  fs.symlinkSync("a/../store", path.join(links, "plans"), "dir");
+  const climbingExpected = expectedFiles(contract, climbing.target);
+  const climbed = climbing.run(["--apply-plan", path.join(links, "plans", path.basename(climbing.planFile))]);
+  assertSuccess(climbed, climbingPlan, climbingExpected);
+  assert.equal(climbed.stderr, "");
+  assertFiles(climbing, climbingExpected);
+  assert.deepEqual(fs.readdirSync(path.join(links, "store")), [], "the textual spelling is never read or written");
+});
+
 test("a plan reached through a relative link several levels above its directory is read, as under macOS /var", (t) => {
-  if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   // macOS: /var -> private/var, and the plan sits in /var/folders/<id>/T/<dir>. Every link
   // in the directory's path is followed, not only one at the directory itself.
   const contract = contracts.find((item) => item.name === "codex");
@@ -1036,7 +1042,7 @@ function previewWithUmask(env, args, mask) {
 }
 
 test("apply re-resolves --repo: a link re-pointed after preview is PLAN_STALE and writes in neither directory", (t) => {
-  if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const contract = contracts.find((item) => item.name === "codex");
   const first = path.join(env.consumer, "first real");

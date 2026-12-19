@@ -165,6 +165,28 @@ another file is named. Paths are relative to the repository root.
     (Azure `provision.sh`). The real CLIs would see the same arguments. These
     are skill content and are not changed.
 
+- **Skips on win32 that only meant "no symlinks" were audited (2026-12-19).**
+  17 tests in the export-contract and capsule suites skipped on every Windows
+  host because they create links. With the links real, each was run with the
+  skip removed and the guard it covers disabled in a scratch copy:
+  - 15 now run on Windows and skip only when the capability probe cannot
+    create a link. Each fails when its guard is disabled.
+  - Three of those needed test changes only. Windows has no `O_NOFOLLOW`
+    (Node, "File open constants"), so a source or destination swapped for a
+    link is opened through it, and the exporter's fstat identity check refuses
+    it as "changed while reading"; the test asserts that exact line there. A
+    path through a file is ENOENT on Windows (libuv maps no error to ENOTDIR),
+    so the exporter names that link as dangling. An installed path is printed
+    with `\`.
+  - 3 stay skipped on Windows with a cited reason. Windows applies `..` in a
+    relative link target to the text ("Creating Symbolic Links", Microsoft
+    Learn: "Any dots (..) in this new path replace components that appear
+    before the dots"), so the two layouts where a link climbs out of another
+    link cannot be built; and file names cannot hold C0 control characters
+    ("Naming Files, Paths, and Namespaces").
+  - Export contracts on Windows: 107 tests, 82 pass, 25 skipped (was 38).
+    The capsule suite runs all 6.
+
 ## Files and directories
 
 - **A directory opens only with backup semantics.** `CreateFileW` refuses a

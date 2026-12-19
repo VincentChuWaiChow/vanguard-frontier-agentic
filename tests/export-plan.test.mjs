@@ -308,9 +308,12 @@ test("Codex installer preflight refuses a colliding export before any marketplac
 });
 
 test("a source swapped for a symlink between its check and its read is refused, not exported", (t) => {
-  if (process.platform === "win32") return t.skip("the swap needs POSIX symlink and rename semantics");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const source = path.join(env.source, "agents/aws/alpha-agent/claude.md");
+  // Windows has no O_NOFOLLOW (Node fs "File open constants"), so there the open follows
+  // the swapped link and the fstat identity proof refuses the outside file before any read.
+  const refusal = process.platform === "win32" ? `Source changed while reading: ${source}\n` : /Refusing to read source: symbolic link/;
   const secret = path.join(env.root, "outside secret.txt");
   fs.writeFileSync(secret, "OUTSIDE-SECRET\n");
   // Replays the race deterministically (master 21f6d9e0): right after the
@@ -347,7 +350,8 @@ fs.lstatSync = function (file, ...rest) {
     assert.ifError(result.error);
     assert.match(fs.readFileSync(swaps, "utf8"), /^swapped\n/, "precondition: the swap happened");
     assert.notEqual(result.status, 0, `${mode}: ${result.stdout}`);
-    assert.match(result.stderr, /Refusing to read source: symbolic link/);
+    if (typeof refusal === "string") assert.equal(result.stderr, refusal, String(mode));
+    else assert.match(result.stderr, refusal);
     assert.equal(result.stdout.includes("OUTSIDE-SECRET"), false);
     assert.equal(result.stdout.includes(hash("OUTSIDE-SECRET\n")), false, "no plan records the outside file");
     assert.equal(fs.existsSync(path.dirname(env.target)), false, "nothing was written");
@@ -479,10 +483,12 @@ time.sleep(20)
 });
 
 test("an existing destination swapped for a symlink between its check and its read is refused, not digested", (t) => {
-  if (process.platform === "win32") return t.skip("the swap needs POSIX symlink and rename semantics");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   assert.equal(env.run(["--platform", "claude", "--agents", "alpha-agent"]).status, 0);
   const destination = path.join(env.target, ".claude/agents/alpha-agent.md");
+  // As for the source race: without O_NOFOLLOW on Windows, the fstat identity proof refuses.
+  const refusal = process.platform === "win32" ? `Destination changed while reading: ${destination}\n` : /Refusing to inspect destination: symbolic link/;
   assert.equal(fs.existsSync(destination), true, "precondition: the destination exists");
   const secret = path.join(env.root, "outside secret.txt");
   fs.writeFileSync(secret, "OUTSIDE-SECRET\n");
@@ -516,7 +522,8 @@ fs.lstatSync = function (file, ...rest) {
     assert.ifError(result.error);
     assert.match(fs.readFileSync(swaps, "utf8"), /^swapped\n/, "precondition: the swap happened");
     assert.notEqual(result.status, 0, `${mode}: ${result.stdout}`);
-    assert.match(result.stderr, /Refusing to inspect destination: symbolic link/);
+    if (typeof refusal === "string") assert.equal(result.stderr, refusal, String(mode));
+    else assert.match(result.stderr, refusal);
     assert.equal(result.stdout.includes(hash("OUTSIDE-SECRET\n")), false, "no plan records the outside file");
     assert.equal(fs.readFileSync(secret, "utf8"), "OUTSIDE-SECRET\n", "the outside file is untouched");
     const restored = fs.existsSync(`${destination}.vetted`) ? `${destination}.vetted` : destination;
@@ -551,7 +558,7 @@ fs.openSync = function (file, ...rest) {
 });
 
 test("a symlinked harness profile is refused, never followed, before any mode uses it", (t) => {
-  if (process.platform === "win32") return t.skip("creating the symbolic link needs POSIX symlink semantics");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const profiles = path.join(env.source, "catalog/harness-profiles.json");
   const copy = path.join(env.root, "profiles copy.json");
@@ -1033,7 +1040,7 @@ function fileModes(root) {
 }
 
 test("a --repo reached through a symbolic link is resolved, not refused, and every output names the resolved root", (t) => {
-  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const contract = contracts.find((item) => item.name === "codex");
   // macOS reaches /tmp and /var/folders through links into /private: the root itself, or
   // an ancestor of a root that does not exist yet, is a link to a separate real directory.
@@ -1065,7 +1072,7 @@ test("a --repo reached through a symbolic link is resolved, not refused, and eve
 });
 
 test("a dangling symbolic link at or above the target root is refused with one line and no writes", (t) => {
-  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   for (const layout of ["root", "ancestor"]) {
     const env = setup(t);
     const missing = path.join(env.root, "missing target");
@@ -1102,7 +1109,10 @@ test("a --repo below a regular file is refused at that file in one line, with no
 });
 
 test("a --repo link whose target climbs with '..' out of another link is resolved where the kernel leads", (t) => {
-  if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links");
+  // Windows applies a relative link target's '..' to the text ("Creating Symbolic Links",
+  // Microsoft Learn), so there the kernel and the text lead to the same directory and this
+  // layout cannot tell them apart.
+  if (process.platform === "win32") return t.skip("Windows resolves '..' in a relative link target textually, so the kernel and the decoy name one directory");
   const contract = contracts.find((item) => item.name === "codex");
   const env = setup(t);
   // base/link -> "a/../target" and base/a -> "../elsewhere/deep/dir". The kernel follows a
@@ -1129,7 +1139,7 @@ test("a --repo link whose target climbs with '..' out of another link is resolve
 });
 
 test("a link loop, or a link through a file, at or above the target root is refused in one line wherever it stands, with no writes", (t) => {
-  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const loop = path.join(env.root, "loop Ω");
   const back = path.join(env.root, "loop back");
@@ -1140,7 +1150,13 @@ test("a link loop, or a link through a file, at or above the target root is refu
   fs.symlinkSync(path.join(env.root, "file Ω", "sub"), through, "dir");
   const before = snapshot(env.root, true);
   // The link is the root itself, or an ancestor of a root that does not exist yet.
-  for (const [link, detail] of [[loop, "is a symbolic link loop"], [through, "is a symbolic link through a non-directory"]]) {
+  // Windows reports a path through a file as not found (ERROR_PATH_NOT_FOUND, which libuv
+  // maps to ENOENT; its Windows error table has no ENOTDIR), so there the exporter names
+  // the link as dangling.
+  const throughDetail = process.platform === "win32"
+    ? "is a dangling symbolic link (its target does not exist)"
+    : "is a symbolic link through a non-directory";
+  for (const [link, detail] of [[loop, "is a symbolic link loop"], [through, throughDetail]]) {
     for (const repo of [link, path.join(link, "child"), path.join(link, "child", "grandchild")]) {
       for (const mode of [["--plan-json"], ["--dry-run"], []]) {
         const result = exportTo(env, ["--platform", "claude-code", "--agents", "alpha-agent", ...mode], repo);
@@ -1187,7 +1203,7 @@ test("a --repo whose resolved path is longer than the system allows is refused i
 });
 
 test("a link put above the resolved root after it was resolved is refused, not followed", (t) => {
-  if (process.platform === "win32") return t.skip("the swap needs POSIX symlink and rename semantics");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const parent = path.join(env.root, "parent Ω");
   const repo = path.join(parent, "root 東京");
@@ -1526,7 +1542,9 @@ test("below a directory the runner cannot search, the exporter fails with the ra
 });
 
 test("stderr shows control and bidirectional characters in a resolved path or an argument as \\u escapes", (t) => {
-  if (process.platform === "win32") return t.skip("the layout needs POSIX symbolic links and control characters in names");
+  // Windows file names cannot hold characters 1 through 31 ("Naming Files, Paths, and
+  // Namespaces", Microsoft Learn): mkdir of this layout's directory fails with EINVAL.
+  if (process.platform === "win32") return t.skip("Windows file names cannot hold the C0 control characters this layout's directory name carries");
   const env = setup(t);
   // A directory the user reaches through a link they did not name: its name carries an OSC
   // title, BEL, a screen clear and a C1 CSI, then every other C0 and C1 control character
@@ -1586,7 +1604,7 @@ test("stderr shows control and bidirectional characters in a resolved path or an
 });
 
 test("the outside-the-working-directory warning tests and names the resolved root", (t) => {
-  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const args = ["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"];
   const warning = (root) => `[vfa] Warning: --repo '${root}' is outside the current working directory.\n` +
@@ -1601,7 +1619,7 @@ test("the outside-the-working-directory warning tests and names the resolved roo
   for (const [mode, rest] of [
     [["--dry-run"], "export agent: alpha-agent [provider=aws]\n"],
     [["--plan-json"], null],
-    [[], "installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\n"],
+    [[], expectedStdout("installed\talpha-agent\tclaude-code\t.claude/agents/alpha-agent.md\n")],
   ]) {
     const result = exportTo(env, [...args, ...mode], "link", { cwd: project });
     assert.equal(result.status, 0, result.stderr);
@@ -1876,7 +1894,7 @@ test("an unknown or malformed --role lists the valid roles; control bytes are es
 });
 
 test("a refused destination below the target root names the link and the fix as develop did", (t) => {
-  if (process.platform === "win32") return t.skip("the layouts need POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const outside = path.join(env.root, "outside");
   fs.mkdirSync(outside);

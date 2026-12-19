@@ -13,6 +13,23 @@ process.umask(0o022);
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtures = path.join(repository, "tests/fixtures/export-plan");
+// The same probe as tests/export-apply.test.mjs (a test file cannot import another without
+// running its tests): on Windows a symbolic link needs SeCreateSymbolicLinkPrivilege
+// (Developer Mode or elevation); without it a link case is skipped, never passed.
+const symlinkCapability = process.platform !== "win32" || (() => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vfa-symlink-probe-"));
+  try {
+    fs.writeFileSync(path.join(dir, "f"), "");
+    fs.symlinkSync(path.join(dir, "f"), path.join(dir, "l"), "file");
+    return true;
+  } catch (error) {
+    if (error.code === "EPERM") return false;
+    throw error;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+const NO_SYMLINK = "UNVERIFIED on this host: a file or directory symbolic link needs SeCreateSymbolicLinkPrivilege (Developer Mode or elevation), which this Windows runner lacks";
 
 function setup(t) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "vfa-review-"));
@@ -101,7 +118,7 @@ test("F3: --role with --provider skips a role id missing from the catalog that t
 });
 
 test("F6: a legacy export skips a symlinked skill directory, as develop did; --plan-json still refuses it by path", (t) => {
-  if (process.platform === "win32") return t.skip("needs POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const link = path.join(env.source, "skills/aws/zz-linked");
   fs.symlinkSync("../azure/rival", link, "dir");
@@ -129,7 +146,7 @@ test("F7: malformed skill metadata JSON is refused with the file's path", (t) =>
 });
 
 test("F8: a legacy export ignores a symlinked catalog index it never reads, as develop did; --plan-json still refuses it", (t) => {
-  if (process.platform === "win32") return t.skip("needs POSIX symbolic links");
+  if (!symlinkCapability) return t.skip(NO_SYMLINK);
   const env = setup(t);
   const manifest = path.join(env.source, "catalog/skill-manifest.json");
   fs.writeFileSync(path.join(env.source, "catalog/skill-manifest.real.json"), "{}\n");
