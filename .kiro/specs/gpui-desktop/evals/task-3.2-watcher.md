@@ -40,3 +40,15 @@ Raw logs under ignored `tools/vfa-tui/target/no-install-continuation/` include
 `watcher-red-runtime.log`, `watcher-green-{default,engine}.log` and
 `watcher-unit-green.log`. Parent full regressions/lint/packaging pass.
 Status: READY FOR REVIEW for the owned-watcher continuation, not the full task.
+
+## macOS CI after the reload diagnostics (2026-12-19)
+
+The `catalog_session.rs` failure on macOS (owner ruling item 2) has not
+recurred since the watcher started logging rescan notices and classified
+changes (`a30de16d`). No paid reruns were made; these are the ordinary
+`pull_request` runs of "macOS and Windows compile + headless evidence", and
+each macOS Engine + TUI job passed: `ce5e3b6a`, `55d8d5e5`, `abcad7dc`,
+`4ff8fe89`, `5b6bc726`, `73b09ab1`, `cb5892d9` and `fcfe430d` (8 of 8; the
+`e2798be5` run was cancelled by the next push). The logs of five of them show
+`catalog_session` with 25 passed. The trigger of the original failure is
+still not established, so the next failure, if any, is the evidence.
