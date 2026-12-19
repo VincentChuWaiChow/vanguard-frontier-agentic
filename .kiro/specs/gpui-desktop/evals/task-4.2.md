@@ -253,3 +253,31 @@ is needed for tools/spec/workflow-only changes. Task 1.4 stays unchecked; no pus
 Final spec structure/negative mutants, scoped spelling/Markdown, frozen inputs,
 exact scope and AST update pass. The generated HTML graph exceeds its size limit;
 this does not affect the successful AST update or provide native visual proof.
+
+Note (2026-12-18): the journal suite has now run natively on the Windows 11
+reference host (evals/windows-native-continuation.md). The off-Unix outcome
+described above as "reasoned from the code, not run on Windows" was observed:
+after an interrupted creation, `operations.sqlite.new` stays beside the store,
+the receipt still reads back, and once the journal path is removed the next
+open discards it and builds a new store. `interrupted_creation_does_not_poison_the_journal_path`
+now asserts that on Windows. `an_open_waits_for_a_journal_request_in_flight`
+failed there under parallel load because the process-wide open fence let
+another test's open delay the append. The fence itself was not at fault, and
+the test now runs alone in a re-executed child. With the fence removed, that
+test fails (reported by the agent that made the fix; not re-run by the
+orchestrator).
+
+Note (2026-12-18, file identity): the journal store and its rollback journal
+are now opened no-follow on Windows. Each handle must be the file its name
+identified, using the native identity of task 3.1. A staging name that is a
+second link to the store is now recognized and removed, as on Unix; the
+outcome described in the note above (the staging link stays) is superseded.
+
+`windows_linked_journal_or_sidecar_is_refused_as_found` asserts that a linked
+journal or sidecar is refused. On this host the junction is stopped by the
+path-level checks that already existed before the new open runs. The recheck
+of the rollback journal just before playback has no test that fails when it is
+reverted to a presence check; Unix has the same gap.
+
+Owner and ACL checks and the parent-directory flush are still not implemented
+on Windows (evals/windows-unverified.md).

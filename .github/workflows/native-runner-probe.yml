@@ -1,0 +1,267 @@
+name: Native runner probe—probe, not native acceptance
+
+# Owner-authorized under R16.6 on 2026-12-18 (task 8.2, evals/task-8.2.md).
+# native-probe: runs tools/vfa-desktop's native_smoke bootstrap scenario
+# directly on the hosted macos-15 (arm64) and windows-2025 (x64) runners, with
+# the toolchain pinned in rust-toolchain.toml and the committed lockfile.
+# windows-container-feasibility: runs the same debug test binary inside
+# mcr.microsoft.com/windows/server:ltsc2025 (pinned by digest; Microsoft ships
+# no windows image for 26100) with process isolation on the 10.0.26100 host.
+# Run 50285297238's ltsc2019/Hyper-V attempt died at load with
+# STATUS_DLL_NOT_FOUND. The job records the binary's imports and which of them
+# the image lacks, stages only missing VC++ runtime DLLs app-local (a missing
+# system DLL stays a finding), copies gpui-pre-windows' HLSL source to the
+# path a debug build compiles it from at run time, and disables
+# DirectComposition. Run 50291319541 settled the outcome: with vcruntime140.dll
+# staged the binary loads, then fails with "cannot open windows while headless"
+# because a container has no interactive window station (evals/task-8.2.md).
+# No container setting provides one, so this job cannot become a path to
+# native acceptance. A pass would still be WARP on a server SKU without
+# DirectComposition, never GPU or desktop evidence. Since 2026-12-19 it runs
+# only on manual dispatch: the question is answered, and each run spent a paid
+# Windows runner (some runners also had no Docker daemon running).
+# Every job is non-blocking (continue-on-error) and uploads its evidence with a
+# runner-image.txt sidecar (ImageOS, ImageVersion, runner-images manifest). A
+# pass is a probe result, never native or platform acceptance (R12.1, R12.2,
+# R12.5). The macOS child writes its observation before cx.quit(), which ends
+# in -[NSApplication terminate:] and exits inside the event loop (src/lib.rs),
+# so its record has quit_requested instead of event_loop_returned and gpu is
+# null. A Windows pass counts toward GPU rendering only if
+# gpu.software_render is false (WARP, "Microsoft Basic Render Driver", is
+# software even without the flag); Windows Server 2025 stands in for the
+# Windows 10+ target only if the owner accepts it. The sidecar step runs right
+# after checkout, so a later failure still leaves runner-image.txt.
+on:
+  pull_request:
+    paths:
+      - 'tools/vfa-engine/**'
+      - 'tools/vfa-desktop/**'
+      - '.github/workflows/native-runner-probe.yml'
+  push:
+    branches: [master, develop]
+    paths:
+      - 'tools/vfa-engine/**'
+      - 'tools/vfa-desktop/**'
+      - '.github/workflows/native-runner-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-runner-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  native-probe:
+    name: native_smoke on ${{ matrix.os }}—probe, not native acceptance
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            backend: macos
+            manifest: https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md
+          - os: windows-2025
+            backend: windows
+            manifest: https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Relative path: bash on Windows does not need to parse a drive letter.
+      - name: Runner image sidecar
+        env:
+          MANIFEST: ${{ matrix.manifest }}
+        run: |
+          mkdir -p native-probe-evidence
+          {
+            echo "label=probe, not native acceptance"
+            echo "ImageOS=${ImageOS:-}"
+            echo "ImageVersion=${ImageVersion:-}"
+            echo "manifest=$MANIFEST"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "commit=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          } > native-probe-evidence/runner-image.txt
+
+      # Same numeric pin and sed reader as cross-platform-ci.yml; an empty match
+      # fails the step.
+      - name: Pinned Rust toolchain
+        run: compiler=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' tools/vfa-desktop/rust-toolchain.toml) && test -n "$compiler" && rustup toolchain install "$compiler" --profile minimal && echo "compiler=$compiler" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/vfa-desktop
+
+      # Cargo runs the test binary from tools/vfa-desktop, so the evidence
+      # directory is absolute.
+      - name: native_smoke bootstrap (probe, not native acceptance)
+        env:
+          BACKEND: ${{ matrix.backend }}
+          EVIDENCE_DIR: ${{ github.workspace }}/native-probe-evidence
+        run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke -- --scenario bootstrap --backend "$BACKEND" --evidence-dir "$EVIDENCE_DIR"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: native-probe-${{ matrix.backend }}
+          path: native-probe-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+  windows-container-feasibility:
+    name: native_smoke in windows/server:ltsc2025 (process isolation)—probe, not native acceptance
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    continue-on-error: true
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      IMAGE: mcr.microsoft.com/windows/server@sha256:a393204e7ff674dfdd6de98bceec3ae9954bb3191c072924f5a1ea6ff1bc94ae
+      MANIFEST: https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pwsh, not bash, so docker's Windows paths are never rewritten by MSYS.
+      # Diagnostics never fail the step; the run step below does.
+      - name: Runner image sidecar
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'native-probe'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          @(
+            'label=probe, not native acceptance'
+            "image=$env:IMAGE"
+            'isolation=process'
+            'container_env=GPUI_DISABLE_DIRECT_COMPOSITION=1'
+            "ImageOS=$env:ImageOS"
+            "ImageVersion=$env:ImageVersion"
+            "manifest=$env:MANIFEST"
+            "runner_os=$env:RUNNER_OS"
+            "runner_arch=$env:RUNNER_ARCH"
+            "commit=$env:GITHUB_SHA"
+            "run=$env:GITHUB_RUN_ID/$env:GITHUB_RUN_ATTEMPT"
+          ) | Set-Content (Join-Path $dir 'runner-image.txt')
+          docker version *> (Join-Path $dir 'docker-version.txt')
+          docker info *> (Join-Path $dir 'docker-info.txt')
+          exit 0
+
+      - name: Pinned Rust toolchain
+        run: |
+          $compiler = (Select-String -Path tools/vfa-desktop/rust-toolchain.toml -Pattern '^channel *= *"([^"]*)"').Matches[0].Groups[1].Value
+          if (-not $compiler) { throw 'no channel in rust-toolchain.toml' }
+          rustup toolchain install $compiler --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "compiler=$compiler" >> $env:GITHUB_ENV
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/vfa-desktop
+
+      # The same debug build as the native leg; nothing is linked differently.
+      # imports.txt is the binary's DLL list for the presence check below. A
+      # debug gpui-pre-windows compiles src/shaders.hlsl at run time from its
+      # CARGO_MANIFEST_DIR, so the run step needs that directory's path.
+      - name: Build native_smoke without running it
+        run: |
+          $lines = cargo "+$env:compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke --no-run --message-format=json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = $lines | ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'native_smoke' -and $_.executable } |
+            Select-Object -Last 1 -ExpandProperty executable
+          if (-not $exe) { throw 'native_smoke executable not found in cargo output' }
+          $bin = 'C:\probe-host\bin'
+          New-Item -ItemType Directory -Force $bin | Out-Null
+          Copy-Item $exe (Join-Path $bin 'native_smoke.exe')
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin.exe not found through vswhere' }
+          & $dumpbin /nologo /dependents $exe | Set-Content (Join-Path $env:RUNNER_TEMP 'native-probe\imports.txt')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $meta = (cargo "+$env:compiler" metadata --manifest-path tools/vfa-desktop/Cargo.toml --locked --format-version 1) -join "`n" | ConvertFrom-Json -AsHashtable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $pkg = @($meta.packages | Where-Object { $_.name -eq 'gpui-pre-windows' })
+          if ($pkg.Count -ne 1) { throw "expected one gpui-pre-windows package, found $($pkg.Count)" }
+          $src = Join-Path (Split-Path $pkg[0].manifest_path) 'src'
+          if (-not (Test-Path (Join-Path $src 'shaders.hlsl'))) { throw "no shaders.hlsl in $src" }
+          # A process-isolated container has only C:, so the baked path must be on it.
+          if (-not $src.StartsWith('C:\', [StringComparison]::OrdinalIgnoreCase)) { throw "gpui_src $src is not on C:, cannot be recreated in the container" }
+          "gpui_src=$src" >> $env:GITHUB_ENV
+
+      # The binary and evidence are bind-mounted from C:\probe-host (NTFS), and
+      # the evidence is copied back for upload. Only missing VC++ runtime DLLs
+      # are staged, app-local beside the binary (from the runner's System32),
+      # with their hashes in the sidecar; any
+      # other missing DLL is a finding and is never copied in. The HLSL is
+      # copied, not bind-mounted, to the baked path so canonicalize() resolves
+      # it inside the container's own file system.
+      - name: native_smoke bootstrap in the container (probe, not native acceptance)
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'native-probe'
+          $bin = 'C:\probe-host\bin'
+          $out = 'C:\probe-host\evidence'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $sidecar = Join-Path $dir 'runner-image.txt'
+          "gpui_src=$env:gpui_src" | Add-Content $sidecar
+          # Diagnostic only: bind mounts come from NTFS C:, RUNNER_TEMP may be ReFS D:.
+          $fs = try { (Get-Volume -FilePath $env:RUNNER_TEMP).FileSystemType } catch { "unknown ($_)" }
+          "runner_temp_fs=$fs" | Add-Content $sidecar
+          docker pull $env:IMAGE *>&1 | Tee-Object -FilePath (Join-Path $dir 'docker-pull.log')
+          $code = $LASTEXITCODE
+          if (-not $code) {
+            $dlls = (Get-Content (Join-Path $dir 'imports.txt')) -match '^\s+\S+\.dll\s*$' |
+              ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -notmatch '^(api|ext)-ms-' } | Sort-Object -Unique
+            @('@echo off') + ($dlls | ForEach-Object { "if exist C:\Windows\System32\$_ (echo missing=no $_) else (echo missing=yes $_)" }) |
+              Set-Content -Encoding ascii (Join-Path $bin 'check.cmd')
+            docker run --rm --isolation=process --network none -v "${bin}:C:\probe:ro" $env:IMAGE cmd /c C:\probe\check.cmd *>&1 |
+              Tee-Object -FilePath (Join-Path $dir 'dll-presence.txt')
+            $code = $LASTEXITCODE
+          }
+          if (-not $code) {
+            foreach ($name in ((Get-Content (Join-Path $dir 'dll-presence.txt')) -match '^missing=yes ' | ForEach-Object { $_.Substring(12).Trim() })) {
+              $from = Join-Path $env:SystemRoot "System32\$name"
+              if ($name -match '^(vcruntime|msvcp|vccorlib|concrt)\d' -and (Test-Path $from)) {
+                Copy-Item $from $bin
+                "staged_dll=$name from=$from sha256=$((Get-FileHash (Join-Path $bin $name)).Hash)" | Add-Content $sidecar
+              } else {
+                "missing_dll=$name" | Add-Content $sidecar
+              }
+            }
+            @(
+              '@echo off'
+              "if not exist `"$env:gpui_src`" mkdir `"$env:gpui_src`""
+              "copy /Y C:\gpui-src\*.hlsl `"$env:gpui_src\`" || (echo probe_staging_failed=hlsl_copy & exit /b 1)"
+              'C:\probe\native_smoke.exe --scenario bootstrap --backend windows --evidence-dir C:\evidence'
+              'exit /b %errorlevel%'
+            ) | Set-Content -Encoding ascii (Join-Path $bin 'run.cmd')
+            Copy-Item (Join-Path $bin '*.cmd') $dir
+            docker run --rm --isolation=process --network none -e GPUI_DISABLE_DIRECT_COMPOSITION=1 -v "${bin}:C:\probe:ro" -v "${env:gpui_src}:C:\gpui-src:ro" -v "${out}:C:\evidence" $env:IMAGE cmd /c C:\probe\run.cmd *>&1 |
+              Tee-Object -FilePath (Join-Path $dir 'docker-run.log')
+            $code = $LASTEXITCODE
+            Copy-Item (Join-Path $out '*') $dir -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          "exit_code=$code" | Add-Content $sidecar
+          exit $code
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: native-probe-windows-container
+          path: ${{ runner.temp }}/native-probe
+          if-no-files-found: warn
+          retention-days: 30

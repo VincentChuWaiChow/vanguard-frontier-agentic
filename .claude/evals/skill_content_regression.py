@@ -133,7 +133,7 @@ def grade(base, head, skill_md, expected):
         if re.match(r"[a-z]+:", t):
             continue
         target = str(Path(d, t)).replace("\\", "/")
-        target = str(Path(target))  # collapse ./
+        target = Path(target).as_posix()  # collapse ./; git show needs "/"
         if ".." in Path(t).parts or show(head, target) is None:
             fails.append(f"E5 link {t} does not resolve inside the skill")
     if any(SAFETY.search(h) for h in re.findall(r"^#+ (.*)$", obody, re.M)) and \

@@ -1,0 +1,12 @@
+# native_smoke embeds these files with include_bytes! and records their SHA-256
+# (lockfile_sha256, bootstrap_source_sha256, bridge_source_sha256,
+# toolkit_provenance_sha256). Pin them to LF in every checkout so Linux, macOS
+# and Windows (core.autocrlf=true included) build the same bytes and record the
+# same hashes. The index already holds them as LF, so this renormalizes nothing.
+# Scoped to these paths on purpose: a repository-wide rule could rewrite other
+# files' line endings.
+tools/vfa-desktop/Cargo.lock text eol=lf
+tools/vfa-desktop/src/lib.rs text eol=lf
+tools/vfa-desktop/src/engine_bridge.rs text eol=lf
+tools/vfa-desktop/provenance/toolkit.json text eol=lf
+tools/vfa-tui/Cargo.lock text eol=lf

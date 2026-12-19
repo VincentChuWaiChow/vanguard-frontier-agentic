@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::error::TuiError;
-use crate::security::validate::validate_argument;
+use crate::security::validate::{validate_argument, validate_path_argument};
 
 /// Represents the selection criteria for export operations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,7 +61,7 @@ impl ExportCommand {
         }
 
         let target_str = self.target_repo.to_string_lossy();
-        validate_argument(&target_str)?;
+        validate_path_argument(&target_str)?;
 
         Ok(())
     }

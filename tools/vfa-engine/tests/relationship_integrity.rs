@@ -1,5 +1,6 @@
 //! Synthetic engine-only checks; no native frontend or cross-platform proof.
-#![cfg(unix)]
+//! Source identity and safe integrity reads exist only on Unix and Windows.
+#![cfg(any(unix, windows))]
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -279,6 +280,7 @@ fn traversal_absolute_drive_backslash_and_ambiguous_paths_are_rejected() {
         assert!(file.issue.is_some());
     }
 }
+#[cfg(unix)]
 #[test]
 fn symlinks_parent_symlinks_directories_and_fifo_fail_closed_without_blocking() {
     use std::os::unix::fs::symlink;
@@ -378,6 +380,7 @@ fn root_replacement_never_rebinds_snapshot() {
     assert!(findings.files.iter().all(|f| f.actual_hash.is_none()));
     assert!(!findings.issues.is_empty());
 }
+#[cfg(unix)]
 #[test]
 fn replacement_by_symlink_after_snapshot_cannot_read_outside() {
     use std::os::unix::fs::symlink;
@@ -518,4 +521,143 @@ fn tty_at_manifest_path_never_becomes_controlling_terminal() {
         "opening a listed tty made it the controlling terminal"
     );
     assert_eq!(findings.files[0].status, FileStatus::Unavailable);
+}
+
+/// A directory junction made by `cmd /c mklink /J`, which needs no privilege.
+#[cfg(windows)]
+fn junction(link: &Path, target: &Path) {
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+}
+#[cfg(windows)]
+#[test]
+fn windows_junction_in_a_manifest_path_is_refused_not_followed() {
+    let (temp, root) = fixture();
+    let outside = temp.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("file"), b"hello world").unwrap();
+    junction(&root.join("linked"), &outside);
+    // As an intermediate directory and as the listed entry itself.
+    manifest(&root, &["linked/file", "linked"]);
+    let findings = integrity_findings(&snapshot(&root), 1024);
+    assert_eq!(findings.quality, FindingsQuality::Partial);
+    assert_eq!(findings.files.len(), 2);
+    for file in &findings.files {
+        assert_eq!(file.status, FileStatus::Unavailable, "{}", file.path);
+        assert!(file.actual_hash.is_none(), "{}", file.path);
+        assert!(file.actual_bytes.is_none(), "{}", file.path);
+    }
+    let by_path = |p: &str| findings.files.iter().find(|f| f.path == p).unwrap();
+    assert_eq!(
+        by_path("linked/file").issue.as_deref(),
+        Some("Manifest path component is a reparse point")
+    );
+    // The outside file is reachable by path through the junction, so a
+    // followed open would have hashed it as a Pass.
+    assert_eq!(fs::read(root.join("linked/file")).unwrap(), b"hello world");
+}
+#[cfg(windows)]
+#[test]
+fn windows_directory_entry_and_file_parent_are_unavailable_not_missing() {
+    let (_temp, root) = fixture();
+    fs::create_dir(root.join("directory")).unwrap();
+    fs::write(root.join("parent"), b"synthetic").unwrap();
+    manifest(&root, &["directory", "parent/file"]);
+    let findings = integrity_findings(&snapshot(&root), 1024);
+    assert_eq!(findings.quality, FindingsQuality::Partial);
+    for file in &findings.files {
+        assert_eq!(file.status, FileStatus::Unavailable, "{}", file.path);
+        assert!(file.actual_hash.is_none(), "{}", file.path);
+        assert!(file.issue.is_some(), "{}", file.path);
+    }
+}
+#[cfg(windows)]
+#[test]
+fn windows_file_symlink_at_a_listed_path_is_refused() {
+    let (temp, root) = fixture();
+    fs::write(temp.path().join("synthetic"), b"hello world").unwrap();
+    manifest(&root, &["leaf"]);
+    match std::os::windows::fs::symlink_file(temp.path().join("synthetic"), root.join("leaf")) {
+        Ok(()) => {}
+        // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
+        Err(error) if error.raw_os_error() == Some(1314) => {
+            println!(
+                "SKIP windows_file_symlink_at_a_listed_path_is_refused: no symlink privilege \
+                 (os error 1314); file symlink refusal not exercised"
+            );
+            return;
+        }
+        Err(error) => panic!("cannot create the symlink: {error}"),
+    }
+    let findings = integrity_findings(&snapshot(&root), 1024);
+    assert_eq!(findings.files[0].status, FileStatus::Unavailable);
+    assert!(findings.files[0].actual_hash.is_none());
+}
+#[cfg(windows)]
+#[test]
+fn windows_root_replaced_after_snapshot_never_rebinds() {
+    // 0: a junction to the original directory itself, whose identity a
+    // followed open would match; 1: a junction to a copy; 2: a plain copy.
+    for mode in 0..3 {
+        let (temp, root) = fixture();
+        manifest(&root, &["file"]);
+        fs::write(root.join("file"), b"hello world").unwrap();
+        let snap = snapshot(&root);
+        let retained = temp.path().join("retained");
+        fs::rename(&root, &retained).unwrap();
+        match mode {
+            0 => junction(&root, &retained),
+            1 => {
+                let copy = temp.path().join("copy");
+                copy_tree(&retained, &copy);
+                junction(&root, &copy);
+            }
+            _ => copy_tree(&retained, &root),
+        }
+        let findings = integrity_findings(&snap, 1024);
+        assert_eq!(
+            findings.quality,
+            FindingsQuality::Unavailable,
+            "mode {mode}"
+        );
+        assert!(
+            findings
+                .files
+                .iter()
+                .all(|f| f.status != FileStatus::Pass && f.actual_hash.is_none()),
+            "mode {mode}"
+        );
+        let expected = if mode == 2 {
+            "Selected source directory no longer has captured native identity"
+        } else {
+            "Source directory cannot be safely opened"
+        };
+        assert_eq!(findings.issues, vec![expected.to_string()], "mode {mode}");
+    }
+}
+#[cfg(windows)]
+#[test]
+fn windows_manifest_name_differing_only_in_letter_case_is_observed_as_found() {
+    // Observed on NTFS with the default case-insensitive setting (and no
+    // per-directory case sensitivity): the handle-relative open does not
+    // request OBJ_CASE_INSENSITIVE, yet the system-wide object manager setting
+    // still makes the lookup case-insensitive, so the listed spelling opens the
+    // on-disk file and its content is hashed. On Unix the same manifest
+    // reports the entry Missing. Recorded behavior, not a design choice.
+    let (_temp, root) = fixture();
+    manifest(&root, &["CASE-FILE"]);
+    fs::write(root.join("case-file"), b"hello world").unwrap();
+    let findings = integrity_findings(&snapshot(&root), 1024);
+    assert_eq!(
+        findings.files[0].status,
+        FileStatus::Pass,
+        "{:?}",
+        findings.files[0].issue
+    );
+    assert_eq!(findings.files[0].actual_hash.as_deref(), Some(HELLO));
 }

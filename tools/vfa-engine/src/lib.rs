@@ -12,6 +12,11 @@ pub mod clock;
 pub mod engine;
 pub mod error;
 pub mod federation;
+/// Public only so native integration tests can observe the same identity;
+/// not part of the engine's supported API.
+#[cfg(windows)]
+#[doc(hidden)]
+pub mod fs_identity;
 pub mod gates;
 pub mod headless;
 pub mod models;

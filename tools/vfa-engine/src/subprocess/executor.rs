@@ -86,8 +86,13 @@ impl SubprocessExecutor {
         #[cfg(unix)]
         cmd.process_group(0);
 
+        #[cfg(not(windows))]
         let mut child = cmd.spawn()?;
+        #[cfg(windows)]
+        let (mut child, job) = super::windows::spawn_contained(&mut cmd, 0).await?;
 
+        // On Windows, either early return below drops `job`, and its
+        // KILL_ON_JOB_CLOSE limit kills the whole tree with it.
         let stdout = child
             .stdout
             .take()
@@ -160,7 +165,14 @@ impl SubprocessExecutor {
             }
         });
 
-        Ok(SubprocessHandle::new(child, stdout_rx, stderr_rx, timeout))
+        Ok(SubprocessHandle::new(
+            child,
+            stdout_rx,
+            stderr_rx,
+            timeout,
+            #[cfg(windows)]
+            job,
+        ))
     }
 }
 

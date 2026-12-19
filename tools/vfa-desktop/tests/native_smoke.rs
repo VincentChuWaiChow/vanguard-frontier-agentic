@@ -69,8 +69,12 @@ fn bridge_child(backend: String, output: PathBuf) -> Result<(), String> {
         headless::{ReportProducer, ReportRequest},
         models::report::{OutputFormat, ReportType},
     };
-    if !cfg!(target_os = "linux") || !matches!(backend.as_str(), "x11" | "wayland") {
-        return Err("The foreground bridge preparation is Linux-only".into());
+    // macOS exits inside its event loop (see native_child), so this scenario,
+    // which writes after the loop returns, stays limited to X11, Wayland and Windows.
+    if !matches!(backend.as_str(), "x11" | "wayland" | "windows") || !compatible_host(&backend) {
+        return Err(
+            "The foreground bridge supports x11/wayland on Linux and windows on Windows".into(),
+        );
     }
     let foreground = thread::current().id();
     let (ready, client) = std::sync::mpsc::sync_channel(1);
@@ -152,6 +156,7 @@ fn bridge_child(backend: String, output: PathBuf) -> Result<(), String> {
                                         let actual = match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
                                             Ok(RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) => "x11",
                                             Ok(RawWindowHandle::Wayland(_)) => "wayland",
+                                            Ok(RawWindowHandle::Win32(_)) => "windows",
                                             _ => "unsupported",
                                         };
                                         let quads = window.painted_quads().len();
@@ -206,6 +211,7 @@ fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     }
     let observation = Rc::new(RefCell::new(None));
     let captured = observation.clone();
+    let early = output.clone();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .with_quit_mode(QuitMode::Explicit)
@@ -251,20 +257,37 @@ fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
                             return;
                         }
                         let gpu = window.gpu_specs().map(|gpu| {
+                            // WARP is listed as "Microsoft Basic Render Driver" and can
+                            // arrive without the software flag (research.md, "Native
+                            // acceptance host evaluation"), so the name counts too.
+                            let software_render = gpu.is_software_emulated
+                                || gpu.device_name == "Microsoft Basic Render Driver";
                             json!({
                                 "device": gpu.device_name, "driver": gpu.driver_name,
                                 "driver_info": gpu.driver_info,
                                 "software_emulated": gpu.is_software_emulated,
+                                "software_render": software_render,
                             })
                         });
-                        *captured.borrow_mut() = Some(Ok(json!({
+                        let mut value = json!({
                             "observed_backend": observed,
                             "platform": format!("{:?}", cx.platform_info()),
                             "compositor": cx.compositor_name(),
                             "native_frame_progress_observed": true,
                             "painted_quads": painted_quads,
                             "gpu": gpu,
-                        })));
+                        });
+                        // cx.quit() ends in -[NSApplication terminate:], which exits
+                        // inside the event loop (src/lib.rs): nothing after run()
+                        // executes on macOS, so its evidence is written here.
+                        if cfg!(target_os = "macos") {
+                            value["quit_requested"] = json!(true);
+                            if let Err(error) = write_new(&early, &value) {
+                                eprintln!("native_smoke: {error}");
+                                std::process::exit(1);
+                            }
+                        }
+                        *captured.borrow_mut() = Some(Ok(value));
                         window.remove_window();
                         cx.quit();
                     });
@@ -277,6 +300,9 @@ fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     let mut value = observation
         .take()
         .ok_or("Event loop returned without observing a native frame")??;
+    if value["quit_requested"] == true {
+        return Ok(()); // Already written before quit, should macOS ever return.
+    }
     value["event_loop_returned"] = json!(true);
     write_new(&output, &value)
 }
@@ -335,8 +361,10 @@ fn run() -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_nanos();
-    if scenario == "bridge" && !matches!(backend.as_str(), "x11" | "wayland") {
-        return Err("The foreground bridge preparation is Linux-only".into());
+    if scenario == "bridge" && !matches!(backend.as_str(), "x11" | "wayland" | "windows") {
+        return Err(
+            "The foreground bridge supports x11/wayland on Linux and windows on Windows".into(),
+        );
     }
     let prefix = format!("{scenario}-{backend}-{}-{stamp}", std::process::id());
     let record = directory.join(format!("{prefix}-observation.json"));
@@ -391,7 +419,9 @@ fn run() -> Result<(), String> {
                 && value["painted_quads"]
                     .as_u64()
                     .is_some_and(|count| count > 0)
-                && value["event_loop_returned"] == true
+                && (value["event_loop_returned"] == true
+                    // macOS exits inside its event loop; exit 0 is checked above.
+                    || (backend == "macos" && value["quit_requested"] == true))
                 && (scenario != "bridge"
                     || (value["foreground_report_delivered"] == true
                         && value["runtime_stopped"] == true

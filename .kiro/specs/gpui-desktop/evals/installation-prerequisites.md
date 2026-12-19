@@ -92,7 +92,7 @@ prefixed with `rtk` (`rtk proxy` where raw output is needed).
 | Native sandbox attempt | MISS environment | X11 child could not connect to the display; retained as FAIL evidence, not reclassified as PASS |
 | Format, spelling, Markdown and diff | PASS scoped | Desktop fmt, changed-file codespell, cached Markdownlint on both changed spec documents and diff whitespace checks exit 0 |
 | Repository validation | PASS host rerun | `npm run validate` exits 0 through approved escalation; initial sandbox run exits 1 at install-coverage because spawnSync reports EPERM/empty output; no exporter changes |
-| macOS ARM64 / Windows x64 MSVC | UNVERIFIED | No such native host exercised; Linux cannot substitute |
+| macOS ARM64 / Windows x64 MSVC | UNVERIFIED at writing; Windows bootstrap since verified | No such native host exercised; Linux cannot substitute. Update 2026-12-18: the Windows x64 MSVC bootstrap passes natively on the Windows 11 reference host the owner chose (evals/task-8.2.md, "Local Windows native run" and "Owner decision"); other Windows obligations stay UNVERIFIED (evals/windows-unverified.md). macOS ARM64 has CI probe evidence only |
 
 Note (2026-12-10): every native row above ran under WSLg (Weston/XWayland,
 llvmpipe): WSL results, not native Linux runtime verification. In the negative
@@ -171,6 +171,10 @@ macOS ARM64 host access still require user input. The user has since confirmed
 they do not have a Mac; Docker alternatives are documentation research, not
 native acceptance evidence. See the run's
 `results/windows-setup-handoff.md` and `windows-prerequisite-discovery.json`.
+
+Update (2026-12-18): the Windows host now has VS 2022 Build Tools 17.14.47
+(VC x86/x64 tools), Windows SDK 10.0.26100.0 and the pinned 1.99.1 toolchain;
+see evals/task-8.2.md, "Local Windows native run (2026-12-18)".
 
 Tasks 1.4 and 1.6 remain unchecked: local installation/build/parity proof does not
 waive remaining native-host obligations or task dependencies. No implementation

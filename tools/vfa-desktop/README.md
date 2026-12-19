@@ -12,6 +12,15 @@ path (`default-features = false`), not on `vfa-tui`. It stays `publish = false` 
 its publication prerequisites, including `vfa-engine` 0.1.0 on crates.io, are met. CI compiles it and runs its headless tests on Linux x64
 (`gpui-desktop-ci.yml`) and macOS, and only compiles the tests on Windows
 (`cross-platform-ci.yml`); that is compile and headless-test evidence, not native acceptance.
+`native-runner-probe.yml` runs `native_smoke --scenario bootstrap` on the `macos-15` and
+`windows-2025` runners as non-blocking probes whose results are probe evidence, not native
+acceptance. Its process-isolated `windows/server:ltsc2025` container job, which has no
+desktop and cannot open a window, runs only on manual dispatch.
+Its macOS child writes the observation before it quits, because `cx.quit()` ends in
+`-[NSApplication terminate:]`, which exits inside the event loop; the record carries
+`quit_requested` in place of `event_loop_returned`. `gpu.software_render` is true for
+the software flag or the Microsoft Basic Render Driver (WARP), and only a `false`
+value counts toward GPU rendering.
 
 ## Build and test
 
@@ -70,8 +79,10 @@ It disables the other Linux selector in the child instead of silently accepting
 XWayland. Unknown scenarios/backends, missing renderer/session, timeouts and file
 errors fail. Existing evidence is never overwritten.
 
-For the Linux-only foreground round trip, replace `--scenario bootstrap` with
-`--scenario bridge` and choose `x11` or `wayland`. This probe uses the repository's
+For the foreground round trip, replace `--scenario bootstrap` with
+`--scenario bridge` and choose `x11` or `wayland` on Linux, or `windows` on
+Windows. macOS is excluded: its event loop exits inside `cx.quit()`, and this
+scenario writes its evidence after the loop returns. This probe uses the repository's
 read-only report fixtures, observes foreground delivery and waits for runtime
 shutdown plus a real off-UI host join before removing its window. It does not
 wire user-facing report controls into the normal bootstrap.
@@ -79,8 +90,12 @@ wire user-facing report controls into the normal bootstrap.
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or the later
 runtime/process admission proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through
-an intervening native draw turn. Linux requires reported renderer/GPU information;
-that API is unavailable on macOS/Windows and is not fabricated there.
+an intervening native draw turn. With `--scenario bootstrap`, Linux requires
+reported renderer/GPU information; Windows reports it too (adapter name, driver
+and software flag), and that scenario records it without requiring it; macOS
+does not report it, and it is not fabricated there. `--scenario bridge` instead
+requires reported GPU information on every backend it runs on (`x11`, `wayland`
+and `windows`) and records no GPU field.
 
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual

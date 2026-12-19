@@ -26,6 +26,33 @@ function canonical(value) {
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
   return JSON.stringify(value);
 }
+// Windows has no POSIX permission bits: Node reports a writable file or directory as
+// 0o666 and a read-only one (FILE_ATTRIBUTE_READONLY) as 0o444, and chmod only toggles
+// that attribute. On win32 a POSIX mode oracle is compared as the outcome Windows can
+// show, writable or read-only, so a stray read-only attribute still fails; elsewhere the
+// oracle is used unchanged. (D6 specifies no Windows counterpart to its mode rules:
+// evals/windows-unverified.md.)
+const winMode = (mode) => process.platform === "win32" ? ((mode & 0o200) ? 0o666 : 0o444) : mode;
+// Creating a file or directory symbolic link on Windows needs SeCreateSymbolicLinkPrivilege
+// (Developer Mode or an elevated runner). Without it, a case about a linked directory uses
+// a directory junction, which needs no privilege and which the exporter refuses as a
+// symbolic link; a case that needs a file link is reported as skipped with the reason,
+// never as passed. Off Windows, links are always created as before.
+const symlinkCapability = process.platform !== "win32" || (() => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vfa-symlink-probe-"));
+  try {
+    fs.writeFileSync(path.join(dir, "f"), "");
+    fs.symlinkSync(path.join(dir, "f"), path.join(dir, "l"), "file");
+    return true;
+  } catch (error) {
+    if (error.code === "EPERM") return false;
+    throw error;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+const NO_SYMLINK = "UNVERIFIED on this host: a file symbolic link needs SeCreateSymbolicLinkPrivilege (Developer Mode or elevation), which this Windows runner lacks";
+const dirLink = (target, link) => fs.symlinkSync(target, link, process.platform === "win32" && !symlinkCapability ? "junction" : "dir");
 function digest(plan) {
   const { digest: _digest, ...body } = plan;
   return hash(canonical(body));
@@ -92,7 +119,7 @@ function expectedFiles(contract, target) {
   return Object.fromEntries(Object.entries(contract.files).map(([relative, value]) => {
     const original = Buffer.from(value.base64, "base64");
     const bytes = relative.endsWith(".toml") ? Buffer.from(original.toString("utf8").replace(/"<TARGET>\/([^"\n]+)"/g, (_match, suffix) => JSON.stringify(path.join(target, suffix)))) : original;
-    return [relative, { base64: bytes.toString("base64"), mode: value.mode }];
+    return [relative, { base64: bytes.toString("base64"), mode: winMode(value.mode) }];
   }));
 }
 // develop overwrites an agent file in place (O_TRUNC, no chmod), so it keeps the
@@ -101,7 +128,7 @@ function expectedFiles(contract, target) {
 // overwritten agent file's mode is the one the test gave it.
 const isAgentFile = (relative) => /^\.[^/]+\/agents\//.test(relative);
 function keptAgentModes(files, mode) {
-  return Object.fromEntries(Object.entries(files).map(([relative, value]) => [relative, isAgentFile(relative) ? { ...value, mode } : value]));
+  return Object.fromEntries(Object.entries(files).map(([relative, value]) => [relative, isAgentFile(relative) ? { ...value, mode: winMode(mode) } : value]));
 }
 function expectedStdout(value) {
   return value.replace(/^(installed\t[^\n]*\t)([^\t\n]+)$/gm, (_match, prefix, relative) => prefix + relative.split("/").join(path.sep));
@@ -240,7 +267,7 @@ test("existing trees have explicit no-force conflicts; dry-run refuses them too;
   assert.deepEqual(snapshot(env.target, true), before);
   const forced = readPlan(env.run([...contract.args, "--plan-json", "--force"]));
   assert.ok(forced.files.every((file) => file.action === "overwrite"));
-  assert.equal(forced.files[0].final.mode, 0o600, "an overwritten agent file keeps its mode");
+  assert.equal(forced.files[0].final.mode, winMode(0o600), "an overwritten agent file keeps its mode");
   assert.deepEqual(snapshot(env.target, true), before);
   const result = env.run([...contract.args, "--force"]);
   assert.equal(result.status, 0, result.stderr);
@@ -852,10 +879,14 @@ test("an adapter path that climbs with backslashes is refused on every platform,
   assert.equal(fs.existsSync(path.dirname(env.target)), false);
 });
 
-test("a link anywhere in the agents tree is refused in every mode, even under an agent that is not selected", (t) => {
+test("a link anywhere in the agents tree is refused in every mode, even under an agent that is not selected", async (t) => {
+  // Without the Windows symlink privilege the link is a directory junction, which the
+  // exporter refuses with the same message; the file-link variant is reported as skipped.
+  if (!symlinkCapability) await t.test("file link linked.md", { skip: NO_SYMLINK }, () => {});
   const env = setup(t);
-  const link = path.join(env.source, "agents/azure/beta-agent/linked.md");
-  fs.symlinkSync(path.join(env.source, "agents/aws/alpha-agent/codex.toml"), link);
+  const link = path.join(env.source, symlinkCapability ? "agents/azure/beta-agent/linked.md" : "agents/azure/beta-agent/linked");
+  if (symlinkCapability) fs.symlinkSync(path.join(env.source, "agents/aws/alpha-agent/codex.toml"), link);
+  else dirLink(path.join(env.source, "agents/aws/alpha-agent"), link);
   for (const args of [["--list"], ["--list-roles"], ["--platform", "codex", "--agents", "alpha-agent", "--dry-run"],
     ["--platform", "codex", "--agents", "alpha-agent"]]) {
     const result = env.run(args);
@@ -868,16 +899,20 @@ test("a link anywhere in the agents tree is refused in every mode, even under an
 
 // A link at or above the target root is resolved (see the resolved-root test below);
 // every link below it, and every non-regular destination, is still refused.
-test("symlink ancestors/leaves below the target root and non-regular destinations are rejected without target effects", (t) => {
+// A case marked as a file link cannot be built without the Windows symlink privilege (a
+// junction only names a directory), so there it is reported as skipped, not passed.
+const fileLinkCase = (name, prepare) => Object.assign(prepare, { fileLink: name });
+test("symlink ancestors/leaves below the target root and non-regular destinations are rejected without target effects", async (t) => {
   for (const prepare of [
-    (e) => { fs.mkdirSync(path.join(e.target, ".codex"), { recursive: true }); fs.symlinkSync(e.source, path.join(e.target, ".codex/agents"), "dir"); },
-    (e) => { fs.mkdirSync(path.join(e.target, ".codex/agents"), { recursive: true }); fs.symlinkSync(path.join(e.root, "missing"), path.join(e.target, ".codex/agents/alpha-agent.toml")); },
+    (e) => { fs.mkdirSync(path.join(e.target, ".codex"), { recursive: true }); dirLink(e.source, path.join(e.target, ".codex/agents")); },
+    fileLinkCase("dangling destination leaf link", (e) => { fs.mkdirSync(path.join(e.target, ".codex/agents"), { recursive: true }); fs.symlinkSync(path.join(e.root, "missing"), path.join(e.target, ".codex/agents/alpha-agent.toml")); }),
     (e) => { fs.mkdirSync(path.join(e.target, ".codex/agents/alpha-agent.toml"), { recursive: true }); },
     (e) => { fs.mkdirSync(e.target, { recursive: true }); fs.writeFileSync(path.join(e.target, ".codex"), "not a directory"); },
-    (e) => { const source = path.join(e.source, "agents/aws/alpha-agent/codex.toml"); fs.unlinkSync(source); fs.symlinkSync(path.join(e.source, "agents/aws/gamma-agent/codex.toml"), source); },
-    (e) => { const source = path.join(e.source, "skills/aws/alpha/references"); fs.rmSync(source, { recursive: true }); fs.symlinkSync(e.root, source, "dir"); },
-    (e) => { const source = path.join(e.source, "agents/aws/alpha-agent"); fs.rmSync(source, { recursive: true }); fs.symlinkSync(path.join(e.source, "agents/aws/gamma-agent"), source, "dir"); },
+    fileLinkCase("source codex.toml link", (e) => { const source = path.join(e.source, "agents/aws/alpha-agent/codex.toml"); fs.unlinkSync(source); fs.symlinkSync(path.join(e.source, "agents/aws/gamma-agent/codex.toml"), source); }),
+    (e) => { const source = path.join(e.source, "skills/aws/alpha/references"); fs.rmSync(source, { recursive: true }); dirLink(e.root, source); },
+    (e) => { const source = path.join(e.source, "agents/aws/alpha-agent"); fs.rmSync(source, { recursive: true }); dirLink(path.join(e.source, "agents/aws/gamma-agent"), source); },
   ]) {
+    if (prepare.fileLink && !symlinkCapability) { await t.test(prepare.fileLink, { skip: NO_SYMLINK }, () => {}); continue; }
     const env = setup(t);
     prepare(env);
     const before = snapshot(env.root, true);
@@ -1360,6 +1395,103 @@ test("a working directory or --repo whose name is not valid UTF-8 is refused ins
     "cannot be spelled as UTF-8 text, or it changed while it was resolved. Give the plan's absolute path or rename that directory.\n");
   assert.equal(fs.existsSync(other), false, "nothing written where the other plan points");
   assert.deepEqual(fs.readdirSync(real), [], "nothing written in the working directory");
+});
+
+// Drive-relative ('C:foo'), UNC, verbatim (\\?\) and device (\\.\) spellings. path.resolve
+// leaves 'C:foo' relative when the drive has no current directory in the process: no '=C:'
+// variable (only cmd.exe sets one) and a working directory on a share. Windows then reads it
+// from the drive's root, so develop planned and wrote there.
+const WINDOWS_SPELLINGS = "drive-relative, UNC, verbatim and device paths are Windows spellings";
+function windowsSpellings(t) {
+  const env = setup(t);
+  const drive = path.parse(env.root).root.slice(0, 2);
+  const unc = (absolute) => `\\\\localhost\\${drive[0]}$${absolute.slice(2)}`;
+  let reachable = false;
+  try { reachable = fs.statSync(unc(env.root), { bigint: true }).ino === fs.statSync(env.root, { bigint: true }).ino; } catch { /* not reachable */ }
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("=")));
+  const run = (args, cwd) => {
+    const result = spawnSync(process.execPath, [env.script, ...args], { cwd, env: environment, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024 });
+    assert.equal(result.signal, null, `${args.join(" ")}: did not exit`);
+    assert.ifError(result.error);
+    return result;
+  };
+  return { env, drive, unc, reachable, run, args: ["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"] };
+}
+const driveRelativeRefusal = (value, drive) => `'${value}' is relative to drive ${drive}, which has no current directory in this process. Give its full path and retry.`;
+const verbatimRefusal = (value) => `'${value}' is a verbatim (\\\\?\\) or device (\\\\.\\) path, which is not supported. Use its drive-letter or UNC form and retry.`;
+
+test("a drive-relative --repo or --apply-plan whose drive has no current directory is refused before planning", (t) => {
+  if (process.platform !== "win32") return t.skip(WINDOWS_SPELLINGS);
+  const { env, drive, unc, reachable, run, args } = windowsSpellings(t);
+  if (!reachable) return t.skip(`${unc(env.root)} is not reachable without elevation`);
+  // 'C:' and this test's path without its leading backslash: read from C:\, a target in here.
+  const target = path.join(env.root, "drive relative");
+  const value = drive + target.slice(3);
+  for (const mode of [["--dry-run"], ["--plan-json"], []]) {
+    const result = run([...args, ...mode, "--repo", value], unc(env.root));
+    assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "", `${mode}`);
+    assert.equal(result.stderr, `Refusing to use destination root: ${driveRelativeRefusal(value, drive)}\n`, `${mode}`);
+    assert.equal(fs.existsSync(target), false, `${mode}: nothing written at ${target}`);
+  }
+  const planned = path.join(env.root, "planned");
+  const plan = exportTo(env, [...args, "--plan-json"], planned);
+  assert.equal(plan.status, 0, plan.stderr);
+  const planFile = path.join(env.root, "plan.json");
+  fs.writeFileSync(planFile, plan.stdout);
+  const planValue = drive + planFile.slice(3);
+  const applied = run(["--apply-plan", planValue], unc(env.root));
+  assert.equal(applied.status, 1, applied.stdout);
+  assert.equal(applied.stdout, "");
+  assert.equal(applied.stderr, `[vfa] PLAN_INVALID: Refusing to read approved plan: ${driveRelativeRefusal(planValue, drive)}\n`);
+  assert.equal(fs.existsSync(planned), false, "nothing written where the plan points");
+});
+
+test("a verbatim or device spelling of the destination root or the plan is refused as unsupported", (t) => {
+  if (process.platform !== "win32") return t.skip(WINDOWS_SPELLINGS);
+  const { env, run, args } = windowsSpellings(t);
+  // fs.realpathSync fails on these spellings (EISDIR), which develop reported as a path that
+  // cannot be spelled as UTF-8 text.
+  const target = path.join(env.root, "verbatim");
+  for (const prefix of ["\\\\?\\", "\\\\.\\"]) {
+    const result = run([...args, "--dry-run", "--repo", prefix + target], env.root);
+    assert.equal(result.status, 1, `${prefix}: ${result.stdout}`);
+    assert.equal(result.stdout, "", prefix);
+    assert.equal(result.stderr, `Refusing to use destination root: ${verbatimRefusal(prefix + target)}\n`, prefix);
+  }
+  const fromCwd = run([...args, "--dry-run"], `\\\\?\\${env.root}`);
+  assert.equal(fromCwd.status, 1, fromCwd.stdout);
+  assert.equal(fromCwd.stdout, "");
+  assert.equal(fromCwd.stderr, `Refusing to use destination root: ${verbatimRefusal(`\\\\?\\${env.root}`)}\n`);
+  const plan = exportTo(env, [...args, "--plan-json"], target);
+  assert.equal(plan.status, 0, plan.stderr);
+  const planFile = path.join(env.root, "plan.json");
+  fs.writeFileSync(planFile, plan.stdout);
+  const applied = run(["--apply-plan", `\\\\?\\${planFile}`], env.root);
+  assert.equal(applied.status, 1, applied.stdout);
+  assert.equal(applied.stdout, "");
+  assert.equal(applied.stderr, `[vfa] PLAN_INVALID: Refusing to read approved plan: ${verbatimRefusal(`\\\\?\\${planFile}`)}\n`);
+  assert.equal(fs.existsSync(target), false, "nothing written");
+});
+
+test("a drive-relative --repo from a working directory on its drive, and a UNC --repo, still export", async (t) => {
+  if (process.platform !== "win32") return t.skip(WINDOWS_SPELLINGS);
+  const { env, drive, unc, reachable, run, args } = windowsSpellings(t);
+  const exportsTo = (value, cwd, root) => {
+    const plan = readPlan(run([...args, "--plan-json", "--repo", value], cwd));
+    assert.equal(plan.confirmable, true, value);
+    assert.equal(plan.destination.root, root, value);
+    const previewed = run([...args, "--dry-run", "--repo", value], cwd);
+    assert.equal(previewed.status, 0, previewed.stderr);
+    const written = run([...args, "--repo", value], cwd);
+    assert.equal(written.status, 0, written.stderr);
+    for (const file of plan.files) assert.equal(fs.existsSync(file.destination.path), true, file.destination.path);
+  };
+  exportsTo(`${drive}foo`, env.root, path.join(env.root, "foo"));
+  await t.test("a UNC --repo", { skip: reachable ? false : `${unc(env.root)} is not reachable without elevation` }, () => {
+    const target = unc(path.join(env.root, "unc target"));
+    exportsTo(target, env.root, target);
+  });
 });
 
 test("below a directory the runner cannot search, the exporter fails with the raw permission error", (t) => {

@@ -114,3 +114,21 @@ Tests in `tests/relationship_integrity.rs`:
 `exact_graph_provenance_and_traversal_are_snapshot_bound` now also pins the
 exact asset provenance (id, collection and path); its exact graph and traversal
 values were already pinned.
+
+Note (2026-12-19, Windows backend): the non-Unix safe backend now exists for
+Windows. `fs_identity::open_child_no_follow` opens one component relative to a
+held parent handle (`NtCreateFile` with `RootDirectory`, `FILE_OPEN_REPARSE_POINT`,
+`FILE_OPEN_NO_RECALL` for files only, because with `FILE_DIRECTORY_FILE` it
+fails with os error 87), and `SafeRoot` in `findings.rs` shares the lexical
+policy, bounded read, before/after check and identity rechecks with Unix; the
+Unix diff was pure code motion. On the reference host the 13 platform-neutral
+`relationship_integrity` tests and 5 new Windows tests pass (junction refused as
+parent and entry, directory entry and file parent Unavailable, root replaced by a
+junction or a copy never rebinds, file symlink refused or SKIP on os error 1314,
+case-differing name observed as Pass). A unit test renames the held parent away
+and puts a decoy at its name; a path-based open read the decoy and failed it.
+An independent refuter killed mutants for dropped `FILE_OPEN_REPARSE_POINT`,
+skipped kind checks, NotFound for every error and a plain path open; dropping the
+per-file root recheck survived (defense in depth). Linux: 17/17 unchanged in WSL.
+Not run: ReFS, FAT, network shares, cloud placeholders, accounts without the
+bypass-traverse privilege. The task stays unchecked.

@@ -45,6 +45,34 @@ pub fn validate_argument(arg: &str) -> Result<(), TuiError> {
     Ok(())
 }
 
+/// Validate a native filesystem path passed as one subprocess argument.
+///
+/// Same denylist as [`validate_argument`] except that on Windows `\` is
+/// allowed, because it is the native separator there (R12.3: native paths are
+/// preserved "without ... blanket rejection of native separators"). Arguments
+/// reach the child as an argv list, never through a shell, so a backslash has
+/// no injection meaning; off Windows it is not a separator and stays rejected,
+/// as before. The relaxation is confined to this one function rather than
+/// widened in [`SHELL_METACHARACTERS`], so ids keep the stricter rule. Every
+/// other metacharacter stays rejected, including `(`, `)` and `&`, which are
+/// legal in Windows path names: that is a deliberate fail-closed limit, so a
+/// target such as `C:\Program Files (x86)\...` is still refused.
+pub fn validate_path_argument(arg: &str) -> Result<(), TuiError> {
+    for c in arg.chars() {
+        if cfg!(windows) && c == '\\' {
+            continue;
+        }
+        if SHELL_METACHARACTERS.contains(&c) || crate::security::sanitize::is_disallowed_control(c)
+        {
+            return Err(TuiError::ValidationRejected {
+                value: arg.to_string(),
+                rule: format!("contains forbidden character {c:?}"),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Validate a model value for the model-policy builder.
 ///
 /// Same denylist as [`validate_argument`] except that `[` and `]` are allowed,
@@ -216,6 +244,66 @@ mod tests {
         ] {
             assert!(validate_model_argument(bad).is_err(), "should reject {bad}");
         }
+    }
+
+    #[test]
+    fn validate_path_argument_keeps_the_denylist_for_ids_and_other_characters() {
+        // The general validator still rejects a backslash on every OS.
+        assert!(validate_argument("a\\b").is_err());
+        for bad in [
+            "repo;rm",
+            "repo$(id)",
+            "repo`id`",
+            "repo|tee",
+            "repo&x",
+            "repo (x86)",
+            "repo\nnext",
+            "repo\u{1b}[31m",
+            "repo\0",
+        ] {
+            assert!(
+                validate_path_argument(bad).is_err(),
+                "should reject {bad:?}"
+            );
+        }
+        assert!(validate_path_argument("/home/user/my repo/étude").is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn validate_path_argument_accepts_native_windows_separators() {
+        for good in [
+            r"C:\Users\x\repo",
+            r"C:\Users\x\AppData\Local\Temp\",
+            r"\\server\share\repo",
+            r"D:\répertoire\with space",
+        ] {
+            assert!(
+                validate_path_argument(good).is_ok(),
+                "should accept {good:?}"
+            );
+        }
+        // `?` stays denied, so a verbatim (`\\?\`) path such as the one
+        // `canonicalize` returns is refused too.
+        for bad in [
+            r"C:\x;y",
+            r"C:\$(id)",
+            "C:\\x\u{1b}",
+            r"C:\Program Files (x86)\x",
+            r"\\?\C:\very\long\path",
+        ] {
+            assert!(
+                validate_path_argument(bad).is_err(),
+                "should reject {bad:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validate_path_argument_rejects_a_backslash_off_windows() {
+        assert!(validate_path_argument("a\\b").is_err());
+        assert!(validate_path_argument(r"C:\Users\x").is_err());
     }
 
     #[test]

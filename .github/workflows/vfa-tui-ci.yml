@@ -9,7 +9,8 @@ name: vfa-tui CI
 # This gate does not compile tools/vfa-desktop. gpui-desktop-ci.yml's
 # linux-x64-compile job does (it also triggers on tools/vfa-tui/** and
 # tools/vfa-engine/**), so an engine API change that breaks only Desktop fails
-# there; native acceptance stays local.
+# there; native-runner-probe.yml runs native_smoke only as a non-blocking probe,
+# and native acceptance stays local.
 
 on:
   pull_request:
@@ -106,5 +107,18 @@ jobs:
           command: check
           arguments: --all-features
 
+      # The workspace dry-run stages vfa-engine in a temporary registry
+      # (target/package/tmp-registry) and verifies vfa-tui against it. Cargo
+      # treats that copy as a registry crate: it never rebuilds a registry
+      # crate whose name and version are unchanged, and it never re-extracts
+      # one already under $CARGO_HOME/registry/src. The restored cache kept
+      # such a build from an older commit, so the TUI was verified against an
+      # engine that lacked newer API (E0432 in run 50360828206). Clear every
+      # vfa-engine build and the extracted copy first, so the verify always
+      # uses this tree's engine. A local replay reproduced the failure and
+      # this fix; see .kiro/specs/gpui-desktop/evals/windows-native-continuation.md.
       - name: Publish dry-run (no token, no upload)
-        run: cargo publish --dry-run --locked
+        run: |
+          rm -rf target/package "${CARGO_HOME:-$HOME/.cargo}"/registry/src/-*/vfa-engine-*
+          cargo clean -p vfa-engine
+          cargo publish --dry-run --locked
