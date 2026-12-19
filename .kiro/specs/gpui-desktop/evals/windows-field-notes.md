@@ -59,6 +59,33 @@ another file is named. Paths are relative to the repository root.
   those bytes. Cargo accepted the CRLF lock under `--locked` and did not
   rewrite it, so nothing fails; only the recorded hashes drift.
 
+- **`npm run validate` ran natively on Windows for the first time
+  (2026-12-19).** With Node 24.15.0 and the install manager's Python 3.15.3,
+  31 of 46 gates passed; each gate ran on its own, not chained. Of the 15
+  failures:
+  - 8 were missing packages only: pip ones from `tests/requirements-ci.txt`
+    (cfn-lint, PyYAML, jsonschema) were not installed, and
+    `validate:release-notes` needs `semantic-release` from `npm ci`.
+  - 2 were a real defect, now fixed: `validate-asset-integrity.py` and
+    `validate-skill-manifest.py` sorted `Path` objects, and a
+    `WindowsPath` sorts case-insensitively, so the same bytes were hashed in
+    another order and both manifests read as stale. A `--write` on Windows
+    would have rewritten them in that order and broken Linux CI. They now
+    sort by case-sensitive path component, which is the order Linux always
+    used, so the committed manifests did not change.
+  - The eval-tooling grader ran `git show HEAD:<path>` with backslashes,
+    which Git does not find; it now passes a `/` path. Its other two errors
+    are symlink tests.
+  - The rest create real symlinks without checking for the privilege, which
+    this host lacks (`os.symlink` WinError 1314, Node EPERM): two tests in
+    `tests/mods.test.mjs`, F28b and F28c in
+    `tests/test-vfa-export-coverage.test.mjs` (F28c passes with a
+    junction), and tests in the eval-tooling, harness-rules and istio
+    suites. `validate:harness-rules` also fails because this clone has
+    `core.symlinks=false`, so the two rule links are checked out as text
+    files. These need symlink privilege (Developer Mode) or a skip when it is
+    missing; none was changed.
+
 ## Files and directories
 
 - **A directory opens only with backup semantics.** `CreateFileW` refuses a
