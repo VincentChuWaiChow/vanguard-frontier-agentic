@@ -73,7 +73,7 @@ def numbered(items) -> str:
 
 def write(path: str, content: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         f.write(content)
     print(f"  wrote {path.replace(ROOT + '/', '')}")
 

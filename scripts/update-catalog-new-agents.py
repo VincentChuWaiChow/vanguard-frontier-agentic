@@ -111,6 +111,7 @@ def _write(catalog: list[dict], path: Path) -> None:
     path.write_text(
         json.dumps(catalog, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
 
 

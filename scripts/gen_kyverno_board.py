@@ -352,7 +352,7 @@ def main(argv: list[str]) -> int:
             continue
         if current != text:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8", newline="\n")
             print(f"wrote {rel}")
     if not check and orphans:
         print("gen_kyverno_board: agent directories not in board.json (left in place): " + ", ".join(orphans), file=sys.stderr)

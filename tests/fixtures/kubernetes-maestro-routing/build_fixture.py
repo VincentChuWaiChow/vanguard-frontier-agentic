@@ -189,10 +189,10 @@ def main() -> int:
             bad += 1
             print(f"BAD {name}: want {want}, got {got}")
         if write:
-            (FX / "inputs" / f"{name}.json").write_text(json.dumps({"name": name, "task": task, "tags": tags}, indent=2) + "\n")
-            (FX / "expected" / f"{name}.json").write_text(json.dumps(got, indent=2) + "\n")
+            (FX / "inputs" / f"{name}.json").write_text(json.dumps({"name": name, "task": task, "tags": tags}, indent=2) + "\n", newline="\n")
+            (FX / "expected" / f"{name}.json").write_text(json.dumps(got, indent=2) + "\n", newline="\n")
     if write and not bad:
-        (FX / "taxonomy.json").write_text(json.dumps(tax, indent=2) + "\n")
+        (FX / "taxonomy.json").write_text(json.dumps(tax, indent=2) + "\n", newline="\n")
     print(f"{len(CASES)} Cilium cases; mismatches: {bad}")
     return 1 if bad else 0
 

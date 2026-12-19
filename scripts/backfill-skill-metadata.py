@@ -365,7 +365,7 @@ def update_skill_md(path: Path, dry_run: bool) -> tuple[bool, str, str | None, s
     new_lines = lines[:insert_at] + insertions + lines[insert_at:]
 
     if not dry_run:
-        path.write_text("".join(new_lines), encoding="utf-8")
+        path.write_text("".join(new_lines), encoding="utf-8", newline="\n")
 
     return (True, skill_name, new_updated, new_category)
 

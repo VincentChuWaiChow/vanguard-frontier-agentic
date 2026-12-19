@@ -228,12 +228,12 @@ def main() -> int:
         if (OUT / sub).exists():
             shutil.rmtree(OUT / sub)
         (OUT / sub).mkdir(parents=True)
-    (OUT / "taxonomy.json").write_text(json.dumps(TAXONOMY, indent=2) + "\n")
+    (OUT / "taxonomy.json").write_text(json.dumps(TAXONOMY, indent=2) + "\n", newline="\n")
     for name, task, tags, route, mode in CASES:
         (OUT / "inputs" / f"{name}.json").write_text(
-            json.dumps({"name": name, "task": task, "tags": tags}, indent=2) + "\n")
+            json.dumps({"name": name, "task": task, "tags": tags}, indent=2) + "\n", newline="\n")
         (OUT / "expected" / f"{name}.json").write_text(
-            json.dumps({"route": sorted(route), "mode": mode}, indent=2) + "\n")
+            json.dumps({"route": sorted(route), "mode": mode}, indent=2) + "\n", newline="\n")
     print(f"wrote {len(CASES)} hand-curated rust routing cases to {OUT.relative_to(ROOT)}")
     return 0
 

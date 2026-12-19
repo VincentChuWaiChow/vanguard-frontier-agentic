@@ -132,7 +132,7 @@ def write(path: str, content: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if not content.endswith("\n"):
         content += "\n"
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         f.write(content)
     print(f"  wrote {path.replace(ROOT + '/', '')}")
 

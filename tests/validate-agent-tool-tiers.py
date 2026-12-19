@@ -249,7 +249,7 @@ def main() -> int:
         # Rule 1 — a declared tier requires an explicit grant.
         if tools is None:
             if args.write:
-                adapter.write_text(set_tools(text, default_tools(tier, agent_id)), encoding="utf-8")
+                adapter.write_text(set_tools(text, default_tools(tier, agent_id)), encoding="utf-8", newline="\n")
                 fixed.append(f"{rel}: added explicit {tier} tool grant")
             else:
                 failures.append(
@@ -265,7 +265,7 @@ def main() -> int:
                 kept = [t for t in tools if t not in offending]
                 if not kept:
                     kept = list(READ_TOOLS)
-                adapter.write_text(set_tools(text, kept), encoding="utf-8")
+                adapter.write_text(set_tools(text, kept), encoding="utf-8", newline="\n")
                 fixed.append(f"{rel}: removed {', '.join(offending)} ({tier})")
             else:
                 failures.append(

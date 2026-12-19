@@ -31,7 +31,7 @@ def main() -> int:
               file=sys.stderr)
         return 1
     start, end = span
-    DOC_PATH.write_text(text[:start] + profiles_markdown() + text[end:], encoding="utf-8")
+    DOC_PATH.write_text(text[:start] + profiles_markdown() + text[end:], encoding="utf-8", newline="\n")
     print(f"OK: wrote {DOC_PATH.relative_to(DOC_PATH.parents[1])}")
     return 0
 

@@ -142,7 +142,7 @@ def write(path: str, content: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if not content.endswith("\n"):
         content += "\n"
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
     print(f"  wrote {os.path.relpath(path, ROOT)}")
 

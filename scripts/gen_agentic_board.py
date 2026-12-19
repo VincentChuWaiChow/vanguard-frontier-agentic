@@ -132,7 +132,7 @@ def main(argv: list[str], agent_dirs: list[Path] | None = None) -> int:
                     stale.append(str(path.relative_to(ROOT)))
             else:
                 path.parent.mkdir(exist_ok=True)
-                path.write_text(text, encoding="utf-8")
+                path.write_text(text, encoding="utf-8", newline="\n")
     for s in stale:
         print(f"stale harness adapter: {s}")
     return 1 if stale else 0
