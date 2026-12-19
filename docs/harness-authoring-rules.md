@@ -1,3 +1,9 @@
+---
+layout: default
+title: "Harness Authoring Rules"
+permalink: /docs/harness-authoring-rules/
+---
+
 # Harness Authoring Rules for Agents and Skills
 
 > Status: enforced from 2026-12-09 by `npm run validate:harness-rules` (ratchet).
@@ -230,7 +236,10 @@ profile with a citation.
   generators that render one do not, so HR-SIZE in `validate:harness-rules` is the check
   that holds for them. Untiered agents remain, and an untiered
   agent gets no grant from the base, so on Claude Code, Gemini and Copilot its adapter
-  holds every tool unless its generator names one.
+  holds every tool unless its generator names one. Runtime-tier agents that omitted
+  their tool lists when HR-GRANT-RUNTIME landed remain under `implicit_grants`. Their
+  Claude Code and Gemini adapters inherit every tool until their generators name a list;
+  what the omitted Kiro lists grant is not verified. No Copilot adapter is in that debt.
 - **Antigravity CLI for some Gemini users.** The Gemini CLI README says free individual
   access and Google AI Pro / Ultra "moved to Antigravity CLI on June 18, 2026", while Gemini
   CLI continues for Gemini Code Assist Standard / Enterprise and Code Assist for GitHub
