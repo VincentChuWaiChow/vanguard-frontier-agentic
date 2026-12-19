@@ -1397,6 +1397,103 @@ test("a working directory or --repo whose name is not valid UTF-8 is refused ins
   assert.deepEqual(fs.readdirSync(real), [], "nothing written in the working directory");
 });
 
+// Drive-relative ('C:foo'), UNC, verbatim (\\?\) and device (\\.\) spellings. path.resolve
+// leaves 'C:foo' relative when the drive has no current directory in the process: no '=C:'
+// variable (only cmd.exe sets one) and a working directory on a share. Windows then reads it
+// from the drive's root, so develop planned and wrote there.
+const WINDOWS_SPELLINGS = "drive-relative, UNC, verbatim and device paths are Windows spellings";
+function windowsSpellings(t) {
+  const env = setup(t);
+  const drive = path.parse(env.root).root.slice(0, 2);
+  const unc = (absolute) => `\\\\localhost\\${drive[0]}$${absolute.slice(2)}`;
+  let reachable = false;
+  try { reachable = fs.statSync(unc(env.root), { bigint: true }).ino === fs.statSync(env.root, { bigint: true }).ino; } catch { /* not reachable */ }
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("=")));
+  const run = (args, cwd) => {
+    const result = spawnSync(process.execPath, [env.script, ...args], { cwd, env: environment, encoding: "utf8", timeout: 30000, maxBuffer: 10 * 1024 * 1024 });
+    assert.equal(result.signal, null, `${args.join(" ")}: did not exit`);
+    assert.ifError(result.error);
+    return result;
+  };
+  return { env, drive, unc, reachable, run, args: ["--platform", "claude-code", "--agents", "alpha-agent", "--no-skills"] };
+}
+const driveRelativeRefusal = (value, drive) => `'${value}' is relative to drive ${drive}, which has no current directory in this process. Give its full path and retry.`;
+const verbatimRefusal = (value) => `'${value}' is a verbatim (\\\\?\\) or device (\\\\.\\) path, which is not supported. Use its drive-letter or UNC form and retry.`;
+
+test("a drive-relative --repo or --apply-plan whose drive has no current directory is refused before planning", (t) => {
+  if (process.platform !== "win32") return t.skip(WINDOWS_SPELLINGS);
+  const { env, drive, unc, reachable, run, args } = windowsSpellings(t);
+  if (!reachable) return t.skip(`${unc(env.root)} is not reachable without elevation`);
+  // 'C:' and this test's path without its leading backslash: read from C:\, a target in here.
+  const target = path.join(env.root, "drive relative");
+  const value = drive + target.slice(3);
+  for (const mode of [["--dry-run"], ["--plan-json"], []]) {
+    const result = run([...args, ...mode, "--repo", value], unc(env.root));
+    assert.equal(result.status, 1, `${mode}: ${result.stdout}`);
+    assert.equal(result.stdout, "", `${mode}`);
+    assert.equal(result.stderr, `Refusing to use destination root: ${driveRelativeRefusal(value, drive)}\n`, `${mode}`);
+    assert.equal(fs.existsSync(target), false, `${mode}: nothing written at ${target}`);
+  }
+  const planned = path.join(env.root, "planned");
+  const plan = exportTo(env, [...args, "--plan-json"], planned);
+  assert.equal(plan.status, 0, plan.stderr);
+  const planFile = path.join(env.root, "plan.json");
+  fs.writeFileSync(planFile, plan.stdout);
+  const planValue = drive + planFile.slice(3);
+  const applied = run(["--apply-plan", planValue], unc(env.root));
+  assert.equal(applied.status, 1, applied.stdout);
+  assert.equal(applied.stdout, "");
+  assert.equal(applied.stderr, `[vfa] PLAN_INVALID: Refusing to read approved plan: ${driveRelativeRefusal(planValue, drive)}\n`);
+  assert.equal(fs.existsSync(planned), false, "nothing written where the plan points");
+});
+
+test("a verbatim or device spelling of the destination root or the plan is refused as unsupported", (t) => {
+  if (process.platform !== "win32") return t.skip(WINDOWS_SPELLINGS);
+  const { env, run, args } = windowsSpellings(t);
+  // fs.realpathSync fails on these spellings (EISDIR), which develop reported as a path that
+  // cannot be spelled as UTF-8 text.
+  const target = path.join(env.root, "verbatim");
+  for (const prefix of ["\\\\?\\", "\\\\.\\"]) {
+    const result = run([...args, "--dry-run", "--repo", prefix + target], env.root);
+    assert.equal(result.status, 1, `${prefix}: ${result.stdout}`);
+    assert.equal(result.stdout, "", prefix);
+    assert.equal(result.stderr, `Refusing to use destination root: ${verbatimRefusal(prefix + target)}\n`, prefix);
+  }
+  const fromCwd = run([...args, "--dry-run"], `\\\\?\\${env.root}`);
+  assert.equal(fromCwd.status, 1, fromCwd.stdout);
+  assert.equal(fromCwd.stdout, "");
+  assert.equal(fromCwd.stderr, `Refusing to use destination root: ${verbatimRefusal(`\\\\?\\${env.root}`)}\n`);
+  const plan = exportTo(env, [...args, "--plan-json"], target);
+  assert.equal(plan.status, 0, plan.stderr);
+  const planFile = path.join(env.root, "plan.json");
+  fs.writeFileSync(planFile, plan.stdout);
+  const applied = run(["--apply-plan", `\\\\?\\${planFile}`], env.root);
+  assert.equal(applied.status, 1, applied.stdout);
+  assert.equal(applied.stdout, "");
+  assert.equal(applied.stderr, `[vfa] PLAN_INVALID: Refusing to read approved plan: ${verbatimRefusal(`\\\\?\\${planFile}`)}\n`);
+  assert.equal(fs.existsSync(target), false, "nothing written");
+});
+
+test("a drive-relative --repo from a working directory on its drive, and a UNC --repo, still export", async (t) => {
+  if (process.platform !== "win32") return t.skip(WINDOWS_SPELLINGS);
+  const { env, drive, unc, reachable, run, args } = windowsSpellings(t);
+  const exportsTo = (value, cwd, root) => {
+    const plan = readPlan(run([...args, "--plan-json", "--repo", value], cwd));
+    assert.equal(plan.confirmable, true, value);
+    assert.equal(plan.destination.root, root, value);
+    const previewed = run([...args, "--dry-run", "--repo", value], cwd);
+    assert.equal(previewed.status, 0, previewed.stderr);
+    const written = run([...args, "--repo", value], cwd);
+    assert.equal(written.status, 0, written.stderr);
+    for (const file of plan.files) assert.equal(fs.existsSync(file.destination.path), true, file.destination.path);
+  };
+  exportsTo(`${drive}foo`, env.root, path.join(env.root, "foo"));
+  await t.test("a UNC --repo", { skip: reachable ? false : `${unc(env.root)} is not reachable without elevation` }, () => {
+    const target = unc(path.join(env.root, "unc target"));
+    exportsTo(target, env.root, target);
+  });
+});
+
 test("below a directory the runner cannot search, the exporter fails with the raw permission error", (t) => {
   if (process.platform !== "linux") return t.skip("the layout needs POSIX permissions and setpriv as root");
   // Root searches any directory unless setpriv drops that override.

@@ -134,7 +134,28 @@ function destinationRefusals(targetRoot, kind, skillDir = null) {
 // outside-root warning compares with are all resolved with it.
 const kernelRealpath = process.platform === "win32" ? fs.realpathSync : fs.realpathSync.native;
 
+// Why a path value cannot be resolved and bound as given, or null. path.resolve leaves a
+// drive-relative value ('C:foo') relative when that drive has no current directory in this
+// process (no '=C:' variable and a working directory on a share or spelled as a verbatim
+// or device path); Windows would then read it from the drive's root. A verbatim (\\?\) or device (\\.\) spelling is
+// refused on Windows: fs.realpathSync fails on it (EISDIR), and the drive-letter or UNC
+// spelling names the same directory.
+function unsupportedPath(value) {
+  const absolute = path.resolve(value);
+  if (!path.isAbsolute(absolute)) {
+    return `'${value}' is relative to drive ${path.parse(absolute).root}, which has no current directory in this process. ` +
+      "Give its full path and retry.";
+  }
+  if (process.platform === "win32" && /^\\\\[?.]\\/.test(absolute)) {
+    return `'${absolute}' is a verbatim (\\\\?\\) or device (\\\\.\\) path, which is not supported. ` +
+      "Use its drive-letter or UNC form and retry.";
+  }
+  return null;
+}
+
 function resolveDestinationRoot(requested, label = "use destination root") {
+  const unsupported = unsupportedPath(requested);
+  if (unsupported) throw new Error(`Refusing to ${label}: ${unsupported}`);
   const absolute = path.resolve(requested);
   const { root } = path.parse(absolute);
   const parts = absolute.slice(root.length).split(path.sep).filter(Boolean);
@@ -753,6 +774,9 @@ function parseArgs(argv) {
       throw applyError("PLAN_INVALID", `Refusing to read approved plan: '${process.cwd()}' leads to a directory whose path ` +
         "cannot be spelled as UTF-8 text, or it changed while it was resolved. Give the plan's absolute path or rename that directory.");
     }
+    // Refused here, in its own words: applyPlan reports a failure to read the plan as invalid.
+    const unsupported = unsupportedPath(file);
+    if (unsupported) throw applyError("PLAN_INVALID", `Refusing to read approved plan: ${unsupported}`);
     return { applyPlan: path.resolve(file) };
   }
   // Use Node.js built-in util.parseArgs (stable since v18.3, available in v22):
@@ -808,6 +832,10 @@ function parseArgs(argv) {
   if (v.agents !== undefined && (!v.agents.trim() || v.agents.split(",").some((id) => !id.trim()) || new Set(v.agents.split(",").map((id) => id.trim())).size !== v.agents.split(",").length)) {
     throw new Error("--agents requires non-empty, unique comma-separated agent ids.");
   }
+  // Before any planning or warning: a drive-relative --repo would otherwise be planned, and
+  // written, at the drive's root.
+  const unsupported = v.repo ? unsupportedPath(v.repo) : null;
+  if (unsupported) throw new Error(`Refusing to use destination root: ${unsupported}`);
 
   return {
     repo:          v.repo ? path.resolve(v.repo) : process.cwd(),
