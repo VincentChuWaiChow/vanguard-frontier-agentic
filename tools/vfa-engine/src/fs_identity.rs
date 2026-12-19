@@ -21,21 +21,40 @@
 //! the cloud files API hides its reparse points from every process except sync
 //! engines and processes whose main image is under `%SystemRoot%`, so the open
 //! sees no `FILE_ATTRIBUTE_REPARSE_POINT` and accepts it as an ordinary object.
+//!
+//! `open_child_no_follow` opens one name relative to an already-open directory
+//! handle with `NtCreateFile` (`OBJECT_ATTRIBUTES.RootDirectory`), the Windows
+//! counterpart of `openat`: the name is a single component, never a path, so no
+//! text is re-resolved from the volume root. It passes `FILE_OPEN_REPARSE_POINT`
+//! and, for a regular file, `FILE_OPEN_NO_RECALL`, then applies the same checks as the path opens.
+//! The native call does no Win32 path rewriting: a trailing dot or space and a
+//! device name such as `CON` are looked up as written. `OBJ_CASE_INSENSITIVE` is
+//! not requested, yet the lookup is still case-insensitive (observed on NTFS
+//! with the default system-wide case-insensitive setting and no per-directory
+//! case sensitivity): a name differing only by letter case opens the object.
 
 use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::mem::size_of;
 use std::os::windows::fs::OpenOptionsExt;
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 
+use windows_sys::Wdk::Foundation::OBJECT_ATTRIBUTES;
+use windows_sys::Wdk::Storage::FileSystem::{
+    NtCreateFile, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_NO_RECALL,
+    FILE_OPEN_REPARSE_POINT, FILE_SYNCHRONOUS_IO_NONALERT,
+};
+use windows_sys::Win32::Foundation::{RtlNtStatusToDosError, HANDLE, UNICODE_STRING};
 use windows_sys::Win32::Storage::FileSystem::{
     FileAttributeTagInfo, FileIdInfo, GetFileInformationByHandleEx, GetFileType,
     FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
-    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_READ_ATTRIBUTES,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TYPE_DISK,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ, FILE_ID_INFO,
+    FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TYPE_DISK,
+    SYNCHRONIZE,
 };
+use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 
 /// Volume serial number plus the 128-bit file identifier of one object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -144,6 +163,113 @@ pub fn id_of_path_no_follow(path: &Path, kind: NodeKind) -> Result<WindowsFileId
     id_of(&open_with(path, kind, Access::Attributes)?)
 }
 
+/// Opens the single component `name` relative to the directory handle
+/// `parent`, without following a reparse point, and refuses anything that is
+/// not a plain `kind`. A regular file is opened for reading; a directory with
+/// only the access a later relative open and identity queries need.
+///
+/// A name that is not exactly one component (empty, `.`, `..`, or containing
+/// `\`, `/`, `:` or NUL) is refused before any system call. Not-found results
+/// keep `io::ErrorKind::NotFound`; every other failure keeps its own kind.
+pub fn open_child_no_follow(
+    parent: &File,
+    name: &str,
+    kind: NodeKind,
+) -> Result<File, NoFollowError> {
+    let wide = child_name(name)?;
+    // child_name bounds the byte length to u16::MAX.
+    let bytes = (wide.len() * size_of::<u16>()) as u16;
+    let object_name = UNICODE_STRING {
+        Length: bytes,
+        MaximumLength: bytes,
+        // NtCreateFile only reads the name buffer.
+        Buffer: wide.as_ptr().cast_mut(),
+    };
+    let attributes = OBJECT_ATTRIBUTES {
+        Length: size_of::<OBJECT_ATTRIBUTES>() as u32,
+        RootDirectory: parent.as_raw_handle(),
+        ObjectName: &object_name,
+        // No OBJ_CASE_INSENSITIVE and no OBJ_INHERIT.
+        Attributes: 0,
+        SecurityDescriptor: std::ptr::null(),
+        SecurityQualityOfService: std::ptr::null(),
+    };
+    let (access, kind_options) = match kind {
+        // FILE_GENERIC_READ includes SYNCHRONIZE, which
+        // FILE_SYNCHRONOUS_IO_NONALERT requires. FILE_OPEN_NO_RECALL: a file
+        // whose data lives in remote storage is not recalled by the open.
+        NodeKind::File => (
+            FILE_GENERIC_READ,
+            FILE_NON_DIRECTORY_FILE | FILE_OPEN_NO_RECALL,
+        ),
+        // FILE_READ_ATTRIBUTES for identity, attribute and metadata queries;
+        // no listing, traverse, read or write access. Observed on NTFS: a
+        // handle with only this access serves as RootDirectory of the next
+        // relative open (as does the root handle from open_no_follow), and
+        // adding FILE_TRAVERSE changed nothing. Only an account holding the
+        // bypass-traverse-checking privilege (SeChangeNotifyPrivilege) was
+        // observed; a directory without a traverse grant for an account
+        // lacking that privilege was not exercised.
+        // FILE_OPEN_NO_RECALL is not passed: with FILE_DIRECTORY_FILE the open
+        // fails with STATUS_INVALID_PARAMETER (observed on NTFS, os error 87).
+        NodeKind::Directory => (FILE_READ_ATTRIBUTES | SYNCHRONIZE, FILE_DIRECTORY_FILE),
+    };
+    let options = kind_options | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT;
+    let mut handle: HANDLE = std::ptr::null_mut();
+    let mut status_block = IO_STATUS_BLOCK::default();
+    // SAFETY: every pointer refers to a live local for the duration of the
+    // call: `handle` and `status_block` are writable, `attributes` and the
+    // UNICODE_STRING it points to are initialized, and the name buffer `wide`
+    // holds exactly `bytes` bytes. `parent` owns the RootDirectory handle and
+    // stays open for the call. FILE_OPEN never creates, so no allocation size
+    // or extended attributes are passed (null, length 0).
+    let status = unsafe {
+        NtCreateFile(
+            &mut handle,
+            access,
+            &attributes,
+            &mut status_block,
+            std::ptr::null(),
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            FILE_OPEN,
+            options,
+            std::ptr::null(),
+            0,
+        )
+    };
+    // NT_SUCCESS: only a non-negative status returns a handle.
+    if status < 0 {
+        // SAFETY: a pure status-code translation with no pointer arguments.
+        let code = unsafe { RtlNtStatusToDosError(status) };
+        return Err(io::Error::from_raw_os_error(code as i32).into());
+    }
+    // SAFETY: a successful NtCreateFile returned a fresh handle that nothing
+    // else owns; OwnedHandle closes it exactly once on every return path.
+    let file = File::from(unsafe { OwnedHandle::from_raw_handle(handle) });
+    check_opened(&file, kind)?;
+    Ok(file)
+}
+
+/// The UTF-16 form of a single path component, or a refusal made without any
+/// system call.
+fn child_name(name: &str) -> Result<Vec<u16>, NoFollowError> {
+    let refuse = || {
+        NoFollowError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "name is not a single path component",
+        ))
+    };
+    if name.is_empty() || name == "." || name == ".." || name.contains(['\\', '/', ':', '\0']) {
+        return Err(refuse());
+    }
+    let wide = name.encode_utf16().collect::<Vec<_>>();
+    if wide.len() * size_of::<u16>() > usize::from(u16::MAX) {
+        return Err(refuse());
+    }
+    Ok(wide)
+}
+
 fn open_with(path: &Path, kind: NodeKind, access: Access) -> Result<File, NoFollowError> {
     let mut options = OpenOptions::new();
     match access {
@@ -164,7 +290,7 @@ fn open_with(path: &Path, kind: NodeKind, access: Access) -> Result<File, NoFoll
 }
 
 /// Refuses a handle that is a reparse point, not on a disk, or not `kind`.
-fn check_opened(file: &File, kind: NodeKind) -> Result<(), NoFollowError> {
+pub(crate) fn check_opened(file: &File, kind: NodeKind) -> Result<(), NoFollowError> {
     // SAFETY: the handle is owned by `file` and stays open for the call.
     if unsafe { GetFileType(file.as_raw_handle()) } != FILE_TYPE_DISK {
         return Err(NoFollowError::WrongKind(kind));
@@ -285,6 +411,121 @@ mod tests {
             Err(error) if error.raw_os_error() == Some(1314) => println!(
                 "SKIP reparse_points_and_wrong_kinds_are_refused_not_followed: no symlink \
                  privilege (os error 1314); file reparse-point refusal not exercised"
+            ),
+            Err(error) => panic!("cannot create the symlink: {error}"),
+        }
+    }
+
+    #[test]
+    fn child_names_that_are_not_one_component_are_refused_without_a_system_call() {
+        // child_name is pure: these refusals touch no handle or path.
+        for name in ["", ".", "..", "a\\b", "a/b", "a:b", "a\0b"] {
+            let error = child_name(name).unwrap_err();
+            assert!(!error.is_not_found(), "{name:?}");
+            let NoFollowError::Io(error) = error else {
+                panic!("{name:?}: {error:?}")
+            };
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{name:?}");
+        }
+        assert_eq!(child_name("a").unwrap(), vec![u16::from(b'a')]);
+        // UNICODE_STRING lengths are u16 byte counts.
+        assert!(child_name(&"a".repeat(32767)).is_ok());
+        assert!(child_name(&"a".repeat(32768)).is_err());
+        // The public open refuses the same names before reaching NtCreateFile:
+        // the refusal is the validator's own message, whatever the parent is.
+        let dir = TempDir::new().unwrap();
+        let parent = open_no_follow(dir.path(), NodeKind::Directory).unwrap();
+        for name in ["", ".", "..", "a\\b", "a/b", "a:b", "a\0b"] {
+            let error = open_child_no_follow(&parent, name, NodeKind::File).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "name is not a single path component",
+                "{name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_child_open_follows_the_held_parent_not_its_old_name() {
+        use std::io::Read;
+        let dir = TempDir::new().unwrap();
+        let named = dir.path().join("parent");
+        std::fs::create_dir(&named).unwrap();
+        std::fs::write(named.join("f"), b"original").unwrap();
+        let parent = open_no_follow(&named, NodeKind::Directory).unwrap();
+        // The held handle shares delete, so its own directory can be renamed;
+        // a decoy then takes the old name with a different `f`.
+        std::fs::rename(&named, dir.path().join("moved")).unwrap();
+        std::fs::create_dir(&named).unwrap();
+        std::fs::write(named.join("f"), b"decoy").unwrap();
+        let mut text = String::new();
+        open_child_no_follow(&parent, "f", NodeKind::File)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        // A path-based open of `parent\f` would read the decoy.
+        assert_eq!(text, "original");
+    }
+
+    #[test]
+    fn child_opens_are_handle_relative_no_follow_and_kind_checked() {
+        use std::io::Read;
+        let dir = TempDir::new().unwrap();
+        std::fs::create_dir_all(dir.path().join("sub").join("deeper")).unwrap();
+        std::fs::write(dir.path().join("sub").join("deeper").join("f"), b"bytes").unwrap();
+        // The FILE_READ_ATTRIBUTES-only root handle serves as RootDirectory.
+        let root = open_no_follow(dir.path(), NodeKind::Directory).unwrap();
+        let sub = open_child_no_follow(&root, "sub", NodeKind::Directory).unwrap();
+        let deeper = open_child_no_follow(&sub, "deeper", NodeKind::Directory).unwrap();
+        let mut file = open_child_no_follow(&deeper, "f", NodeKind::File).unwrap();
+        let mut text = String::new();
+        file.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "bytes");
+        assert_eq!(
+            id_of(&file).unwrap(),
+            id_of_path_no_follow(
+                &dir.path().join("sub").join("deeper").join("f"),
+                NodeKind::File
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            id_of(&sub).unwrap(),
+            id_of_path_no_follow(&dir.path().join("sub"), NodeKind::Directory).unwrap()
+        );
+        // Not found keeps NotFound; a wrong kind does not.
+        assert!(open_child_no_follow(&sub, "missing", NodeKind::File)
+            .unwrap_err()
+            .is_not_found());
+        assert!(open_child_no_follow(&sub, "missing", NodeKind::Directory)
+            .unwrap_err()
+            .is_not_found());
+        let as_directory = open_child_no_follow(&deeper, "f", NodeKind::Directory).unwrap_err();
+        assert!(!as_directory.is_not_found(), "{as_directory:?}");
+        let as_file = open_child_no_follow(&sub, "deeper", NodeKind::File).unwrap_err();
+        assert!(!as_file.is_not_found(), "{as_file:?}");
+        // A junction is opened itself and refused, never traversed.
+        let outside = dir.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("f"), b"outside").unwrap();
+        junction(&dir.path().join("sub").join("linked"), &outside);
+        assert!(matches!(
+            open_child_no_follow(&sub, "linked", NodeKind::Directory),
+            Err(NoFollowError::ReparsePoint)
+        ));
+        let junction_as_file = open_child_no_follow(&sub, "linked", NodeKind::File).unwrap_err();
+        assert!(!junction_as_file.is_not_found(), "{junction_as_file:?}");
+        // A file symbolic link, where this account may create one.
+        let symlink = dir.path().join("sub").join("symlink");
+        match std::os::windows::fs::symlink_file(outside.join("f"), &symlink) {
+            Ok(()) => assert!(matches!(
+                open_child_no_follow(&sub, "symlink", NodeKind::File),
+                Err(NoFollowError::ReparsePoint)
+            )),
+            // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
+            Err(error) if error.raw_os_error() == Some(1314) => println!(
+                "SKIP child_opens_are_handle_relative_no_follow_and_kind_checked: no symlink \
+                 privilege (os error 1314); file symlink refusal not exercised"
             ),
             Err(error) => panic!("cannot create the symlink: {error}"),
         }

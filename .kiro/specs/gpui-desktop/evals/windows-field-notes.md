@@ -152,6 +152,15 @@ another file is named. Paths are relative to the repository root.
 - **Directory durability is undocumented.** `FlushFileBuffers` documents no
   directory-handle behaviour and no guarantee for directory entries, so the
   journal's parent-directory flush stays Unix-only and is recorded as a gap.
+- **`openat` has a Windows counterpart (2026-12-19).** `NtCreateFile` with
+  `OBJECT_ATTRIBUTES.RootDirectory` set to a held directory handle opens one
+  name relative to that handle, so renaming the parent away and putting a
+  decoy at its name does not change what is opened (a unit test shows a
+  path-based open reads the decoy). A handle opened with only
+  `FILE_READ_ATTRIBUTES` serves as the root. `FILE_OPEN_NO_RECALL` together
+  with `FILE_DIRECTORY_FILE` fails with os error 87, so directories open
+  without it. Opens stay case-insensitive even without `OBJ_CASE_INSENSITIVE`:
+  a manifest name differing only by letter case found the file.
 - **The inherited ACL was not private on this host (2026-12-19).** A
   directory created under `%LOCALAPPDATA%`, where `dirs_next::data_local_dir()`
   puts the profile, inherited four allow entries. The current user, SYSTEM and

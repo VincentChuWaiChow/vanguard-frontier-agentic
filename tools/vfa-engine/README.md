@@ -73,15 +73,26 @@ acceptance.
 | --- | --- |
 | Linux x86_64 | CI builds, lints and tests (`vfa-tui-ci.yml`). |
 | macOS (`macos-latest` runner) | CI builds, lints and tests (`cross-platform-ci.yml`): compile and headless-test evidence only. |
-| Windows (`windows-latest` runner) | CI builds and lints, and compiles the tests without running them (`cross-platform-ci.yml`). The tests run only on a local Windows host; safe-root integrity verification still fails closed (see below). |
+| Windows (`windows-latest` runner) | CI builds and lints, and compiles the tests without running them (`cross-platform-ci.yml`). The tests run only on a local Windows host. |
 
 ## Known Windows limitations
 
 Paths are relative to `tools/vfa-engine`.
 
-- Integrity verification of a safe root is unsupported on non-unix targets
-  (`src/engine/findings.rs`, spec task 3.3). It needs handle-relative opens
-  for every path component, which native file identity alone does not give.
+- Integrity verification of a safe root runs on Windows since 2026-12-19
+  (`src/engine/findings.rs`, spec task 3.3). Each path component is opened
+  relative to the handle held for its parent with `NtCreateFile`
+  (`RootDirectory`), the counterpart of `openat`, with
+  `FILE_OPEN_REPARSE_POINT`, and any reparse point or wrong kind is refused.
+  A file whose data is not stored locally (offline or recall attributes) is
+  Unavailable. Limits, observed on NTFS on the reference host only:
+  - A manifest name that differs from the on-disk name only by letter case
+    opens that file and can report Pass; Unix reports it Missing. Whether an
+    8.3 short name also matches was not tried.
+  - Dropping the per-file root-identity recheck is caught by no test: reads
+    are already relative to the held root.
+  - The account holds the bypass-traverse privilege, so a directory with no
+    traverse grant was not tried.
 - Native file identity on Windows is the volume serial number plus the 128-bit
   file identifier from `GetFileInformationByHandleEx(FileIdInfo)`
   (`src/fs_identity.rs`). Each no-follow open refuses a visible reparse point
