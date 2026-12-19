@@ -140,7 +140,7 @@
             "wildcards": {
               "$ref": "#/$defs/names",
               "minItems": 1,
-              "description": "Selectors in the harness's tools field that grant more than one named tool (all tools, all built-in tools, all MCP tools). A runtime agent's list naming one is not explicit (HR-GRANT-RUNTIME); none may sit in read_only_allowlist or a capability."
+              "description": "Selectors in the harness's tools field that grant more than one named tool (all tools, all built-in tools, all MCP tools). A runtime agent's list naming one is not explicit (HR-GRANT-RUNTIME); none may sit in read_only_allowlist or a capability. Optional, so earlier profiles stay valid; when absent, only * counts as a wildcard."
             },
             "capabilities": {
               "type": "object",
@@ -167,8 +167,7 @@
                 "required": [
                   "style",
                   "read_only_allowlist",
-                  "static_review",
-                  "wildcards"
+                  "static_review"
                 ]
               }
             },

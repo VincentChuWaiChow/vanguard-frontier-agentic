@@ -51,7 +51,7 @@ def y(s: str) -> str:
 # runs at import, before any gate or generator reads a profile.
 ADAPTER_REQUIRES = ("file", "format", "variant_keys", "export_dir", "export_ext")
 GRANT_REQUIRES = {
-    "tool_list": ("field", "style", "read_only_allowlist", "static_review", "wildcards"),
+    "tool_list": ("field", "style", "read_only_allowlist", "static_review"),
     "bool_true": ("field",),
     "toml_feature_false": ("field",),
 }
@@ -69,6 +69,15 @@ WRITER_STATUSES = ("supported", "unsupported")
 # Required keys whose value is a list of names; every other required key is a non-empty string.
 LIST_KEYS = frozenset({"variant_keys", "read_only_allowlist", "static_review", "forbidden_keys",
                        "wildcards"})
+# grant.wildcards is optional, so profiles written before it keep loading (a required schema
+# field is a major release, docs/release-versioning.md). Without it a tool_list grant counts
+# only `*` as a wildcard, the one selector every tool-list harness here documents or refuses.
+DEFAULT_WILDCARDS = ("*",)
+
+
+def wildcards(grant: dict) -> tuple[str, ...]:
+    """The selectors a tool_list grant records as granting every tool of a kind."""
+    return tuple(grant.get("wildcards", DEFAULT_WILDCARDS))
 # The grant checks each adapter format's renderer can draw.
 FORMAT_CHECKS = {"markdown": ("tool_list", "bool_true"), "json": ("tool_list",),
                  "toml": ("toml_feature_false",)}
@@ -131,7 +140,11 @@ def _check(name: str, merged: dict) -> None:
     if allow is not None and not set(grant["static_review"]) <= set(allow):
         raise ProfileError(f"{name}: static_review grant {grant['static_review']} is not "
                            f"within {allow}")
-    wild = set(grant.get("wildcards", ()))
+    if "wildcards" in grant:
+        if grant["check"] != "tool_list":
+            raise ProfileError(f"{name}: only a tool_list grant can name wildcards")
+        _require(name, f"grant ({grant['check']})", grant, ("wildcards",))
+    wild = set(wildcards(grant)) if grant["check"] == "tool_list" else set()
     if wild & set(allow or ()):
         raise ProfileError(f"{name}: wildcards {sorted(wild & set(allow))} are in the "
                            f"read-only allowlist")
@@ -449,7 +462,7 @@ def _grant_cell(grant: dict) -> str:
     text = f"`{field}`: {_code(grant['static_review'])}"
     extra = [t for t in grant["read_only_allowlist"] if t not in grant["static_review"]]
     text = f"{text}; also allowed: {_code(extra)}" if extra else text
-    text += f"; never a wildcard: {_code(grant['wildcards'])}"
+    text += f"; never a wildcard: {_code(wildcards(grant))}"
     caps = grant.get("capabilities", {})
     if caps:
         text += "; capabilities a board may name: " + ", ".join(

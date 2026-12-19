@@ -37478,7 +37478,7 @@
     },
     {
       "tree": "schemas",
-      "aggregate_sha256": "f8099083a1c8b14d7d3f56671c76639c8c1ee4a7927eb1432ee7b33c0ba16696",
+      "aggregate_sha256": "fa52614c60c7b9ac1b96033faf6d0e214cbcd478c997b4c9f057828756a485c3",
       "files": [
         {
           "path": "schemas/AGENTS.md",
@@ -37517,8 +37517,8 @@
         },
         {
           "path": "schemas/harness-profiles.schema.json",
-          "sha256": "0d4e2ae089a9f237e395d274af01a582af6baaba94e74097cd6e62ca83063401",
-          "bytes": 15312
+          "sha256": "60d179fca704afa61e9c286f9c76612645405e863ef517bb046f06210e17c8d2",
+          "bytes": 15365
         },
         {
           "path": "schemas/istio-review-contract.schema.json",
@@ -37640,7 +37640,7 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "3867783d98482cef73f5124931ac129cba4c5522d1e3bee230b3d7d3a25612b4",
+      "aggregate_sha256": "271f94191575e1cef4a738d7814406116713f58b4381ef240ac59dd074a689bd",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
@@ -38024,8 +38024,8 @@
         },
         {
           "path": "scripts/lib/harness_base.py",
-          "sha256": "7a6b0eec717e3672086e27ddb9da04d0d051ae317cc941b43fb4effadc3a488a",
-          "bytes": 26090
+          "sha256": "d6bc6f0994283255629c44fe37464508268935be7378d8bf6dc0a15bb1001f18",
+          "bytes": 26840
         },
         {
           "path": "scripts/model-policy.mjs",
@@ -39052,7 +39052,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "d9295d6b2a4e8645ed14ac267cf67b74eea73f29f6f7c91259fd3e43b2aded53",
+      "aggregate_sha256": "97af3f68147a7fed11290cd7edfa783ca363567f34cf6f6bd8d91a2769d738db",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54411,8 +54411,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "cb0d9af19907b5c98904d4efce447f053081c3fb27cc9f0c296796b6cdc0cfec",
-          "bytes": 80333
+          "sha256": "1daadf5da012c5d2052ea393fb90e8cc6cc7c7c07eef47603146e37f98e76827",
+          "bytes": 81151
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -54606,8 +54606,8 @@
         },
         {
           "path": "tests/validate-harness-rules.py",
-          "sha256": "58c30c2e334ee8d4fe0a2fbbd29d87fcee65afa29c45008f6bf72c623514cf15",
-          "bytes": 55399
+          "sha256": "41108834d11557129d12a6a76c14b040a552dcbb899eb8d8ce9fdd82793a8d4b",
+          "bytes": 55408
         },
         {
           "path": "tests/validate-kiro-powers.py",
@@ -54779,5 +54779,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "d9caf0da65a5e044e2c87e5301bc77e2d0013cd01f514514ca63291d18527940"
+  "aggregate_sha256": "6a576a6598146f6119e83528cfc78e4e8bf09699338e2c0e8f0501ab236ea067"
 }

@@ -128,7 +128,7 @@ if __name__ == "__main__" and (_SCHEMA_ERRORS := profile_schema_errors()):
 sys.path.insert(0, str(REPO / "scripts" / "lib"))
 try:
     from harness_base import (BASE, PROFILES, by_file, doc_block_problem,  # noqa: E402
-                              toml_feature)
+                              toml_feature, wildcards)
 except ValueError as exc:  # ProfileError, raised while the profiles load at import
     sys.exit(f"FAIL: HR-PROFILE catalog/harness-profiles.json: {exc}")
 
@@ -708,7 +708,7 @@ def implicit_grant_problems(fname: str, data: dict) -> list[str]:
     if names is None:
         return [f"{field}:malformed"]
     # A selector the profile records as granting every tool of a kind is no explicit list.
-    return [f"{field}:wildcard"] if set(names) & set(grant["wildcards"]) else []
+    return [f"{field}:wildcard"] if set(names) & set(wildcards(grant)) else []
 
 
 def writer_problems(tier, maestro: bool, adapters: dict) -> list[str]:

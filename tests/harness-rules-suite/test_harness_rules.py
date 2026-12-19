@@ -984,6 +984,22 @@ class BaseShape(unittest.TestCase):
         path.write_text(json.dumps(data))
         return HB.load_profiles(path)
 
+    def test_profiles_without_wildcards_still_load_and_fail_closed_on_star(self):
+        # Profiles written before grant.wildcards existed stay valid (a required schema field
+        # would be a major release); a tool_list grant without it treats only `*` as one.
+        def strip(d):
+            for h in d["harnesses"].values():
+                if isinstance(h.get("grant"), dict):
+                    h["grant"].pop("wildcards", None)
+        _, profiles = self.load(strip)
+        self.assertTrue(profiles)
+        for name, profile in profiles.items():
+            grant = profile["grant"]
+            if grant["check"] == "tool_list":
+                with self.subTest(name):
+                    self.assertNotIn("wildcards", grant)
+                    self.assertEqual(HB.wildcards(grant), ("*",))
+
     def test_shape_errors_are_profile_errors(self):
         cases = {
             "base is missing forbidden_keys": lambda d: d["base"].pop("forbidden_keys"),
@@ -1009,14 +1025,14 @@ class BaseShape(unittest.TestCase):
             "missing harness kiro-cli": lambda d: d["harnesses"].pop("kiro-cli"),
             "forbidden_keys_exempt needs a documented 'parent-settings' fact":
                 lambda d: d["harnesses"]["gemini"].update(forbidden_keys_exempt=True),
-            "grant (tool_list) is missing wildcards": lambda d: d["harnesses"]["copilot"]
-            ["grant"].pop("wildcards"),
             "grant (tool_list).wildcards must be a list of names": lambda d: d["harnesses"]
             ["gemini"]["grant"].update(wildcards="*"),
             "wildcards ['Read'] are in the read-only allowlist": lambda d: d["harnesses"]
             ["claude-code"]["grant"]["wildcards"].append("Read"),
             "capability 'web-fetch' names a wildcard": lambda d: d["harnesses"]["copilot"]
             ["grant"]["capabilities"]["web-fetch"].append("*"),
+            "only a tool_list grant can name wildcards": lambda d: d["harnesses"]["cursor"]
+            ["grant"].update(wildcards=["*"]),
         }
         for needle, edit in cases.items():
             with self.subTest(needle):
