@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ DOCS = ROOT / "references/commands"
 TABLE_ARN = "arn:aws:dynamodb:us-east-1:111122223333:table/Orders"
 BACKUP_ARN = TABLE_ARN + "/backup/01794110400000-example"
 PRINCIPAL = "arn:aws:sts::111122223333:assumed-role/RecoveryRole/example"
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 FAKE = r'''#!/usr/bin/env python3
 import json, os, sys
 a = sys.argv[1:]
@@ -52,9 +54,9 @@ def blocks(name):
 def run(command, method="pitr", missing=None, **updates):
     with tempfile.TemporaryDirectory(prefix="fake-recovery-") as directory:
         root = Path(directory)
-        (root / "aws").write_text(FAKE)
+        (root / "aws").write_text(FAKE, newline="\n")
         (root / "aws").chmod(0o700)
-        env = {"PATH": f"{root}:{os.environ['PATH']}", "TMPDIR": directory,
+        env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "TMPDIR": directory,
                "AWS_PROFILE": "offline-only", "AWS_REGION": "us-east-1", "TABLE_NAME": "Orders",
                "EXPECTED_ACCOUNT_ID": "111122223333", "EXPECTED_PRINCIPAL_ARN": PRINCIPAL,
                "SOURCE_ARN": TABLE_ARN, "BACKUP_ARN": BACKUP_ARN, "BACKUP_NAME": "ApprovedBackup",
@@ -68,7 +70,7 @@ def run(command, method="pitr", missing=None, **updates):
             script += [before, *blocks(f"restore/{method}.md"), after]
         else:
             script += blocks(f"backup/{method}.md")
-        result = subprocess.run(["bash", "-c", "\n".join(script)], cwd=ROOT, env=env,
+        result = subprocess.run([BASH, "-c", "\n".join(script)], cwd=ROOT, env=env,
                                 text=True, capture_output=True, timeout=15)
         log = root / "calls.jsonl"
         calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -83,7 +85,7 @@ class RecoveryTests(unittest.TestCase):
     def test_all_actual_method_snippets_parse_and_target_expected_resources(self):
         for name in ["recovery-target.md", "restore.md", "backup/pitr.md", "backup/on-demand.md",
                      "restore/pitr.md", "restore/on-demand.md"]:
-            syntax = subprocess.run(["bash", "-n"], input="\n".join(blocks(name)), text=True, capture_output=True)
+            syntax = subprocess.run([BASH, "-n"], input="\n".join(blocks(name)).encode(), capture_output=True)
             self.assertEqual(syntax.returncode, 0, syntax.stderr)
         for command in ["backup", "restore"]:
             for method in ["pitr", "on-demand"]:

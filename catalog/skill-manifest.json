@@ -2501,7 +2501,7 @@
     {
       "id": "aws-dynamodb-patterns",
       "path": "skills/aws/aws-dynamodb-patterns",
-      "aggregate_sha256": "7023f22c59a0ca9ebc7eae0abc7054142818f066bd2f1bd9c688644c7b9a5acc",
+      "aggregate_sha256": "f76e7b3c36b4e158b5cd7375019c84f7508f2f6d4bf047e36cdf7aa2b41c40c1",
       "files": [
         {
           "path": "skills/aws/aws-dynamodb-patterns/CHANGELOG.md",
@@ -2605,33 +2605,33 @@
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/audit.test.py",
-          "sha256": "12936acdec413bf8d99d91b4326f51434e77beb0d001259b29aafaa2a5f3235d",
-          "bytes": 4276
+          "sha256": "de2d21cb208ed0fb9a7ee9e6931c531a4241cc9a385bf26a13053b2a5322910a",
+          "bytes": 4423
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/backup-restore.test.py",
-          "sha256": "50795485cc5e124e6bcb5c007c4060fef5dbffa227ed67d525e63cc35fe7ede8",
-          "bytes": 9285
+          "sha256": "b1e8bc36ec1d370967b8aa2a57f71841db4361ca89894894ebe0eda89aaae504",
+          "bytes": 9415
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/commands.test.py",
-          "sha256": "7e6c5c543e08e727452961f0a6f823102e1d415b01f089137f755e07292b147d",
-          "bytes": 9500
+          "sha256": "a9d9460a397d5760ad1ddb6ebf3a4cb0b33c0230a0e696317d1a339de7ac5463",
+          "bytes": 9630
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/create-table.test.py",
-          "sha256": "2513560ce782ae9a257a6b822269cddfab3ad27b561a78d8d592ef11c72c963a",
-          "bytes": 4432
+          "sha256": "c064682cd10e02bc9602cf70135ca215e08b09d4d621285bf60e93a105044451",
+          "bytes": 4743
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/data-vectors-maintenance.test.py",
-          "sha256": "727562f21a5d831a8ed66b91d34f3cd03baa188e5105e94a6e271113b9dc1e07",
-          "bytes": 11536
+          "sha256": "1e40679d1b96fcb9665bb123d0e18a98252c9bf7fd2ad20a20e60fbff8b3d709",
+          "bytes": 11670
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/embedding-commands.test.py",
-          "sha256": "bbca7d1cf479689a2f0a9524ffc952f690f5a047740812663dd25bf503fd76c3",
-          "bytes": 8960
+          "sha256": "792bc3a0e9be763a2a956be5fce9ada291a772bc3397287a77d4ef0495a080b8",
+          "bytes": 9090
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/embedding-flow.test.py",
@@ -2655,8 +2655,8 @@
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/operations.test.py",
-          "sha256": "d7d94ba0f5dc3a393b1d8f440da734790edb66ec9a692a0dbc7a2a6f43ae7278",
-          "bytes": 14743
+          "sha256": "bbdec1acd8667770b924267db34f8333e8732727012feb70ae8e20352317d646",
+          "bytes": 14873
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/evals/query-pages.test.mjs",
@@ -4381,7 +4381,7 @@
     {
       "id": "azure-cosmosdb-pattern",
       "path": "skills/azure/azure-cosmosdb-pattern",
-      "aggregate_sha256": "19f70f3d79688bae94c2f869877304bb50270cb1ef5977fe180bae0df359e9c9",
+      "aggregate_sha256": "1b973747a1cb11b3b3ec778bb4ed399c1133ed9d5d1c29dfd5feba8148854506",
       "files": [
         {
           "path": "skills/azure/azure-cosmosdb-pattern/CHANGELOG.md",
@@ -4470,8 +4470,8 @@
         },
         {
           "path": "skills/azure/azure-cosmosdb-pattern/evals/test_package.py",
-          "sha256": "4b006b7cba05e3bbeccd6fcd46902999352d413541fe9df9b7aa48478d2c34b3",
-          "bytes": 20080
+          "sha256": "26bdb78ba6ac255fc200b7c2497ac11bef520dc00546e07e1e49bebb8208f1b7",
+          "bytes": 20215
         },
         {
           "path": "skills/azure/azure-cosmosdb-pattern/metadata.json",
@@ -21354,7 +21354,7 @@
     {
       "id": "oci-nosql-pattern",
       "path": "skills/oci/oci-nosql-pattern",
-      "aggregate_sha256": "163a5b69138e126c6972f5a4e27e50dcb831f7bdfe1662a5ff4bce16cb59594b",
+      "aggregate_sha256": "29085ed493ab50d24da38339676db66cf7ec918e1bae2fff44faf471a374359b",
       "files": [
         {
           "path": "skills/oci/oci-nosql-pattern/CHANGELOG.md",
@@ -21458,8 +21458,8 @@
         },
         {
           "path": "skills/oci/oci-nosql-pattern/evals/test_package.py",
-          "sha256": "2b99b1a9c5ef591108bebcdec18f7ab7b40ae58c25c5d3d23648f4a9ba03eec5",
-          "bytes": 20871
+          "sha256": "aadd3c9a995a87ac5fb735612ef59d0a630c337185c8301f690367ad0639ff98",
+          "bytes": 21079
         },
         {
           "path": "skills/oci/oci-nosql-pattern/evals/test_runtime.mjs",

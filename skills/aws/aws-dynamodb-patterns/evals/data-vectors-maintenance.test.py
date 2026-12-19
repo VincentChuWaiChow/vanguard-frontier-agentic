@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ import yaml
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 spec = importlib.util.spec_from_file_location("review_due", ROOT / "scripts/review_due.py")
 review = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(review)
@@ -172,12 +174,12 @@ class VectorTests(unittest.TestCase):
         code = "\n".join(re.findall(r"```bash\n(.*?)\n```", text, re.S))
         with tempfile.TemporaryDirectory(prefix="ddb-vector-cli-") as directory:
             root = Path(directory)
-            (root / "aws").write_text('#!/usr/bin/env python3\nimport json,os,sys\nwith open(os.environ["LOG"],"a") as f: f.write(json.dumps(sys.argv[1:])+"\\n")\nprint("{}")\n')
+            (root / "aws").write_text('#!/usr/bin/env python3\nimport json,os,sys\nwith open(os.environ["LOG"],"a") as f: f.write(json.dumps(sys.argv[1:])+"\\n")\nprint("{}")\n', newline="\n")
             (root / "aws").chmod(0o700)
             (root / "assets").symlink_to(ROOT / "assets", target_is_directory=True)
-            env = {"PATH": f"{root}:{os.environ['PATH']}", "AWS_PROFILE": "offline-only",
+            env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "AWS_PROFILE": "offline-only",
                    "AWS_REGION": "us-east-1", "VECTOR_TABLE_NAME": "VectorDocuments", "LOG": str(root / "calls")}
-            result = subprocess.run(["bash", "-c", code], cwd=root, env=env,
+            result = subprocess.run([BASH, "-c", code], cwd=root, env=env,
                                     text=True, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = [json.loads(line) for line in (root / "calls").read_text().splitlines()]

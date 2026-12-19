@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 LIVE = ROOT / "references/commands/audit/live.md"
 PRINCIPAL = "arn:aws:sts::111122223333:assumed-role/ApprovedAuditRole/example"
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 FAKE_AWS = r'''#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
@@ -29,16 +31,16 @@ else:
 def run_live(missing=None, **updates):
     with tempfile.TemporaryDirectory(prefix="audit-offline-test-") as directory:
         root = Path(directory)
-        (root / "aws").write_text(FAKE_AWS)
+        (root / "aws").write_text(FAKE_AWS, newline="\n")
         (root / "aws").chmod(0o700)
-        env = {"PATH": f"{root}:{os.environ['PATH']}", "TMPDIR": directory,
+        env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "TMPDIR": directory,
                "AWS_PROFILE": "offline-only", "AWS_REGION": "us-east-1", "TABLE_NAME": "OfflineTable",
                "EXPECTED_ACCOUNT_ID": "111122223333", "EXPECTED_PRINCIPAL_ARN": PRINCIPAL,
                "CALL_LOG": str(root / "calls.jsonl"), **updates}
         if missing:
             env.pop(missing)
         script = "\n".join(re.findall(r"```bash\n(.*?)\n```", LIVE.read_text(), re.S))
-        result = subprocess.run(["bash", "-c", script], cwd=ROOT, env=env,
+        result = subprocess.run([BASH, "-c", script], cwd=ROOT, env=env,
                                 text=True, capture_output=True, timeout=10)
         log = root / "calls.jsonl"
         calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -50,7 +52,7 @@ class AuditTests(unittest.TestCase):
     def test_actual_live_example_is_bounded_targeted_metadata_only(self):
         blocks = re.findall(r"```bash\n(.*?)\n```", LIVE.read_text(), re.S)
         self.assertEqual(len(blocks), 1)
-        syntax = subprocess.run(["bash", "-n"], input=blocks[0], text=True, capture_output=True)
+        syntax = subprocess.run([BASH, "-n"], input=blocks[0].encode(), capture_output=True)  # no CRLF stdin
         self.assertEqual(syntax.returncode, 0, syntax.stderr)
         result, calls, tables = run_live()
         self.assertEqual(result.returncode, 0, result.stderr)

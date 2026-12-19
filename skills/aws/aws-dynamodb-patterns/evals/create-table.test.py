@@ -3,11 +3,13 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "assets/create-table.sh"
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 FAKE_AWS = '''#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
@@ -30,18 +32,20 @@ class ShellExampleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="dynamodb-example-") as temp:
             root = Path(temp)
             fake = root / "aws"
-            fake.write_text(FAKE_AWS)
+            fake.write_text(FAKE_AWS, newline="\n")
             fake.chmod(0o700)
             env = {
-                "PATH": f"{temp}:{os.environ['PATH']}",
+                "PATH": f"{temp}{os.pathsep}{os.environ['PATH']}",
                 "AWS_PROFILE": "offline-only", "AWS_REGION": "us-east-1",
                 "TABLE_NAME": "OfflineTable", "EXPECTED_ACCOUNT_ID": account,
                 "CALL_LOG": str(root / "calls.jsonl"), "FAIL_ACTION": fail,
             }
             if missing:
                 env.pop(missing)
-            result = subprocess.run(["bash", str(SCRIPT)], input=confirmation + "\n",
-                                    text=True, capture_output=True, env=env, timeout=10)
+            # Bytes stdin: Windows text-mode pipes would send "\r\n" and break `read`.
+            result = subprocess.run([BASH, str(SCRIPT)], input=(confirmation + "\n").encode(),
+                                    capture_output=True, env=env, timeout=10)
+            result.stdout, result.stderr = result.stdout.decode(), result.stderr.decode()
             log = root / "calls.jsonl"
             calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
             for call in calls:

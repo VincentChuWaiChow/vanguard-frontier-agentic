@@ -37504,7 +37504,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "18b84ec5dc3c53f3f488014f6d02a28245cb80991c47a0db6887f04f50367e5b",
+      "aggregate_sha256": "828a19f786f7ebf2d8dc025efe3eb1164d5240badaf3491b6ba85662cc049fd2",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37563,7 +37563,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "7da62d7fe5c316620df14b2a6f755d81cd7410e13e83eb2fe8cc0e337ef0f47d",
+          "sha256": "56621373da59033320c393cbc8bbb1bb73f02e574bc084f2f6a5ee58ec27604c",
           "bytes": 1436934
         },
         {
@@ -37580,12 +37580,12 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "f4b7dd7773310b0c9347422dfcb9d5b9ae811bea24e076160da0631992929733",
+      "aggregate_sha256": "01266f56ee29c2a8986b66bbea8b3c440808c60d374c76d23dcf644c85704994",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
-          "sha256": "85739dff6f7badab130a21ce07f50247be350f6a5ac2988d81473c01a3961965",
-          "bytes": 4290
+          "sha256": "0ddf685c2b862781e3a4b6d1850816ed7591338b6106cbf26b863459b9ca253f",
+          "bytes": 4304
         },
         {
           "path": "scripts/azure_live_data/azure-live-aks-rollout-guard.json",
@@ -37619,8 +37619,8 @@
         },
         {
           "path": "scripts/backfill-skill-metadata.py",
-          "sha256": "384f58a05551085ee53064c123b4c4238e18fc6e277cb7eed8f4262909530c88",
-          "bytes": 16744
+          "sha256": "c28617d734aa5e3330f1063322869dc33adb8ae183635a3af7509d7c23a7975b",
+          "bytes": 16758
         },
         {
           "path": "scripts/databricks_data/agents/00-databricks-maestro-agent.json",
@@ -37714,88 +37714,88 @@
         },
         {
           "path": "scripts/gen_agentic_board.py",
-          "sha256": "99947bdc8dd618e2bceb526241467443d0d07e5364ddb730f46aa6672506c5f1",
-          "bytes": 6657
+          "sha256": "d75a99b4c6816afdbce4cd68cd278f0752885a3e49abfc716d4c11f8ad3d9dce",
+          "bytes": 6671
         },
         {
           "path": "scripts/gen_azure_live_guards.py",
-          "sha256": "b3eae615a13d9bf0285e62a3b4e25354a4234ea2f29251e05f8cbd8091605084",
-          "bytes": 14838
+          "sha256": "788779d289f76e457e14d2f38f3e7aaa4ebed77310934509f8be4e08998d36fb",
+          "bytes": 14852
         },
         {
           "path": "scripts/gen_cilium_board.py",
-          "sha256": "1e006a58f4c903c8679cf0584779e9b0b3cc30fc1b11324df6e5c5ce37f28975",
-          "bytes": 6484
+          "sha256": "6786e3d0273ff4ae30b5071d5a834e21ece71e77c49c86efef1ba5e27d4fa87b",
+          "bytes": 6498
         },
         {
           "path": "scripts/gen_databricks_agents.py",
-          "sha256": "ff8482378b4b0fd20de54a490159d23e9b18fccc5258936605f79db930c682eb",
-          "bytes": 35502
+          "sha256": "13da58159b788ab9697c66ff2f27cd06fcfe19ae227aac9099ba4c676c6a19bc",
+          "bytes": 35516
         },
         {
           "path": "scripts/gen_kotlin_agents.py",
-          "sha256": "d1ce89cf9dc345e581c7e896e2339a652acc90fc67dd5e1f84b245ffc54ff614",
-          "bytes": 20349
+          "sha256": "d550552bf002a3349e53471c3f8985789c3851494de5a1a05d0eb3ae0495524b",
+          "bytes": 20363
         },
         {
           "path": "scripts/gen_kyverno_board.py",
-          "sha256": "934465b04a11098ae53ff65654311882d096a6c49e4313cb634d32b20a131d45",
-          "bytes": 17568
+          "sha256": "4d37adfd3b834db48a6a34b70ad59464b86bd2d5ef27c654155e576ecfc23d56",
+          "bytes": 17582
         },
         {
           "path": "scripts/gen_netsuite_agents.py",
-          "sha256": "4e476bc2d3d0f6c09e01682e9c83bcc6d485c225fb51d0f0352b9926b0291c26",
-          "bytes": 27054
+          "sha256": "582b21088aa4369b65b979720a629ee69ebce8061842ea5804fb4c11467d9603",
+          "bytes": 27068
         },
         {
           "path": "scripts/gen_oci_live_guards.py",
-          "sha256": "a5853b1d74f97b9dabc29ae40c630e2116c16c6c52e3fe1e178569f2ce2ac8c4",
-          "bytes": 112604
+          "sha256": "68e9fa4c1a910af90c15e03a8e9044294af0d5a8d50e5a8ee85e49484d0d2f1d",
+          "bytes": 112618
         },
         {
           "path": "scripts/gen_python_agents.py",
-          "sha256": "7a7a8bfd173a332dc5e675a14a6a74df4e11c0a1a9774ec5b76679bed1dc18f7",
-          "bytes": 21670
+          "sha256": "1a8e1d721938721397b2444208a6d55333748d81e306b5f24b7de67f60fe16f6",
+          "bytes": 21684
         },
         {
           "path": "scripts/gen_python_live_agents.py",
-          "sha256": "90bce8e916e97cdc059076a75d509da07d4aaf647f6f7ecf956edcab141bf14b",
-          "bytes": 23515
+          "sha256": "228254a777a1600962dfef6d7c8294cef68d22dba35d2068335f836ac339be92",
+          "bytes": 23529
         },
         {
           "path": "scripts/gen_python_live_routing_fixtures.py",
-          "sha256": "2d58d50c6cbb323dcd675d466c937b210282514f8b1b78e3cebbfda9f5ee6208",
-          "bytes": 8792
+          "sha256": "0ac04e3d250786a4c631418fd4b7e071435a827f88c33570efc50a55afaf0511",
+          "bytes": 8806
         },
         {
           "path": "scripts/gen_python_routing_fixtures.py",
-          "sha256": "294e940916704377ccd927a70be7b5d64249b8378ef5e9081700ca7c932a74d3",
-          "bytes": 15026
+          "sha256": "e7cb73c3ecf52966e8ac71ff0a78871dc5a969f5c2d09e9c85f6a63b76ee8c86",
+          "bytes": 15040
         },
         {
           "path": "scripts/gen_rust_agents.py",
-          "sha256": "73cbb3ecdc3fd5b31b578156439683a5f9e16c16bfa4f7066b4e51fd5baf8669",
-          "bytes": 24096
+          "sha256": "1589f1659fd7b0a79b9b587772e1667b412a272eb07992d88bdb61514a855ca7",
+          "bytes": 24110
         },
         {
           "path": "scripts/gen_rust_routing_fixtures.py",
-          "sha256": "e9bc52fbff90bc9e71cab8a62a5cfdb5f8ddea26415a40f2aa95ebc89dda38ac",
-          "bytes": 13082
+          "sha256": "24e4019eaa0f116193cee8af12278aad4aee18c6e9979dfdb19817f7cf71ff8e",
+          "bytes": 13124
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
-          "sha256": "3cbc78273275eb34a1123a81369e04274e1f980e781b018c22f108abcbf5e015",
-          "bytes": 58729
+          "sha256": "7c26073c16649154b828eb9f08418211c1377e81a969283227a5d1184fe19f44",
+          "bytes": 58743
         },
         {
           "path": "scripts/gen_terraform_agents.py",
-          "sha256": "c4a405e149427bb9da46b6b8c27436ad21c3b18b3a15deb240cd659c0f548d0d",
-          "bytes": 30719
+          "sha256": "a7840bdd4ed568eca4b3f1b6e918d3737cdf9d6c36aef156846c274c7c59779a",
+          "bytes": 30733
         },
         {
           "path": "scripts/gen_typescript_agents.py",
-          "sha256": "e0e4162a6c9fd64953c22c0af4419ca4a5fcda9b0dbc993674955ccf6d9024d9",
-          "bytes": 22014
+          "sha256": "f989f8c847786836e2168fda7782aaf920f9f890a8a048a1e5f6c886b4899371",
+          "bytes": 22028
         },
         {
           "path": "scripts/generate-board-counts.mjs",
@@ -37844,8 +37844,8 @@
         },
         {
           "path": "scripts/harness-profiles-doc.py",
-          "sha256": "5c739a209148aebad6831bc4c51d6da250c9bf0c6afe4177a79d1ebc0e4ad236",
-          "bytes": 1534
+          "sha256": "d4be4413c567b2420946776e1b8d4d5fb0d2c5d39813d4d7e0a374344154c03f",
+          "bytes": 1548
         },
         {
           "path": "scripts/install-codex-home.mjs",
@@ -38594,8 +38594,8 @@
         },
         {
           "path": "scripts/update-catalog-new-agents.py",
-          "sha256": "5b3d98ef17aeabac76488b5386a383bf44eca6802d3ba70282bcd8ffbf990718",
-          "bytes": 7787
+          "sha256": "52803923e909d00a22091660778ac54e495d4509a4c11be5dd2c3d344cdd3b59",
+          "bytes": 7809
         }
       ]
     },
@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "a2ca848cd27c2913957055cf4cc5df028b7184dc8fe207aceadc69e4a59f8bf2",
+      "aggregate_sha256": "f3315f958ba6441418886393583089f362f661c8a8a662807a5b8a0604485451",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -38971,8 +38971,8 @@
         },
         {
           "path": "tests/_generate_maestro_routing_fixtures.py",
-          "sha256": "070cabad1b8e84cd5c1c36b47b36c5068aad79ba5397ed9dfd09442d3f6c507c",
-          "bytes": 42372
+          "sha256": "80052b05229f38b73292a3f926d9c5f942e63a013fb4f8eb7e9c682036346af8",
+          "bytes": 42414
         },
         {
           "path": "tests/agentic-board-suite/_build_fixtures.py",
@@ -47531,8 +47531,8 @@
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/build_fixture.py",
-          "sha256": "3b2001bda1b974f434058bc04e56a4515be1f5831726d919c2f6e3cff65b0c06",
-          "bytes": 16929
+          "sha256": "28781faa0746895c0339372af52c647a8311ed05a05bb1c2db464d0745ffd09a",
+          "bytes": 16971
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/expected/001-happy-external-secrets-operator-review.json",
@@ -53986,8 +53986,8 @@
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "4d9bb972c02260b613995a116f87f93914b6d04b72915af12aa043d9049fff75",
-          "bytes": 60168
+          "sha256": "d6ad454553c23ca02a4f27283f0c009f1ac2ceabe4426fda3c10bb0b86f00506",
+          "bytes": 60656
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -54116,8 +54116,8 @@
         },
         {
           "path": "tests/validate-agent-tool-tiers.py",
-          "sha256": "c2f486184902c969ebf156feede3b007f8df0bde9dd6b3b43f93ad8a278f6591",
-          "bytes": 14040
+          "sha256": "ced7b38fd08afa07323d301635bc6e6f8aa3cc4cc417b48c06b74b89dc891feb",
+          "bytes": 14068
         },
         {
           "path": "tests/validate-asset-integrity.py",
@@ -54176,8 +54176,8 @@
         },
         {
           "path": "tests/validate-harness-rules.py",
-          "sha256": "8bf903886c8ca171177e7d4783a65cfe50c14163b6e5b89f476f4aa69c17963d",
-          "bytes": 50194
+          "sha256": "fd34f11c16a3f9118949ec7dbad7a492c8c6b20843e63b705c76a95b5866dc6e",
+          "bytes": 50447
         },
         {
           "path": "tests/validate-kiro-powers.py",
@@ -54231,8 +54231,8 @@
         },
         {
           "path": "tests/validate-nosql-pattern-evals.py",
-          "sha256": "d9e67d7e2ccd6587556bcf9d8b2077b424f8db44710fc06e0ddea7c584283aff",
-          "bytes": 3932
+          "sha256": "98be374c7e6ad0a1d97e2186f31d94814e265ce3b9c91ed0623fe8eff673ed82",
+          "bytes": 4408
         },
         {
           "path": "tests/validate-nosql-scenarios.py",
@@ -54349,5 +54349,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "f10a8d0c85752e188ec7de0a630d7722a1b056c48ea937780caa10666006ba08"
+  "aggregate_sha256": "9423d4ba0b0b0912d716c4d374cbcf906ef96d48b18ec03290260c324518b7be"
 }

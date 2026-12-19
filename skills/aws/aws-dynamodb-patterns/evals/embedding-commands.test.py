@@ -4,12 +4,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "references/commands/embedding.md"
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 FAKE_AWS = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
 args = sys.argv[1:]
@@ -47,10 +49,10 @@ def blocks():
 def run_sections(selected, missing=None, **updates):
     with tempfile.TemporaryDirectory(prefix="embedding-cli-") as directory:
         root = Path(directory)
-        (root / "aws").write_text(FAKE_AWS)
+        (root / "aws").write_text(FAKE_AWS, newline="\n")
         (root / "aws").chmod(0o700)
         (root / "assets").symlink_to(ROOT / "assets", target_is_directory=True)
-        env = {"PATH": f"{root}:{os.environ['PATH']}", "TMPDIR": directory,
+        env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "TMPDIR": directory,
                "AWS_PROFILE": "offline-only", "AWS_REGION": "us-east-1",
                "VECTOR_TABLE_NAME": "OfflineVectorTable", "VECTOR_INDEX_NAME": "EmbeddingIndex",
                "TENANT_ID": "tenant-\"quoted", "S3_VECTOR_INDEX_ARN": "arn:aws:s3vectors:us-east-1:111122223333:bucket/example/index/example",
@@ -61,7 +63,7 @@ def run_sections(selected, missing=None, **updates):
                "CALL_LOG": str(root / "calls.jsonl"), **updates}
         if missing:
             env.pop(missing)
-        result = subprocess.run(["bash", "-c", "\n".join(blocks()[i] for i in selected)],
+        result = subprocess.run([BASH, "-c", "\n".join(blocks()[i] for i in selected)],
                                 cwd=root, env=env, text=True, capture_output=True, timeout=15)
         log = root / "calls.jsonl"
         calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -79,7 +81,7 @@ class EmbeddingCommandsTests(unittest.TestCase):
             self.assertRegex((ROOT / "references" / name).read_text(), r"\]\((?:commands/)?embedding\.md\)")
 
     def test_all_sections_parse_and_use_explicit_targets(self):
-        syntax = subprocess.run(["bash", "-n"], input="\n".join(blocks()), text=True, capture_output=True)
+        syntax = subprocess.run([BASH, "-n"], input="\n".join(blocks()).encode(), capture_output=True)
         self.assertEqual(syntax.returncode, 0, syntax.stderr)
         result, calls = run_sections(range(7))
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -10,11 +10,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 DOCS = ["iam-and-access.md", "streams-and-dax.md", "recovery-and-replicas.md", "monitoring.md"]
 TABLE = "arn:aws:dynamodb:us-east-1:111122223333:table/Orders"
 INDEX = TABLE + "/index/GSI1"
@@ -55,11 +57,11 @@ def operation(args):
 def run_doc(name, missing=None, overrides=None):
     with tempfile.TemporaryDirectory(prefix="ddb-operations-") as directory:
         root = Path(directory)
-        (root / "aws").write_text(FAKE)
+        (root / "aws").write_text(FAKE, newline="\n")
         (root / "aws").chmod(0o700)
         (root / "assets").symlink_to(ROOT / "assets", target_is_directory=True)
         env = {
-            "PATH": f"{root}:{os.environ['PATH']}", "AWS_PROFILE": "offline-only",
+            "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "AWS_PROFILE": "offline-only",
             "AWS_REGION": "us-east-1", "TABLE_NAME": "Orders", "TABLE_ARN": TABLE,
             "STREAM_ARN": STREAM, "SHARD_ID": "shardId-offline", "SHARD_ITERATOR": "offline-iterator",
             "FUNCTION_NAME": "offline-consumer", "DAX_CLUSTER_NAME": "offline-dax",
@@ -76,7 +78,7 @@ def run_doc(name, missing=None, overrides=None):
         env.update(overrides or {})
         if missing:
             env.pop(missing)
-        result = subprocess.run(["bash", "-c", "\n".join(blocks(name))],
+        result = subprocess.run([BASH, "-c", "\n".join(blocks(name))],
                                 cwd=root, env=env, text=True, capture_output=True, timeout=20)
         log = root / "calls.jsonl"
         calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -125,8 +127,8 @@ class OperationsTests(unittest.TestCase):
     def test_domain_snippets_syntax_and_explicit_targets(self):
         for name, (result, calls) in self.runs.items():
             with self.subTest(document=name):
-                syntax = subprocess.run(["bash", "-n"], input="\n".join(blocks(name)),
-                                        text=True, capture_output=True)
+                syntax = subprocess.run([BASH, "-n"], input="\n".join(blocks(name)).encode(),
+                                        capture_output=True)
                 self.assertEqual(syntax.returncode, 0, syntax.stderr)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue(calls)

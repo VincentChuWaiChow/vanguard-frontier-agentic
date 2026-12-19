@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 
 
 def module(name):
@@ -297,13 +299,14 @@ else:sys.exit(99)
 class ActualShellSnippet(unittest.TestCase):
     def run_snippet(self, scenario='ok', table='safe_orders', confirmation='CREATE safe_orders\n', remove=None):
         with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp); fake = directory / 'oci'; fake.write_text(FAKE_OCI); fake.chmod(0o755)
+            directory = Path(temp); fake = directory / 'oci'; fake.write_text(FAKE_OCI, newline='\n'); fake.chmod(0o755)
             log = directory / 'calls.jsonl'
             env = {**os.environ, 'PATH':str(directory)+os.pathsep+os.environ['PATH'], 'CALL_LOG':str(log), 'SCENARIO':scenario,
                 'OCI_PROFILE':'approved-profile','OCI_REGION':'us-ashburn-1','TENANCY_OCID':'ocid1.tenancy.demo',
                 'COMPARTMENT_OCID':'ocid1.compartment.demo','PRINCIPAL_OCID':'ocid1.user.approved','TABLE_NAME':table}
             if remove:env.pop(remove,None)
-            run = subprocess.run(['bash', str(ROOT/'assets/create-table.sh')], input=confirmation, env=env, capture_output=True, text=True, timeout=10)
+            # Bytes stdin: Windows text-mode pipes would send "\r\n" and break `read`.
+            run = subprocess.run([BASH, str(ROOT/'assets/create-table.sh')], input=confirmation.encode(), env=env, capture_output=True, timeout=10)
             calls = [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
             return run, calls
 

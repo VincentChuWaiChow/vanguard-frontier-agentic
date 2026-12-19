@@ -116,11 +116,54 @@ another file is named. Paths are relative to the repository root.
   `catalog/skill-manifest.json` with CRLF; `validate:asset-integrity` then
   failed, and a manifest refreshed over those bytes would fail on Linux, where
   Git checks the file out with LF. Both manifest writers now pass
-  `newline="\n"`. About 60 other `write_text` calls in `scripts/` and `tests/`
-  still omit it, among them the board generators and
-  `harness-profiles-doc.py`. Until they are fixed, run those generators in
-  WSL: Git normalizes the committed blob, but the integrity manifest hashes
-  the CRLF bytes left in the working tree.
+  `newline="\n"`. So do the 25 other writers of committed files in `scripts/`
+  and `tests/` (board, agent and routing-fixture generators,
+  `harness-profiles-doc.py`, the tool-tier and harness-rules `--write` paths).
+  Before, each wrote every file with CRLF on this host; after, the same runs
+  write bytes identical to HEAD, and their Linux output is unchanged. The
+  remaining calls without `newline` write temporary files inside tests.
+
+- **Developer Mode is a registry value, and the toggle can fail to set it.**
+  The owner switched it on once and `AllowDevelopmentWithoutDevLicense` under
+  `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock` stayed
+  unset; symlinks still failed from PowerShell, Python, Node and `mklink`. The
+  second attempt set it to 1, and all four then created file and directory
+  links in a session that is not elevated, without a new logon. Check the
+  value, not the switch.
+
+- **A clone made without the privilege keeps `core.symlinks=false`.** Git
+  writes it into `.git/config` at clone time, which overrides the
+  `core.symlinks=true` in Git for Windows' system config. Setting it to true
+  for the repository and checking out only the two rule links (both
+  unmodified) turned them into real links. Git writes their target with
+  backslashes (`..\..\.agents\rules\harness-authoring.md`).
+
+- **With real symlinks, the original tests pass.** At `73b09ab1`, in a clean
+  worktree, 44 of 46 gates passed: `install-coverage`, `eval-tooling`,
+  `istio-review-suite` and `mods` needed only the privilege. Two did not:
+  - `validate:harness-rules` compared the link text with
+    `os.path.relpath`, which has backslashes on Windows, so links written
+    with `/` failed and messages differed. The gate now compares with `/` on
+    Windows only, where both characters separate, and still resolves the link
+    to the rule file. Removing that conversion fails `test_the_real_links_hold`
+    on Windows, because Git wrote that link with backslashes. The suite also
+    wrote its rule variants with CRLF, ran `npm` by bare name (Windows needs
+    `npm.cmd`), and expected an absolute link to read back without the
+    `\\?\` prefix Windows adds.
+  - `validate:nosql-pattern-evals`. The main cause was not on the earlier
+    list: `subprocess.run(["bash", ...])` starts `System32\bash.exe`, the WSL
+    launcher, because CreateProcess searches System32 before `PATH`. That
+    explains the eaten backslashes and the locked temporary directories. The
+    evals now run `shutil.which("bash")`, write fake CLIs and send stdin as LF,
+    and join `PATH` with `os.pathsep`. From a shell whose `PATH` has System32
+    first (PowerShell, cmd), `which` still finds the WSL launcher, so the gate
+    now refuses that bash by name instead of failing tests. 13 of 16 files
+    pass; the 3 left fail on the skills' own scripts under Git Bash: `file://`
+    URLs built from `pwd` become `file:///c/...` (OCI `create-table.sh`, the
+    DynamoDB embedding commands), and MSYS rewrites
+    `--partition-key-path /tenantId` to `C:/Program Files/Git/tenantId`
+    (Azure `provision.sh`). The real CLIs would see the same arguments. These
+    are skill content and are not changed.
 
 ## Files and directories
 
