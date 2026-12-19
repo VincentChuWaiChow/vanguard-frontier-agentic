@@ -301,6 +301,19 @@ it agrees with the agent's declared tier:
    be handed a terminal just to satisfy a rule. Widening a grant needs a per-agent
    justification, the same as narrowing one.
 
+> [!NOTE]
+> **The other tool-list harnesses are gated by HR-GRANT-RUNTIME.** The gate above covers
+> Copilot only. `validate:harness-rules` adds
+> [HR-GRANT-RUNTIME](harness-authoring-rules.md#agents-tool-grants-per-harness). It requires
+> a runtime-tier agent to name an explicit, wildcard-free, non-empty tool list in its
+> Claude Code, Gemini CLI, Kiro IDE and Kiro CLI adapters as well as Copilot. It also
+> requires the agent to carry no key that widens a grant past that list. It checks that the
+> list exists, not what it holds. What the list holds stays a review item, as rule 4 above
+> says for `mutating-runtime`. Agents that omitted their lists when the rule landed are
+> baselined under `implicit_grants`. The table rows above that say most adapters omit
+> `tools` describe legacy debt: those runtime agents, and agents that declare no tier
+> yet (HR-TIER debt), which fall under the rule once they declare one.
+
 The gate also **fails closed on a grant it cannot fully parse.** Every entry must be the
 canonical `  - "tool"` form; a block mixing in an unquoted scalar, a single-quoted entry,
 a comment, or a nested map is rejected rather than partially read. Silently ignoring an

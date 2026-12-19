@@ -16,8 +16,10 @@ ask, per harness, for named capabilities the profile defines (``grant.capabiliti
 static-review agent only for read-only ones (tools inside ``read_only_allowlist``), any other
 tier for any of them, which also writes the profile's read-only grant on that harness. That
 keeps an explicit list on a harness where an omitted one grants every tool (Copilot). A
-harness the board names nothing for leaves a runtime agent without a grant; that grant is a
-review item, never a literal a generator spells (HR-BASE).
+harness the board names nothing for leaves a runtime agent without a grant. Where that
+harness's grant is a tool list, the gate fails the omission (HR-GRANT-RUNTIME; the omissions
+that predate it are baselined). What a runtime grant holds is a review item, never a literal
+a generator spells (HR-BASE).
 """
 from __future__ import annotations
 
@@ -65,7 +67,35 @@ STATIC = "static-review"
 WRITER_TIER = "mutating-runtime"
 WRITER_STATUSES = ("supported", "unsupported")
 # Required keys whose value is a list of names; every other required key is a non-empty string.
-LIST_KEYS = frozenset({"variant_keys", "read_only_allowlist", "static_review", "forbidden_keys"})
+LIST_KEYS = frozenset({"variant_keys", "read_only_allowlist", "static_review", "forbidden_keys",
+                       "wildcards", "server_groups"})
+# grant.wildcards is optional, so profiles written before it keep loading (a required schema
+# field is a major release, docs/release-versioning.md). Without it a tool_list grant counts
+# only `*` as a wildcard, the one selector every tool-list harness here documents or refuses.
+DEFAULT_WILDCARDS = ("*",)
+
+
+def wildcards(grant: dict) -> tuple[str, ...]:
+    """The selectors a tool_list grant records as granting every tool of a kind."""
+    return tuple(grant.get("wildcards", DEFAULT_WILDCARDS))
+
+
+# grant.server_groups holds the documented selectors for every tool of ONE named server, as
+# templates with a {server} placeholder (mcp__{server}__*). A server name holds no `*`.
+SERVER = "{server}"
+
+
+def server_group_patterns(grant: dict) -> tuple[re.Pattern, ...]:
+    return tuple(re.compile(re.escape(t).replace(re.escape(SERVER), r"[^*]+"))
+                 for t in grant.get("server_groups", ()))
+
+
+def is_wildcard(grant: dict, name: str) -> bool:
+    """True when a tool_list name selects more than named tools: a recorded wildcard, or any
+    name with `*` that is not one documented server's group. Fails closed on unknown globs."""
+    if name in wildcards(grant):
+        return True
+    return "*" in name and not any(p.fullmatch(name) for p in server_group_patterns(grant))
 # The grant checks each adapter format's renderer can draw.
 FORMAT_CHECKS = {"markdown": ("tool_list", "bool_true"), "json": ("tool_list",),
                  "toml": ("toml_feature_false",)}
@@ -128,6 +158,20 @@ def _check(name: str, merged: dict) -> None:
     if allow is not None and not set(grant["static_review"]) <= set(allow):
         raise ProfileError(f"{name}: static_review grant {grant['static_review']} is not "
                            f"within {allow}")
+    for opt in ("wildcards", "server_groups"):
+        if opt in grant:
+            if grant["check"] != "tool_list":
+                raise ProfileError(f"{name}: only a tool_list grant can name {opt}")
+            _require(name, f"grant ({grant['check']})", grant, (opt,))
+    for template in grant.get("server_groups", ()):
+        rest = template.replace(SERVER, "")
+        if template.count(SERVER) != 1 or "*" in rest[:-1]:
+            raise ProfileError(f"{name}: server_groups template {template!r} names {SERVER} "
+                               f"once and at most one trailing `*`")
+    wild = set(wildcards(grant)) if grant["check"] == "tool_list" else set()
+    if wild & set(allow or ()):
+        raise ProfileError(f"{name}: wildcards {sorted(wild & set(allow))} are in the "
+                           f"read-only allowlist")
     caps = grant.get("capabilities", {})
     if caps and grant["check"] != "tool_list":
         raise ProfileError(f"{name}: only a tool_list grant can name capabilities")
@@ -138,6 +182,8 @@ def _check(name: str, merged: dict) -> None:
                                f"non-empty list of tools")
         if set(tools) & set(grant["static_review"]):
             raise ProfileError(f"{name}: capability {cap!r} repeats the static_review grant")
+        if set(tools) & wild:
+            raise ProfileError(f"{name}: capability {cap!r} names a wildcard")
     if merged.get("forbidden_keys_exempt") and not any(
             isinstance(f, dict) and f.get("id") == EXEMPT_FACT and f.get("status") == "documented"
             for f in merged["facts"]):
@@ -440,6 +486,9 @@ def _grant_cell(grant: dict) -> str:
     text = f"`{field}`: {_code(grant['static_review'])}"
     extra = [t for t in grant["read_only_allowlist"] if t not in grant["static_review"]]
     text = f"{text}; also allowed: {_code(extra)}" if extra else text
+    text += f"; never a wildcard: {_code(wildcards(grant))} or any other `*` name"
+    if grant.get("server_groups"):
+        text += f" except one server's group {_code(grant['server_groups'])}"
     caps = grant.get("capabilities", {})
     if caps:
         text += "; capabilities a board may name: " + ", ".join(

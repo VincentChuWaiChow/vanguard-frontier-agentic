@@ -12,7 +12,7 @@
   "harnesses": {
     "claude-code": {
       "adapter": {"file": "claude-code.agent.md", "format": "markdown", "variant_keys": ["claude-code"], "export_dir": ".claude/agents", "export_ext": ".md"},
-      "grant": {"check": "tool_list", "field": "tools", "style": "csv", "read_only_allowlist": ["Read", "Grep", "Glob", "WebFetch", "WebSearch"], "static_review": ["Read", "Grep", "Glob"],
+      "grant": {"check": "tool_list", "field": "tools", "style": "csv", "read_only_allowlist": ["Read", "Grep", "Glob", "WebFetch", "WebSearch"], "static_review": ["Read", "Grep", "Glob"], "wildcards": ["*", "mcp__*"], "server_groups": ["mcp__{server}__*"],
         "capabilities": {"workspace-edit": ["Edit", "Write"], "local-shell": ["Bash"]}},
       "dispatch_tools": ["Agent", "Task"],
       "workspace_writer": {"status": "supported", "capabilities": ["workspace-edit", "local-shell"], "marks": "workspace-edit", "reason": "The adapter names Edit, Write and Bash explicitly (subagent-tools-names). The adapter cannot narrow Bash to commands, so the host must load the writer's host policy: dontAsk mode, allow rules for the named cargo commands, deny rules, and blockWritesOutsideWorkingDirectories (host-rules-enforced). Argument-level Bash patterns are fragile (allow-rule-arguments)."},
@@ -20,6 +20,7 @@
       "skill_export": {"status": "shipped", "dir": ".claude/skills"},
       "facts": [
         {"id": "omitted-grant", "status": "documented", "claim": "An omitted tools field inherits every tool available to subagents, Bash included.", "source": "https://code.claude.com/docs/en/sub-agents"},
+        {"id": "wildcards", "status": "house-rule", "claim": "The tools field documents mcp__<server>__* for every tool of one server; a bare * and mcp__* are not documented for tools (mcp__* only for disallowedTools). Both are listed as wildcards, and the gate treats any other name holding `*` that is not one server's mcp__<server>__* group as a wildcard too, so an undocumented glob never passes as an explicit list (HR-GRANT-RUNTIME, fail closed).", "source": "https://code.claude.com/docs/en/sub-agents"},
         {"id": "memory-adds-tools", "status": "documented", "claim": "With memory set, the subagent also gets Read, Write and Edit, even when an explicit tools list leaves them out.", "source": "https://code.claude.com/docs/en/tools-reference"},
         {"id": "plugin-ignored-keys", "status": "documented", "claim": "Plugin installs ignore hooks, mcpServers and permissionMode; agents in .claude/agents/ honour them.", "source": "https://code.claude.com/docs/en/plugins/components"},
         {"id": "nesting-default", "status": "documented", "claim": "A subagent can spawn subagents of its own, up to three layers below the main conversation, by default.", "source": "https://code.claude.com/docs/en/sub-agents"},
@@ -33,11 +34,12 @@
     "gemini": {
       "workspace_writer": {"status": "unsupported", "reason": "No per-agent command restriction for run_shell_command in a subagent tools list is documented or tested here, and an omitted grant inherits every tool (omitted-grant)."},
       "adapter": {"file": "gemini.agent.md", "format": "markdown", "variant_keys": ["gemini"], "export_dir": ".gemini/agents", "export_ext": ".md"},
-      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read_file", "grep_search", "glob", "list_directory"], "static_review": ["read_file", "grep_search", "glob", "list_directory"]},
+      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read_file", "grep_search", "glob", "list_directory"], "static_review": ["read_file", "grep_search", "glob", "list_directory"], "wildcards": ["*", "mcp_*"], "server_groups": ["mcp_{server}_*"]},
       "forbidden_keys": ["mcp_servers"],
       "skill_export": {"status": "shipped", "dir": ".gemini/skills"},
       "facts": [
         {"id": "omitted-grant", "status": "documented", "claim": "If tools is omitted, the subagent inherits all tools from the parent session, run_shell_command included.", "source": "https://geminicli.com/docs/core/subagents/"},
+        {"id": "wildcards", "status": "documented", "claim": "tools supports wildcards: * grants all built-in and discovered tools, mcp_* all tools from all connected MCP servers, and mcp_<server>_* all tools from one server. The first two are wildcards here; a one-server group names its server (server_groups), and any other name holding `*` fails closed as a wildcard.", "source": "https://geminicli.com/docs/core/subagents/"},
         {"id": "read-tool-kinds", "status": "documented", "claim": "read_file, grep_search, glob and list_directory have kind Read or Search; google_web_search and web_fetch exist but are not allowlisted yet.", "source": "https://geminicli.com/docs/reference/tools/"},
         {"id": "mcp-field-spelling", "status": "observed", "claim": "The docs name the inline-MCP field mcpServers; the loader's strict schema (packages/core/src/agents/agentLoader.ts on main) reads mcp_servers.", "source": "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/agents/agentLoader.ts", "read_on": "2026-12-09"},
         {"id": "hooks-not-a-field", "status": "house-rule", "claim": "hooks is not a documented subagent field; it is rejected as defence in depth.", "source": "https://geminicli.com/docs/core/subagents/"},
@@ -61,7 +63,7 @@
     "kiro-ide": {
       "workspace_writer": {"status": "unsupported", "reason": "A tools list is documented (tools-field) but untested live (markdown-parity-live), and no command or path restriction for write and shell tools has been verified here."},
       "adapter": {"file": "kiro-ide.agent.md", "format": "markdown", "variant_keys": ["kiro-ide"], "export_dir": ".kiro/agents", "export_ext": ".md"},
-      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "web"], "static_review": ["read"]},
+      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "web"], "static_review": ["read"], "wildcards": ["*", "@builtin", "@mcp"]},
       "forbidden_keys": ["toolAliases"],
       "forbidden_unless_false": ["includeMcpJson", "includePowers"],
       "skill_export": {"status": "shipped", "dir": ".kiro/skills", "resource_scheme": "skill"},
@@ -71,6 +73,7 @@
         {"id": "native-skills", "status": "documented", "claim": "Kiro loads Agent Skills from .kiro/skills/; custom agents load them only when listed in resources as skill:// URIs.", "source": "https://kiro.dev/docs/skills/"},
         {"id": "skill-resources", "status": "documented", "claim": "resources takes skill:// URIs as a specific path or a glob, relative or absolute (skill://.kiro/skills/**/SKILL.md); only name and description load at startup, the rest on demand. Markdown frontmatter carries the same resources field as JSON.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
         {"id": "omitted-grant", "status": "unverified", "claim": "What an omitted `tools` field grants; the documentation does not say, so the grant is always explicit.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
+        {"id": "wildcards", "status": "documented", "claim": "tools takes * for every available tool (built-in and MCP), @builtin for all built-in tools and @mcp for all MCP tools; @<server> selects one server's tools.", "source": "https://kiro.dev/docs/custom-agents/configuration-reference/"},
         {"id": "markdown-parity-live", "status": "unverified", "claim": "That a live Kiro IDE install honours `tools` in Markdown frontmatter as documented.", "source": "https://kiro.dev/docs/custom-agents/"},
         {"id": "unknown-skill-keys", "status": "unverified", "claim": "How Kiro treats `SKILL.md` frontmatter keys outside its documented set, such as `allowed-tools`, and skill descriptions over its 1024-character limit.", "source": "https://kiro.dev/docs/skills/"},
         {"id": "duplicate-agent-files", "status": "unverified", "claim": "How Kiro resolves an agent defined twice when `--platform kiro` writes both `<id>.md` and `<id>.json` into `.kiro/agents/`.", "source": "https://kiro.dev/docs/custom-agents/"}
@@ -96,7 +99,7 @@
     "copilot": {
       "workspace_writer": {"status": "unsupported", "reason": "The terminal capability is an unrestricted shell (execute/runInTerminal); no per-agent command restriction is documented, and a writer that cannot run tests under a restriction is not shipped."},
       "adapter": {"file": "copilot.agent.md", "format": "markdown", "variant_keys": ["copilot"], "export_dir": ".github/agents", "export_ext": ".agent.md"},
-      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "read/problems", "read/terminalLastCommand", "read/terminalSelection", "search", "search/codebase", "web/fetch", "web/githubRepo"], "static_review": ["read", "search", "search/codebase"],
+      "grant": {"check": "tool_list", "field": "tools", "style": "list", "read_only_allowlist": ["read", "read/problems", "read/terminalLastCommand", "read/terminalSelection", "search", "search/codebase", "web/fetch", "web/githubRepo"], "static_review": ["read", "search", "search/codebase"], "wildcards": ["*"],
         "capabilities": {"web-fetch": ["web/fetch"], "github-repo": ["web/githubRepo"], "terminal": ["read/problems", "execute/runInTerminal", "execute/getTerminalOutput", "read/terminalLastCommand"], "terminal-selection": ["read/terminalSelection"]}},
       "forbidden_keys": ["mcp-servers"],
       "skill_export": {"status": "shipped", "dir": ".github/skills"},

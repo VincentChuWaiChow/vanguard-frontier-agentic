@@ -340,8 +340,9 @@ def codex_toml(a: dict) -> str:
 
 # Every adapter renders through the shared base; this board supplies only the agent's id,
 # name, summary, body and catalog tier. The base writes the harness profile's read-only
-# grant for a static-review agent (the maestro) and none for a runtime agent, whose grant is
-# a review item, never a literal this generator spells (HR-BASE).
+# grant for a static-review agent (the maestro) and none for a runtime agent. A runtime agent
+# without a tool list is baselined HR-GRANT-RUNTIME debt; its grant is a review item, never a
+# literal this generator spells (HR-BASE).
 def spec(a: dict) -> AgentSpec:
     return AgentSpec(id=a["id"], name=a["name"], summary=a["summary"], body=agent_body(a),
                      tier=agent_tier(a), grants=COPILOT_GRANTS[agent_tier(a)])

@@ -334,5 +334,831 @@
   ],
   "static_grants": {},
   "maestro_dispatch": {},
-  "missing_skill_fail_closed": {}
+  "missing_skill_fail_closed": {},
+  "implicit_grants": {
+    "accounting-business-combinations-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-close-cycle-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-consolidation-intercompany-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-equity-compensation-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-fixed-assets-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-fx-translation-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-hedge-accounting-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-indirect-tax-einvoicing-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-lease-accounting-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-payroll-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-procure-to-pay-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-revenue-recognition-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "accounting-tax-provision-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "atlassian-control-evidence-lineage-agent": {
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "atlassian-incident-prevention-agent": {
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "atlassian-knowledge-integrity-agent": {
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "atlassian-live-write-guard-agent": {
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "d365-live-record-field-update-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "d365-live-security-role-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "databricks-live-unity-catalog-grant-guard-at-azure-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finance-capital-allocation-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finance-debt-capital-structure-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finance-fpa-forecasting-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finance-transfer-pricing-pillar-two-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finance-treasury-liquidity-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finance-variance-analysis-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finance-working-capital-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finops-ai-economist-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finops-cloud-price-advisor-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "finops-kubernetes-rightsizer-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "m365-live-identity-posture-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "m365-live-sensitivity-label-apply-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "nvidia-model-promotion-gatekeeper-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "playwright-e2e-execution-run-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-change-plan-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-code-remediation-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-continuous-control-testing-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-control-evidence-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-data-change-control-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-exception-governance-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-identity-authority-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-job-control-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-model-promotion-control-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-policy-gate-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-release-control-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-rollback-and-recovery-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-runtime-control-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "python-live-system-inventory-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "sap-btp-entitlement-guarded-operator-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "sap-guarded-transport-import-operator-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "sap-integration-flow-guarded-operator-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "sap-live-readonly-identity-trust-discovery-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "sap-live-readonly-landscape-discovery-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "sap-role-assignment-guarded-operator-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "snowflake-live-auth-network-policy-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "snowflake-live-data-protection-policy-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "snowflake-live-failover-promotion-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "snowflake-live-pipeline-streaming-change-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "snowflake-live-rbac-grant-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "snowflake-live-rbac-grant-guard-at-azure-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    },
+    "snowflake-live-warehouse-cost-change-guard-agent": {
+      "claude-code.agent.md": [
+        "tools:omitted"
+      ],
+      "gemini.agent.md": [
+        "tools:omitted"
+      ],
+      "kiro-cli.agent.json": [
+        "tools:omitted"
+      ],
+      "kiro-ide.agent.md": [
+        "tools:omitted"
+      ]
+    }
+  }
 }
