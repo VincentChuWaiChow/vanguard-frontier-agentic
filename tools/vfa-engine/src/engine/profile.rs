@@ -481,7 +481,7 @@ mod owner_only {
     /// inherited by files and subdirectories. No SYSTEM or Administrators.
     pub(super) fn create_dir(path: &Path) -> io::Result<()> {
         let sid = TokenUserSid::current()?.to_sid_string()?;
-        let sddl: Vec<u16> = format!("D:P(A;OICI;FA;;;{sid})")
+        let sddl: Vec<u16> = format!("O:{sid}D:P(A;OICI;FA;;;{sid})")
             .encode_utf16()
             .chain(Some(0))
             .collect();
@@ -527,7 +527,9 @@ mod owner_only {
                 "path contains an interior NUL",
             ));
         }
-        let mut wide = if plain.len() < PLAIN_LIMIT || plain.starts_with(&wide_str(r"\\?\")) {
+        // std counts the terminating NUL against the limit, so the plain form
+        // keeps at most PLAIN_LIMIT - 2 units, as fs::create_dir does.
+        let mut wide = if plain.len() + 1 < PLAIN_LIMIT || plain.starts_with(&wide_str(r"\\?\")) {
             plain
         } else {
             let full: Vec<u16> = std::path::absolute(path)?
@@ -536,6 +538,11 @@ mod owner_only {
                 .collect();
             if full.starts_with(&wide_str(r"\\?\")) {
                 full
+            } else if let Some(device) = full.strip_prefix(&wide_str(r"\\.\")[..]) {
+                // A device-namespace path becomes verbatim, as std does.
+                let mut verbatim = wide_str(r"\\?\");
+                verbatim.extend_from_slice(device);
+                verbatim
             } else if let Some(share) = full.strip_prefix(&wide_str(r"\\")[..]) {
                 let mut verbatim = wide_str(r"\\?\UNC\");
                 verbatim.extend_from_slice(share);
@@ -573,7 +580,7 @@ mod windows_tests {
     use windows_sys::Win32::Security::{
         EqualSid, GetAce, GetSecurityDescriptorControl, ACCESS_ALLOWED_ACE, ACE_HEADER, ACL,
         CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, INHERITED_ACE, OBJECT_INHERIT_ACE,
-        SE_DACL_PROTECTED,
+        OWNER_SECURITY_INFORMATION, PSID, SE_DACL_PROTECTED,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_ALL_ACCESS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
@@ -653,6 +660,36 @@ mod windows_tests {
         }
     }
 
+    /// Whether the token user owns `path`: an elevated administrator's token
+    /// would otherwise make the Administrators group the owner.
+    fn owned_by_user(path: &Path, user: &owner_only::TokenUserSid) -> bool {
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut owner: PSID = ptr::null_mut();
+        let mut descriptor = ptr::null_mut();
+        // SAFETY: `wide` is NUL-terminated; every out pointer is a valid local
+        // or null for information not requested.
+        let status = unsafe {
+            GetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION,
+                &mut owner,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut descriptor,
+            )
+        };
+        assert_eq!(status, 0, "GetNamedSecurityInfoW({path:?})");
+        // SAFETY: `owner` points into the live descriptor, which is freed
+        // exactly once after the comparison.
+        unsafe {
+            let same = EqualSid(owner, user.sid()) != 0;
+            LocalFree(descriptor);
+            same
+        }
+    }
+
     #[test]
     fn created_profile_directories_get_one_protected_current_user_entry() {
         let dir = tempfile::tempdir().unwrap();
@@ -670,6 +707,7 @@ mod windows_tests {
             current_user: true,
         };
         for created in [&parent, paths.root()] {
+            assert!(owned_by_user(created, &user), "{created:?}");
             assert_eq!(
                 dacl_of(created, &user),
                 Dacl {
@@ -694,6 +732,25 @@ mod windows_tests {
             );
         }
         drop(owner);
+    }
+
+    /// A root past the plain Win32 length goes through the `\\?\` form and
+    /// still gets the one protected entry.
+    #[test]
+    fn a_long_created_root_gets_the_same_acl() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut root = dir.path().to_path_buf();
+        for index in 0..6 {
+            root.push(format!("segment-{index}-{}", "x".repeat(40)));
+        }
+        assert!(root.as_os_str().len() > 260, "{}", root.as_os_str().len());
+        let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+        let user = owner_only::TokenUserSid::current().unwrap();
+        assert!(owned_by_user(paths.root(), &user));
+        let dacl = dacl_of(paths.root(), &user);
+        assert!(dacl.protected);
+        assert_eq!(dacl.aces.len(), 1, "{dacl:?}");
+        assert!(dacl.aces[0].current_user);
     }
 
     #[test]
