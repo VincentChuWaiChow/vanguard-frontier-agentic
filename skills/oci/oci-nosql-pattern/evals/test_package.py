@@ -325,7 +325,7 @@ class ActualShellSnippet(unittest.TestCase):
         self.assertEqual(json.loads(Path(limits.removeprefix('file://')).read_text()), json.loads((ROOT/'assets/table-limits.json').read_text()))
         self.assertEqual(index[index.index('--table-name-or-id')+1], 'safe_orders')
         self.assertEqual(index[index.index('--is-if-not-exists')+1], 'false')
-        self.assertEqual(index[index.index('--keys')+1], f'file://{ROOT}/assets/index-keys.json')
+        self.assertEqual(index[index.index('--keys')+1], f'file://{ROOT.as_posix()}/assets/index-keys.json')
         self.assertEqual(table[table.index('--wait-for-state')+1], 'SUCCEEDED')
 
     def test_wrong_target_metadata_and_failed_identity_stop_before_write(self):

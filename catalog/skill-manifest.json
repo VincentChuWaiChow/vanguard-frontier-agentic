@@ -2501,7 +2501,7 @@
     {
       "id": "aws-dynamodb-patterns",
       "path": "skills/aws/aws-dynamodb-patterns",
-      "aggregate_sha256": "f76e7b3c36b4e158b5cd7375019c84f7508f2f6d4bf047e36cdf7aa2b41c40c1",
+      "aggregate_sha256": "ad0d99ec921b9cb18dcdb6f6485fa5faf16ff3272b26422efdbaabb5830feeae",
       "files": [
         {
           "path": "skills/aws/aws-dynamodb-patterns/CHANGELOG.md",
@@ -2725,8 +2725,8 @@
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/references/commands/embedding.md",
-          "sha256": "00335becd3de6a8899130450d259a3b4f1f2790efd69ccaa43c9429efc7a58c9",
-          "bytes": 10660
+          "sha256": "b096813e1ec2bad4b3ccaa6fa41125d96c2b43a69438ffd99a06d0cc16b7baa2",
+          "bytes": 10828
         },
         {
           "path": "skills/aws/aws-dynamodb-patterns/references/commands/feature-plan.md",
@@ -4381,7 +4381,7 @@
     {
       "id": "azure-cosmosdb-pattern",
       "path": "skills/azure/azure-cosmosdb-pattern",
-      "aggregate_sha256": "1b973747a1cb11b3b3ec778bb4ed399c1133ed9d5d1c29dfd5feba8148854506",
+      "aggregate_sha256": "a12f540fee4008e277add43d4be4bda962baa6e6124ff0c5ad35311b660de33e",
       "files": [
         {
           "path": "skills/azure/azure-cosmosdb-pattern/CHANGELOG.md",
@@ -4420,8 +4420,8 @@
         },
         {
           "path": "skills/azure/azure-cosmosdb-pattern/assets/provision.sh",
-          "sha256": "8edea82c2ee7a2e8d88687e69391163f7b6d6bd808c1b2966628abcf764ff6ca",
-          "bytes": 2475
+          "sha256": "1307e4ed5b171ac513d6811603e2c4397170c2dbce7c0f37e1927215f561b600",
+          "bytes": 2598
         },
         {
           "path": "skills/azure/azure-cosmosdb-pattern/assets/runtime.mjs",
@@ -21354,7 +21354,7 @@
     {
       "id": "oci-nosql-pattern",
       "path": "skills/oci/oci-nosql-pattern",
-      "aggregate_sha256": "29085ed493ab50d24da38339676db66cf7ec918e1bae2fff44faf471a374359b",
+      "aggregate_sha256": "cefe2f84eb8cab43ebf34b12879c2da41b5524e71b69b58787786f8fec43f5a8",
       "files": [
         {
           "path": "skills/oci/oci-nosql-pattern/CHANGELOG.md",
@@ -21378,8 +21378,8 @@
         },
         {
           "path": "skills/oci/oci-nosql-pattern/assets/create-table.sh",
-          "sha256": "c442a04b2bc0dd55c2b7fdccc340ac5ac338f7ef0d0a6a8f20e8333606394bc2",
-          "bytes": 2498
+          "sha256": "e0573d986bcd5756690c1c5cf2bed64286bc3af35e11f8ad8198efc5b8b871d8",
+          "bytes": 2606
         },
         {
           "path": "skills/oci/oci-nosql-pattern/assets/index-keys.json",
@@ -21458,8 +21458,8 @@
         },
         {
           "path": "skills/oci/oci-nosql-pattern/evals/test_package.py",
-          "sha256": "aadd3c9a995a87ac5fb735612ef59d0a630c337185c8301f690367ad0639ff98",
-          "bytes": 21079
+          "sha256": "cee9a634e5a800d769b33f63306d4c703a8ecc72cd42cc8280e1661dd8c07ad4",
+          "bytes": 21090
         },
         {
           "path": "skills/oci/oci-nosql-pattern/evals/test_runtime.mjs",

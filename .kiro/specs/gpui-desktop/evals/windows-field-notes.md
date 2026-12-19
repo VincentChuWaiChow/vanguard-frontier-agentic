@@ -162,8 +162,14 @@ another file is named. Paths are relative to the repository root.
     URLs built from `pwd` become `file:///c/...` (OCI `create-table.sh`, the
     DynamoDB embedding commands), and MSYS rewrites
     `--partition-key-path /tenantId` to `C:/Program Files/Git/tenantId`
-    (Azure `provision.sh`). The real CLIs would see the same arguments. These
-    are skill content and are not changed.
+    (Azure `provision.sh`). The real CLIs would see the same arguments.
+    Fixed in the skills: under `MINGW*`, `MSYS*` or `CYGWIN*` (`uname -s`), the
+    asset and work directories go through `cygpath -m` (`C:/...`), and the
+    one `az` call carries `MSYS2_ARG_CONV_EXCL=/tenantId` ("Filesystem Paths",
+    MSYS2 docs). Elsewhere neither runs, and Linux argv is byte-identical. A
+    bash launcher that runs native Python, shaped like the Azure CLI's, now
+    receives `/tenantId` and opens every `file://C:/...` path. The gate then
+    passes 16 of 16 files on Windows.
 
 - **Skips on win32 that only meant "no symlinks" were audited (2026-12-19).**
   17 tests in the export-contract and capsule suites skipped on every Windows

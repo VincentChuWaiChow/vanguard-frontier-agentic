@@ -25,8 +25,9 @@ az cosmosdb create "${az_scope[@]}" --resource-group "$RESOURCE_GROUP" --name "$
   --disable-local-auth true --public-network-access DISABLED --minimal-tls-version Tls12
 az cosmosdb sql database create "${az_scope[@]}" --resource-group "$RESOURCE_GROUP" \
   --account-name "$ACCOUNT_NAME" --name ordersdb
-az cosmosdb sql container create "${az_scope[@]}" --resource-group "$RESOURCE_GROUP" \
+MSYS2_ARG_CONV_EXCL=/tenantId az cosmosdb sql container create "${az_scope[@]}" --resource-group "$RESOURCE_GROUP" \
   --account-name "$ACCOUNT_NAME" --database-name ordersdb --name orders \
   --partition-key-path /tenantId --partition-key-version 2 --throughput 400 --ttl -1 \
   --idx "@$asset_dir/indexing-policy.json"
+# MSYS2_ARG_CONV_EXCL stops Git Bash rewriting /tenantId to a Windows path; inert elsewhere.
 # No waiter/cutover/data request/network opening/role grant/cleanup is implicit.
