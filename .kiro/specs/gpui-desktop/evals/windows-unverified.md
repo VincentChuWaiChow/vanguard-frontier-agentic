@@ -102,8 +102,30 @@ the obligation ran on the reference host; everything else is unverified there.
 | Integrated-GPU (Radeon 610M) render path | 8.2 | Not determined why the RTX 5080 was chosen; the 610M path is UNVERIFIED | evals/task-8.2.md |
 | Lockfile hash under a CRLF (`core.autocrlf=true`) checkout | 8.2 | Observed 2026-12-19 in a scratch clone with `core.autocrlf=true` set for that clone only: with no `.gitattributes`, Git checked `tools/vfa-desktop/Cargo.lock` out with CRLF (`w/crlf`), and its SHA-256 became `9679edf8…` instead of the LF `f8becddc…`. `native_smoke` embeds the checked-out bytes with `include_bytes!`, so its `lockfile_sha256` would differ, and so would `bootstrap_source_sha256`, `bridge_source_sha256` and `toolkit_provenance_sha256` (all four files hashed differently there). `cargo metadata --locked --offline` accepted the CRLF lock and left it unchanged. No grader compares these values automatically; a reviewer comparing them with the LF values would see a mismatch. Fixed 2026-12-19: `.gitattributes` pins those four files and `tools/vfa-tui/Cargo.lock` to `text eol=lf` (scoped to these paths, so no other file's line endings change). A scratch clone with `core.autocrlf=true` then checked the Desktop lock out as LF with the LF hash `f8becddc…`, while an unpinned file (`tools/vfa-desktop/README.md`) still came out CRLF; renormalizing the index changed nothing | evals/task-8.2.md; `tools/vfa-desktop/tests/native_smoke.rs` |
 | Windows 10 floor | R12.1 | Not exercised; the reference host is Windows 11 | requirements.md, "Required native targets" |
-| Legacy MSRV on Windows | 1.5 / 4.1 | Not run; only the pinned 1.99.1 was used | evals/task-1.5.md; evals/task-4.1.md |
+| Legacy MSRV on Windows | 1.5 / 4.1 | Not run; only the pinned 1.99.1 was used. Rechecked 2026-12-19: the reference host has only `stable` and `1.99.1` toolchains, and the engine and TUI declare `rust-version = "1.97"`, so this needs a 1.97 toolchain install, which is not authorized | evals/task-1.5.md; evals/task-4.1.md |
 | Repository gates (`npm run validate`) on native Windows | 8.2 | Partial since 2026-12-19: 46 of 46 gates pass on the reference host (Node 24.15.0, Python 3.15.3 in a project venv, `npm ci`, Developer Mode on, `core.symlinks=true`, not elevated). Fixed on the way: two hash-gate sort orders, CRLF from 28 Python writers of committed files, backslash paths in the agentic-board fixture check and the HR-RULE link check, and the NoSQL evals running WSL's `System32\bash.exe`. The last one, `validate:nosql-pattern-evals`, failed on the skills' own scripts under Git Bash (`file://` URLs from `pwd`, MSYS rewriting `/tenantId`); those scripts now convert paths only under MSYS or Cygwin, and the gate passes 16 of 16 files. Run the gates from Git Bash: from PowerShell or cmd, `bash` is the WSL launcher, which the NoSQL gate refuses. Skipped: 1 kyverno layer (no pinned kyverno CLI) and 25 export-contract tests that name a POSIX or Windows behaviour; 15 symlink tests that were skipped on win32 now run there and skip only when no link can be created; the capsule suite runs all 6. No CI runs these gates on Windows | evals/windows-field-notes.md |
+
+## Recheck after the development-laptop setup (2026-12-19)
+
+After Developer Mode, `core.symlinks=true`, a project Python venv and `npm ci`,
+every row above was read against the new evidence. Only the repository-gates
+row and the Python row changed. No other row cites a missing symlink privilege,
+a missing Python or missing Node packages, so the setup could not move it:
+
+- GUI rows (controls, dialogs, focus, screen reader, IME, clipboard, 200%
+  scaling, theme) need the Desktop UI from tasks 6.x and 7.x, which does not
+  exist yet, and native acceptance under R12.1, R12.5 and R16.6.
+- Windows headless tests in CI, native jobs for other targets and
+  supply-chain acceptance belong to task 8.2, which the owner keeps unchecked;
+  running tests on Windows runners changes paid-runner triggers.
+- The Radeon 610M path needs a change to the Windows graphics settings.
+- Legacy MSRV needs a Rust 1.97 toolchain install; the Kyverno layer needs the
+  kyverno CLI. Neither install is authorized.
+- The rollback-journal recheck before playback still has no test that fails
+  when it is removed, on any OS.
+- Linux evidence for the Node suites comes from the `CI` job on
+  `ubuntu-latest` (`npm run validate`), green at `1fbf7653`; WSL has no Node,
+  and installing it there is not authorized.
 
 ## Records not changed by this update
 
