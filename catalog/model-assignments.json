@@ -20534,6 +20534,28 @@
       "reasoning_source": "default"
     },
     {
+      "agent_id": "rust-async-implementation-agent",
+      "harness": "claude-code",
+      "model": null,
+      "model_provider": null,
+      "model_fallback_from": null,
+      "model_warning": null,
+      "reasoning_effort": null,
+      "model_source": "default",
+      "reasoning_source": "default"
+    },
+    {
+      "agent_id": "rust-build-implementation-agent",
+      "harness": "claude-code",
+      "model": null,
+      "model_provider": null,
+      "model_fallback_from": null,
+      "model_warning": null,
+      "reasoning_effort": null,
+      "model_source": "default",
+      "reasoning_source": "default"
+    },
+    {
       "agent_id": "rust-build-release-agent",
       "harness": "codex",
       "model": "gpt-6-sol",
@@ -20591,6 +20613,17 @@
     {
       "agent_id": "rust-domain-api-correctness-agent",
       "harness": "cursor",
+      "model": null,
+      "model_provider": null,
+      "model_fallback_from": null,
+      "model_warning": null,
+      "reasoning_effort": null,
+      "model_source": "default",
+      "reasoning_source": "default"
+    },
+    {
+      "agent_id": "rust-domain-implementation-agent",
+      "harness": "claude-code",
       "model": null,
       "model_provider": null,
       "model_fallback_from": null,
@@ -20699,6 +20732,17 @@
       "reasoning_source": "default"
     },
     {
+      "agent_id": "rust-persistence-implementation-agent",
+      "harness": "claude-code",
+      "model": null,
+      "model_provider": null,
+      "model_fallback_from": null,
+      "model_warning": null,
+      "reasoning_effort": null,
+      "model_source": "default",
+      "reasoning_source": "default"
+    },
+    {
       "agent_id": "rust-supply-chain-trust-agent",
       "harness": "codex",
       "model": "gpt-6-sol",
@@ -20723,6 +20767,17 @@
     {
       "agent_id": "rust-supply-chain-trust-agent",
       "harness": "cursor",
+      "model": null,
+      "model_provider": null,
+      "model_fallback_from": null,
+      "model_warning": null,
+      "reasoning_effort": null,
+      "model_source": "default",
+      "reasoning_source": "default"
+    },
+    {
+      "agent_id": "rust-test-implementation-agent",
+      "harness": "claude-code",
       "model": null,
       "model_provider": null,
       "model_fallback_from": null,

@@ -1,0 +1,6 @@
+{
+  "route": [
+    "rust-build-release-agent"
+  ],
+  "mode": "single"
+}

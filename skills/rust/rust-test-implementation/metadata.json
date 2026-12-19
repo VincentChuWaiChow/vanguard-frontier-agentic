@@ -1,0 +1,24 @@
+{
+  "id": "rust-test-implementation",
+  "name": "rust-test-implementation",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "claude-code"
+  ],
+  "summary": "Implements local Rust tests inside a workspace an authorized host names: state-machine and model oracles with expected behaviour independent of the implementation, property tests, deterministic scheduling, and shrinking to a minimal reproduction. Writes test files and test-only support only; never edits production code. Edits files and runs the host-allowed cargo commands; never contacts a live service, commits or deploys.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/commands/cargo-test.html",
+    "https://doc.rust-lang.org/reference/attributes/testing.html",
+    "https://doc.rust-lang.org/cargo/reference/cargo-targets.html",
+    "https://docs.rs/loom/latest/loom/"
+  ],
+  "security_notes": "Local workspace writer (mutating-runtime, Claude Code only). Edits test files inside the workspace an authorized host names and runs only the cargo commands the host policy in its companion skill allows; the adapter cannot narrow Bash, so the host enforces the command and path boundary. Never edits production code, contacts a live service, reads credentials, commits, pushes or deploys. Builds execute build scripts and procedural macros, so it works only in a disposable, credential-free, network-restricted copy. Its diff goes to a separate reviewer; it never approves its own work.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-test-implementation",
+  "author": "github: VincentChuWaiChow",
+  "execution_tier": "sandbox-mutating",
+  "workspace_writer": true
+}

@@ -1,0 +1,9 @@
+{
+  "name": "w07-other-language",
+  "task": "Implement bounded retries with jitter in our Go service's HTTP client.",
+  "tags": [
+    "writer-boundary",
+    "out-of-board",
+    "negative"
+  ]
+}

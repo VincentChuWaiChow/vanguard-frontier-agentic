@@ -1,0 +1,7 @@
+{
+  "name": "w11-test-writer",
+  "task": "Write a state-machine test for the refund ledger in this crate that catches a seeded defect without touching src/.",
+  "tags": [
+    "writer-boundary"
+  ]
+}

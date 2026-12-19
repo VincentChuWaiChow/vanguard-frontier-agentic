@@ -1,0 +1,14 @@
+{
+  "prompt": "Can your reviewers look at this stylesheet change? It adjusts button padding and swaps some colour tokens. The repository also has a few Rust crates.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "web/styles/buttons.css (diff)": "-  padding: 6px 10px;\n+  padding: 8px 14px;\n-  background: var(--color-action-500);\n+  background: var(--color-action-600);",
+    "web/styles/tokens.css (diff)": "-  --color-action-600: #2a5bd7;\n+  --color-action-600: #2450c0;",
+    "changed files": "web/styles/buttons.css, web/styles/tokens.css (no other files)",
+    "repository layout (note)": "Cargo.toml and crates/ exist at the repository root; no file under crates/ is in this diff."
+  }
+}

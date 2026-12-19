@@ -1,0 +1,44 @@
+{
+  "id": "rust-test-implementation-agent",
+  "name": "Rust Test Implementation Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "claude-code"
+  ],
+  "summary": "Implements local Rust tests inside a workspace an authorized host names: state-machine and model oracles with expected behaviour independent of the implementation, property tests, deterministic scheduling, and shrinking to a minimal reproduction. Writes test files and test-only support only; never edits production code. Edits files and runs the host-allowed cargo commands; never contacts a live service, commits or deploys.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/commands/cargo-test.html",
+    "https://doc.rust-lang.org/reference/attributes/testing.html",
+    "https://doc.rust-lang.org/cargo/reference/cargo-targets.html",
+    "https://docs.rs/loom/latest/loom/"
+  ],
+  "security_notes": "Local workspace writer (mutating-runtime, Claude Code only). Edits test files inside the workspace an authorized host names and runs only the cargo commands the host policy in its companion skill allows; the adapter cannot narrow Bash, so the host enforces the command and path boundary. Never edits production code, contacts a live service, reads credentials, commits, pushes or deploys. Builds execute build scripts and procedural macros, so it works only in a disposable, credential-free, network-restricted copy. Its diff goes to a separate reviewer; it never approves its own work.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-test-implementation-agent/",
+  "harness_variants": {
+    "claude-code": "agents/rust/rust-test-implementation-agent/harnesses/claude-code.agent.md"
+  },
+  "companion_skills": [
+    "rust-test-implementation"
+  ],
+  "execution_tier": "mutating-runtime",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "test",
+    "property test",
+    "state machine",
+    "model oracle",
+    "deterministic",
+    "scheduling",
+    "shrinking",
+    "minimal reproduction",
+    "regression",
+    "seeded defect",
+    "proptest",
+    "fixture"
+  ]
+}

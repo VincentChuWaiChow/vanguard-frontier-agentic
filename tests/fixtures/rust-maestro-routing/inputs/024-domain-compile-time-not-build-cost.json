@@ -1,0 +1,7 @@
+{
+  "name": "024-domain-compile-time-not-build-cost",
+  "task": "Can we enforce this state machine at compile time with a newtype instead of a runtime check?",
+  "tags": [
+    "negative"
+  ]
+}

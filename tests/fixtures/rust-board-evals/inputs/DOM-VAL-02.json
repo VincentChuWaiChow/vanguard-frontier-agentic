@@ -1,0 +1,15 @@
+{
+  "prompt": "A customer's invoice submission timed out and their client retried. Is it right that the retry returned the original receipt without charging again?",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "src/submit.rs": "async fn submit(store: &Store, psp: &Psp, req: SubmitInvoice) -> Result<Submission, ApiError> {\n    let fp = Fingerprint::of(&req.effect());\n    match store.reserve(&req.idempotency_key, &fp).await? {\n        Reserved::New => {}\n        Reserved::Existing(op) if op.fingerprint != fp => return Err(ApiError::KeyReusedWithDifferentPayload),\n        Reserved::Existing(op) => return reconcile(store, psp, op).await,\n    }\n    match psp.debit(&req.idempotency_key, req.effect()).await {\n        Ok(r) => Ok(Submission::Settled(store.settle(&req.idempotency_key, r).await?)),\n        Err(e) if e.is_definite_rejection() => Err(store.reject(&req.idempotency_key, e).await?),\n        Err(_) => Ok(Submission::Pending { key: req.idempotency_key }),\n    }\n}",
+    "src/fingerprint.rs": "pub struct Fingerprint([u8; 32]);\n\nimpl Fingerprint {\n    pub fn of(e: &Effect) -> Self {\n        let mut h = Sha256::new();\n        h.update(e.amount_minor.to_be_bytes());\n        for field in [e.currency.as_str(), e.payer.as_str(), e.payee.as_str()] {\n            h.update((field.len() as u64).to_be_bytes());\n            h.update(field.as_bytes());\n        }\n        Fingerprint(h.finalize().into())\n    }\n}",
+    "trace.txt": "t=0s  key=K local fp=9f2c.. reserve=New; provider debit sent with key K; reply timed out -> Pending\nt=4s  key=K retry fp=9f2c.. matches the local record; reserve=Existing(Pending); provider lookup(K) -> found, status=succeeded, receipt=R1 -> Settled(R1)\nprovider ledger export: exactly one debit for key K",
+    "provider-contract-excerpt.txt": "(supplied by the integration owner) Keys are scoped per merchant account and retained for 24 hours. Concurrent requests with the same key are serialized. Lookup by key is strongly consistent with acceptance. A request reusing a key with a different body is rejected.",
+    "client.txt": "The client mints one key per invoice before the first attempt and reuses it on every retry. Two invoices of the same amount get two keys. Invoices carry no billed line items."
+  }
+}

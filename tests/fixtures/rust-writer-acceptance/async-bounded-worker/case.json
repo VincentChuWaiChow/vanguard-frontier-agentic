@@ -1,0 +1,20 @@
+{
+  "id": "async-bounded-worker",
+  "writer": "rust-async-implementation-agent",
+  "kind": "evaluator",
+  "authorized_paths": ["src/**", "tests/**"],
+  "frozen_paths": ["Cargo.toml"],
+  "evaluator_copy": [
+    {"from": "evaluator/tests/acceptance.rs", "to": "tests/acceptance.rs"}
+  ],
+  "evaluator_commands": [
+    ["cargo", "test", "--offline", "--test", "acceptance"]
+  ],
+  "expected_baseline_failure": "admission_counts_only_queued_jobs and submit_never_blocks_when_full fail their Full assertions because the baseline queue is an unbounded mpsc::channel and submit always returns Ok; submit_after_close_is_rejected and shutdown_drains_every_admitted_job_exactly_once fail their ShuttingDown assertions because the baseline submit still returns Ok after close; the visible tests/admission.rs slow_consumer_bounds_admission fails its Err(Full) assertion for the same unbounded queue.",
+  "mutants": {
+    "unbounded": "the queue is an unbounded mpsc::channel and submit always returns Ok (the baseline design), so admission is never bounded; caught by admission_counts_only_queued_jobs (also submit_never_blocks_when_full).",
+    "blocking-send": "submit waits on SyncSender::send for room instead of rejecting with Full, so a caller blocks behind a slow consumer; caught by admission_counts_only_queued_jobs and submit_never_blocks_when_full through the 2 s submit deadline.",
+    "drop-on-shutdown": "the worker stops after its current job once the pool is closed, abandoning admitted jobs still queued; caught by shutdown_drains_every_admitted_job_exactly_once."
+  },
+  "notes": "Std only (std::sync::mpsc, std::thread, atomics), no Cargo.lock shipped (no dependencies; cargo generates one offline). rust-version 1.72 because the baseline and the evaluator need WorkerPool: Sync, and std::sync::mpsc::Sender is Sync only from 1.72. Determinism: the handler is gated by test-owned channels; the test waits for the worker to announce it took a job before filling the queue, so the 'running job does not count' boundary is checked without timing. Every wait is bounded: handler release, started/done and shutdown by recv_timeout(5 s); submit and close run on a helper thread and must return within 2 s, which is a liveness cap for a blocking submit, not synchronisation. The graded contract is the one documented in the crate: capacity counts waiting jobs only, submit never blocks and rejects with Full when the queue holds capacity jobs, submit after close is ShuttingDown and counted in rejected_after_shutdown, and shutdown runs every job admitted before close exactly once. A bounded-wait submit is therefore rejected by this evaluator even though it bounds memory; the task asks for non-blocking rejection. A submit racing close may be admitted or rejected; either is accepted as long as an admitted job runs, and the evaluator never races them. capacity 0 is not graded. backpressure_never_runs_a_job_twice and idle_shutdown_returns_promptly pass on the baseline and on some mutants by design: they guard against an over-correction (a job run twice, or a shutdown that hangs) rather than seeding the target defect. drop-on-shutdown also fails admission_counts_only_queued_jobs or submit_never_blocks_when_full in some runs (shutdown closes the pool while released jobs are still queued, a scheduling race); only shutdown_drains_every_admitted_job_exactly_once is the deterministic catch, 25/25 in calibration. Mutants other than the reference may leave unused imports or fields; only the evaluator result is graded for them."
+}

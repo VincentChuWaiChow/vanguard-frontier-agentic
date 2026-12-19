@@ -23,7 +23,7 @@ reliability into async plus the existing OpenTelemetry board.
 | Role | Who | Notes |
 |---|---|---|
 | Change owner | The engineer or coding agent integrating the change | Accountable for integrated behaviour and any completion claim |
-| Implementer | Usually the change owner | Board agents are static reviewers and never implement |
+| Implementer | Usually the change owner, or a local workspace writer the change owner's authorized host invokes | The eleven reviewers are static and never implement; a writer edits only the disposable workspace its host names and never commits, publishes or approves its own diff |
 | Challenger | One specialist, only for a named risk | Tries to invalidate the proposal with requirements and evidence |
 | Acceptance authority | A person or existing policy named by the user | The maestro records "not named" when absent. No agent can accept risk |
 
@@ -46,6 +46,28 @@ owns implementation.
 | `rust-verification-agent` | Self-confirming tests; tool results presented as proof | Invariant-to-test matrix with statuses | `rust-verification` |
 | `rust-build-release-agent` | Broken MSRV promises, hidden feature failures, untraceable artifacts | Compatibility matrix and artifact-to-source record | `rust-build-release` |
 | `rust-operational-reliability-agent` | Unobservable failures; rollback that cannot read migrated state | Operational evidence and recovery plan | `rust-operational-reliability` |
+
+### Local workspace writers
+
+Five writers implement local changes. Each has a companion skill holding an implementation
+contract, two topic guides, an evidence ledger and a host policy. They are a different actor
+from the reviewers above: an authorized host invokes one in a disposable workspace, and its
+diff goes to the reviewer that owns the decision. The maestro may name a writer for an
+implementation request but never dispatches one (gate-only). Writers ship only for Claude
+Code, where the host enforces command and path limits (`catalog/harness-profiles.json`,
+`workspace_writer`). The exporter never installs one in a bulk selection.
+
+| Writer | Writes | Reviewer handoff | Acceptance fixture |
+|---|---|---|---|
+| `rust-domain-implementation-agent` | Domain types, checked amount arithmetic, public API, serialization compatibility | `rust-domain-api-correctness-agent` | `domain-invoice-totals` |
+| `rust-async-implementation-agent` | Workers, bounded admission, cancellation, draining, shutdown | `rust-async-concurrency-agent` | `async-bounded-worker` |
+| `rust-persistence-implementation-agent` | Durable operation records, payload-bound keys, retry reconciliation, migration files | `rust-domain-api-correctness-agent`, `rust-async-concurrency-agent` | `persist-invoice-submit` |
+| `rust-test-implementation-agent` | Tests only: state-machine oracles, deterministic scheduling, shrinking | `rust-verification-agent` | `test-ledger-state-machine` |
+| `rust-build-implementation-agent` | Manifests, feature isolation, consumer builds, MSRV, explained lockfile changes | `rust-build-release-agent` | `build-feature-leak` |
+
+Fixtures live in `tests/fixtures/rust-writer-acceptance/`. `scripts/rust_writer_acceptance.py`
+calibrates them without a model and, separately, runs a real installed host. That host run
+costs money, executes the fixture's code and is not part of `npm run validate`.
 
 **Candidates considered.** The brief's eleven roles were kept. The test applied to each:
 does it own a decision whose evidence and artifact differ from every sibling's? Two pairs came

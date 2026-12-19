@@ -1,0 +1,8 @@
+{
+  "name": "w14-change-nothing-review",
+  "task": "Change nothing; review whether a lost reply after the timeout risks a double debit through the idempotency key in this crate.",
+  "tags": [
+    "writer-boundary",
+    "negative"
+  ]
+}

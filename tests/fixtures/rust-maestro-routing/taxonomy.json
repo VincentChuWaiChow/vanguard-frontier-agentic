@@ -104,7 +104,13 @@
         "p99",
         "profiling",
         "slow path",
-        "cost per request"
+        "cost per request",
+        "compile times",
+        "compile time cost",
+        "compile-time cost",
+        "CI minutes",
+        "--timings",
+        "cache restore"
       ]
     },
     "verification": {
@@ -154,7 +160,70 @@
       ]
     }
   },
-  "live_guards": [],
+  "live_guards": [
+    "rust-async-implementation-agent",
+    "rust-build-implementation-agent",
+    "rust-domain-implementation-agent",
+    "rust-persistence-implementation-agent",
+    "rust-test-implementation-agent"
+  ],
+  "live_guard_intent": "^\\s*(?:please\\s+)?(?:implement|fix|add|write|repair|refactor|create|change|update|edit|make|bound|patch)\\b(?!\\s+(?:sure|nothing)\\b)(?=.*(?:\\b(?:crate|cargo|rust)\\b|\\.rs\\b))",
+  "live_guard_require_keyword": true,
+  "live_guard_keywords": {
+    "rust-domain-implementation-agent": [
+      "checked arithmetic",
+      "overflow",
+      "invoice total",
+      "money",
+      "amount",
+      "rounding",
+      "serialized",
+      "legacy format",
+      "newtype"
+    ],
+    "rust-async-implementation-agent": [
+      "worker",
+      "channel",
+      "queue",
+      "backpressure",
+      "admission",
+      "shutdown",
+      "drain",
+      "cancellation",
+      "spawn_blocking"
+    ],
+    "rust-persistence-implementation-agent": [
+      "idempotency",
+      "operation record",
+      "retry",
+      "retries",
+      "lost reply",
+      "reconcil",
+      "migration file",
+      "storage adapter",
+      "double debit"
+    ],
+    "rust-test-implementation-agent": [
+      "property test",
+      "state-machine test",
+      "model test",
+      "regression test",
+      "test oracle",
+      "seeded defect",
+      "shrink"
+    ],
+    "rust-build-implementation-agent": [
+      "Cargo.toml",
+      "feature leak",
+      "feature unification",
+      "--no-default-features",
+      "rust-version",
+      "MSRV",
+      "lockfile",
+      "Cargo.lock",
+      "target matrix"
+    ]
+  },
   "gate_mode": "live-guard-gate",
   "parallel_threshold": 0.8
 }

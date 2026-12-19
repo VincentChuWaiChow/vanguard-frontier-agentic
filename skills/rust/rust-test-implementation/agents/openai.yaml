@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Test Implementation"
+  short_description: "Which local tests establish, with expected behaviour independent of the implementation, that the stated property holds, failing on the seeded defect and passing on correct code, and which evidence the tests still lack."
+  default_prompt: "Use $rust-test-implementation to write a model-based test and a property test for this module that fail on the seeded defect and pass on the correct code; do not touch production code, and record the seed that reproduces the failure."
+policy:
+  allow_implicit_invocation: true

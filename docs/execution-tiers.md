@@ -195,6 +195,44 @@ secret values**. Each guard ships `PERMISSIONS.md`, `PREFLIGHT.md`, and
 > Phase B (`mutating-runtime`) live-guards execute one approved,
 > reversible change. Both are gate-only.
 
+### Local workspace writers
+
+A local workspace writer also declares `mutating-runtime`. No write tier exists, and none
+is added, so writers share this tier with the live guards above. It is a different actor
+with a narrower target: it edits files and runs a restricted set of test and build
+commands in a disposable workspace an authorized host names, and never touches a live
+system. What carries over from the live-guard contract is gate-only routing. The maestro
+may name a writer as the candidate implementation owner of an edit request, never
+dispatches one, and never puts one in a review route. What does not carry over is the
+approval-token, attestation and rollback-to-prior-state machinery for live mutations. A
+writer's change is a local diff that its owner reviews, keeps or reverts with their own
+version-control tools.
+
+- **Where a writer ships.** It ships only to harnesses whose profile in
+  `catalog/harness-profiles.json` marks `workspace_writer` as supported. Today that is
+  Claude Code alone, where the host enforces command and path rules. Every other harness
+  records why it is unsupported. The generator writes no adapter for it, and the exporter
+  refuses the writer for that platform. The exporter never adds a writer to a bulk
+  install (`--all`, `--provider`); it installs one only when it is named with `--agents`
+  or listed by a role. It also never bundles a writer's skill without its writer.
+- **What the host enforces.** The companion skill ships `references/host-policy.md`, a
+  settings file for the authorized host. It sets `dontAsk` mode, allows only named cargo
+  and read-only git commands, and denies network fetches, publication, version-control
+  writes, credential paths and CI or settings edits. It also turns on
+  `blockWritesOutsideWorkingDirectories`. The export never writes a consumer's settings,
+  so a host that does not load the policy gets none of these limits. Command patterns
+  that constrain arguments are fragile, and a test runner executes the code it tests. The
+  host therefore runs a writer only in a disposable, credential-free and
+  network-restricted copy.
+- **What gates it.** HR-WRITE in [harness authoring rules](harness-authoring-rules.md).
+  Any shipped grant that holds an edit tool makes the agent a writer, and a writer must
+  declare this tier, must not be a maestro, and must ship only where writers are
+  supported. Its skill keeps `allowed-tools: Read Grep Glob`, so the skill pre-approves
+  nothing the host has not.
+- **Who decides.** A writer never commits, pushes, publishes, deploys, runs a live
+  migration or approves its own diff. Its diff goes to a separate static reviewer, and
+  the owner who named the workspace accepts or rejects it.
+
 ## Declaration Contract
 
 Every skill in this marketplace SHOULD declare its tier explicitly:

@@ -47,6 +47,9 @@ green.
   exported (HR-SKILL).
 - Every adapter parses with its harness's own parser, at the path `harness_variants` names
   (HR-PARSE); Codex `developer_instructions` round-trip through TOML (HR-TOML).
+- A local workspace writer declares `mutating-runtime`, ships only where its harness profile
+  supports writers, names every writer capability there, and leaves command and path limits
+  to the host policy in its skill; never give a reviewer or maestro a write tool (HR-WRITE).
 
 ## When you write a skill
 

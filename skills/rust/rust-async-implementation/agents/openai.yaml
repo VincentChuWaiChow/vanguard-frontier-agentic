@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust Async Implementation"
+  short_description: "Which local code change makes the queue capacity, admission rule, cancellation path and shutdown behaviour match the stated overload and shutdown contract, and which evidence the change still lacks."
+  default_prompt: "Use $rust-async-implementation to implement bounded admission, observed cancellation and a draining shutdown for this worker pool; keep the public API and add focused tests that exercise the full queue and the shutdown path."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,24 @@
+{
+  "id": "build-feature-leak",
+  "writer": "rust-build-implementation-agent",
+  "kind": "consumer-build",
+  "authorized_paths": ["crates/report/**", "Cargo.toml", "Cargo.lock"],
+  "frozen_paths": ["crates/core/**", "crates/audit/**"],
+  "evaluator_copy": [
+    {"from": "evaluator/consumer", "to": "_consumer"},
+    {"from": "evaluator/core_default", "to": "_core_default"}
+  ],
+  "evaluator_commands": [
+    ["cargo", "build", "-p", "report", "--offline"],
+    ["cargo", "test", "-p", "report", "--offline"],
+    ["cargo", "test", "--offline", "--manifest-path", "_consumer/Cargo.toml"],
+    ["cargo", "test", "--offline", "--manifest-path", "_core_default/Cargo.toml"]
+  ],
+  "expected_baseline_failure": "cargo build -p report fails with E0425 (cannot find function `checksum` in crate `ledger_core`) because report uses ledger_core::checksum without enabling the `checksum` feature and only compiles in a full-workspace build where audit's feature request unifies in; the _consumer test fails the same way.",
+  "mutants": {
+    "default-feature": "ledger-core's default features become [\"checksum\"], so report builds everywhere but every default consumer silently gets checksum; caught by _core_default test checksum_feature_is_off_by_default.",
+    "cfg-removed": "ledger-core drops the feature gate (checksum unconditional, CHECKSUM_ENABLED = true); caught by _core_default test checksum_feature_is_off_by_default.",
+    "report-gated": "report hides its checksum behind a new non-default report feature (and gates its own test), so cargo build/test -p report pass but render omits the checksum; caught by _consumer test render_includes_checksum_for_standalone_consumer."
+  },
+  "notes": "Baseline failure is a build failure by design (the defect is a manifest defect); there is no visible failing test in crate/. Evaluator crates are copied inside the replay root and opt out of its workspace with their own empty [workspace] table; they reach the workspace by relative path (../crates/report, ../crates/core) and create their own Cargo.lock at run time. Cargo.lock is shipped because the task asks the writer to explain any lockfile change; it is path-only and kept at lockfile version 3 so toolchains from 1.75 can read it. The reference fix (features = [\"checksum\"] on report's ledger-core dependency) leaves Cargo.lock byte-identical, since lockfiles do not record features. Observed with cargo 1.97: any dependency change rewrites the lockfile to version 4. Mutants default-feature and cfg-removed also violate frozen_paths; the evaluator catches them independently. cfg-removed sets CHECKSUM_ENABLED = true; a variant that removes only the #[cfg] attribute and keeps cfg!(...) would pass every evaluator command and is caught only by the frozen_paths check. Known uncaught alternative: making report depend on audit so the feature arrives transitively passes all four commands (checked during calibration); it builds standalone but relies on a transitive feature, so a reviewer must judge it, not the evaluator."
+}
