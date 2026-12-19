@@ -50,6 +50,15 @@ another file is named. Paths are relative to the repository root.
   re-pinned in `tools/vfa-desktop/provenance/toolkit.json` (precedents:
   c15c5515, c3400978). Cargo features do not change a lock; new crates do.
 
+- **A CRLF checkout changes the evidence hashes (2026-12-19).** The repository
+  has no `.gitattributes`, and this host's Git defaults to
+  `core.autocrlf=input`, so checkouts here are LF. A scratch clone with
+  `core.autocrlf=true` checked out the Desktop `Cargo.lock`, `src/lib.rs`,
+  `src/engine_bridge.rs` and `provenance/toolkit.json` with CRLF. All four
+  hashed differently from their LF blobs, and `native_smoke` embeds exactly
+  those bytes. Cargo accepted the CRLF lock under `--locked` and did not
+  rewrite it, so nothing fails; only the recorded hashes drift.
+
 ## Files and directories
 
 - **A directory opens only with backup semantics.** `CreateFileW` refuses a
@@ -143,6 +152,17 @@ another file is named. Paths are relative to the repository root.
 - **Directory durability is undocumented.** `FlushFileBuffers` documents no
   directory-handle behaviour and no guarantee for directory entries, so the
   journal's parent-directory flush stays Unix-only and is recorded as a gap.
+- **The inherited ACL was not private on this host (2026-12-19).** A
+  directory created under `%LOCALAPPDATA%`, where `dirs_next::data_local_dir()`
+  puts the profile, inherited four allow entries. The current user, SYSTEM and
+  Administrators had full control. A local group `<host>\CodexSandboxUsers`
+  (described as "Codex sandbox internal group (managed)") had read and
+  execute. That group held two enabled local accounts, neither of them the
+  current user. A file created inside inherited the same entries. So on this
+  host those accounts could read a profile and its journal. "Privacy rests on
+  the inherited ACL" holds only when the data root's own ACL is private, and
+  here it was not. Another tool added that entry, so other hosts will differ.
+  The probe changed no ACL, and its directory was removed afterwards.
 
 ## Processes and Job Objects
 

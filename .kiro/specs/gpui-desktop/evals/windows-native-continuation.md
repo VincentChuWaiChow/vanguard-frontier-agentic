@@ -785,7 +785,13 @@ reviewer and the full gates.
   minutes are billed.
 - (i) Residual, not fixed: the export-apply junction case passes whether or
   not links are followed on Windows (mutation: `lstatSync` to `statSync`
-  still passed).
+  still passed). Follow-up (2026-12-19): it cannot be made decisive on this
+  host. A junction can only name a directory, and a followed directory is
+  refused too (as a non-regular file). The exporter reports every plan
+  refusal as the same `PLAN_INVALID: Cannot validate the approved export
+  plan.`, so the message does not tell the two apart either: an assertion on
+  "symbolic link" failed against the real output and was withdrawn. Only a
+  file symbolic link, which needs the privilege this host lacks, would.
 - (j) The vfa-desktop README sentence about the bridge and the GPU is
   corrected.
 - (k) tasks.md now notes that the Windows `native_smoke` bootstrap and

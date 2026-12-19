@@ -172,7 +172,10 @@ Paths are relative to `tools/vfa-engine`.
   - Under a foreign job that forbids nesting, assignment fails and the launch
     fails closed: the suspended child is terminated and reaped.
 - There are no owner or ACL checks for private profile and journal files;
-  their privacy rests on the ACL inherited from the data root. Identity is
+  their privacy rests on the ACL inherited from the data root. That ACL is
+  not necessarily private: on the reference host `%LOCALAPPDATA%` also
+  grants read and execute to a local group that another tool created, so
+  its two accounts could read a profile there (2026-12-19). Identity is
   checked: the profile lock's open handle must be the file its path names
   (`src/engine/profile.rs`). The journal and its rollback journal are opened
   no-follow, refusing any reparse point, and each handle must be the file its
