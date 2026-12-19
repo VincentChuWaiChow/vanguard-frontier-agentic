@@ -543,3 +543,15 @@ The bridge scenario (`--scenario bridge`) also ran twice at the same lock:
 (`%TEMP%\vfa-win-bridge-20261219-182531` and `-182534`; both observation
 files hash `9d7b21e0…`). Task 8.2 stays unchecked.
 
+
+## Container job moved to manual dispatch (2026-12-19)
+
+The `windows-container-feasibility` job now runs only on `workflow_dispatch`.
+Its question was settled by the container debug runs above: the binary loads,
+then fails with "cannot open windows while headless". Run 50507314317 (job
+155843644761, `windows-2025-vs2026` 20261213.340.1) stopped earlier: the
+Docker CLI 29.7.2 was present but `docker info` could not reach
+`npipe:////./pipe/docker_engine`, so no image was pulled. The same error
+appears in 2 of the 5 failed container runs checked; the cause is not known.
+The `native-probe` jobs on `windows-2025` and `macos-15` keep running on pull
+requests and pushes. Task 8.2 stays unchecked.

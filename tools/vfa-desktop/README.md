@@ -13,8 +13,9 @@ its publication prerequisites, including `vfa-engine` 0.1.0 on crates.io, are me
 (`gpui-desktop-ci.yml`) and macOS, and only compiles the tests on Windows
 (`cross-platform-ci.yml`); that is compile and headless-test evidence, not native acceptance.
 `native-runner-probe.yml` runs `native_smoke --scenario bootstrap` on the `macos-15` and
-`windows-2025` runners, and in a process-isolated `windows/server:ltsc2025` container
-that has no desktop, as non-blocking probes whose results are probe evidence, not native acceptance.
+`windows-2025` runners as non-blocking probes whose results are probe evidence, not native
+acceptance. Its process-isolated `windows/server:ltsc2025` container job, which has no
+desktop and cannot open a window, runs only on manual dispatch.
 Its macOS child writes the observation before it quits, because `cx.quit()` ends in
 `-[NSApplication terminate:]`, which exits inside the event loop; the record carries
 `quit_requested` in place of `event_loop_returned`. `gpu.software_render` is true for

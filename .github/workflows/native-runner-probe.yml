@@ -17,7 +17,9 @@ name: Native runner probe—probe, not native acceptance
 # because a container has no interactive window station (evals/task-8.2.md).
 # No container setting provides one, so this job cannot become a path to
 # native acceptance. A pass would still be WARP on a server SKU without
-# DirectComposition, never GPU or desktop evidence.
+# DirectComposition, never GPU or desktop evidence. Since 2026-12-19 it runs
+# only on manual dispatch: the question is answered, and each run spent a paid
+# Windows runner (some runners also had no Docker daemon running).
 # Every job is non-blocking (continue-on-error) and uploads its evidence with a
 # runner-image.txt sidecar (ImageOS, ImageVersion, runner-images manifest). A
 # pass is a probe result, never native or platform acceptance (R12.1, R12.2,
@@ -121,6 +123,7 @@ jobs:
 
   windows-container-feasibility:
     name: native_smoke in windows/server:ltsc2025 (process isolation)—probe, not native acceptance
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     continue-on-error: true
     timeout-minutes: 90
