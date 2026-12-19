@@ -38962,7 +38962,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "21b15be3b600b96009d0245e8d9004929f0f0d26f833afecfcec9f72a0b7e023",
+      "aggregate_sha256": "a2ca848cd27c2913957055cf4cc5df028b7184dc8fe207aceadc69e4a59f8bf2",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54121,8 +54121,8 @@
         },
         {
           "path": "tests/validate-asset-integrity.py",
-          "sha256": "e493d4c4ca48027dd5d2ad49bad201d3437203158acb165ea269246d11a89800",
-          "bytes": 7803
+          "sha256": "41cffd1044d29eee1656accf74339c7be45f730301fb0e3a401c947ced83b1fa",
+          "bytes": 7817
         },
         {
           "path": "tests/validate-atlassian-case-capsule.py",
@@ -54276,8 +54276,8 @@
         },
         {
           "path": "tests/validate-skill-manifest.py",
-          "sha256": "ffb2b05f75d26e82778e2367cde1ad20a43870a7ddfd916188ecf58d0ddb7828",
-          "bytes": 4064
+          "sha256": "f17fd8e3a239cd7058b29f657ec6fb5193aa28722db89a8255c08e3ffe43d5a6",
+          "bytes": 4078
         },
         {
           "path": "tests/validate-skill-references.py",
@@ -54349,5 +54349,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "0c5dbd4a6883a5bc409977421e6949cff818fd0860a2f6e1728043e69ff6d470"
+  "aggregate_sha256": "f10a8d0c85752e188ec7de0a630d7722a1b056c48ea937780caa10666006ba08"
 }

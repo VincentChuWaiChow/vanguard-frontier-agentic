@@ -203,7 +203,7 @@ def main() -> int:
     rendered = render(current)
 
     if args.write:
-        MANIFEST.write_text(rendered, encoding="utf-8")
+        MANIFEST.write_text(rendered, encoding="utf-8", newline="\n")
         n_files = sum(len(t["files"]) for t in current["trees"]) + len(current["root_files"])
         print(
             f"OK: wrote {MANIFEST.relative_to(ROOT)} "

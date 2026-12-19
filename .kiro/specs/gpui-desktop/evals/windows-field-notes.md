@@ -111,6 +111,17 @@ another file is named. Paths are relative to the repository root.
   The other 5 failures (`install-coverage`, `eval-tooling`, `harness-rules`,
   `istio-review-suite`, `mods`) are the symlink tests above.
 
+- **Python `write_text` writes CRLF on Windows, and the integrity manifest
+  hashes bytes.** `npm run manifest:write` on this host wrote
+  `catalog/skill-manifest.json` with CRLF; `validate:asset-integrity` then
+  failed, and a manifest refreshed over those bytes would fail on Linux, where
+  Git checks the file out with LF. Both manifest writers now pass
+  `newline="\n"`. About 60 other `write_text` calls in `scripts/` and `tests/`
+  still omit it, among them the board generators and
+  `harness-profiles-doc.py`. Until they are fixed, run those generators in
+  WSL: Git normalizes the committed blob, but the integrity manifest hashes
+  the CRLF bytes left in the working tree.
+
 ## Files and directories
 
 - **A directory opens only with backup semantics.** `CreateFileW` refuses a

@@ -101,7 +101,7 @@ def main() -> int:
 
     rendered = json.dumps(current, indent=2, sort_keys=False) + "\n"
     if args.write:
-        MANIFEST.write_text(rendered, encoding="utf-8")
+        MANIFEST.write_text(rendered, encoding="utf-8", newline="\n")
         print(f"OK: wrote {MANIFEST.relative_to(ROOT)} with {len(current['entries'])} skill entries")
         return 0
 
