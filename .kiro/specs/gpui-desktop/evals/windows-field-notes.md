@@ -120,10 +120,26 @@ another file is named. Paths are relative to the repository root.
   target's, as a Unix symlink alias is. What is refused is a link put under
   the root's name after selection: the root re-opened by name is then a
   reparse point, or another object than the held handle.
-- **Reparse points are not only links.** Cloud-file placeholders (for example
-  a folder kept online only) also carry `FILE_ATTRIBUTE_REPARSE_POINT`, so the
-  engine refuses them as a checkout root, journal or profile. This checkout
-  and its parent folders carry no reparse attribute on this host.
+- **Cloud-file placeholders are hidden from the engine, not refused.**
+  Correction (2026-12-18): this bullet used to say placeholders carry
+  `FILE_ATTRIBUTE_REPARSE_POINT` and that the engine refuses them. That was
+  false. Microsoft Learn, "Build a Cloud Sync Engine that Supports Placeholder
+  Files", section "Compatibility with applications that use reparse points",
+  says the cloud files API always hides its reparse points from all
+  applications except sync engines and processes whose main image resides
+  under `%systemroot%`. A probe on the reference host showed OneDrive
+  placeholders with no `FILE_ATTRIBUTE_REPARSE_POINT` and tag 0 through an
+  engine-style open, while `fsutil` (under System32) does see the tags
+  `0x9000601a` and `0x9000401a`. So the engine neither sees nor refuses a
+  placeholder, and the no-follow refusal does not apply to one. Reading a
+  placeholder's bytes may trigger a recall from the cloud; that was not run.
+  This checkout and its parent folders carry no reparse attribute on this host.
+- **A held directory handle blocks renaming its ancestors, not itself.** A
+  handle opened on a directory with `FILE_READ_ATTRIBUTES` and share
+  read, write and delete does not block renaming that directory, but it does
+  block renaming any of its ancestors (os error 5). While a `SourceIdentity`
+  is alive, the session's held root therefore blocks renaming the folders
+  above the checkout.
 - **Directory durability is undocumented.** `FlushFileBuffers` documents no
   directory-handle behaviour and no guarantee for directory entries, so the
   journal's parent-directory flush stays Unix-only and is recorded as a gap.
@@ -155,8 +171,11 @@ another file is named. Paths are relative to the repository root.
   harmless child.
 - **`.cmd` shims cannot be launched without a shell.** Bare `npm` does not
   resolve to `npm.cmd`, and `.cmd`/`.bat` files are rejected by design. Task
-  4.4 added an engine resolver for `node.exe` plus `npm-cli.js`, but TUI
-  script actions and engine gates do not use it yet (task 5.4).
+  4.4 added an engine resolver for `node.exe` plus `npm-cli.js`. Correction
+  (2026-12-18): the earlier sentence that TUI script actions and engine gates
+  do not use it yet is stale. Since commit 10738c87 `spawn_resolved` (engine
+  gate executor) and the four TUI node/npm sites in `tools/vfa-tui/src/app.rs`
+  launch through it.
 
 ## Helpers: Node, npm and Python (task 4.4)
 

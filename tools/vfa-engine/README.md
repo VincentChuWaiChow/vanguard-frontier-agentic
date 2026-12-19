@@ -84,21 +84,33 @@ Paths are relative to `tools/vfa-engine`.
   for every path component, which native file identity alone does not give.
 - Native file identity on Windows is the volume serial number plus the 128-bit
   file identifier from `GetFileInformationByHandleEx(FileIdInfo)`
-  (`src/fs_identity.rs`). Each no-follow open refuses a reparse point of any
-  tag (symbolic link, junction or other) and shares delete, so a held handle
-  never blocks a rename or delete. A selected checkout keeps such a handle to
-  its root, and revalidation compares that handle and the root re-opened by
-  name with the identity taken at selection (`src/engine/session.rs`). File
-  systems may reuse identifiers, so an equal identity means the same object as
-  observed, not that nothing changed in between. Microsoft's pages name
-  ReFS among the supported file systems and NTFS works on the Windows
-  reference host; support on other file systems (FAT, exFAT, network shares)
-  is not documented, and a checkout there may fail to open rather than fall
-  back. Any
-  reparse point is refused, including non-link tags such as cloud-file
-  placeholders, so a checkout or profile inside a folder whose files are kept
-  online only is refused too. An all-zero or all-ones identifier is refused as
-  a house rule; no Microsoft page names those values.
+  (`src/fs_identity.rs`). Each no-follow open refuses a visible reparse point
+  of any tag (symbolic link, junction or other) and shares delete, so a held
+  handle does not block a rename or delete of the object itself. A selected
+  checkout keeps such a handle to its root, and revalidation compares that
+  handle and the root re-opened by name with the identity taken at selection
+  (`src/engine/session.rs`). File systems may reuse identifiers, so an equal
+  identity means the same object as observed, not that nothing changed in
+  between. Microsoft's pages name ReFS among the supported file systems and
+  NTFS works on the Windows reference host; support on other file systems
+  (FAT, exFAT, network shares) is not documented, and a checkout there may
+  fail to open rather than fall back. An all-zero or all-ones identifier is
+  refused as a house rule; no Microsoft page names those values.
+- The held checkout root handle blocks renaming any ancestor directory of the
+  checkout (observed on the reference host: os error 5, access denied) for as
+  long as it is open. Renaming or deleting the root itself still works. The
+  handle lives as long as any clone of the selected source identity: the
+  current snapshot and every retained context tag. Unix has no such effect.
+- Cloud-file placeholders (files or folders kept online only, such as
+  OneDrive's) are not detected. Microsoft's "Build a Cloud Sync Engine that
+  Supports Placeholder Files" (section "Compatibility with applications that
+  use reparse points") states that the cloud files API hides its reparse
+  points from every application except sync engines and processes whose main
+  image resides under `%systemroot%`, and a probe on the reference host saw no
+  reparse attribute and tag 0 on such a placeholder. A checkout or profile
+  inside such a folder is therefore treated as ordinary files and directories,
+  not refused, and reading a placeholder file's bytes (`read_regular_file`)
+  can trigger a cloud recall (not run).
 - Engine-owned launches (`SubprocessExecutor::spawn`, `spawn_spec`,
   `spawn_bounded`, `spawn_bounded_redacted`) start suspended, are assigned to
   a kill-on-close Job Object that refuses breakaway, and only then run
@@ -170,14 +182,24 @@ Paths are relative to `tools/vfa-engine`.
 - Only `.exe` programs are admitted. `.cmd` and `.bat` shims such as `npm.cmd`
   are rejected by design (`src/subprocess/program.rs`). Instead, the helper
   resolver (`src/engine/helper_runtime.rs`) finds `node.exe` and npm's own
-  `npm-cli.js`, and `gates::executor::spawn_resolved` launches a `node` or
-  `npm` command as the resolved `node`, or `node npm-cli.js <args...>` with
-  the arguments unchanged. The gate executor's `SubprocessRunner` and the
-  TUI's export, model policy, asset-integrity refresh and validation gate
-  actions (`../vfa-tui/src/app.rs`) all launch through it, so they no longer
-  depend on Windows resolving a bare `npm`. A missing Node or `npm-cli.js`
-  fails the launch with the resolver's corrective message and starts nothing.
+  `npm-cli.js`, and on Windows `gates::executor::spawn_resolved` launches a
+  `node` or `npm` command as the resolved `node`, or
+  `node npm-cli.js <args...>` with the arguments unchanged. The gate
+  executor's `SubprocessRunner` and the TUI's export, model policy,
+  asset-integrity refresh and validation gate actions
+  (`../vfa-tui/src/app.rs`) all launch through it, so they no longer depend
+  on Windows resolving a bare `npm`. A missing Node or `npm-cli.js` fails the
+  launch with the resolver's corrective message and starts nothing.
   Residuals:
+  - The resolver routing is Windows-only. On every other OS
+    `spawn_resolved` keeps the bare-name `node` and `npm` launch it had before
+    the resolver existed, because Node shim managers (asdf, nodenv, mise,
+    Volta) depend on PATH lookup and on argv[0]: launching the canonical file
+    behind a multi-call shim loses its name, and an `npm` shim script is not a
+    link to `npm-cli.js`. This deviates from design D5's "for all OSes" until
+    a shim-aware Unix resolution is designed. The resolver library itself
+    (`helper_launch`, `resolve_node`, `resolve_npm_cli`) is unchanged and
+    still tested on every OS.
   - A custom gate command other than exactly `node` or `npm` (including
     `node.exe`, `npm.cmd` or a path) still launches by bare name.
   - Resolved launches keep only environment names a `ProgramSpec` admits

@@ -111,10 +111,12 @@ fn subprocess_operation(
     }
 }
 
-/// Launch a `node` or `npm` action through the engine's helper resolver
-/// (`gates::executor::spawn_resolved`), shell-free, with Node and npm's CLI
-/// script resolved from `search` and default settings. A missing or refused
-/// helper comes back as the engine's actionable error and starts nothing.
+/// Launch a `node` or `npm` action through `gates::executor::spawn_resolved`.
+/// On Windows that is the engine's helper resolver, shell-free, with Node and
+/// npm's CLI script resolved from `search` and default settings; a missing or
+/// refused helper comes back as the engine's actionable error and starts
+/// nothing. On other OSes `node` and `npm` keep the bare-name PATH launch and
+/// `search` is not consulted, so Node shim managers keep working.
 async fn spawn_helper(
     command: &str,
     args: &[String],
@@ -4717,6 +4719,7 @@ mod tests {
     }
 
     /// Poll `tick()` until the pending launch has been received.
+    #[cfg(windows)]
     async fn settle_pending_launch(app: &mut App) {
         let deadline = Instant::now() + Duration::from_secs(60);
         while app.pending_subprocess.is_some() && Instant::now() < deadline {
@@ -4729,6 +4732,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[tokio::test]
     async fn validation_gate_launch_goes_through_the_helper_resolver() {
         let mut app = make_app();
@@ -4755,6 +4759,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[tokio::test]
     async fn model_policy_apply_launch_goes_through_the_helper_resolver() {
         let mut app = make_app();
@@ -4782,6 +4787,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[tokio::test]
     async fn integrity_refresh_launch_goes_through_the_helper_resolver() {
         let mut app = make_app();
@@ -4812,6 +4818,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[tokio::test]
     async fn export_launch_goes_through_the_helper_resolver() {
         let mut app = make_app();

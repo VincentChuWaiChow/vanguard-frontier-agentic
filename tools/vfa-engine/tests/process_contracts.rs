@@ -14,6 +14,8 @@ use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
 #[cfg(windows)]
 use vfa_engine::subprocess::bounded::{BoundedOutputHandle, OutputProtocol, StopReason};
 #[cfg(windows)]
+use vfa_engine::subprocess::program::ProgramSpec;
+#[cfg(windows)]
 use vfa_engine::subprocess::windows::{
     spawn_contained, WindowsJob, WindowsJobError, JOB_EMPTY_BOUND, JOB_TERMINATE_EXIT_CODE,
 };
@@ -442,12 +444,17 @@ fn pid(value: &Value) -> u32 {
     u32::try_from(value.as_u64().expect("helper must report a numeric pid")).unwrap()
 }
 
-/// Shared by the top-level and the nested-job tests: the root exits first and
-/// cancel must still reach both held descendants through the job.
+/// The helper arguments of the job-tree scenario both tests below launch.
 #[cfg(windows)]
-async fn job_cancel_kills_tree_after_root_exits() {
-    let helper = helper();
-    let spec = helper.spec(vec!["job-tree".into(), "30000".into()], Vec::new());
+fn job_tree_arguments() -> Vec<OsString> {
+    vec!["job-tree".into(), "30000".into()]
+}
+
+/// Shared by the top-level and the nested-job tests: the root exits first and
+/// cancel must still reach both held descendants through the job. `spec`
+/// launches the helper with [`job_tree_arguments`].
+#[cfg(windows)]
+async fn job_cancel_kills_tree_after_root_exits(spec: ProgramSpec) {
     let mut handle = SubprocessExecutor::spawn_spec(&spec, Duration::from_secs(10))
         .await
         .unwrap();
@@ -502,7 +509,8 @@ async fn job_cancel_kills_tree_after_root_exits() {
 #[cfg(windows)]
 #[tokio::test]
 async fn windows_job_cancel_kills_tree_after_root_exits() {
-    job_cancel_kills_tree_after_root_exits().await;
+    let helper = helper();
+    job_cancel_kills_tree_after_root_exits(helper.spec(job_tree_arguments(), Vec::new())).await;
 }
 
 #[cfg(windows)]
@@ -615,9 +623,32 @@ async fn windows_nested_job_inside_outer_job() {
             current_process_in_any_job(),
             "the inner role must run inside the outer job"
         );
-        job_cancel_kills_tree_after_root_exits().await;
+        // The outer role compiled the helper; the inner role only launches it.
+        let variable = |name: &str| {
+            PathBuf::from(
+                std::env::var_os(name).unwrap_or_else(|| panic!("the outer role must pass {name}")),
+            )
+        };
+        let executable = variable("VFA_NESTED_JOB_HELPER");
+        let cwd = variable("VFA_NESTED_JOB_CWD");
+        // The same explicit loader context as `Helper::spec`.
+        let environment = std::env::var_os("SystemRoot")
+            .map(|root| vec![(OsString::from("SystemRoot"), root)])
+            .unwrap_or_default();
+        let spec = ProgramSpec::resolve(&executable, job_tree_arguments(), &cwd, environment)
+            .expect("the outer role's helper must be admitted");
+        job_cancel_kills_tree_after_root_exits(spec).await;
         return;
     }
+    // Compile the helper here, before the outer job exists, not in the inner
+    // role. rustc runs link.exe, which can start a long-lived VCTIP.EXE
+    // (MSVC telemetry) that outlives the compile; inside the outer job (which
+    // refuses breakaway) that process would keep the job non-empty and fail
+    // `outer.wait_empty` below for a reason unrelated to the engine. The
+    // inner role still launches, contains and cancels the same helper tree
+    // inside its own nested job, so nothing the test proves is weakened.
+    // `helper` (and its temp directory) lives until the end of this test.
+    let helper = helper();
     let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
     command
         .args([
@@ -627,6 +658,8 @@ async fn windows_nested_job_inside_outer_job() {
             "--test-threads=1",
         ])
         .env("VFA_NESTED_JOB_CHILD", "1")
+        .env("VFA_NESTED_JOB_HELPER", &helper.executable)
+        .env("VFA_NESTED_JOB_CWD", &helper.cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -640,7 +673,6 @@ async fn windows_nested_job_inside_outer_job() {
         outer.contains(inner.as_handle()).unwrap(),
         "the inner role must be a member of the outer job"
     );
-    // The inner role compiles the helper before it runs the scenario.
     let output =
         match tokio::time::timeout(Duration::from_secs(180), child.wait_with_output()).await {
             Ok(output) => output.expect("the inner role's output must be collected"),

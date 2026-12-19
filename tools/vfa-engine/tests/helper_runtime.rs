@@ -423,7 +423,7 @@ fn missing_node_is_not_found_with_searched_locations_and_a_remedy() {
     let text = error.to_string();
     for expected in [
         "Install Node.js yourself",
-        "explicit node path setting",
+        "configure an explicit path to the node executable where the caller supports one",
         "Nothing is downloaded or installed",
     ] {
         assert!(text.contains(expected), "{text}");
@@ -473,7 +473,7 @@ fn explicit_cmd_setting_is_refused_never_run_and_wins_over_path() {
     ));
     let text = error.to_string();
     assert!(
-        text.contains("native launch admission") && text.contains("explicit node path setting"),
+        text.contains("native launch admission") && text.contains("where the caller supports one"),
         "{text}"
     );
     assert!(!marker.exists(), "the shim was executed");

@@ -459,7 +459,11 @@ impl SourceIdentity {
             .open(&root)
             .map_err(|_| unavailable(&root, "cannot open selected directory"))?;
         // The held handle refuses a reparse point of any tag and shares delete,
-        // so it never stops the user renaming or deleting the checkout.
+        // so it does not stop the user renaming or deleting the checkout root
+        // itself. It does stop a rename of any ancestor directory of the root
+        // (os error 5) while it is open, which is as long as any clone of this
+        // identity lives: the current snapshot and every retained ContextTag.
+        // A Windows limitation; Unix has no such effect.
         #[cfg(windows)]
         let directory = crate::fs_identity::open_no_follow(&root, NodeKind::Directory)
             .map_err(|_| unavailable(&root, "cannot open selected directory"))?;

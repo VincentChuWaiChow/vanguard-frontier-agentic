@@ -12,10 +12,12 @@ name: Native runner probe—probe, not native acceptance
 # the image lacks, stages only missing VC++ runtime DLLs app-local (a missing
 # system DLL stays a finding), copies gpui-pre-windows' HLSL source to the
 # path a debug build compiles it from at run time, and disables
-# DirectComposition. The outcome is unknown: a container has no visible window
-# station, and GPUI starts headless without one, so the likely end is "cannot
-# open windows while headless". A pass would still be WARP on a server SKU
-# without DirectComposition, never GPU or desktop evidence.
+# DirectComposition. Run 50291319541 settled the outcome: with vcruntime140.dll
+# staged the binary loads, then fails with "cannot open windows while headless"
+# because a container has no interactive window station (evals/task-8.2.md).
+# No container setting provides one, so this job cannot become a path to
+# native acceptance. A pass would still be WARP on a server SKU without
+# DirectComposition, never GPU or desktop evidence.
 # Every job is non-blocking (continue-on-error) and uploads its evidence with a
 # runner-image.txt sidecar (ImageOS, ImageVersion, runner-images manifest). A
 # pass is a probe result, never native or platform acceptance (R12.1, R12.2,

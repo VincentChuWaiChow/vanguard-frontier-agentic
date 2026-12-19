@@ -18,7 +18,9 @@ the Windows 11 reference host on 2026-12-18. Task 4.4 stays unchecked.
   skipped.
 - **`resolve_npm_cli`.** Looks beside the canonical node, in the Windows layout
   `node_modules\npm\bin\npm-cli.js` first, then the Unix prefix layout
-  `lib/node_modules/npm/bin/npm-cli.js`.
+  `lib/node_modules/npm/bin/npm-cli.js`. Correction (2026-12-18): a third
+  candidate exists, an `npm` entry on an absolute PATH entry whose canonical
+  target is `npm-cli.js`; relative PATH entries are skipped.
 - **`resolve_python3`.** Accepts only `python3.exe` (Unix: `python3`).
   `python.exe` is never accepted; it is only named in the error. Candidates
   under `Microsoft\WindowsApps` are refused before any canonicalization.
@@ -34,8 +36,15 @@ the Windows 11 reference host on 2026-12-18. Task 4.4 stays unchecked.
   `node <npm-cli.js> run <script> [-- args]`. Script names must be plain
   identifiers. Script arguments holding CR or LF are refused.
 
-No caller uses the resolver yet. The TUI's bare `node` and `npm` spawns and the
-gate executor belong to task 5.4 and a TUI follow-up.
+Correction (2026-12-18): the sentence "No caller uses the resolver yet" no
+longer holds. Commit 10738c87 added, in the same module, `helper_launch`
+(maps a command named exactly `node` or `npm` to a resolved `ProgramSpec`),
+`npm_cli_spec` (`node <npm-cli.js> <args>`, CR and LF refused) and
+`admissible_environment` (keeps every variable `ProgramSpec` admits, with no
+allowlist). `spawn_resolved` in `tools/vfa-engine/src/gates/executor.rs` and
+the four TUI node/npm sites in `tools/vfa-tui/src/app.rs` call them.
+`SubprocessRunner` has no production caller; the TUI validation-gate launch is
+the production gate path.
 
 ## Evidence
 
@@ -51,4 +60,6 @@ evals/windows-field-notes.md, "Helpers: Node, npm and Python".
 - The node tests have not run off Windows (WSL has no Node). Linux and macOS
   CI will run them.
 - No CI runs the Windows tests.
-- Not wired into callers (task 5.4).
+- Correction (2026-12-18): "Not wired into callers (task 5.4)" is stale; see
+  the note under "Built". The trust and durable-authorization half of 5.4 is
+  not started.

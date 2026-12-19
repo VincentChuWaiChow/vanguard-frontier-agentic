@@ -83,19 +83,22 @@ impl Helper {
         }
     }
 
+    /// The correction. It names no operator setting: none exists yet, only the
+    /// [`HelperSettings`] API, so an explicit path is offered only "where the
+    /// caller supports one".
     fn remedy(self) -> &'static str {
         match self {
             Self::Node => {
-                "Install Node.js yourself and put its directory on PATH, or set the explicit \
-                 node path setting to the node executable"
+                "Install Node.js yourself and put its directory on PATH, or configure an explicit \
+                 path to the node executable where the caller supports one"
             }
             Self::NpmCli => {
-                "Install Node.js with its bundled npm yourself, or set the explicit npm CLI path \
-                 setting to npm's bin/npm-cli.js"
+                "Install Node.js with its bundled npm yourself, or configure an explicit path to \
+                 npm's bin/npm-cli.js where the caller supports one"
             }
             Self::Python3 => {
-                "Install Python 3 yourself so that python3 is on PATH, or set the explicit python3 \
-                 path setting to a real Python 3 executable"
+                "Install Python 3 yourself so that python3 is on PATH, or configure an explicit \
+                 path to a real Python 3 executable where the caller supports one"
             }
         }
     }
@@ -146,7 +149,41 @@ pub enum HelperErrorKind {
     Refused { reason: &'static str },
     #[error("it was rejected by native launch admission: {0}")]
     Program(ProgramError),
+    /// The launch's working directory, not the helper, was refused by native
+    /// launch admission (relative, NUL, unresolvable or not a directory). Its
+    /// message names no install remedy, since the helper itself is fine.
+    #[error("the working directory was rejected by native launch admission: {0}")]
+    WorkingDirectory(ProgramError),
 }
+
+impl HelperErrorKind {
+    /// Classify an admission error from a launch whose executable is the
+    /// helper: one about the working directory is [`Self::WorkingDirectory`].
+    fn from_launch(error: ProgramError) -> Self {
+        let about_directory = matches!(
+            &error,
+            ProgramError::NotDirectory
+                | ProgramError::RelativePath {
+                    field: WORKING_DIRECTORY_FIELD
+                }
+                | ProgramError::Nul {
+                    field: WORKING_DIRECTORY_FIELD
+                }
+                | ProgramError::Path {
+                    field: WORKING_DIRECTORY_FIELD,
+                    ..
+                }
+        );
+        if about_directory {
+            Self::WorkingDirectory(error)
+        } else {
+            Self::Program(error)
+        }
+    }
+}
+
+/// The `field` [`ProgramSpec`] names in its working-directory errors.
+const WORKING_DIRECTORY_FIELD: &str = "working directory";
 
 /// An actionable prerequisite error (R7.3). Display names the helper, the
 /// reason and the correction; it never includes environment values or the
@@ -182,6 +219,13 @@ impl HelperError {
 }
 
 fn describe(helper: Helper, kind: &HelperErrorKind, searched: &[SearchedCandidate]) -> String {
+    if let HelperErrorKind::WorkingDirectory(_) = kind {
+        // The helper is not at fault: no install remedy.
+        return format!(
+            "The {helper} launch was not started: {kind}. Select an existing workspace \
+             directory and try again."
+        );
+    }
     let mut text = format!("{helper} is required but {kind}");
     if !searched.is_empty() {
         text.push_str(&format!(
@@ -620,15 +664,19 @@ pub fn admissible_environment(
     kept
 }
 
-/// A Node launch with structured argv; no shell and no PATH lookup.
+/// A Node launch with structured argv; no shell and no PATH lookup. An
+/// admission error about `working_directory` is
+/// [`HelperErrorKind::WorkingDirectory`], whose message carries no Node
+/// install remedy; any other admission error is [`HelperErrorKind::Program`].
 pub fn node_spec(
     node: &Path,
     arguments: Vec<OsString>,
     working_directory: &Path,
     environment: Vec<(OsString, OsString)>,
 ) -> Result<ProgramSpec, HelperError> {
-    ProgramSpec::resolve(node, arguments, working_directory, environment)
-        .map_err(|error| HelperError::new(Helper::Node, HelperErrorKind::Program(error), vec![]))
+    ProgramSpec::resolve(node, arguments, working_directory, environment).map_err(|error| {
+        HelperError::new(Helper::Node, HelperErrorKind::from_launch(error), vec![])
+    })
 }
 
 /// `node <npm-cli.js> run <script> [-- <script_args>...]`. The script name must
@@ -925,7 +973,12 @@ mod tests {
         );
         let text = error.to_string();
         assert!(text.contains("Install Python 3 yourself"), "{text}");
-        assert!(text.contains("explicit python3 path setting"), "{text}");
+        assert!(
+            text.contains("configure an explicit path to a real Python 3 executable where the caller supports one"),
+            "{text}"
+        );
+        // No operator setting exists yet, so none may be promised.
+        assert!(!text.contains("setting"), "{text}");
         assert!(
             text.contains("Nothing is downloaded or installed"),
             "{text}"
@@ -934,5 +987,52 @@ mod tests {
             "{PYTHON_ALIAS_NAME} was found but is not accepted"
         )));
         assert!(!text.contains("secret-looking"), "{text}");
+    }
+
+    #[test]
+    fn remedies_promise_no_operator_setting() {
+        for helper in [Helper::Node, Helper::NpmCli, Helper::Python3] {
+            let text = HelperError::new(helper, HelperErrorKind::NotFound, vec![]).to_string();
+            assert!(text.contains("yourself"), "{text}");
+            assert!(text.contains("where the caller supports one"), "{text}");
+            assert!(!text.contains("setting"), "{text}");
+            assert!(
+                text.ends_with("Nothing is downloaded or installed automatically."),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn node_spec_does_not_blame_node_for_the_working_directory() {
+        // A real executable stands in for Node: the test binary itself.
+        let node = std::env::current_exe().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("file");
+        std::fs::write(&file, b"x").unwrap();
+        for directory in [
+            temp.path().join("missing"),
+            file,
+            PathBuf::from("relative-dir"),
+        ] {
+            let error = node_spec(&node, vec![], &directory, vec![]).unwrap_err();
+            assert_eq!(error.helper(), Helper::Node);
+            assert!(
+                matches!(error.kind(), HelperErrorKind::WorkingDirectory(_)),
+                "{directory:?}: {error:?}"
+            );
+            let text = error.to_string();
+            assert!(text.contains("working directory"), "{text}");
+            assert!(!text.contains("Install"), "{text}");
+            assert!(!text.contains("is required"), "{text}");
+        }
+        // An executable problem is still the helper's.
+        let error =
+            node_spec(&temp.path().join("no-node"), vec![], temp.path(), vec![]).unwrap_err();
+        assert!(
+            matches!(error.kind(), HelperErrorKind::Program(_)),
+            "{error:?}"
+        );
+        assert!(error.to_string().contains("Install Node.js yourself"));
     }
 }

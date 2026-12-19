@@ -6,10 +6,12 @@ name: macOS and Windows compile + headless evidence—not native acceptance
 # desktop: tools/vfa-desktop with the toolchain pinned in its
 # rust-toolchain.toml and its committed lockfile; ordinary headless tests only
 # (native_smoke is test = false and is never run).
-# Windows builds every test binary but does not run them: the engine fails
-# closed off unix (no source identity, no integrity check, no Job Object; see
-# tools/vfa-engine/README.md "Known Windows limitations"), so a Windows test run
-# would be red by design. Run it there only once those gaps are implemented.
+# Windows builds every test binary but does not run them. Windows minutes are
+# billed, so the runner.os guards keep this job compile-only on purpose. The
+# engine and Desktop headless suites run natively on a local Windows host
+# instead (.kiro/specs/gpui-desktop/evals/windows-native-continuation.md). Some
+# gaps remain (tools/vfa-engine/README.md "Known Windows limitations"), but a
+# Windows test run is no longer red by design.
 # No job launches a native window or establishes native or platform acceptance
 # on any OS (R12.1, R12.2); a pass here is compile-only and headless-only
 # evidence. Linux x64 is covered by vfa-tui-ci.yml and gpui-desktop-ci.yml.

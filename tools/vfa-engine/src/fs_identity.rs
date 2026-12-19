@@ -11,8 +11,16 @@
 //! opened itself rather than its target, and then refuses every handle whose
 //! attributes carry `FILE_ATTRIBUTE_REPARSE_POINT`, whatever its tag (symbolic
 //! link, junction or any other). Every handle shares read, write and delete, so
-//! holding one never stops the user renaming or deleting the object. Every
-//! failure is returned; nothing falls back to path text, sizes or timestamps.
+//! holding one does not stop the user renaming or deleting the object itself.
+//! It does stop a rename of any ancestor directory of the object (observed on
+//! NTFS: os error 5, access denied) for as long as the handle is open; Unix has
+//! no such effect. Every failure is returned; nothing falls back to path text,
+//! sizes or timestamps.
+//!
+//! A cloud-file placeholder (an online-only file or folder) is not detected:
+//! the cloud files API hides its reparse points from every process except sync
+//! engines and processes whose main image is under `%SystemRoot%`, so the open
+//! sees no `FILE_ATTRIBUTE_REPARSE_POINT` and accepts it as an ordinary object.
 
 use std::fmt;
 use std::fs::{File, OpenOptions};
@@ -274,14 +282,27 @@ mod tests {
                 Err(NoFollowError::ReparsePoint)
             )),
             // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
-            Err(error) if error.raw_os_error() == Some(1314) => {}
+            Err(error) if error.raw_os_error() == Some(1314) => println!(
+                "SKIP reparse_points_and_wrong_kinds_are_refused_not_followed: no symlink \
+                 privilege (os error 1314); file reparse-point refusal not exercised"
+            ),
             Err(error) => panic!("cannot create the symlink: {error}"),
         }
     }
 
     #[test]
-    fn a_held_handle_never_blocks_rename_or_delete() {
+    fn a_held_handle_allows_renaming_the_object_but_blocks_its_ancestors() {
+        // Renaming an ancestor of a held directory is refused while the
+        // handle is open (a Windows limitation, recorded in the README).
         let dir = TempDir::new().unwrap();
+        let parent = dir.path().join("parent");
+        std::fs::create_dir_all(parent.join("child")).unwrap();
+        let child = open_no_follow(&parent.join("child"), NodeKind::Directory).unwrap();
+        let error = std::fs::rename(&parent, dir.path().join("parent-moved")).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(5), "{error}");
+        drop(child);
+        std::fs::rename(&parent, dir.path().join("parent-moved")).unwrap();
+
         let root = dir.path().join("root");
         std::fs::create_dir(&root).unwrap();
         let held = open_no_follow(&root, NodeKind::Directory).unwrap();

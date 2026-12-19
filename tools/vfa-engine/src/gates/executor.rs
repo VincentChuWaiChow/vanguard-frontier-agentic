@@ -4,8 +4,9 @@
 //!
 //! The core execution logic is parameterised over a `GateRunner` trait so that:
 //! - **Production** path uses [`SubprocessRunner`] which delegates to
-//!   [`spawn_resolved`] (no shell, sanitized env): `node` and `npm` launch
-//!   through the helper resolver, any other command by bare name through
+//!   [`spawn_resolved`] (no shell, sanitized env): on Windows `node` and `npm`
+//!   launch through the helper resolver; every other command, and `node` and
+//!   `npm` on every other OS, launch by bare name through
 //!   [`SubprocessExecutor::spawn`].
 //! - **Tests / property tests** inject a [`MockRunner`] (or any closure) to
 //!   produce deterministic pass/fail outcomes without spawning real processes.
@@ -98,22 +99,37 @@ pub enum ResolvedSpawnError {
     Spawn(#[from] anyhow::Error),
 }
 
+/// Whether [`spawn_resolved`] routes `node` and `npm` through the helper
+/// resolver: on Windows only, where a bare `npm` (an `npm.cmd` shim) cannot be
+/// launched shell-free at all. Elsewhere `node` and `npm` keep the bare-name
+/// PATH launch, because Node shim managers (asdf, nodenv, mise, Volta) depend
+/// on PATH lookup and on argv[0]: launching the canonical file behind a
+/// multi-call shim loses its name, and an `npm` shim script is not a link to
+/// `npm-cli.js`. This deviates from design D5's "for all OSes" until a
+/// shim-aware Unix resolution is designed.
+const ROUTES_NODE_AND_NPM_THROUGH_RESOLVER: bool = cfg!(windows);
+
 /// Start `command` with `args` in `working_directory`, bounded by `timeout`.
 ///
-/// `node` and `npm` (compared exactly) launch through the helper resolver as
-/// [`helper_launch`] describes: the resolved `node`, or
+/// On Windows, `node` and `npm` (compared exactly) launch through the helper
+/// resolver as [`helper_launch`] describes: the resolved `node`, or
 /// `node <npm-cli.js> <args...>` with `args` unchanged, shell-free and through
-/// [`SubprocessExecutor::spawn_spec`] (on Windows, the owned Job launcher). A
-/// missing or refused helper returns [`ResolvedSpawnError::Helper`] and starts
-/// nothing. Any other command keeps the bare-name
-/// [`SubprocessExecutor::spawn`]. Both get the secret-filtered process
-/// environment; the resolved launch keeps only its [`admissible_environment`]
-/// names, and a relative `working_directory` is made absolute against the
-/// current directory first, as the bare-name launch would resolve it.
+/// [`SubprocessExecutor::spawn_spec`] (the owned Job launcher). A missing or
+/// refused helper returns [`ResolvedSpawnError::Helper`] and starts nothing;
+/// the resolved launch keeps only its [`admissible_environment`] names, and a
+/// relative `working_directory` is made absolute against the current directory
+/// first, as the bare-name launch would resolve it.
 ///
-/// The working directory is checked before any helper is resolved: a missing
-/// or non-directory workspace is a [`ResolvedSpawnError::Spawn`], never a
-/// helper error, so the operator is not told to install Node when Node is fine.
+/// Any other command, and on every other OS `node` and `npm` too, keeps the
+/// bare-name [`SubprocessExecutor::spawn`] with the secret-filtered process
+/// environment, exactly as before the resolver existed; `search` and
+/// `settings` are then not consulted (see the reason on
+/// `ROUTES_NODE_AND_NPM_THROUGH_RESOLVER`).
+///
+/// On every OS the working directory is checked first: a missing or
+/// non-directory workspace is a [`ResolvedSpawnError::Spawn`], never a helper
+/// error, so the operator is not told to install Node when Node is fine. That
+/// launch would fail anyway; the check only gives it a clearer message.
 pub async fn spawn_resolved(
     command: &str,
     args: &[String],
@@ -137,24 +153,30 @@ pub async fn spawn_resolved(
             )))
         }
     }
-    let environment = admissible_environment(sanitized_child_env());
-    match helper_launch(command, args, &absolute, search, settings, environment)? {
-        Some(spec) => Ok(SubprocessExecutor::spawn_spec(&spec, timeout).await?),
-        None => Ok(SubprocessExecutor::spawn(command, args, working_directory, timeout).await?),
+    if ROUTES_NODE_AND_NPM_THROUGH_RESOLVER {
+        let environment = admissible_environment(sanitized_child_env());
+        if let Some(spec) = helper_launch(command, args, &absolute, search, settings, environment)?
+        {
+            return Ok(SubprocessExecutor::spawn_spec(&spec, timeout).await?);
+        }
     }
+    Ok(SubprocessExecutor::spawn(command, args, working_directory, timeout).await?)
 }
 
 /// Production gate runner that delegates to [`spawn_resolved`].
 ///
 /// Runs `def.command` with `def.args` in `workspace_root`, bounded by
 /// `def.timeout`.  Captures combined stdout + stderr as the gate output.
-/// Node and npm are resolved from this process's PATH when the gate runs; use
-/// [`SubprocessRunner::with_helpers`] to supply the PATH value and settings.
+/// On Windows, Node and npm are resolved from this process's PATH when the
+/// gate runs; use [`SubprocessRunner::with_helpers`] to supply the PATH value
+/// and settings. On other OSes they launch by bare name (see
+/// [`spawn_resolved`]).
 pub struct SubprocessRunner;
 
 impl SubprocessRunner {
     /// A runner that resolves Node and npm from `search` and `settings`
-    /// instead of this process's PATH.
+    /// instead of this process's PATH. Only Windows consults them; other OSes
+    /// keep the bare-name launch (see [`spawn_resolved`]).
     pub fn with_helpers(
         search: HelperSearch,
         settings: HelperSettings,

@@ -4,6 +4,11 @@
 //! `npm` and `node` gates run the installed Node and npm for real through
 //! `SubprocessRunner::with_helpers`, so no test mutates the process PATH. Node
 //! is required, never skipped or installed.
+//!
+//! `helper_launch` and the resolver are tested on every OS. Only Windows routes
+//! a gate's `node` and `npm` through them, so the tests that prove a runner
+//! used the resolver are Windows-only; elsewhere the `unix_*` tests prove the
+//! runner keeps the bare-name PATH launch that Node shim managers rely on.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -247,6 +252,7 @@ async fn npm_gates_run_for_real_and_report_their_exit_codes() {
     assert_eq!(result.exit_code, Some(3));
 }
 
+#[cfg(windows)]
 #[tokio::test]
 async fn node_gate_runs_through_the_resolver() {
     let package = probe_package();
@@ -266,6 +272,7 @@ async fn node_gate_runs_through_the_resolver() {
     assert!(package.path().join("node-ran.txt").is_file());
 }
 
+#[cfg(windows)]
 #[tokio::test]
 async fn gate_without_node_fails_actionably_and_starts_nothing() {
     let package = probe_package();
@@ -379,4 +386,68 @@ async fn custom_gate_commands_keep_the_bare_name_launch() {
         "{}",
         result.output
     );
+}
+
+/// Off Windows a `node` or `npm` gate never consults the helper search. With
+/// an empty search a resolver-routed launch would fail with the helper error
+/// and start nothing; the bare-name launch instead starts whatever PATH names
+/// (an exit code) or fails to spawn it. Needs no Node, so it also proves the
+/// routing on a host without one.
+#[cfg(not(windows))]
+#[tokio::test]
+async fn unix_node_and_npm_gates_never_consult_the_helper_search() {
+    let package = probe_package();
+    let empty = tempfile::tempdir().unwrap();
+    let runner =
+        SubprocessRunner::with_helpers(empty_search(empty.path()), HelperSettings::default());
+    for (command, args) in [("node", &["-e", "0"][..]), ("npm", &["--version"][..])] {
+        let result = runner
+            .run(&gate("bare", command, args), package.path())
+            .await;
+        assert!(
+            !result.output.contains("is required but")
+                && !result.output.contains("Install Node.js"),
+            "{command} was routed through the resolver: {}",
+            result.output
+        );
+        assert!(
+            result.exit_code.is_some() || result.output.starts_with("failed to spawn:"),
+            "{command}: neither started nor a bare-name spawn failure: {:?} {}",
+            result.exit_code,
+            result.output
+        );
+    }
+}
+
+/// Off Windows `node` and `npm` gates run from the process PATH, as before the
+/// resolver existed, even when the helper search is empty: shim managers
+/// (asdf, nodenv, mise, Volta) need that PATH lookup and their argv[0].
+#[cfg(not(windows))]
+#[tokio::test]
+async fn unix_node_and_npm_gates_run_from_path_with_an_empty_helper_search() {
+    node_path_entry();
+    let package = probe_package();
+    let empty = tempfile::tempdir().unwrap();
+    let runner =
+        SubprocessRunner::with_helpers(empty_search(empty.path()), HelperSettings::default());
+    let result = runner
+        .run(
+            &gate(
+                "node",
+                "node",
+                &["-e", "require('fs').writeFileSync('node-ran.txt','x')"],
+            ),
+            package.path(),
+        )
+        .await;
+    assert_eq!(result.status, DagGateStatus::Passed, "{}", result.output);
+    assert_eq!(result.exit_code, Some(0));
+    assert!(package.path().join("node-ran.txt").is_file());
+
+    let result = runner
+        .run(&gate("ok", "npm", &["run", "ok"]), package.path())
+        .await;
+    assert_eq!(result.status, DagGateStatus::Passed, "{}", result.output);
+    assert_eq!(result.exit_code, Some(0));
+    assert!(package.path().join("ok-ran.txt").is_file());
 }

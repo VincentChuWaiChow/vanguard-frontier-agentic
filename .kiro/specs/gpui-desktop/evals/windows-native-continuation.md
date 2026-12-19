@@ -468,8 +468,13 @@ afterwards, and all were identical.
 - **Untried volumes.** ReFS, FAT, exFAT and network shares were not tried.
   Microsoft does not document `FileIdInfo` support on the last three, so a
   checkout there may fail to open.
-- Cloud-file placeholders and any other reparse tag are refused, as a
-  checkout root, journal or profile.
+- Any other reparse tag that the engine can see is refused, as a checkout
+  root, journal or profile. Correction (2026-12-18): this bullet also named
+  cloud-file placeholders. That was false: the cloud files API hides its
+  reparse points from every application except sync engines and processes
+  whose main image resides under %systemroot%, so the engine does not see or refuse a placeholder (see
+  evals/windows-field-notes.md, "Cloud-file placeholders are hidden from the
+  engine, not refused").
 - `pub mod fs_identity` exists only for the integration tests. It is marked
   `#[doc(hidden)]`.
 - Not part of this wave:
@@ -624,7 +629,8 @@ hosted Windows runners still only compile the tests.
 
 This wave ran on the Windows 11 reference host against base commit `782c4cd1`.
 The work is committed together with this section. The independent review was
-still running at commit time, and its result is recorded in a later section.
+still running at commit time; its result is recorded in the subsection
+"Review of the helper wiring and fixes" below.
 
 ### What changed
 
@@ -730,3 +736,60 @@ restores, and each caught:
 - the working-directory check skipped;
 - the relative working directory passed through unchanged;
 - the model-policy TUI site reverted to a bare spawn.
+
+## Fable review of the branch (2026-12-18)
+
+Findings confirmed by the Fable review of this branch at `94ab45c8`, with
+their disposition. Every fix below was checked by an independent refuting
+reviewer and the full gates.
+
+- (a) The CI Gate publish dry-run was red at `10738c87` (run 50360828206,
+  E0432). Cause: the workspace dry-run stages vfa-engine in a temporary
+  registry under `target/package`, and cargo treats that copy as a registry
+  crate. It never rebuilds a registry crate of unchanged name and version,
+  and it never re-extracts one already under `$CARGO_HOME/registry/src`. The
+  restored cache held such a build from an older commit, which lacked
+  `spawn_resolved`. A local replay on this host reproduced it: a dry run at
+  `ebb9eaa0` and then at `94ab45c8` failed with the same E0432. Removing only
+  `target/package`, or only the extracted copy, still failed. Removing the
+  extracted copy and running `cargo clean -p vfa-engine` passed, twice. With
+  cargo 1.100 the stale build sat at
+  `target/debug/build/vfa-engine/<hash>/out`, beside the path build. Fixed in
+  `vfa-tui-ci.yml`: the dry-run step clears both first. No version bump is
+  needed.
+- (b) Unix shim regression. Routing `node` and `npm` through the resolver
+  also changed Unix launches, which rely on PATH lookup and argv[0] (shim
+  managers such as asdf, nodenv, mise and Volta). Fixed: `spawn_resolved`
+  routes through the resolver only on Windows. On every other OS it uses the
+  develop bare-name launch, unchanged. A Node-free Unix test fails if Unix
+  routing returns (mutant killed in WSL). This deviates from design D5's
+  "for all OSes" until a shim-aware Unix resolution is designed.
+- (c) Cloud placeholders were claimed refused, but they are not detected.
+  The docs are corrected (evals/windows-field-notes.md, the correction above
+  and `tools/vfa-engine/README.md`).
+- (d) A held root blocks renaming its ancestors while a `SourceIdentity` is
+  alive. The docs are corrected, and the `fs_identity` test now asserts os
+  error 5 on an ancestor rename. That assertion was observed on NTFS only;
+  ReFS and Dev Drive were not tried.
+- (e) Stale rows in the Windows eval records are corrected with dated notes.
+- (f) The nested-job test could fail through a VCTIP.EXE started by link.exe
+  inside the outer job. Fixed: the helper is compiled before the outer job
+  exists. The old shape cannot be caught by a test, because it depends on
+  whether a VCTIP instance is already running on the host. The fix removes
+  that dependency by construction.
+- (g) The `fs_identity` test skipped silently on error 1314. It now prints a
+  SKIP line.
+- (h) The headers of `cross-platform-ci.yml` (Windows tests "red by design")
+  and `native-runner-probe.yml` ("outcome is unknown") are corrected. Only
+  comments changed. Windows stays compile-only on purpose because its
+  minutes are billed.
+- (i) Residual, not fixed: the export-apply junction case passes whether or
+  not links are followed on Windows (mutation: `lstatSync` to `statSync`
+  still passed).
+- (j) The vfa-desktop README sentence about the bridge and the GPU is
+  corrected.
+- (k) tasks.md now notes that the Windows `native_smoke` bootstrap and
+  bridge runs predate the Desktop lock change. The headless gates did run
+  again at the later lock.
+- Helper remedies no longer promise an operator setting that does not exist,
+  and a rejected working directory is no longer blamed on Node.

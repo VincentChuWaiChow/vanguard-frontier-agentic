@@ -89,10 +89,12 @@ wire user-facing report controls into the normal bootstrap.
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or the later
 runtime/process admission proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through
-an intervening native draw turn. Linux requires reported renderer/GPU information.
-Windows reports it too (adapter name, driver and software flag), and the probe
-records it without requiring it; macOS does not report it, and it is not
-fabricated there.
+an intervening native draw turn. With `--scenario bootstrap`, Linux requires
+reported renderer/GPU information; Windows reports it too (adapter name, driver
+and software flag), and that scenario records it without requiring it; macOS
+does not report it, and it is not fabricated there. `--scenario bridge` instead
+requires reported GPU information on every backend it runs on (`x11`, `wayland`
+and `windows`) and records no GPU field.
 
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual
