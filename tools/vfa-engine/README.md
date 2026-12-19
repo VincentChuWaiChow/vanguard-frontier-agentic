@@ -182,14 +182,20 @@ Paths are relative to `tools/vfa-engine`.
     the child, is not reached.
   - Under a foreign job that forbids nesting, assignment fails and the launch
     fails closed: the suspended child is terminated and reaped.
-- There are no owner or ACL checks for private profile and journal files;
-  their privacy rests on the ACL inherited from the data root. That ACL is
-  not necessarily private: on the reference host `%LOCALAPPDATA%` also
-  grants read and execute to a local group that another tool created, so
-  its two accounts could read a profile there (2026-12-19). Since then every
-  profile directory the engine creates gets its own protected ACL with one
-  entry for the current user, and files inside inherit only that entry; an
-  existing directory keeps the ACL it has. Identity is
+- The data root's ACL is not necessarily private: on the reference host
+  `%LOCALAPPDATA%` also grants read and execute to a local group that
+  another tool created, so its two accounts could read a profile there
+  (2026-12-19). Every profile directory the engine creates therefore gets its
+  own protected ACL with one entry for the current user, and files inside
+  inherit only that entry. An existing profile is refused unless the token
+  user owns it and every access-allowed entry names only that user (deny
+  entries may stay): the root, whose DACL must also be protected, the lock,
+  and the journal and its rollback journal. A refusal changes no ACL and no
+  data, and nothing is migrated. Limits: the owner check is untested here (a
+  non-elevated token cannot give a file another owner); in an elevated
+  administrator session new files may be owned by Administrators, so the
+  engine would refuse its own lock or journal; no code opens
+  `preferences.json` yet, so nothing checks it at run time. Identity is
   checked: the profile lock's open handle must be the file its path names
   (`src/engine/profile.rs`). The journal and its rollback journal are opened
   no-follow, refusing any reparse point, and each handle must be the file its

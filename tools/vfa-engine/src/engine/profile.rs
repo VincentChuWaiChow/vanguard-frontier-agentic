@@ -54,8 +54,9 @@ impl ProfilePaths {
     /// Existing directory permissions are never changed.
     /// On Windows, each directory created here gets a protected DACL with one
     /// inheritable full-access entry for the process token's user, so it never
-    /// inherits the data root's ACL. An existing directory keeps its ACL; this
-    /// is not a general ACL auditor.
+    /// inherits the data root's ACL. An existing directory keeps its ACL and
+    /// data, and is refused unless the token user owns it and its protected
+    /// DACL allows only that user: it is never repaired or migrated.
     pub fn resolve(explicit_root: Option<&Path>) -> Result<Self, ProfileError> {
         let selected = match explicit_root {
             Some(path) => path.to_path_buf(),
@@ -97,6 +98,16 @@ impl ProfilePaths {
     pub fn lock_file(&self) -> &Path {
         &self.lock_file
     }
+}
+
+/// A temporary directory with a missing child the engine creates private to
+/// this user: on Windows a `TempDir` keeps the ACL of %TEMP%, which is refused.
+#[cfg(test)]
+pub(crate) fn private_temp_dir() -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let profile = ProfilePaths::resolve(Some(&temp.path().join("profile"))).unwrap();
+    let root = profile.root().to_path_buf();
+    (temp, root)
 }
 
 /// Non-clonable owner: dropping the retained file releases the OS lock.
@@ -257,6 +268,10 @@ fn ensure_directory(path: &Path) -> Result<(), ProfileError> {
     }
 }
 
+/// Windows refusal of an existing root: nothing is repaired or migrated.
+#[cfg(windows)]
+const NOT_PRIVATE_ROOT: &str = "profile directory is not private to the current user (owner or ACL); choose a new empty location or recreate it, existing data is not changed";
+
 fn validate_root(path: &Path) -> Result<(), ProfileError> {
     let metadata = fs::symlink_metadata(path)
         .map_err(|error| path_io("inspect private profile", path, error))?;
@@ -276,7 +291,17 @@ fn validate_root(path: &Path) -> Result<(), ProfileError> {
                 None
             }
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            if !owner_only::private_directory(path)
+                .map_err(|error| path_io("inspect private profile security", path, error))?
+            {
+                Some(NOT_PRIVATE_ROOT)
+            } else {
+                None
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             None
         }
@@ -356,31 +381,145 @@ fn validate_open_lock(path: &Path, file: &File) -> Result<(), ProfileError> {
                 reason: "lock path no longer names the open file",
             });
         }
+        if !owner_only::private_file(file)
+            .map_err(|error| path_io("inspect lock security", path, error))?
+        {
+            return Err(ProfileError::UnsafeLock {
+                path: path.to_path_buf(),
+                reason: "lock is not private to the current user (owner or ACL)",
+            });
+        }
     }
     Ok(())
 }
 
 /// Owner-only directory creation: the security descriptor is applied by
 /// `CreateDirectoryW` itself, so the directory never exists with the parent's
-/// inherited ACL, not even briefly.
+/// inherited ACL, not even briefly. The read-only privacy checks here hold an
+/// existing root, the lock and the journal files to the same user-only rule.
 #[cfg(windows)]
-mod owner_only {
+pub(crate) mod owner_only {
     use std::ffi::c_void;
+    use std::fs::{File, OpenOptions};
     use std::io;
     use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
     use std::path::Path;
     use std::ptr;
 
     use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
     use windows_sys::Win32::Security::Authorization::{
         ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
-        SDDL_REVISION_1,
+        GetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
-        GetTokenInformation, TokenUser, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+        EqualSid, GetAce, GetSecurityDescriptorControl, GetTokenInformation, TokenUser,
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+        PSID, SECURITY_ATTRIBUTES, SE_DACL_PROTECTED, TOKEN_QUERY, TOKEN_USER,
     };
-    use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateDirectoryW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, READ_CONTROL,
+    };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    use crate::fs_identity::{check_opened, NodeKind};
+
+    // winnt.h ACE types, without enabling another windows-sys feature. Only
+    // these allow access; the deny family may stay in a private DACL.
+    const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+    const DENY_ACE_TYPES: [u8; 4] = [
+        1,  // ACCESS_DENIED_ACE_TYPE
+        6,  // ACCESS_DENIED_OBJECT_ACE_TYPE
+        10, // ACCESS_DENIED_CALLBACK_ACE_TYPE
+        12, // ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE
+    ];
+
+    /// Whether the directory at `path` (not followed if a reparse point) is
+    /// private: see [`private_file`]; its DACL must also be protected, so
+    /// nothing a parent grants later reaches it.
+    pub(crate) fn private_directory(path: &Path) -> io::Result<bool> {
+        let directory = OpenOptions::new()
+            .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .open(path)?;
+        check_opened(&directory, NodeKind::Directory)?;
+        private(&directory, true)
+    }
+
+    /// Whether an open file (its handle needs READ_CONTROL) is private: the
+    /// process token's user owns it, its DACL is present, and every
+    /// access-allowed entry, inherited or explicit, names that user only.
+    /// Any other allowing entry type is refused. Read-only: nothing is changed.
+    pub(crate) fn private_file(file: &File) -> io::Result<bool> {
+        private(file, false)
+    }
+
+    fn private(file: &File, protected: bool) -> io::Result<bool> {
+        let user = TokenUserSid::current()?;
+        let mut owner: PSID = ptr::null_mut();
+        let mut dacl: *mut ACL = ptr::null_mut();
+        let mut descriptor: *mut c_void = ptr::null_mut();
+        // SAFETY: the handle is owned by `file` and stays open for the call;
+        // every out pointer is a valid local or null for information not
+        // requested.
+        let status = unsafe {
+            GetSecurityInfo(
+                file.as_raw_handle(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                &mut owner,
+                ptr::null_mut(),
+                &mut dacl,
+                ptr::null_mut(),
+                &mut descriptor,
+            )
+        };
+        if status != 0 {
+            return Err(io::Error::from_raw_os_error(status as i32));
+        }
+        let descriptor = LocalBuffer(descriptor);
+        // A null DACL grants everyone full access.
+        // SAFETY: `owner` points into the live descriptor; `user.sid()` lives
+        // as long as `user`.
+        if dacl.is_null() || owner.is_null() || unsafe { EqualSid(owner, user.sid()) } == 0 {
+            return Ok(false);
+        }
+        let mut control = 0u16;
+        let mut revision = 0u32;
+        // SAFETY: `descriptor` is the live descriptor returned above.
+        if unsafe { GetSecurityDescriptorControl(descriptor.0, &mut control, &mut revision) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if protected && control & SE_DACL_PROTECTED == 0 {
+            return Ok(false);
+        }
+        // SAFETY: `dacl` points into the live descriptor, which `descriptor`
+        // frees only after this loop; each entry is read only within the type
+        // its header declares.
+        unsafe {
+            for index in 0..u32::from((*dacl).AceCount) {
+                let mut entry = ptr::null_mut();
+                if GetAce(dacl, index, &mut entry) == 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                let kind = (*entry.cast::<ACE_HEADER>()).AceType;
+                let allowed = if kind == ACCESS_ALLOWED_ACE_TYPE {
+                    let ace = entry.cast::<ACCESS_ALLOWED_ACE>();
+                    let sid = ptr::addr_of_mut!((*ace).SidStart).cast();
+                    EqualSid(sid, user.sid()) != 0
+                } else {
+                    DENY_ACE_TYPES.contains(&kind)
+                };
+                if !allowed {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
 
     /// Frees a `LocalAlloc`-ed buffer returned by a Win32 conversion call.
     struct LocalBuffer(*mut c_void);
@@ -576,11 +715,16 @@ mod windows_tests {
     use std::os::windows::ffi::OsStrExt;
     use std::ptr;
     use windows_sys::Win32::Foundation::LocalFree;
-    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW,
+        SetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+    };
     use windows_sys::Win32::Security::{
-        EqualSid, GetAce, GetSecurityDescriptorControl, ACCESS_ALLOWED_ACE, ACE_HEADER, ACL,
-        CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, INHERITED_ACE, OBJECT_INHERIT_ACE,
-        OWNER_SECURITY_INFORMATION, PSID, SE_DACL_PROTECTED,
+        EqualSid, GetAce, GetSecurityDescriptorControl, GetSecurityDescriptorDacl,
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION,
+        INHERITED_ACE, OBJECT_INHERIT_ACE, OWNER_SECURITY_INFORMATION,
+        PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PROTECTED,
+        UNPROTECTED_DACL_SECURITY_INFORMATION,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_ALL_ACCESS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
@@ -753,13 +897,241 @@ mod windows_tests {
         assert!(dacl.aces[0].current_user);
     }
 
+    /// Adds an explicit Everyone read entry to a file this test created; the
+    /// entries it inherits from the private profile stay.
+    fn grant_everyone_read(path: &Path) {
+        set_dacl(path, "D:(A;;FR;;;WD)", false);
+    }
+
+    /// Sets the explicit DACL of a path this test created from SDDL; when not
+    /// `protected`, the entries it inherits stay.
+    fn set_dacl(path: &Path, sddl: &str, protected: bool) {
+        let sddl: Vec<u16> = sddl.encode_utf16().chain(Some(0)).collect();
+        let protection = if protected {
+            PROTECTED_DACL_SECURITY_INFORMATION
+        } else {
+            UNPROTECTED_DACL_SECURITY_INFORMATION
+        };
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut descriptor = ptr::null_mut();
+        let (mut present, mut defaulted) = (0, 0);
+        let mut dacl: *mut ACL = ptr::null_mut();
+        // SAFETY: both strings are NUL-terminated; every out pointer is a
+        // valid local; `dacl` points into `descriptor`, which is freed exactly
+        // once after the set call.
+        unsafe {
+            assert_ne!(
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    sddl.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut descriptor,
+                    ptr::null_mut(),
+                ),
+                0
+            );
+            assert_ne!(
+                GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl, &mut defaulted),
+                0
+            );
+            let status = SetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | protection,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                dacl,
+                ptr::null(),
+            );
+            LocalFree(descriptor);
+            assert_eq!(status, 0, "SetNamedSecurityInfoW({path:?})");
+        }
+    }
+
+    fn is_not_private_root(result: &Result<ProfilePaths, ProfileError>) -> bool {
+        matches!(result, Err(ProfileError::InvalidRoot { reason, .. })
+            if reason.contains("not private to the current user"))
+    }
+
+    /// An engine-created profile passes again: re-resolve, re-acquire, and a
+    /// reopened journal; its preferences file inherits only the user entry.
     #[test]
-    fn an_existing_profile_directory_keeps_its_acl() {
+    fn an_engine_created_profile_is_accepted_again_with_its_files() {
         let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("profile");
+        let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+        let owner = std::sync::Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        fs::write(paths.preferences(), b"{}").unwrap();
+        crate::persistence::operations::OperationJournal::open(owner.clone())
+            .unwrap()
+            .close()
+            .unwrap();
+        drop(owner);
+        assert_eq!(ProfilePaths::resolve(Some(&root)).unwrap(), paths);
+        let owner = std::sync::Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        crate::persistence::operations::OperationJournal::open(owner)
+            .unwrap()
+            .close()
+            .unwrap();
+        let user = owner_only::TokenUserSid::current().unwrap();
+        for file in [paths.lock_file(), paths.journal(), paths.preferences()] {
+            assert!(owned_by_user(file, &user), "{file:?}");
+            assert!(
+                dacl_of(file, &user).aces.iter().all(|ace| ace.current_user),
+                "{file:?}"
+            );
+        }
+    }
+
+    /// REFUSE: an existing root with the ACL it inherited from %TEMP% is
+    /// refused, and neither its ACL nor its data changes.
+    #[test]
+    fn an_existing_inherited_acl_profile_directory_is_refused_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("operations.sqlite"), b"existing data").unwrap();
         let user = owner_only::TokenUserSid::current().unwrap();
         let before = dacl_of(dir.path(), &user);
-        let paths = ProfilePaths::resolve(Some(dir.path())).unwrap();
+        assert!(!before.protected, "{before:?}");
+        let refused = ProfilePaths::resolve(Some(dir.path()));
+        assert!(is_not_private_root(&refused), "{refused:?}");
+        assert_eq!(dacl_of(dir.path(), &user), before);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(
+            fs::read(dir.path().join("operations.sqlite")).unwrap(),
+            b"existing data"
+        );
+    }
+
+    /// A directory allowing only the user is still refused when its DACL is
+    /// not protected: a later grant on a parent would reach it.
+    #[test]
+    fn an_unprotected_user_only_directory_is_refused_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = ProfilePaths::resolve(Some(&dir.path().join("private parent"))).unwrap();
+        let root = parent.root().join("inherited");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("preferences.json"), b"{}").unwrap();
+        let user = owner_only::TokenUserSid::current().unwrap();
+        let before = dacl_of(&root, &user);
+        assert!(owned_by_user(&root, &user));
+        assert!(!before.protected, "{before:?}");
+        assert!(before.aces.iter().all(|ace| ace.current_user), "{before:?}");
+        let refused = ProfilePaths::resolve(Some(&root));
+        assert!(is_not_private_root(&refused), "{refused:?}");
+        assert_eq!(dacl_of(&root, &user), before);
+        assert_eq!(fs::read(root.join("preferences.json")).unwrap(), b"{}");
+    }
+
+    /// A private root whose lock grants another SID is refused at acquire.
+    #[test]
+    fn a_lock_granting_everyone_is_refused_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = ProfilePaths::resolve(Some(&dir.path().join("profile"))).unwrap();
+        drop(ProfileOwner::acquire(paths.clone()).unwrap());
+        fs::write(paths.lock_file(), b"lock bytes").unwrap();
+        grant_everyone_read(paths.lock_file());
+        let user = owner_only::TokenUserSid::current().unwrap();
+        let before = dacl_of(paths.lock_file(), &user);
+        assert!(
+            before.aces.iter().any(|ace| !ace.current_user),
+            "{before:?}"
+        );
+        let refused = ProfileOwner::acquire(paths.clone());
+        assert!(
+            matches!(&refused, Err(ProfileError::UnsafeLock { reason, .. })
+                if reason.contains("not private to the current user")),
+            "{refused:?}"
+        );
+        assert_eq!(dacl_of(paths.lock_file(), &user), before);
+        assert_eq!(fs::read(paths.lock_file()).unwrap(), b"lock bytes");
+    }
+
+    /// A protected root that also allows Everyone is refused: the per-entry
+    /// rule applies to the root, not only the protection flag.
+    #[test]
+    fn a_protected_root_granting_everyone_is_refused_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = ProfilePaths::resolve(Some(&dir.path().join("profile"))).unwrap();
+        let user = owner_only::TokenUserSid::current().unwrap();
+        let sid = user.to_sid_string().unwrap();
+        set_dacl(
+            paths.root(),
+            &format!("D:P(A;OICI;FA;;;{sid})(A;OICI;FR;;;WD)"),
+            true,
+        );
+        let before = dacl_of(paths.root(), &user);
+        assert!(before.protected, "{before:?}");
+        assert!(
+            before.aces.iter().any(|ace| !ace.current_user),
+            "{before:?}"
+        );
+        let refused = ProfilePaths::resolve(Some(paths.root()));
+        assert!(is_not_private_root(&refused), "{refused:?}");
         assert_eq!(dacl_of(paths.root(), &user), before);
+    }
+
+    /// Only plain access-allowed entries can name the user: a conditional
+    /// (callback) allow entry for Everyone on the lock is refused.
+    #[test]
+    fn a_lock_with_a_callback_allow_entry_is_refused_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = ProfilePaths::resolve(Some(&dir.path().join("profile"))).unwrap();
+        drop(ProfileOwner::acquire(paths.clone()).unwrap());
+        set_dacl(
+            paths.lock_file(),
+            "D:(XA;;FR;;;WD;(Exists WIN://SYSAPPID))",
+            false,
+        );
+        let user = owner_only::TokenUserSid::current().unwrap();
+        let before = dacl_of(paths.lock_file(), &user);
+        assert!(
+            before
+                .aces
+                .iter()
+                .any(|ace| ace.kind != ACCESS_ALLOWED_ACE_TYPE),
+            "{before:?}"
+        );
+        let refused = ProfileOwner::acquire(paths.clone());
+        assert!(
+            matches!(&refused, Err(ProfileError::UnsafeLock { reason, .. })
+                if reason.contains("not private to the current user")),
+            "{refused:?}"
+        );
+        assert_eq!(dacl_of(paths.lock_file(), &user), before);
+    }
+
+    /// A private root whose journal grants another SID: the profile is owned,
+    /// but the journal is refused before SQLite opens it.
+    #[test]
+    fn a_journal_granting_everyone_is_refused_unchanged() {
+        use crate::persistence::operations::{JournalError, OperationJournal};
+        let dir = tempfile::tempdir().unwrap();
+        let paths = ProfilePaths::resolve(Some(&dir.path().join("profile"))).unwrap();
+        let owner = std::sync::Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        OperationJournal::open(owner.clone())
+            .unwrap()
+            .close()
+            .unwrap();
+        grant_everyone_read(paths.journal());
+        let user = owner_only::TokenUserSid::current().unwrap();
+        let before = (
+            dacl_of(paths.journal(), &user),
+            fs::read(paths.journal()).unwrap(),
+        );
+        assert!(
+            before.0.aces.iter().any(|ace| !ace.current_user),
+            "{before:?}"
+        );
+        let refused = OperationJournal::open(owner).map(drop);
+        assert!(
+            matches!(&refused, Err(JournalError::InvalidStore(reason))
+                if reason.contains("private to the current user")),
+            "{refused:?}"
+        );
+        let after = (
+            dacl_of(paths.journal(), &user),
+            fs::read(paths.journal()).unwrap(),
+        );
+        assert_eq!(after, before);
     }
 
     /// `acquire` opens the lock without delete sharing, so its own handle
@@ -767,8 +1139,10 @@ mod windows_tests {
     /// shares delete stands in for that window here.
     #[test]
     fn a_replaced_lock_path_no_longer_names_the_open_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(".owner.lock");
+        let temp = tempfile::tempdir().unwrap();
+        let profile = ProfilePaths::resolve(Some(&temp.path().join("profile"))).unwrap();
+        let dir = profile.root();
+        let path = dir.join(".owner.lock");
         fs::write(&path, b"lock").unwrap();
         let held = OpenOptions::new()
             .read(true)
@@ -777,7 +1151,7 @@ mod windows_tests {
             .open(&path)
             .unwrap();
         validate_open_lock(&path, &held).unwrap();
-        fs::rename(&path, dir.path().join("moved")).unwrap();
+        fs::rename(&path, dir.join("moved")).unwrap();
         fs::write(&path, b"lock").unwrap();
         let replaced = validate_open_lock(&path, &held);
         assert!(
@@ -793,7 +1167,7 @@ mod windows_tests {
             validate_open_lock(&path, &held),
             Err(ProfileError::Io { .. })
         ));
-        fs::rename(dir.path().join("moved"), &path).unwrap();
+        fs::rename(dir.join("moved"), &path).unwrap();
         validate_open_lock(&path, &held).unwrap();
     }
 }

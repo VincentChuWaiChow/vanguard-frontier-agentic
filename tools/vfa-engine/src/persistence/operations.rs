@@ -781,9 +781,8 @@ mod tests {
     /// rescan every identity before it (quadratic over a full recovery pass).
     #[test]
     fn later_recovery_pages_seek_both_indexes() {
-        let dir = tempfile::tempdir().unwrap();
-        let connection =
-            super::operation_schema::open(&dir.path().join("operations.sqlite")).unwrap();
+        let (_temp, dir) = crate::engine::profile::private_temp_dir();
+        let connection = super::operation_schema::open(&dir.join("operations.sqlite")).unwrap();
         let mut statement = connection
             .prepare(&format!(
                 "EXPLAIN QUERY PLAN {}",

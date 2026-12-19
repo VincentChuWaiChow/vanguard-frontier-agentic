@@ -287,6 +287,12 @@ fn private_regular_file(path: &Path, what: &str) -> Result<File, JournalError> {
         let named = id_of_path_no_follow(path, NodeKind::File).map_err(refused)?;
         let file = open_no_follow(path, NodeKind::File).map_err(refused)?;
         same_file(named, &file, what)?;
+        // The Windows counterpart of the user-owned 0600 rule above.
+        if !crate::engine::profile::owner_only::private_file(&file)? {
+            return Err(JournalError::InvalidStore(format!(
+                "{what} must be owned by and private to the current user (owner or ACL)"
+            )));
+        }
         file
     };
     #[cfg(not(windows))]
@@ -672,6 +678,8 @@ fn migrate(connection: &mut Connection, from: i32) -> Result<(), JournalError> {
 
 #[cfg(test)]
 mod tests {
+    use crate::engine::profile::private_temp_dir as private_dir;
+
     /// Hot-journal playback happens on the first schema read, before any
     /// pragma could raise `synchronous`, so it relies on the build's default.
     #[test]
@@ -702,8 +710,8 @@ mod tests {
     /// default would otherwise be 5000 ms.
     #[test]
     fn writer_busy_timeout_is_250_ms() {
-        let dir = tempfile::tempdir().unwrap();
-        let connection = super::open(&dir.path().join("operations.sqlite")).unwrap();
+        let (_temp, dir) = private_dir();
+        let connection = super::open(&dir.join("operations.sqlite")).unwrap();
         let timeout: i64 = connection
             .pragma_query_value(None, "busy_timeout", |row| row.get(0))
             .unwrap();
@@ -759,13 +767,13 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_sidecar_swapped_after_vetting_has_another_identity() {
-        let dir = tempfile::tempdir().unwrap();
-        let sidecar = dir.path().join("operations.sqlite-journal");
+        let (_temp, dir) = private_dir();
+        let sidecar = dir.join("operations.sqlite-journal");
         std::fs::write(&sidecar, b"vetted").unwrap();
         let vetted = super::private_regular_file(&sidecar, "rollback journal").unwrap();
         let again = super::private_regular_file(&sidecar, "rollback journal").unwrap();
         super::same_sidecar(&vetted, Some(&again)).unwrap();
-        std::fs::rename(&sidecar, dir.path().join("moved")).unwrap();
+        std::fs::rename(&sidecar, dir.join("moved")).unwrap();
         std::fs::write(&sidecar, b"vetted").unwrap();
         let swapped = super::private_regular_file(&sidecar, "rollback journal").unwrap();
         for current in [Some(&swapped), None] {
