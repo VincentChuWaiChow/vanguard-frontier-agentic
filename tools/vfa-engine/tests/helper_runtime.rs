@@ -738,6 +738,20 @@ async fn real_python3_runs_when_installed() {
         .find(|line| line.starts_with("Python 3."))
         .cloned();
     assert!(line.is_some(), "{:?} {:?}", ran.stdout, ran.stderr);
+    // The interpreter really ran: a status only it can choose comes back.
+    let spec = ProgramSpec::resolve(
+        python.path(),
+        vec!["-c".into(), "import sys; sys.exit(7)".into()],
+        cwd.path(),
+        helper_environment(std::env::vars_os()),
+    )
+    .unwrap();
+    assert_eq!(run(&spec).await.code, 7);
+    println!(
+        "RAN real_python3_runs_when_installed: {:?} {}",
+        python.path(),
+        line.unwrap()
+    );
 }
 
 /// The npm CLI candidates for a fake node in `bin` with neither layout present.
