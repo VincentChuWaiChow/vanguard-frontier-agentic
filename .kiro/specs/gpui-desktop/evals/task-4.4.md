@@ -55,8 +55,18 @@ evals/windows-field-notes.md, "Helpers: Node, npm and Python".
 
 ## Open
 
-- No real Python fixture ran on Windows; only the Store stub exists on the
-  reference host.
+- A real Python fixture ran on Windows on 2026-12-19, after the owner
+  installed Python 3.15.3 with the Python install manager. The resolver
+  accepted its global shortcut `%LOCALAPPDATA%\Python\bin\python3.exe` (a
+  launcher whose `python3.exe.__target__` names the runtime), not the
+  WindowsApps stub. `real_python3_runs_when_installed` printed
+  `RAN ... Python 3.15.3`, `--version` exited 0, and `-c "import sys;
+  sys.exit(7)"` came back as status 7. With that directory off PATH the
+  same test still prints its SKIP line, so a SKIP is never counted as a
+  positive run. The shortcut directory had to come before
+  `%USERPROFILE%\AppData\Local\Microsoft\WindowsApps` in the user PATH;
+  `py install` reported it as missing from PATH although it was there, after
+  the stub.
 - The node tests have not run off Windows (WSL has no Node). Linux and macOS
   CI will run them.
 - No CI runs the Windows tests.
