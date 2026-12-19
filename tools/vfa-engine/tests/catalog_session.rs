@@ -38,6 +38,41 @@ fn fixture() -> (tempfile::TempDir, PathBuf) {
     std::fs::write(path, serde_json::to_vec(&integrity).unwrap()).unwrap();
     (temp, root)
 }
+static WATCHER_LOG: std::sync::Mutex<Vec<u8>> = std::sync::Mutex::new(Vec::new());
+
+/// Captures the watcher's debug log and returns its current length. The
+/// notify callback runs on its own thread, so the subscriber is process-wide
+/// and the log interleaves every watch test running in this binary.
+fn watcher_log_start() -> usize {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        struct Capture;
+        impl std::io::Write for Capture {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                WATCHER_LOG.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_env_filter(tracing_subscriber::EnvFilter::new(
+                "vfa_engine::catalog::watcher=debug",
+            ))
+            .with_writer(|| Capture)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
+    });
+    WATCHER_LOG.lock().unwrap().len()
+}
+
+fn watcher_log_since(start: usize) -> String {
+    String::from_utf8_lossy(&WATCHER_LOG.lock().unwrap()[start..]).into_owned()
+}
+
 fn query(kind: CollectionKind, text: &str) -> SearchQuery {
     SearchQuery {
         collection: kind,
@@ -1022,6 +1057,7 @@ async fn owned_watch_ignores_writes_outside_catalog_but_sees_the_package_marker(
     let (_temp, root) = fixture();
     std::fs::create_dir_all(root.join(".git")).unwrap();
     std::fs::create_dir_all(root.join("target/debug")).unwrap();
+    let log = watcher_log_start();
     let mut owner = WatchedSourceSession::new();
     owner.select(&root).await.unwrap();
     // FSEvents (macOS) can still report the fixture's own writes, made just
@@ -1039,7 +1075,9 @@ async fn owned_watch_ignores_writes_outside_catalog_but_sees_the_package_marker(
         timeout(Duration::from_millis(1500), owner.next_change())
             .await
             .is_err(),
-        "a write outside catalog/ reloaded the catalog"
+        "a write outside catalog/ reloaded the catalog under {}; watcher log since select:\n{}",
+        root.display(),
+        watcher_log_since(log)
     );
     std::fs::write(
         root.join("package.json"),
@@ -1051,6 +1089,14 @@ async fn owned_watch_ignores_writes_outside_catalog_but_sees_the_package_marker(
         .expect("a package marker change is still observed")
         .unwrap()
         .unwrap();
+    // Smoke check that the capture works: whatever delivered this change, a
+    // classified change or a rescan notice, was logged. The log is
+    // process-wide, so a concurrent watch test could also satisfy it.
+    let since = watcher_log_since(log);
+    assert!(
+        since.contains("watcher classified change") || since.contains("watcher rescan notice"),
+        "{since}"
+    );
     owner.shutdown().await.unwrap();
 }
 

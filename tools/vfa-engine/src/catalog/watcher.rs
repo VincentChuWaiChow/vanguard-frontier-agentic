@@ -30,7 +30,7 @@ use notify_debouncer_full::{
 };
 use tokio::sync::{mpsc, watch, Notify};
 use tokio::task::JoinHandle;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::error::TuiError;
 
@@ -263,7 +263,15 @@ pub fn spawn_watcher(
         move |result: DebounceEventResult| {
             match result {
                 Ok(events) => {
-                    if events.iter().any(|event| event.need_rescan()) {
+                    // Rescan notices and classified changes are the only
+                    // callback inputs that reload; name each one so an
+                    // unexpected reload can be traced to its trigger.
+                    let mut rescan = false;
+                    for event in events.iter().filter(|event| event.need_rescan()) {
+                        debug!(paths = ?event.paths, info = ?event.info(), "watcher rescan notice");
+                        rescan = true;
+                    }
+                    if rescan {
                         cb_dirty.mark();
                     }
                     let batch = classify_batch(
@@ -275,6 +283,7 @@ pub fn spawn_watcher(
                         &cb_workspace_paths,
                     );
                     for watcher_event in batch {
+                        debug!(event = ?watcher_event, "watcher classified change");
                         // Use try_send to avoid blocking the notify
                         // callback thread (Req 1.7).
                         deliver(&cb_tx, &cb_dirty, watcher_event);
@@ -415,6 +424,7 @@ pub fn spawn_watcher(
                 _ = tx.closed() => break,
                 _ = dirty.wake.notified() => {
                     if !dirty.pending.swap(false, Ordering::AcqRel) { continue; }
+                    debug!(root = %worker_config.catalog_dir.display(), "watcher full rescan requested");
                     // Overflow loses path detail, never the final invalidation.
                     // One full-source invalidation is bounded independently of event rate.
                     // Workspace is already the legacy full-refresh signal.
