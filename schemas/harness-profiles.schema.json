@@ -137,6 +137,11 @@
               "$ref": "#/$defs/names",
               "minItems": 1
             },
+            "wildcards": {
+              "$ref": "#/$defs/names",
+              "minItems": 1,
+              "description": "Selectors in the harness's tools field that grant more than one named tool (all tools, all built-in tools, all MCP tools). A runtime agent's list naming one is not explicit (HR-GRANT-RUNTIME); none may sit in read_only_allowlist or a capability."
+            },
             "capabilities": {
               "type": "object",
               "description": "Named tool groups a board asks for by name (AgentSpec.grants); a static-review agent only for groups inside read_only_allowlist.",
@@ -162,7 +167,8 @@
                 "required": [
                   "style",
                   "read_only_allowlist",
-                  "static_review"
+                  "static_review",
+                  "wildcards"
                 ]
               }
             },
