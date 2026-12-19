@@ -255,7 +255,7 @@ def rule_link_problems(links: tuple[Path, ...] = RULE_LINKS, target: Path = RULE
     problems, body = [], target.read_bytes() if target.is_file() else None
     for link in links:
         rel = link.relative_to(repo).as_posix()
-        want = os.path.relpath(target, link.parent)
+        want = Path(os.path.relpath(target, link.parent)).as_posix()
         folder = link.parent
         if folder.is_symlink():
             problems.append(f"HR-RULE {rel}: its folder is a symlink; keep the folder real "
@@ -268,9 +268,12 @@ def rule_link_problems(links: tuple[Path, ...] = RULE_LINKS, target: Path = RULE
                 f"{target.relative_to(repo).as_posix()}; a checkout with core.symlinks=false "
                 "writes links as text files (set core.symlinks true and check out again)")
         else:
-            if os.readlink(link) != want or link.resolve() != target.resolve():
-                problems.append(f"HR-RULE {rel}: must link to {want!r}, found "
-                                f"{os.readlink(link)!r}")
+            # Windows keeps the separator a link was written with: Git writes "\", most
+            # other tools "/". Both are separators there, and nowhere else.
+            found = os.readlink(link)
+            if ((found.replace(os.sep, "/") if os.altsep else found) != want
+                    or link.resolve() != target.resolve()):
+                problems.append(f"HR-RULE {rel}: must link to {want!r}, found {found!r}")
             index = subprocess.run(["git", "-C", str(repo), "ls-files", "-s", "--", rel],
                                    capture_output=True, text=True)
             if index.returncode == 0 and not index.stdout:
@@ -292,7 +295,7 @@ def rule_link_problems(links: tuple[Path, ...] = RULE_LINKS, target: Path = RULE
 def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC,
                        files: list[str] | None = None) -> list[str]:
     """HR-RULE: the path-scoped rule versus the rules page, and its `paths` globs."""
-    rel = rule_file.relative_to(REPO)
+    rel = rule_file.relative_to(REPO).as_posix()
     if rule_file.is_symlink():
         return [f"HR-RULE {rel}: is a symlink; keep the rule a regular file"]
     if not rule_file.is_file():
@@ -977,7 +980,7 @@ def main() -> int:
             for e in found["errors"]:
                 print(f"  {e}", file=sys.stderr)
             return 1
-        BASELINE.write_text(dump(prune(found, base)), encoding="utf-8")
+        BASELINE.write_text(dump(prune(found, base)), encoding="utf-8", newline="\n")
         print(f"OK: pruned {BASELINE.relative_to(REPO)}")
         return 0
     errors = compare(found, base)

@@ -903,7 +903,7 @@ class RuleSync(unittest.TestCase):
         self.addCleanup(lambda: tmp.unlink(missing_ok=True))
         text = VHR.RULE_FILE.read_text(encoding="utf-8")
         self.assertIn(old, text)
-        tmp.write_text(text.replace(old, new), encoding="utf-8")
+        tmp.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
         return tmp
 
     def test_the_always_on_rule_cites_exactly_the_documented_ids(self):
@@ -914,7 +914,9 @@ class RuleSync(unittest.TestCase):
         # "x/../.claude", a trailing space), the packed file list is the ground truth.
         rel = VHR.RULE_FILE.relative_to(VHR.REPO)
         self.assertEqual(rel.parts[:2], (".agents", "rules"))
-        packed = subprocess.run(["npm", "pack", "--dry-run", "--json", "--ignore-scripts"],
+        # On Windows npm is npm.cmd, which CreateProcess finds only by its full name.
+        npm = shutil.which("npm") or "npm"
+        packed = subprocess.run([npm, "pack", "--dry-run", "--json", "--ignore-scripts"],
                                 cwd=ROOT, capture_output=True, text=True, check=True)
         files = {f["path"] for f in json.loads(packed.stdout)[0]["files"]}
         self.assertTrue(files, "npm pack listed no files")
@@ -983,9 +985,9 @@ class RuleSync(unittest.TestCase):
         text = VHR.RULE_FILE.read_text(encoding="utf-8")
         tmp.write_bytes(b"\xef\xbb\xbf" + text.encode())
         self.assertIn("byte-order mark", " ".join(VHR.rule_sync_problems(tmp)))
-        tmp.write_text(text.replace("paths:\n", "paths: [\n", 1), encoding="utf-8")
+        tmp.write_text(text.replace("paths:\n", "paths: [\n", 1), encoding="utf-8", newline="\n")
         self.assertIn("malformed frontmatter", " ".join(VHR.rule_sync_problems(tmp)))
-        tmp.write_text(text.replace("(HR-DISPATCH)", "<!-- (HR-DISPATCH) -->"), encoding="utf-8")
+        tmp.write_text(text.replace("(HR-DISPATCH)", "<!-- (HR-DISPATCH) -->"), encoding="utf-8", newline="\n")
         self.assertIn("does not cite HR-DISPATCH", " ".join(VHR.rule_sync_problems(tmp)))
 
     def test_a_symlinked_rule_is_reported(self):
@@ -1037,9 +1039,14 @@ class RuleLinks(unittest.TestCase):
         self.links[0].unlink()
         self.links[0].symlink_to(self.target)  # absolute: breaks on every other machine
         self.links[1].unlink()
+        # The report quotes what the link holds: the target here, which Windows reads back
+        # with its \\?\ prefix.
+        self.assertTrue(os.path.samefile(os.readlink(self.links[0]), self.target))
+        if os.name != "nt":
+            self.assertEqual(os.readlink(self.links[0]), str(self.target))
         self.assertEqual(self.problems(), [
             f"HR-RULE .claude/rules/r.md: must link to '../../.agents/rules/r.md', found " +
-            f"{str(self.target)!r}",
+            f"{os.readlink(self.links[0])!r}",
             "HR-RULE .codex/rules/r.md: missing"])
 
 
