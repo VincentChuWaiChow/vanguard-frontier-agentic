@@ -22,7 +22,9 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                names an explicit, well-formed tool list in every shipped adapter whose
                harness grant is a tool list (Claude Code, Gemini, Kiro IDE and CLI,
                Copilot), because an omitted list inherits every tool there. A list that
-               names a selector from the profile's ``grant.wildcards`` is no explicit list. What the list
+               names a selector from the profile's ``grant.wildcards``, or any other ``*``
+               name outside one server's ``grant.server_groups``, is no explicit list. No
+               adapter of a runtime agent carries a grant-widening forbidden key. What the list
                holds is a review item, except that HR-WRITE rejects an edit tool outside a
                writer. Cursor's ``readonly`` and Codex's ``shell_tool`` are single switches
                that an explicit value would not narrow for a runtime agent, so they stay
@@ -128,7 +130,7 @@ if __name__ == "__main__" and (_SCHEMA_ERRORS := profile_schema_errors()):
 sys.path.insert(0, str(REPO / "scripts" / "lib"))
 try:
     from harness_base import (BASE, PROFILES, by_file, doc_block_problem,  # noqa: E402
-                              toml_feature, wildcards)
+                              is_wildcard, toml_feature)
 except ValueError as exc:  # ProfileError, raised while the profiles load at import
     sys.exit(f"FAIL: HR-PROFILE catalog/harness-profiles.json: {exc}")
 
@@ -665,12 +667,17 @@ def generators_off_base(repo: Path = REPO, errors: list | None = None) -> dict[s
     return out
 
 
+def widening_keys(fname: str, data: dict) -> list[str]:
+    """Keys the profile forbids because they widen a grant past its list (memory, MCP...)."""
+    problems = [f"key:{k}" for k in FORBIDDEN_KEYS[fname] if k in data]
+    return problems + [f"key:{k}" for k in FORBIDDEN_UNLESS_FALSE[fname]
+                       if k in data and data[k] is not False]
+
+
 def grant_problems(fname: str, data: dict) -> list[str]:
     """Problem codes for a static-review adapter's grant; empty when it is read-only."""
     grant = PROFILE_BY_FILE[fname]["grant"]
-    problems = [f"key:{k}" for k in FORBIDDEN_KEYS[fname] if k in data]
-    problems += [f"key:{k}" for k in FORBIDDEN_UNLESS_FALSE[fname]
-                 if k in data and data[k] is not False]
+    problems = widening_keys(fname, data)
     if grant["check"] == "toml_feature_false":
         table, key = toml_feature(grant["field"])
         section = data.get(table)
@@ -699,16 +706,22 @@ TOOL_LIST_FILES = tuple(f for f, p in PROFILE_BY_FILE.items()
 
 
 def implicit_grant_problems(fname: str, data: dict) -> list[str]:
-    """HR-GRANT-RUNTIME codes for a runtime agent's adapter; empty when its list is explicit."""
+    """HR-GRANT-RUNTIME codes for a runtime agent's adapter; empty when its grant is explicit
+    and nothing in the adapter widens it. Every adapter is checked for widening keys; a
+    tool-list adapter must also name a list without a wildcard."""
+    problems = widening_keys(fname, data)
+    if fname not in TOOL_LIST_FILES:
+        return problems
     grant = PROFILE_BY_FILE[fname]["grant"]
     field = grant["field"]
     if field not in data:
-        return [f"{field}:omitted"]
+        return problems + [f"{field}:omitted"]
     names = tool_list(data[field])
     if names is None:
-        return [f"{field}:malformed"]
-    # A selector the profile records as granting every tool of a kind is no explicit list.
-    return [f"{field}:wildcard"] if set(names) & set(wildcards(grant)) else []
+        return problems + [f"{field}:malformed"]
+    # A recorded wildcard, or any other glob that is not one server's group, is no explicit list.
+    return problems + ([f"{field}:wildcard"] if any(is_wildcard(grant, n) for n in names)
+                       else [])
 
 
 def writer_problems(tier, maestro: bool, adapters: dict) -> list[str]:
@@ -877,8 +890,8 @@ def collect(repo: Path = REPO) -> dict:
             if bad:
                 found["static_grants"][agent_id] = bad
         elif tier is not None:
-            bad = {f: probs for f in TOOL_LIST_FILES if f in adapters
-                   and (probs := implicit_grant_problems(f, adapters[f][0]))}
+            bad = {f: probs for f in sorted(adapters)
+                   if (probs := implicit_grant_problems(f, adapters[f][0]))}
             if bad:
                 found["implicit_grants"][agent_id] = bad
         if maestro and "claude-code.agent.md" in adapters:

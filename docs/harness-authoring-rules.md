@@ -61,13 +61,13 @@ the adapter and the facts, since evidence belongs to the surface it was gathered
 
 | Harness | Adapter | Static-review grant | Forbidden keys | Skill export | Workspace writer |
 |---|---|---|---|---|---|
-| claude-code | `claude-code.agent.md` | `tools`: `Read`, `Grep`, `Glob`; also allowed: `WebFetch`, `WebSearch`; never a wildcard: `*`, `mcp__*`; capabilities a board may name: `workspace-edit` (`Edit`, `Write`), `local-shell` (`Bash`) | `hooks`, `mcpServers`, `permissionMode`, `memory`, `mcp-servers` | shipped to `.claude/skills` | supported; a writer names `workspace-edit`, `local-shell` |
-| gemini | `gemini.agent.md` | `tools`: `read_file`, `grep_search`, `glob`, `list_directory`; never a wildcard: `*`, `mcp_*` | `hooks`, `mcpServers`, `mcp_servers` | shipped to `.gemini/skills` | unsupported: no writer adapter is generated or exported |
+| claude-code | `claude-code.agent.md` | `tools`: `Read`, `Grep`, `Glob`; also allowed: `WebFetch`, `WebSearch`; never a wildcard: `*`, `mcp__*` or any other `*` name except one server's group `mcp__{server}__*`; capabilities a board may name: `workspace-edit` (`Edit`, `Write`), `local-shell` (`Bash`) | `hooks`, `mcpServers`, `permissionMode`, `memory`, `mcp-servers` | shipped to `.claude/skills` | supported; a writer names `workspace-edit`, `local-shell` |
+| gemini | `gemini.agent.md` | `tools`: `read_file`, `grep_search`, `glob`, `list_directory`; never a wildcard: `*`, `mcp_*` or any other `*` name except one server's group `mcp_{server}_*` | `hooks`, `mcpServers`, `mcp_servers` | shipped to `.gemini/skills` | unsupported: no writer adapter is generated or exported |
 | cursor | `cursor.agent.md` | `readonly: true` | `hooks`, `mcpServers` | shipped to `.cursor/skills` | unsupported: no writer adapter is generated or exported |
-| kiro-ide | `kiro-ide.agent.md` | `tools`: `read`; also allowed: `web`; never a wildcard: `*`, `@builtin`, `@mcp` | `hooks`, `mcpServers`, `toolAliases`; `includeMcpJson`, `includePowers` unless `false` | shipped to `.kiro/skills`; agents list them as `skill://` resources | unsupported: no writer adapter is generated or exported |
-| kiro-cli (extends kiro-ide) | `kiro-cli.agent.json` | `tools`: `read`; also allowed: `web`; never a wildcard: `*`, `@builtin`, `@mcp` | `hooks`, `mcpServers`, `toolAliases`; `includeMcpJson`, `includePowers` unless `false` | shipped to `.kiro/skills`; agents list them as `skill://` resources | unsupported: no writer adapter is generated or exported |
+| kiro-ide | `kiro-ide.agent.md` | `tools`: `read`; also allowed: `web`; never a wildcard: `*`, `@builtin`, `@mcp` or any other `*` name | `hooks`, `mcpServers`, `toolAliases`; `includeMcpJson`, `includePowers` unless `false` | shipped to `.kiro/skills`; agents list them as `skill://` resources | unsupported: no writer adapter is generated or exported |
+| kiro-cli (extends kiro-ide) | `kiro-cli.agent.json` | `tools`: `read`; also allowed: `web`; never a wildcard: `*`, `@builtin`, `@mcp` or any other `*` name | `hooks`, `mcpServers`, `toolAliases`; `includeMcpJson`, `includePowers` unless `false` | shipped to `.kiro/skills`; agents list them as `skill://` resources | unsupported: no writer adapter is generated or exported |
 | codex | `codex.toml` | `[features] shell_tool = false` | exempt from the base list (session settings come from the parent) | shipped to `.codex/skills` | unsupported: no writer adapter is generated or exported |
-| copilot | `copilot.agent.md` | `tools`: `read`, `search`, `search/codebase`; also allowed: `read/problems`, `read/terminalLastCommand`, `read/terminalSelection`, `web/fetch`, `web/githubRepo`; never a wildcard: `*`; capabilities a board may name: `web-fetch` (`web/fetch`), `github-repo` (`web/githubRepo`), `terminal` (`read/problems`, `execute/runInTerminal`, `execute/getTerminalOutput`, `read/terminalLastCommand`), `terminal-selection` (`read/terminalSelection`) | `hooks`, `mcpServers`, `mcp-servers` | shipped to `.github/skills` | unsupported: no writer adapter is generated or exported |
+| copilot | `copilot.agent.md` | `tools`: `read`, `search`, `search/codebase`; also allowed: `read/problems`, `read/terminalLastCommand`, `read/terminalSelection`, `web/fetch`, `web/githubRepo`; never a wildcard: `*` or any other `*` name; capabilities a board may name: `web-fetch` (`web/fetch`), `github-repo` (`web/githubRepo`), `terminal` (`read/problems`, `execute/runInTerminal`, `execute/getTerminalOutput`, `read/terminalLastCommand`), `terminal-selection` (`read/terminalSelection`) | `hooks`, `mcpServers`, `mcp-servers` | shipped to `.github/skills` | unsupported: no writer adapter is generated or exported |
 
 Unverified, each needing a live install to settle:
 
@@ -167,15 +167,23 @@ at a time, so what their grants hold is reviewed rather than gated.
 well-formed tool list in every shipped adapter whose harness grant is a tool list (Claude Code,
 Gemini CLI, Kiro IDE and CLI, Copilot). The evidence is the HR-GRANT table above: an omitted list
 inherits every tool on Claude Code, Gemini CLI and Copilot, and what it grants on Kiro is not
-verified. Without the rule a `read-only-runtime` agent with no list can edit files on those
+verified. Without the rule a `read-only-runtime` agent with no list gets an edit tool on those
 harnesses. The rule checks that the list exists, not what it holds: a runtime agent may need a
 shell, and a shell can write, so an explicit list narrows the grant without making it read-only.
-A list is explicit only if it names no selector that the harness profile records under
-`grant.wildcards` (`tools:wildcard`): Copilot's `*`, Kiro's `*`, `@builtin` and `@mcp`, each
-documented to select every tool of its kind, and a house-rule `*` on Claude Code and Gemini CLI,
-where no wildcard is documented and an undocumented token fails closed. An empty list is
-`tools:malformed`, although Copilot reads it as no tools: an agent that needs no tool is
-`static-review` and takes HR-GRANT's read-only grant instead.
+A list is explicit only if no name in it is a wildcard (`tools:wildcard`). A wildcard is a
+selector the harness profile records under `grant.wildcards`, or any other name holding `*`
+that does not fully match one of the profile's `grant.server_groups` templates for one named
+server (`mcp__{server}__*` on Claude Code, `mcp_{server}_*` on Gemini CLI). The recorded
+selectors are Gemini CLI's `*` and `mcp_*`, Kiro's `*`, `@builtin` and `@mcp`, and Copilot's
+`*`, each documented to select every tool of its kind, and a house-rule `*` and `mcp__*` on
+Claude Code, where neither is documented for `tools`. So an undocumented glob such as
+`mcp__*__*` or `**` fails closed. An empty list is `tools:malformed`, although Copilot reads it
+as no tools: an agent that needs no tool is `static-review` and takes HR-GRANT's read-only
+grant instead. An explicit list can still be widened from elsewhere in the adapter: Claude
+Code's `memory` adds Read, Write and Edit past it (documented fact `memory-adds-tools`), and
+Kiro's `includeMcpJson` adds MCP tools. So a runtime agent also carries none of its profile's
+forbidden keys, and no unless-`false` key set to anything but `false`, in any adapter (`key:<name>`),
+the same keys HR-GRANT forbids a `static-review` agent.
 HR-WRITE still rejects an edit tool outside a local workspace writer on Claude Code. A board names
 the list through its harness's capabilities or the read-only grant (`grants={"gemini": ()}`),
 never as a literal (HR-BASE). Cursor's `readonly` and Codex's `shell_tool` are single switches

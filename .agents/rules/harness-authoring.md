@@ -42,9 +42,10 @@ green.
   Cursor's `readonly: true`, Codex's `shell_tool = false`) and none of its forbidden keys
   (HR-GRANT). Omitting the grant is never least privilege.
 - A runtime agent (any other declared tier) names an explicit, non-empty tool list with no
-  wildcard selector on every harness whose grant is a tool list; the existing omissions are
-  baselined and may only shrink (HR-GRANT-RUNTIME). The gate checks that the list exists,
-  not what it holds: what it holds is a review item.
+  wildcard on every harness whose grant is a tool list, and carries none of its profile's
+  grant-widening forbidden keys in any adapter; the existing omissions are baselined and may
+  only shrink (HR-GRANT-RUNTIME). The gate checks that the list exists, not what it holds:
+  what it holds is a review item.
 - A maestro is `static-review`, holds no dispatch tool on any harness, and carries the base's
   dispatch-plan sentence in every adapter and `AGENT.md` (HR-DISPATCH).
 - An agent with a companion skill carries the fail-closed sentence wherever the skill is not

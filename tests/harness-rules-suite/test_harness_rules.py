@@ -405,6 +405,48 @@ class RuntimeGrants(Synthetic):
                 self.agent("r-agent", tier="read-only-runtime", **{fname: text})
                 self.assertEqual(self.implicit(), {})
 
+    def test_any_other_glob_fails_closed_as_a_wildcard(self):
+        # An exact deny-list cannot see glob variants; any `*` outside one documented
+        # server's group is a wildcard.
+        for fname, text in [
+                ("claude-code.agent.md", FM.format('tools: "Read, mcp__*__*"\n', SENTENCE)),
+                ("claude-code.agent.md", FM.format('tools: "**"\n', SENTENCE)),
+                ("gemini.agent.md", FM.format('tools:\n  - "mcp_*_*"\n', "")),
+                ("kiro-ide.agent.md", FM.format('tools:\n  - "@builtin/*"\n', SENTENCE)),
+                ("kiro-cli.agent.json", json.dumps({"tools": ["@git/read_*"],
+                                                    "prompt": SENTENCE})),
+                ("copilot.agent.md", FM.format('tools:\n  - read\n  - "execute/*"\n', ""))]:
+            with self.subTest(fname=fname, text=text):
+                self.agent("r-agent", tier="read-only-runtime", **{fname: text})
+                self.assertEqual(self.implicit(), {"r-agent": {fname: ["tools:wildcard"]}})
+
+    def test_a_widening_key_fails_beside_an_explicit_list(self):
+        # memory adds Read, Write and Edit past an explicit list (memory-adds-tools); MCP
+        # includes add servers' tools. The same keys HR-GRANT forbids a static agent.
+        cases = [
+            ("claude-code.agent.md",
+             FM.format('tools: "Read, Grep"\nmemory: project\n', SENTENCE), "key:memory"),
+            ("claude-code.agent.md",
+             FM.format('tools: "Read"\npermissionMode: acceptEdits\n', SENTENCE),
+             "key:permissionMode"),
+            ("kiro-cli.agent.json", json.dumps({"tools": ["read"], "includeMcpJson": True,
+                                                "prompt": SENTENCE}), "key:includeMcpJson"),
+            ("gemini.agent.md", FM.format("tools:\n  - read_file\nmcpServers: {}\n", ""),
+             "key:mcpServers"),
+            ("cursor.agent.md", FM.format("mcpServers: {}\n", SENTENCE), "key:mcpServers"),
+        ]
+        for tier in ("mutating-runtime", "read-only-runtime"):
+            for fname, text, code in cases:
+                with self.subTest(tier=tier, fname=fname, code=code):
+                    self.agent("r-agent", tier=tier, **{fname: text})
+                    self.assertEqual(self.implicit(), {"r-agent": {fname: [code]}})
+                    self.assertIn(f"HR-GRANT-RUNTIME r-agent/{fname}: {code}: violation not "
+                                  "in baseline", self.errors())
+        # Negative control: an unless-false key set to false widens nothing.
+        self.agent("r-agent", tier="read-only-runtime", **{"kiro-cli.agent.json": json.dumps(
+            {"tools": ["read"], "includeMcpJson": False, "prompt": SENTENCE})})
+        self.assertEqual(self.implicit(), {})
+
     def test_every_tool_list_profile_records_its_wildcards(self):
         for fname in VHR.TOOL_LIST_FILES:
             with self.subTest(fname=fname):
@@ -1033,6 +1075,12 @@ class BaseShape(unittest.TestCase):
             ["grant"]["capabilities"]["web-fetch"].append("*"),
             "only a tool_list grant can name wildcards": lambda d: d["harnesses"]["cursor"]
             ["grant"].update(wildcards=["*"]),
+            "only a tool_list grant can name server_groups": lambda d: d["harnesses"]["cursor"]
+            ["grant"].update(server_groups=["{server}/*"]),
+            "server_groups template 'mcp__*__{server}' names": lambda d: d["harnesses"]
+            ["claude-code"]["grant"].update(server_groups=["mcp__*__{server}"]),
+            "server_groups template 'mcp__x__*' names": lambda d: d["harnesses"]
+            ["claude-code"]["grant"].update(server_groups=["mcp__x__*"]),
         }
         for needle, edit in cases.items():
             with self.subTest(needle):
