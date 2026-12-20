@@ -6,15 +6,14 @@ name: macOS and Windows compile + headless evidence—not native acceptance
 # desktop: tools/vfa-desktop with the toolchain pinned in its
 # rust-toolchain.toml and its committed lockfile; ordinary headless tests only
 # (native_smoke is test = false and is never run).
-# Windows builds every test binary but does not run them. Windows minutes are
-# billed, so the runner.os guards keep this job compile-only on purpose. The
-# engine and Desktop headless suites run natively on a local Windows host
-# instead (.kiro/specs/gpui-desktop/evals/windows-native-continuation.md). Some
-# gaps remain (tools/vfa-engine/README.md "Known Windows limitations"), but a
-# Windows test run is no longer red by design.
+# Windows runs the same headless tests as macOS. Windows minutes are billed;
+# the owner authorized running them on 2026-12-20, after the engine, TUI and
+# Desktop headless suites passed on a local Windows host
+# (.kiro/specs/gpui-desktop/evals/windows-native-continuation.md). Gaps remain
+# (tools/vfa-engine/README.md "Known Windows limitations").
 # No job launches a native window or establishes native or platform acceptance
-# on any OS (R12.1, R12.2); a pass here is compile-only and headless-only
-# evidence. Linux x64 is covered by vfa-tui-ci.yml and gpui-desktop-ci.yml.
+# on any OS (R12.1, R12.2); a pass here is compile, lint and headless-test
+# evidence only. Linux x64 is covered by vfa-tui-ci.yml and gpui-desktop-ci.yml.
 # native-runner-probe.yml runs native_smoke on macOS and Windows runners as a
 # non-blocking probe, not acceptance.
 on:
@@ -44,7 +43,7 @@ env:
 
 jobs:
   engine-tui:
-    name: Engine + TUI ${{ matrix.os }} clippy and tests (Windows compile-only)—not native acceptance
+    name: Engine + TUI ${{ matrix.os }} clippy and tests—not native acceptance
     strategy:
       fail-fast: false
       matrix:
@@ -73,16 +72,11 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Tests (committed lockfile)
-        if: runner.os != 'Windows'
         # Report every failing target in one run, not only the first.
         run: cargo test --locked --no-fail-fast
 
-      - name: Build test binaries without running them (Windows)
-        if: runner.os == 'Windows'
-        run: cargo test --locked --no-run
-
   desktop:
-    name: Desktop ${{ matrix.os }} clippy and headless tests (Windows compile-only)—not native acceptance
+    name: Desktop ${{ matrix.os }} clippy and headless tests—not native acceptance
     strategy:
       fail-fast: false
       matrix:
@@ -113,9 +107,4 @@ jobs:
 
       # Ordinary headless tests only; native_smoke is test = false and not run.
       - name: Headless tests (committed lockfile)
-        if: runner.os != 'Windows'
         run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --no-fail-fast
-
-      - name: Build headless test binaries without running them (Windows)
-        if: runner.os == 'Windows'
-        run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --no-run
