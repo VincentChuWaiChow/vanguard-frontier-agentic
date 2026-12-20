@@ -97,7 +97,7 @@ the obligation ran on the reference host; everything else is unverified there.
 
 | Obligation | Task | Status | Source |
 | --- | --- | --- | --- |
-| Windows headless tests in CI | 8.2 | Not run: CI builds the Windows test binaries with `--no-run` for the Desktop and for the engine and TUI; the hosted bootstrap probe renders on WARP | `.github/workflows/cross-platform-ci.yml`; `tools/vfa-desktop/README.md`; `tools/vfa-engine/README.md` |
+| Windows headless tests in CI | 8.2 | Run since 2026-12-20 (`a3579495`, owner-authorized billed minutes): `cross-platform-ci.yml` runs the engine/TUI and Desktop headless tests on `windows-latest` as on macOS. The first run passed 1520 tests with 0 failures and 1 ignored doc-test across both Windows legs. Headless only; no native window, not acceptance | `.github/workflows/cross-platform-ci.yml`; `tools/vfa-desktop/README.md`; `tools/vfa-engine/README.md` |
 | Native jobs for other targets and supply-chain acceptance | 8.2 | UNVERIFIED | evals/task-8.2.md |
 | Integrated-GPU (Radeon 610M) render path | 8.2 | Bootstrap observed 2026-12-20: with an owner-authorized, temporary per-app `GpuPreference=1;` value for the `native_smoke` binary, the bootstrap painted 6 quads on the AMD Radeon(TM) 610M with `software_render` false and exit 0; without it, on the RTX 5080. GPUI itself takes the first `EnumAdapters` adapter, which DXGI orders by the desktop primary unless such a preference reorders it. One bootstrap probe, not native acceptance | evals/task-8.2.md |
 | Lockfile hash under a CRLF (`core.autocrlf=true`) checkout | 8.2 | Observed 2026-12-19 in a scratch clone with `core.autocrlf=true` set for that clone only: with no `.gitattributes`, Git checked `tools/vfa-desktop/Cargo.lock` out with CRLF (`w/crlf`), and its SHA-256 became `9679edf8…` instead of the LF `f8becddc…`. `native_smoke` embeds the checked-out bytes with `include_bytes!`, so its `lockfile_sha256` would differ, and so would `bootstrap_source_sha256`, `bridge_source_sha256` and `toolkit_provenance_sha256` (all four files hashed differently there). `cargo metadata --locked --offline` accepted the CRLF lock and left it unchanged. No grader compares these values automatically; a reviewer comparing them with the LF values would see a mismatch. Fixed 2026-12-19: `.gitattributes` pins those four files and `tools/vfa-tui/Cargo.lock` to `text eol=lf` (scoped to these paths, so no other file's line endings change). A scratch clone with `core.autocrlf=true` then checked the Desktop lock out as LF with the LF hash `f8becddc…`, while an unpinned file (`tools/vfa-desktop/README.md`) still came out CRLF; renormalizing the index changed nothing | evals/task-8.2.md; `tools/vfa-desktop/tests/native_smoke.rs` |
@@ -115,9 +115,9 @@ a missing Python or missing Node packages, so the setup could not move it:
 - GUI rows (controls, dialogs, focus, screen reader, IME, clipboard, 200%
   scaling, theme) need the Desktop UI from tasks 6.x and 7.x, which does not
   exist yet, and native acceptance under R12.1, R12.5 and R16.6.
-- Windows headless tests in CI, native jobs for other targets and
-  supply-chain acceptance belong to task 8.2, which the owner keeps unchecked;
-  running tests on Windows runners changes paid-runner triggers.
+- Native jobs for other targets and supply-chain acceptance belong to task
+  8.2, which the owner keeps unchecked. Windows headless tests run in CI since
+  2026-12-20 (row above).
 - The Radeon 610M bootstrap ran on 2026-12-20 under an owner-authorized,
   temporary graphics preference (row above).
 - Legacy MSRV needed a Rust 1.97 toolchain install, and the Kyverno layer the
