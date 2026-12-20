@@ -3,8 +3,12 @@
 //!
 //! All started work stays tracked until its JoinHandle completes. A lost
 //! observer is not cancellation or cleanup. Terminal outcomes remain in a
-//! bounded registry until explicit release. No profile/journal is opened here.
-//! A running process operation is stopped only through its request cell's
+//! bounded registry until explicit release. No profile/journal is opened here:
+//! `start_with_evidence` hands the host an already open evidence controller,
+//! which shutdown closes explicitly after the active work's exit is observed.
+//! A running report scan stops at its next cooperative cancellation check, and
+//! its cancelled outcome is published only after its worker's JoinHandle
+//! completed. A running process operation is stopped only through its request cell's
 //! cancel, and its outcome is published only after the supervisor observed
 //! the reap and drain, so Wait and Cancel shutdown acknowledge after it.
 //!
@@ -15,13 +19,15 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
-use std::sync::{mpsc as std_mpsc, Arc, Mutex};
+use std::sync::{mpsc as std_mpsc, Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, watch, Notify};
 
+use crate::headless::reporter::ScanCancelled;
 use crate::headless::{ReportRequest, ReportService};
+use crate::persistence::operations::JournalError;
 use crate::subprocess::bounded::OutputProtocol;
 use crate::subprocess::program::ProgramSpec;
 
@@ -29,6 +35,7 @@ use super::contracts::{
     Cancellation, EngineError, ReportCompletion, ReportOutcome, RequestId, RequestPhase,
     ShutdownChoice, MAX_RETAINED_REQUESTS,
 };
+use super::evidence::EvidenceController;
 use super::operations::{ProcessFacts, ProcessOutput, ProcessTerminal, ProcessWork};
 
 const QUEUED: u8 = 0;
@@ -131,6 +138,7 @@ impl RequestCell {
                 cancellation_requested,
             },
             WorkResult::Cancelled => ReportCompletion::CancelledBeforeStart,
+            WorkResult::CancelledWhileRunning => ReportCompletion::CancelledWhileRunning,
             // Never launched and already answered PreventedLaunch: a
             // fail-closed path must not report it as failed work.
             WorkResult::Failed(_) if previous == CANCELLED_QUEUED => {
@@ -232,6 +240,8 @@ enum WorkResult {
         facts: Option<ProcessFacts>,
     },
     Cancelled,
+    /// A started scan saw the cancel at a check; its worker has returned.
+    CancelledWhileRunning,
     Failed(EngineError),
     #[cfg(test)]
     Probe(&'static str),
@@ -448,11 +458,62 @@ impl ShutdownTicket {
 pub struct EngineHost {
     shared: Arc<Shared>,
     worker: Option<JoinHandle<Result<(), EngineError>>>,
+    /// Lets a test hold the close (it locks this slot) and observe the ack.
+    #[cfg(test)]
+    evidence: EvidenceSlot,
+}
+
+/// Held so a failed thread spawn still leaves the controller to the caller.
+type EvidenceSlot = Arc<Mutex<Option<HostEvidence>>>;
+
+/// What a host closes at shutdown (record D-5). Production holds only a real
+/// controller; the test double fails its close with a given journal error, so
+/// a host test drives the same close call site the production path uses.
+// The size difference exists only in test builds, where the small double is
+// the second variant; production has one variant, so nothing is wasted.
+#[cfg_attr(test, allow(clippy::large_enum_variant))]
+enum HostEvidence {
+    Controller(EvidenceController),
+    #[cfg(test)]
+    FailingClose(JournalError),
+}
+
+impl HostEvidence {
+    /// The controller's explicit close, never its Drop, so a close error is
+    /// observed.
+    fn close(self) -> Result<(), JournalError> {
+        match self {
+            Self::Controller(controller) => controller.close(),
+            #[cfg(test)]
+            Self::FailingClose(error) => Err(error),
+        }
+    }
 }
 
 impl EngineHost {
     /// Start once, outside render/input callbacks. Startup waits for runtime creation.
+    /// No profile or journal is opened (record D-6).
     pub fn start() -> Result<(Self, EngineClient), EngineError> {
+        Self::launch(None)
+    }
+
+    /// As [`Self::start`], but the host owns `controller` (record D-5): a Wait
+    /// or Cancel shutdown stops admission, cancels or drains the active work
+    /// and observes its worker's exit, then closes the controller with its
+    /// explicit `close` (draining admitted appends, joining the writer and
+    /// releasing the profile lock), then drops the runtime, then acknowledges.
+    /// A close error is the shutdown result. Every exit path, startup and
+    /// host failure included, closes the controller explicitly, never by Drop.
+    /// The host adds no evidence semantics: work never uses the controller.
+    pub fn start_with_evidence(
+        controller: EvidenceController,
+    ) -> Result<(Self, EngineClient), EngineError> {
+        Self::launch(Some(HostEvidence::Controller(controller)))
+    }
+
+    fn launch(evidence: Option<HostEvidence>) -> Result<(Self, EngineClient), EngineError> {
+        let evidence: EvidenceSlot = Arc::new(Mutex::new(evidence));
+        let worker_evidence = evidence.clone();
         let (sender, receiver) = mpsc::channel(MAX_RETAINED_REQUESTS);
         let (stopped_sender, stopped) = watch::channel(None);
         let shared = Arc::new(Shared {
@@ -466,7 +527,7 @@ impl EngineHost {
         });
         let worker_shared = shared.clone();
         let (ready_sender, ready_receiver) = std_mpsc::sync_channel(1);
-        let worker = thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("vfa-engine-host".into())
             .spawn(move || {
                 let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -476,9 +537,12 @@ impl EngineHost {
                 {
                     Ok(runtime) => runtime,
                     Err(error) => {
-                        let error = EngineError::Startup(error.to_string());
-                        let _ = ready_sender.send(Err(error.clone()));
-                        return Err(error);
+                        let failed = closed_result(
+                            Err(EngineError::Startup(error.to_string())),
+                            close_evidence(&worker_evidence),
+                        );
+                        let _ = ready_sender.send(failed.clone());
+                        return failed;
                     }
                 };
                 let _ = ready_sender.send(Ok(()));
@@ -487,6 +551,11 @@ impl EngineHost {
                 let hosted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     runtime.block_on(run_host(worker_shared.clone(), receiver))
                 }));
+                // D-5: run_host returns once admission is closed and the active
+                // work's JoinHandle completed. Close the controller explicitly
+                // before the runtime drop. After a host panic, blocking work may
+                // still run here; it never holds the controller.
+                let closed = close_evidence(&worker_evidence);
                 // Runtime drop blocks until started blocking work returns.
                 drop(runtime);
                 let mut result = hosted.unwrap_or_else(|_| {
@@ -499,6 +568,7 @@ impl EngineHost {
                 {
                     result = Err(EngineError::StatePoisoned);
                 }
+                let result = closed_result(result, closed);
                 worker_shared.status.store(
                     if result.is_ok() {
                         HOST_STOPPED
@@ -509,8 +579,19 @@ impl EngineHost {
                 );
                 stopped_sender.send_replace(Some(result.clone()));
                 result
-            })
-            .map_err(|error| EngineError::Startup(error.to_string()))?;
+            });
+        let worker = match spawned {
+            Ok(worker) => worker,
+            Err(error) => {
+                // The closure was dropped unrun; this slot still holds the controller.
+                let failure = EngineError::Startup(error.to_string());
+                return Err(
+                    closed_result(Err(failure.clone()), close_evidence(&evidence))
+                        .err()
+                        .unwrap_or(failure),
+                );
+            }
+        };
         match ready_receiver.recv() {
             Ok(Ok(())) => {
                 let client = EngineClient {
@@ -521,6 +602,8 @@ impl EngineHost {
                     Self {
                         shared,
                         worker: Some(worker),
+                        #[cfg(test)]
+                        evidence,
                     },
                     client,
                 ))
@@ -560,6 +643,28 @@ impl Drop for EngineHost {
         self.shared.shutdown(ShutdownChoice::Cancel);
         let _ = self.finish();
     }
+}
+
+/// D-5: the slot's explicit close, never a Drop, so a close error is
+/// observed. Poison is tolerated: the slot is only taken, never left partial.
+fn close_evidence(slot: &Mutex<Option<HostEvidence>>) -> Result<(), JournalError> {
+    let evidence = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+    evidence.map_or(Ok(()), HostEvidence::close)
+}
+
+/// D-5: a close error is the shutdown result, never success. An earlier host
+/// failure is kept in its text rather than discarded.
+fn closed_result(
+    hosted: Result<(), EngineError>,
+    closed: Result<(), JournalError>,
+) -> Result<(), EngineError> {
+    let Err(error) = closed else {
+        return hosted;
+    };
+    Err(EngineError::EvidenceClose(match hosted {
+        Ok(()) => error.to_string(),
+        Err(failure) => format!("{error}; after host failure: {failure}"),
+    }))
 }
 
 /// After the host loop is gone: close admission and give every retained
@@ -660,12 +765,9 @@ async fn run_host(
 
 fn start_work(work: Work, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<WorkResult> {
     match work {
-        Work::Report(request) => tokio::task::spawn_blocking(move || {
-            if !cell.begin() {
-                return WorkResult::Cancelled;
-            }
-            WorkResult::Report(Box::new(ReportService::generate(&request)))
-        }),
+        Work::Report(request) => {
+            tokio::task::spawn_blocking(move || report_worker(&cell, &request, &|| {}))
+        }
         // Async, so the supervisor keeps the host runtime context throughout.
         Work::Process(work) => tokio::spawn(async move {
             if !cell.begin() {
@@ -679,6 +781,29 @@ fn start_work(work: Work, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<Wor
         }),
         #[cfg(test)]
         Work::Probe(probe) => start_probe(probe, cell),
+    }
+}
+
+/// The one report-scan worker, for production work and the gated test probe
+/// alike. D-2: each cancellation check is the request cell's own phase.
+/// D-3: a cancelled scan's result, which the host publishes only after this
+/// worker returned and its JoinHandle completed. `before_check` runs before
+/// every check; production passes a no-op.
+fn report_worker(
+    cell: &RequestCell,
+    request: &ReportRequest,
+    before_check: &dyn Fn(),
+) -> WorkResult {
+    if !cell.begin() {
+        return WorkResult::Cancelled;
+    }
+    let cancelled = || {
+        before_check();
+        cell.phase.load(Ordering::Acquire) == CANCELLED_RUNNING
+    };
+    match ReportService::generate_cancellable(request, &cancelled) {
+        Ok(report) => WorkResult::Report(Box::new(report)),
+        Err(ScanCancelled) => WorkResult::CancelledWhileRunning,
     }
 }
 
@@ -709,6 +834,24 @@ enum Probe {
     },
     /// Panics on the host thread itself, as a refused spawn_blocking does.
     HostPanic,
+    /// A real report scan through the production `report_worker`, whose
+    /// first cancellation check signals `started` and blocks on `gate`.
+    /// `calls` counts checks; `exited` is set once the worker returned, as
+    /// its last step.
+    GatedReport {
+        request: Box<ReportRequest>,
+        started: std_mpsc::Sender<()>,
+        gate: Arc<TestGate>,
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+        exited: Arc<std::sync::atomic::AtomicBool>,
+    },
+    /// Starts blocking work held on `gate`, then panics on the host thread
+    /// while it still runs; `exited` is that work's last step.
+    HostPanicAfterBlocking {
+        started: std_mpsc::Sender<()>,
+        gate: Arc<TestGate>,
+        exited: Arc<std::sync::atomic::AtomicBool>,
+    },
 }
 
 #[cfg(test)]
@@ -805,6 +948,35 @@ fn start_probe(probe: Probe, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<
             WorkResult::PausedPublish { reached, gate }
         }),
         Probe::HostPanic => panic!("controlled engine host-thread panic"),
+        Probe::GatedReport {
+            request,
+            started,
+            gate,
+            calls,
+            exited,
+        } => tokio::task::spawn_blocking(move || {
+            let result = report_worker(&cell, &request, &|| {
+                if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                    started.send(()).unwrap();
+                    gate.wait();
+                }
+            });
+            exited.store(true, Ordering::SeqCst);
+            result
+        }),
+        Probe::HostPanicAfterBlocking {
+            started,
+            gate,
+            exited,
+        } => {
+            // Detached handle, still tracked by the runtime's blocking pool.
+            drop(tokio::task::spawn_blocking(move || {
+                started.send(()).unwrap();
+                gate.wait();
+                exited.store(true, Ordering::SeqCst);
+            }));
+            panic!("controlled engine host-thread panic with blocking work held");
+        }
     }
 }
 
@@ -1586,5 +1758,315 @@ mod tests {
         for id in std::iter::once(first_id).chain(ids) {
             assert_eq!(client.release(id), Ok(()), "request {id} is releasable");
         }
+    }
+
+    fn fixture_request(temp: &std::path::Path) -> ReportRequest {
+        ReportRequest {
+            catalog_root: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"),
+            registry_path: temp.join("not-configured-registry.toml"),
+            policy_path: temp.join("not-configured-policy.toml"),
+            index_path: temp.join("never-created-index").join("legacy.sqlite"),
+            report_types: vec![crate::models::report::ReportType::All],
+            format: crate::models::report::OutputFormat::Json,
+            workspace_filter: None,
+            allow_empty_policy: false,
+            producer: crate::headless::ReportProducer {
+                name: "runtime-gated-scan".into(),
+                version: "fixture".into(),
+            },
+        }
+    }
+
+    struct GatedScan {
+        ticket: ReportTicket,
+        gate: GateOwner,
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+        exited: Arc<std::sync::atomic::AtomicBool>,
+        _temp: tempfile::TempDir,
+    }
+
+    /// A real scan held inside its first cancellation check.
+    fn gated_scan(client: &EngineClient) -> GatedScan {
+        let temp = tempfile::tempdir().unwrap();
+        let gate = GateOwner(TestGate::new());
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let exited = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (started, observed) = std_mpsc::channel();
+        let ticket = client
+            .submit(Work::Probe(Probe::GatedReport {
+                request: Box::new(fixture_request(temp.path())),
+                started,
+                gate: gate.0.clone(),
+                calls: calls.clone(),
+                exited: exited.clone(),
+            }))
+            .unwrap();
+        observed
+            .recv_timeout(Duration::from_secs(10))
+            .expect("scan reached its first cancellation check");
+        GatedScan {
+            ticket,
+            gate,
+            calls,
+            exited,
+            _temp: temp,
+        }
+    }
+
+    /// D-3: cancelled while running is published only after the worker exits.
+    #[test]
+    fn cancelled_running_scan_publishes_only_after_its_worker_exits() {
+        let (host, client) = EngineHost::start().unwrap();
+        let scan = gated_scan(&client);
+        let id = scan.ticket.id();
+        assert_eq!(scan.ticket.cancel(), Cancellation::RequestedForStartedWork);
+        assert_eq!(client.phase(id).unwrap(), RequestPhase::Cancelling);
+        assert!(
+            client.outcome(id).unwrap().is_none(),
+            "published while the scan worker was still held"
+        );
+        assert!(!scan.exited.load(Ordering::SeqCst));
+        scan.gate.0.release();
+        let outcome = block_on(scan.ticket.wait()).unwrap();
+        assert!(scan.exited.load(Ordering::SeqCst));
+        assert!(matches!(
+            &outcome.completion,
+            ReportCompletion::CancelledWhileRunning
+        ));
+        assert_eq!(
+            scan.calls.load(Ordering::SeqCst),
+            1,
+            "the scan stopped at the check that saw the cancel"
+        );
+        block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        host.join().unwrap();
+    }
+
+    /// D-3: a scan that passed its last check before the cancel keeps its report.
+    #[test]
+    fn a_scan_finished_before_the_cancel_keeps_its_report() {
+        let temp = tempfile::tempdir().unwrap();
+        let (sender, receiver) = watch::channel(None);
+        let cell = RequestCell::new(sender);
+        let result = report_worker(&cell, &fixture_request(temp.path()), &|| {});
+        assert_eq!(cell.cancel(), Cancellation::RequestedForStartedWork);
+        cell.publish(RequestId(1), result);
+        let outcome = receiver.borrow().clone().expect("published");
+        assert!(matches!(
+            &outcome.completion,
+            ReportCompletion::Report {
+                cancellation_requested: true,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn saturated_cancel_shutdown_never_acks_before_worker_exit() {
+        let (host, client) = EngineHost::start().unwrap();
+        let scan = gated_scan(&client);
+        let id = scan.ticket.id();
+        let temp = tempfile::tempdir().unwrap();
+        let mut queued = Vec::new();
+        for _ in 1..MAX_RETAINED_REQUESTS {
+            let ticket = client
+                .submit(Work::Report(fixture_request(temp.path())))
+                .unwrap();
+            queued.push(ticket.id());
+        }
+        assert!(matches!(
+            client.submit(Work::Probe(Probe::Timer)),
+            Err(EngineError::Busy)
+        ));
+        // An observer future polled mid-run and dropped loses nothing.
+        assert!(client.observe(id).unwrap().wait().now_or_never().is_none());
+        let stopped = client.request_shutdown(ShutdownChoice::Cancel);
+        assert!(
+            client
+                .request_shutdown(ShutdownChoice::Cancel)
+                .wait()
+                .now_or_never()
+                .is_none(),
+            "acknowledged while the scan worker was held"
+        );
+        assert!(client.outcome(id).unwrap().is_none());
+        drop(scan.ticket);
+        scan.gate.0.release();
+        block_on(stopped.wait()).unwrap();
+        assert!(
+            scan.exited.load(Ordering::SeqCst),
+            "acknowledged before the scan worker exited"
+        );
+        assert_eq!(scan.calls.load(Ordering::SeqCst), 1);
+        assert!(matches!(
+            &client.outcome(id).unwrap().unwrap().completion,
+            ReportCompletion::CancelledWhileRunning
+        ));
+        for queued_id in queued {
+            assert!(matches!(
+                &client.outcome(queued_id).unwrap().unwrap().completion,
+                ReportCompletion::CancelledBeforeStart
+            ));
+        }
+        host.join().unwrap();
+    }
+
+    /// The D-5 mapping on its own, including a close error after a host
+    /// failure; the host-level test below drives it through the host thread.
+    #[test]
+    fn close_error_is_the_shutdown_result() {
+        let journal = || JournalError::WorkerPanicked;
+        assert_eq!(closed_result(Ok(()), Ok(())), Ok(()));
+        assert_eq!(
+            closed_result(Err(EngineError::HostPanicked), Ok(())),
+            Err(EngineError::HostPanicked)
+        );
+        assert_eq!(
+            closed_result(Ok(()), Err(journal())),
+            Err(EngineError::EvidenceClose(journal().to_string()))
+        );
+        let Err(EngineError::EvidenceClose(text)) =
+            closed_result(Err(EngineError::HostPanicked), Err(journal()))
+        else {
+            panic!("a close error after a host failure must stay the result");
+        };
+        assert!(text.contains(&journal().to_string()));
+        assert!(text.contains(&EngineError::HostPanicked.to_string()));
+    }
+
+    /// D-5 through the production close call site: the double fails its
+    /// close with a real journal error, which is the acknowledged shutdown
+    /// result, and the join agrees. A real journal does not fail its close on
+    /// demand (only a writer panic or a failed SQLite close does).
+    #[test]
+    fn a_failing_evidence_close_is_the_host_shutdown_result() {
+        let (host, client) = EngineHost::launch(Some(HostEvidence::FailingClose(
+            JournalError::WorkerPanicked,
+        )))
+        .unwrap();
+        let expected = Err(EngineError::EvidenceClose(
+            JournalError::WorkerPanicked.to_string(),
+        ));
+        assert_eq!(
+            block_on(client.request_shutdown(ShutdownChoice::Wait).wait()),
+            expected
+        );
+        assert_eq!(host.join(), expected);
+    }
+
+    /// D-6: a host started without a controller holds none, so it has no
+    /// journal or profile lock to open or close. The engine exposes no other
+    /// signal of an open journal, and `start` is given no profile path.
+    #[test]
+    fn start_without_evidence_holds_no_controller() {
+        let (host, client) = EngineHost::start().unwrap();
+        assert!(
+            host.evidence.lock().unwrap().is_none(),
+            "start must not open a journal or take a controller"
+        );
+        block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        host.join().unwrap();
+    }
+
+    /// D-5 on the failure path: the controller is still closed explicitly, so
+    /// the profile is free at the failed acknowledgment.
+    #[test]
+    fn failed_host_still_closes_its_evidence_controller() {
+        use crate::engine::profile::{ProfileOwner, ProfilePaths};
+        let (_temp, root) = crate::engine::profile::private_temp_dir();
+        let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+        let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        let journal = crate::persistence::operations::OperationJournal::open(owner).unwrap();
+        let controller =
+            EvidenceController::new(journal, "a3c1d8e2-6f4b-4a7e-8d2c-1e9f0b3a5c77").unwrap();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let panicking = client.submit(Work::Probe(Probe::HostPanic)).unwrap();
+        assert!(matches!(
+            &block_on(panicking.wait()).unwrap().completion,
+            ReportCompletion::Failed(EngineError::HostPanicked)
+        ));
+        assert_eq!(
+            block_on(client.request_shutdown(ShutdownChoice::Wait).wait()),
+            Err(EngineError::HostPanicked)
+        );
+        ProfileOwner::acquire(paths).expect("controller closed on the failure path");
+        assert_eq!(host.join(), Err(EngineError::HostPanicked));
+    }
+
+    /// D-5: the acknowledgment follows the controller's close. Holding the
+    /// slot holds the close; the bounded window only gives an early ack time
+    /// to show, and the passing path never needs it.
+    #[test]
+    fn shutdown_ack_follows_the_evidence_close() {
+        use crate::engine::profile::{ProfileOwner, ProfilePaths};
+        let (_temp, root) = crate::engine::profile::private_temp_dir();
+        let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+        let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        let journal = crate::persistence::operations::OperationJournal::open(owner).unwrap();
+        let controller =
+            EvidenceController::new(journal, "a3c1d8e2-6f4b-4a7e-8d2c-1e9f0b3a5c77").unwrap();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let held = host.evidence.lock().unwrap();
+        assert!(
+            held.is_some(),
+            "start_with_evidence hands the host its controller"
+        );
+        let stopped = client.request_shutdown(ShutdownChoice::Wait);
+        let (acknowledged, answer) = std_mpsc::channel();
+        let waiter = thread::spawn(move || acknowledged.send(block_on(stopped.wait())).unwrap());
+        assert_eq!(
+            answer.recv_timeout(Duration::from_millis(200)),
+            Err(std_mpsc::RecvTimeoutError::Timeout),
+            "acknowledged before the evidence controller closed"
+        );
+        drop(held);
+        assert_eq!(
+            answer.recv_timeout(Duration::from_secs(10)).unwrap(),
+            Ok(())
+        );
+        ProfileOwner::acquire(paths).expect("profile released at the acknowledgment");
+        waiter.join().unwrap();
+        host.join().unwrap();
+    }
+
+    /// The acknowledgment follows the runtime drop, which waits for started
+    /// blocking work even after a host panic. The bounded window only gives
+    /// a non-waiting shutdown time to show; the passing path never needs it.
+    #[test]
+    fn host_panic_ack_waits_for_started_blocking_work() {
+        let (host, client) = EngineHost::start().unwrap();
+        let gate = GateOwner(TestGate::new());
+        let exited = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (started, observed) = std_mpsc::channel();
+        let _panicking = client
+            .submit(Work::Probe(Probe::HostPanicAfterBlocking {
+                started,
+                gate: gate.0.clone(),
+                exited: exited.clone(),
+            }))
+            .unwrap();
+        observed
+            .recv_timeout(Duration::from_secs(10))
+            .expect("blocking work started before the host panic");
+        let stopped = client.request_shutdown(ShutdownChoice::Wait);
+        let (acknowledged, answer) = std_mpsc::channel();
+        let exited_at_ack = exited.clone();
+        let waiter = thread::spawn(move || {
+            let result = block_on(stopped.wait());
+            acknowledged
+                .send((result, exited_at_ack.load(Ordering::SeqCst)))
+                .unwrap();
+        });
+        let early = answer.recv_timeout(Duration::from_millis(200)).ok();
+        gate.0.release();
+        let (result, exited_at_ack) =
+            early.unwrap_or_else(|| answer.recv_timeout(Duration::from_secs(10)).unwrap());
+        assert!(
+            exited_at_ack,
+            "acknowledged before started blocking work returned"
+        );
+        assert_eq!(result, Err(EngineError::HostPanicked));
+        waiter.join().unwrap();
+        assert_eq!(host.join(), Err(EngineError::HostPanicked));
     }
 }

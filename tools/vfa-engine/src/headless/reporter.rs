@@ -32,6 +32,7 @@
 
 use std::{
     collections::HashMap,
+    convert::Infallible,
     path::{Path, PathBuf},
 };
 
@@ -97,8 +98,41 @@ pub fn compute_exit_code(findings: &[FindingSeverity]) -> u8 {
 /// Existing domain tracing events go to the executing thread's default subscriber.
 pub struct ReportService;
 
+/// A cancellation check returned true. Generation stopped at that check and
+/// presents no report: a cancelled scan is never a partial report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScanCancelled;
+
 impl ReportService {
+    /// Uncancellable generation: [`Self::generate_cancellable`] with a check
+    /// that never cancels, so its output is unchanged.
     pub fn generate(request: &ReportRequest) -> ReportResult {
+        let Ok(report) = Self::generate_checked::<Infallible>(request, &|| Ok(()));
+        report
+    }
+
+    /// Generation that cooperates with cancellation (task 4.7, record D-1).
+    /// `cancelled` is called after the catalog load, before the scan, before
+    /// each workspace's scan and before each report-type section, and never
+    /// again once it returned true. Work between two checks (one workspace's
+    /// scan, one section) is not interrupted.
+    pub fn generate_cancellable(
+        request: &ReportRequest,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<ReportResult, ScanCancelled> {
+        Self::generate_checked(request, &|| {
+            if cancelled() {
+                Err(ScanCancelled)
+            } else {
+                Ok(())
+            }
+        })
+    }
+
+    fn generate_checked<E>(
+        request: &ReportRequest,
+        check: &dyn Fn() -> Result<(), E>,
+    ) -> Result<ReportResult, E> {
         let mut diagnostics = Vec::new();
         {
             diagnostics.push(format!(
@@ -109,6 +143,7 @@ impl ReportService {
 
         // ── 1. Load catalog ──────────────────────────────────────────────────
         let catalog = CatalogStore::load(&request.catalog_root);
+        check()?;
 
         let failed_catalogs: std::collections::HashSet<_> = catalog
             .load_errors
@@ -298,6 +333,7 @@ impl ReportService {
         };
 
         // ── 5. Collect installed assets using the existing synchronous scanner ─
+        check()?;
         use crate::federation::scanner::{CatalogIndex, WorkspaceScanner};
         let catalog_index = CatalogIndex::new(
             catalog
@@ -314,10 +350,11 @@ impl ReportService {
         let scanner = WorkspaceScanner::new(8);
 
         // Capture once: quality and payload share these exact observations.
-        let scans: Vec<_> = workspaces
-            .iter()
-            .map(|ws| scanner.observe_workspace(ws, &catalog_index))
-            .collect();
+        let mut scans = Vec::with_capacity(workspaces.len());
+        for ws in &workspaces {
+            check()?;
+            scans.push(scanner.observe_workspace(ws, &catalog_index));
+        }
         let installed_per_workspace: Vec<_> = scans
             .iter()
             .map(|scan| (scan.workspace.clone(), scan.assets.clone()))
@@ -558,6 +595,7 @@ impl ReportService {
         let mut integrity_status = ReportInputStatus::NotConfigured;
 
         for rt in &expanded {
+            check()?;
             let (section_value, section_findings) = Self::build_section(
                 rt,
                 &catalog,
@@ -638,7 +676,7 @@ impl ReportService {
         quality.legacy_scores_complete = expanded
             .iter()
             .all(|report| quality.for_report(report) == ReportInputStatus::Current);
-        ReportResult {
+        Ok(ReportResult {
             payload: output_value,
             exit_code,
             producer: request.producer.clone(),
@@ -655,7 +693,7 @@ impl ReportService {
             scans,
             #[cfg(feature = "report-cache")]
             persistence,
-        }
+        })
     }
 
     // -----------------------------------------------------------------------

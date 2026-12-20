@@ -112,7 +112,7 @@ Dependencies:
 Each increment records its RED run, GREEN run and the mutations that tests
 kill in the sections below.
 
-### Increment 1: engine (in progress, 2026-12-20)
+### Increment 1: engine (2026-12-20)
 
 - Not committed. The first independent review rejected it for test gaps,
   not code defects:
@@ -148,4 +148,52 @@ kill in the sections below.
   are closed.
 - Decision 2, the supervisor-panic rule, belongs to task 2.6. See
   `task-2.6-windows.md`.
+
+### Increment 1 result (Windows 11 host)
+
+- Built:
+  - `ReportService::generate_cancellable` reuses the existing generation.
+    `generate` is the same code with a check that never cancels, and its
+    output is unchanged.
+  - Checks run after the catalog load, before the scan, before each
+    workspace and before each report-type section.
+  - One shared `report_worker` serves production and the gated test probe.
+  - `ReportCompletion::CancelledWhileRunning` is published only after the
+    worker's `JoinHandle` completes.
+  - `EngineHost::start_with_evidence` closes the controller explicitly at
+    shutdown. A close error is `EngineError::EvidenceClose` and is never
+    success. `start()` opens no journal.
+- RED: `tests/worker_shutdown.rs` failed to compile (6 errors: the new type,
+  method, variant and start function did not exist).
+- GREEN, from `tools/vfa-tui`, rerun by the orchestrator:
+  - fmt, clippy and the non-test build and clippy are clean.
+  - `cargo test --no-fail-fast`: 1536 passed, 0 failed.
+  - `worker_shutdown` passes 6 of 6 on the 1.97 MSRV.
+  - Desktop clippy and the headless tests pass on 1.99.1.
+- The second review accepted the increment. These mutants are killed:
+  - a production check that never cancels;
+  - a close error discarded at the call site;
+  - close by Drop (dead-code errors at compile, and by a test once allowed);
+  - a catalog check moved before the load;
+  - a workspace check moved after that workspace's scan;
+  - `start()` opening a journal;
+  - a section check removed, or turned into `break`;
+  - the cancelled outcome published from `cancel()`;
+  - the acknowledgment sent before the close;
+  - `shutdown_background` or `shutdown_timeout(0)`;
+  - the shared worker skipping `begin()`;
+  - the test seam compiled into non-test builds (compile errors).
+- Known survivors, to address next:
+  - Only the real controller arm closing by Drop: Drop and `close` both run
+    `finish()`, and only the error differs.
+  - A lost `begin()` CAS ignored on the report arm. The process arm has this
+    test; the report arm did not, before this change either.
+  - The close order against the runtime drop, which is the panic-path
+    deviation.
+- Timing: two kills depend on 200 ms negative windows, though their passing
+  paths are deterministic. A failing evidence close also kills the
+  early-acknowledgment mutant without any timing.
+- Unrelated flake: `a_burst_of_catalog_writes_is_a_bounded_number_of_reloads`
+  (`tests/catalog_session.rs`, catalog watcher) failed in 2 of 15 mutant runs
+  under load and passed in clean runs. This diff does not touch the watcher.
 

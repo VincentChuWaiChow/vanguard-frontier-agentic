@@ -52,6 +52,11 @@ pub enum EngineError {
     WorkFailed(String),
     #[error("engine host thread panicked")]
     HostPanicked,
+    /// The host's evidence controller failed its explicit close at shutdown
+    /// (record D-5). Carries the journal error text and any earlier host
+    /// failure; never reported as a clean stop.
+    #[error("evidence controller close failed; shutdown is not clean: {0}")]
+    EvidenceClose(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,8 +93,10 @@ pub struct ReportOutcome {
 
 #[derive(Debug)]
 pub enum ReportCompletion {
-    /// Existing synchronous report work cannot be interrupted once started.
-    /// Its actual observed result wins, with cancellation recorded separately.
+    /// A report scan's actual result. Started report work stops only at its
+    /// next cooperative cancellation check; a scan that finished before it
+    /// saw a cancel keeps its result, with the cancel in
+    /// `cancellation_requested`.
     Report {
         report: Box<ReportResult>,
         cancellation_requested: bool,
@@ -103,6 +110,10 @@ pub enum ReportCompletion {
         cancellation_requested: bool,
     },
     CancelledBeforeStart,
+    /// A started report scan saw the cancel at a cancellation check and
+    /// stopped without a report. Published only after its blocking worker's
+    /// JoinHandle completed: the worker's exit is observed, never assumed.
+    CancelledWhileRunning,
     Failed(EngineError),
     #[cfg(test)]
     Probe {
