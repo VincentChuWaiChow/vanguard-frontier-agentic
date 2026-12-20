@@ -74,6 +74,23 @@ implementation and local verification are complete. No full task/dependency or n
 implied. Installation and real helper execution remain unauthorized; the later
 explicit commit/push request authorizes publication of this delivered wave only.
 
+Owner ruling (2026-12-20), Windows-first Desktop development: Windows 11 is now
+the primary native development environment, and the completed Linux work stays.
+Native macOS verification is DEFERRED / UNVERIFIED because no Apple hardware is
+available; existing macOS CI compilation and diagnostics stay, with no extra
+paid macOS runs. WSL results are never native Linux acceptance. Authorized, in
+order: (1) the Windows-applicable prerequisites of 2.6 (lifecycle races,
+cancellation, timeout, descendant cleanup, exactly one terminal outcome);
+(2) those of 4.7 (real worker cancellation, SQLite interruption, writer drain,
+acknowledged shutdown); (3) once those Windows contracts pass, scoped
+preparation of 6.1, 6.2 and 6.3, one after another, each subject to its
+applicable dependencies. Missing implementation is not the same as missing
+cross-platform verification. One shared engine and architecture: only genuinely
+platform-specific behaviour is isolated, with no Windows-only forks, duplicated
+business logic, mock production services or temporary execution paths. Every
+task's acceptance criteria and dependencies below are unchanged; incomplete
+tasks stay unchecked, including 5.4 and 8.2. No merge, publication or release.
+
 - Requirements SHA-256: `490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160`.
 - Design SHA-256: `1f9533e38a772d96d7d335fe78dd4259af8104d08c6ef486726bb213e229982f` (re-approved 2026-12-13 by the owner, in principle and subject to this gate update and its verification, for the D1 three-crate `vfa-engine` packaging amendment; previously `3e4c7c15`, re-approved 2026-12-11 by the owner for the A9 D6 "Modes" amendment, extended the same day to skill overwrites, after 2026-12-10's `37c440bb`; first approved on 2026-11-10 as `33a22ec8`).
 
