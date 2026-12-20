@@ -586,3 +586,29 @@ index 0 and accepts the device. On this host the 610M has no output, so
 GPUI cannot reach it unless the desktop primary moves to the 610M. Whether a
 per-app Windows graphics preference would reorder `EnumAdapters` is not stated
 in the page above and was not tried, since that changes a system setting.
+
+### Integrated GPU under a per-app preference (2026-12-20, owner-authorized)
+
+The owner authorized a temporary registry write for this run. A
+`GpuPreference=1;` ("power saving") value named for the `native_smoke` test
+binary was added under the current user's
+`HKCU\Software\Microsoft\DirectX\UserGpuPreferences`, the bootstrap was run,
+and the value was removed in a `finally` block; afterwards only the
+pre-existing Chrome entry remained. Built with the pinned 1.99.1 compiler;
+`lockfile_sha256` `f8becddc…` in both records.
+
+| Field | Baseline (no preference) | With `GpuPreference=1;` |
+| --- | --- | --- |
+| Exit status | 0 | 0 |
+| `gpu.device` | NVIDIA GeForce RTX 5080 Laptop GPU | AMD Radeon(TM) 610M |
+| `gpu.driver` / `driver_info` | NVIDIA Corporation / 596.36 r596_25 | AMD Corporation / Unknown Driver |
+| `software_emulated` / `software_render` | false / false | false / false |
+| `painted_quads` | 6 | 6 |
+| `elapsed_ms` | 693 | 798 |
+
+Every other recorded field was identical. So the Windows per-app graphics
+preference does reorder what GPUI's `EnumAdapters` walk returns, and the
+bootstrap paints on the integrated GPU through its hardware driver. This is
+one bootstrap probe on one host, not native acceptance; task 8.2 stays
+unchecked. Evidence: `%TEMP%\vfa-gpu-pref-baseline-20261220` and
+`%TEMP%\vfa-gpu-pref-powersaving-20261220`, not committed.

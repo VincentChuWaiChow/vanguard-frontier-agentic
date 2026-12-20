@@ -446,6 +446,10 @@ another file is named. Paths are relative to the repository root.
   primary. Here the RTX 5080 drives both outputs and the 610M none, so the
   610M comes second. `EnumAdapterByGpuPreference(MINIMUM_POWER)` would put the
   610M first, but GPUI never calls it (evals/task-8.2.md).
+- **A per-app graphics preference moves GPUI to the 610M.** A temporary
+  `GpuPreference=1;` value for the test binary under the user's
+  `UserGpuPreferences` key made the same bootstrap paint on the Radeon 610M
+  (6 quads, `software_render` false). The value was removed afterwards.
 
 ## Lessons for the next Windows session
 
