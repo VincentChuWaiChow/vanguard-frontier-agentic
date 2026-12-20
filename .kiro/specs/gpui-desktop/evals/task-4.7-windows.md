@@ -317,6 +317,7 @@ superseded and is not evidence.
 
 The three Windows-applicable 4.7 increments are implemented and evidenced.
 Task 4.7 stays unchecked, because its macOS and Linux native parts remain
-DEFERRED/UNVERIFIED. Still to come: the scoped preparation of 6.1, 6.2 and
-6.3, in that order.
+DEFERRED/UNVERIFIED. The scoped preparation of 6.1 is in
+`task-6.1-windows.md`. It is blocked on owner inputs before any UI edit,
+and 6.2 and 6.3 wait on 6.1.
 
