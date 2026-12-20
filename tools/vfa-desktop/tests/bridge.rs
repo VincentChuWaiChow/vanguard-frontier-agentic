@@ -428,3 +428,76 @@ async fn local_retention_cap_holds_after_engine_side_release(cx: &mut TestAppCon
         .unwrap();
     join_off_foreground(host);
 }
+
+/// Task 4.7 increment 2: a foreground cancel of a real scan, then the
+/// acknowledgment. The public API cannot hold a scan running, so each attempt
+/// cancels once the engine reports the scan started and accepts only the
+/// (answer, outcome) pairs the engine allows. At least one attempt must
+/// deliver the cancelled-while-running outcome; the engine's inline gated
+/// probe, not this test, is what forces that branch deterministically.
+#[gpui_kit::test]
+async fn foreground_cancel_of_a_running_scan_delivers_then_acknowledges(cx: &mut TestAppContext) {
+    const ATTEMPTS: usize = 25;
+    cx.executor().allow_parking();
+    let (host, client) = EngineHost::start().unwrap();
+    let bridge = cx.new(|_| EngineBridge::new(client.clone()));
+    let mut cancelled_while_running = 0;
+    for _ in 0..ATTEMPTS {
+        let mut input = request();
+        input.report_types = vec![ReportType::All];
+        let id = bridge
+            .update(cx, |bridge, cx| bridge.build_report(input, cx))
+            .unwrap();
+        let answer = loop {
+            match cx.update(|cx| bridge.read(cx).phase(id)).unwrap() {
+                RequestPhase::Queued => thread::yield_now(),
+                _ => break cx.update(|cx| bridge.read(cx).cancel(id)).unwrap(),
+            }
+        };
+        await_delivery(cx, |cx| bridge.read(cx).outcome(id).is_some());
+        let completion = cx.update(|cx| {
+            let delivered = bridge.read(cx).outcome(id).unwrap().as_ref().unwrap();
+            let retained = client.outcome(id).unwrap().unwrap();
+            assert!(
+                Arc::ptr_eq(delivered, &retained),
+                "the bridge mapped the outcome"
+            );
+            delivered.clone()
+        });
+        match (answer, &completion.completion) {
+            (Cancellation::RequestedForStartedWork, ReportCompletion::CancelledWhileRunning) => {
+                cancelled_while_running += 1;
+            }
+            (
+                Cancellation::RequestedForStartedWork,
+                ReportCompletion::Report {
+                    cancellation_requested: true,
+                    ..
+                },
+            )
+            | (
+                Cancellation::AlreadyTerminal,
+                ReportCompletion::Report {
+                    cancellation_requested: false,
+                    ..
+                },
+            ) => {}
+            (answer, completion) => panic!("{answer:?} answered, then {completion:?} delivered"),
+        }
+        assert_eq!(client.phase(id).unwrap(), RequestPhase::Terminal);
+        bridge.update(cx, |bridge, _| bridge.release(id)).unwrap();
+    }
+    eprintln!("increment 2: cancelled while running in {cancelled_while_running} of {ATTEMPTS}");
+    assert!(
+        cancelled_while_running > 0,
+        "no attempt delivered the cancelled-while-running outcome"
+    );
+    // The worker returned before each publish, so the Wait acknowledgment
+    // has no running scan left to wait for and must succeed.
+    client
+        .request_shutdown(ShutdownChoice::Wait)
+        .wait()
+        .await
+        .unwrap();
+    join_off_foreground(host);
+}

@@ -232,6 +232,35 @@ kill in the sections below.
   positive control. The workspace tests pass 1538 with 0 failures. fmt,
   clippy and the Desktop `cargo check` are clean.
 
+### Increment 2: Desktop bridge (2026-12-20)
+
+- No bridge code changed. The bridge already passes `cancel`, `phase` and
+  the retained outcome straight through.
+- Test `foreground_cancel_of_a_running_scan_delivers_then_acknowledges` in
+  `tools/vfa-desktop/tests/bridge.rs` runs 25 attempts. Each one does this
+  through the bridge on GPUI's test executor:
+  - starts a real `All` report;
+  - waits until the engine reports it has left the queue, then cancels;
+  - waits for foreground delivery;
+  - checks that the delivered outcome is the engine's retained `Arc`;
+  - accepts only the (answer, outcome) pairs the engine allows;
+  - releases the request.
+  At least one attempt must deliver `CancelledWhileRunning`. After the
+  attempts, a Wait shutdown must acknowledge success, then the host joins.
+- Limit, stated plainly: the public API cannot hold a scan running, so this
+  test does not force the cancelled-while-running branch. The engine's
+  inline gated probe forces it (increment 1). Here it was observed in 25 of
+  25 attempts in each of 5 runs.
+- Mutation:
+  - A bridge `cancel` that never reaches the engine: the test fails on the
+    disallowed pair.
+  - A scan that ignores cancellation: the test fails, with no
+    cancelled-while-running delivery.
+- Desktop gates: fmt and clippy are clean, including the `native_smoke`
+  target. All Desktop tests pass, with bridge at 8.
+- GPUI's test executor is not native-renderer proof. The native scenario is
+  increment 3.
+
 ## Handoff (2026-12-20, host shutdown)
 
 Owner decisions 2 and 4 and the panic-path close order are now done. Each
@@ -239,7 +268,6 @@ was reviewed, tested and committed; decision 2 is recorded in
 `task-2.6-windows.md`. The local stash from the stopped implementer is
 superseded and is not evidence.
 
-Still to come: 4.7 increment 2 (Desktop bridge), increment 3 (native Windows
-`worker_shutdown`), then the scoped preparation of 6.1, 6.2 and 6.3. Task
-4.7 stays unchecked.
+Still to come: 4.7 increment 3 (native Windows `worker_shutdown`), then the
+scoped preparation of 6.1, 6.2 and 6.3. Task 4.7 stays unchecked.
 
