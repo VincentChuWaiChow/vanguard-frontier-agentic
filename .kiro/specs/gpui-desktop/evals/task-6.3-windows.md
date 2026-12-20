@@ -347,6 +347,108 @@ It also noted that real OS input reaches the window during the run. The
 README says not to use the keyboard or mouse then, and the record keeps
 whether the window was active at the end.
 
+## Accessibility remediation (2026-12-20, owner ruling)
+
+Authority. The owner ruling on desktop automation safety of 2026-12-20
+(recorded once in CLAUDE.md, "Operating stance") orders this remediation. It
+forbids OS-level input on this host and allows read-only Windows UI
+Automation (UIA), scoped to the launched process and its window. Native
+keyboard and screen-reader acceptance stay UNVERIFIED (R13.7).
+
+What was wrong. A read-only UIA reading of the Desktop after `615cbb02` showed
+the inputs, buttons, selects and list, but none of the shell's status lines:
+the checkout path and status, the notice, the freshness, the problems, the
+refresh note, the filter note, the empty states, the updating line, or any
+details text. The collection tabs were plain buttons with no tab role and no
+selected state. Cause, from the pinned sources: GPUI builds an AccessKit node
+only for an element that has an id and a role, and these elements had a
+label but no role. Kit's headless snapshot builds its own node for every
+registered element whether or not it has a role, so the headless tests read
+those labels and passed. The gap could not be seen headlessly.
+
+Decision. Each named element now has a role:
+
+| Element | Role | UIA control type |
+| --- | --- | --- |
+| Checkout status, freshness, empty state, updating line, notice, successful refresh note | Status | StatusBar |
+| Unavailable-checkout notice, catalog problems, failed refresh note | Alert | Text |
+| Checkout path, loaded context, filter note, placeholder, detail rows, current surface | Label (text in the value) | Text |
+| Entry title | Heading | Text |
+| Details panel | Region | Group |
+| Sidebar | Navigation | Group |
+| Collection strip | TabList named "Collections" | Tab |
+| Each collection | Tab with a selected state and its position in the set | TabItem |
+
+Kit's styled Button cannot carry a selected state, so each tab is Kit's
+unstyled Button (`gpui_kit::base::Button`) with the tab role, styled like
+the small ghost button it replaces. It keeps the Button's focus, its Tab
+stop and Enter and Space activation, so the Tab order is unchanged. A
+Label's name comes from its value on Windows, so static text sets the value,
+not the label.
+
+Focus after a checkout load. The hypothesis was that disabling the path
+field during the load drops its focus. The evidence refutes it. Headless,
+the field keeps focus while loading and after a load, after a failed load,
+and the Load button keeps focus through a load it started. Natively, the
+`a11y` scenario below types the path and presses Enter in the real window
+through GPUI dispatch. GPUI reports the field focused while loading and
+after, and UIA reports keyboard focus on the Edit "Checkout folder path"
+while the window was active (3 of 3 runs). The incident's loss of the
+foreground to another application (windows-field-notes.md) is therefore
+not explained by the Desktop and was not reproduced. Its cause is unknown.
+That script itself set UIA focus and sent OS keystrokes, and investigating
+that further would need OS input, which is forbidden on this host.
+
+Tests. `tests/ui/a11y.rs` adds five headless tests that reuse Kit's harness.
+They check that every visible named element has a native role, in the
+launch, loaded, Providers, problem and empty states and for an unavailable
+checkout; that the tabs are tabs with one selected, reached and activated by
+Tab and Enter; and focus through keyboard and pointer loads. Before the fix,
+the role test failed and named five unexposed elements at launch. The
+existing tab check moved from the toggled state to the selected state.
+
+Native scenario. `native_smoke --scenario a11y --backend windows` (Windows
+only) opens the shell titled as in production and types a checkout path with
+Enter through GPUI dispatch, not OS input. It selects an entry and holds the
+window open. The parent then starts the in-box Windows PowerShell 5.1 with
+`tests/uia_probe.ps1`. The reader starts from the window handle the child
+reported, never from a desktop search. Before reading anything it checks
+that the window belongs to the launched child's process ID, that the process
+is a child of the harness and runs the harness executable, and the handle
+and title. Every element read must have that process ID; any mismatch or
+error aborts the read. It reads properties only: no input, focus change,
+pattern invocation, clipboard or foreground change. Checkout paths are
+redacted in the evidence. The parent judges that UIA exposes these elements:
+
+- the path as Text and the status as StatusBar;
+- the freshness StatusBar;
+- the TabList with six TabItems, only Agents selected;
+- the List with three ListItems, only the chosen entry selected;
+- the details Group with its heading and rows as Text;
+- the Edit, Button and ComboBox controls by name.
+
+Result: PASS 3 of 3 on the reference host; the window was active in every
+run, so keyboard focus was judged. Six native mutants each fail the run:
+
+- the status role dropped;
+- the tabs' selected state dropped;
+- a detail row's text set as a label instead of a value;
+- the reader given the harness's own process ID;
+- the reader given a wrong parent;
+- the reader given a wrong title.
+
+The `catalog` and `shell` scenarios still pass with the new tabs.
+
+Still open from this remediation:
+
+- No live regions: GPUI has no API to mark a node live, so a changed status
+  line is not announced. A screen reader user must move to it.
+- No screen reader (Narrator or NVDA) was run, and no OS keyboard input was
+  sent. A UIA tree reading is not keyboard or screen-reader acceptance
+  (R13.7).
+- The tabs are six Tab stops, as before, and the arrow keys do not move
+  between them.
+
 ## Still unverified
 
 - Automatic refresh from file notifications: the watcher is not wired
@@ -355,12 +457,13 @@ whether the window was active at the end.
   that appears only on a skill, MCP reference or rule is not offered.
 - No Preview surface exists, so R4.6 is a unit-tested gate, not an
   observed refusal in the UI.
-- OS-level keyboard and pointer input (the native catalog scenario
-  dispatches inside GPUI, not through the OS). What a screen reader
-  announces for the search field, the selects, the list and the freshness
-  row. 200% scale (R13.6): the host runs at 150%, and changing the display
-  scale is a system setting this work may not change. The headless tests
-  read GPUI's accessibility snapshot, which is not native AT evidence.
+- OS-level keyboard and pointer input (the native scenarios dispatch
+  inside GPUI, not through the OS; the owner ruling forbids OS input on
+  this host). What a screen reader announces: the `a11y` scenario reads the
+  UIA tree only, which is not screen-reader acceptance (R13.7), and status
+  changes are not announced (no live regions). 200% scale (R13.6): the host
+  runs at 150%, and changing the display scale is a system setting this
+  work may not change.
 - The race rounds use three fixed foreground orders. Which worker takes the
   engine lock first varies, but it is not controlled, so a passing run does
   not prove every interleaving.

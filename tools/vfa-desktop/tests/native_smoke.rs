@@ -1817,6 +1817,426 @@ fn catalog_failures(value: &Value, _child_ms: f64) -> Vec<String> {
     failed
 }
 
+const A11Y_TITLE: &str = "Vanguard Frontier Agentic";
+/// How long the child holds its window open for the external reader.
+const A11Y_HOLD: Duration = Duration::from_secs(25);
+/// The reader's own bound; the parent kills it past this.
+const A11Y_READ: Duration = Duration::from_secs(20);
+
+fn a11y_unsupported(backend: &str) -> String {
+    format!(
+        "--scenario a11y is not implemented on the {backend} target: it reads the native tree \
+         through Windows UI Automation and runs only with --backend windows on Windows; macOS \
+         and Linux native accessibility remain DEFERRED/UNVERIFIED"
+    )
+}
+
+fn ready_path(output: &Path) -> PathBuf {
+    output.with_extension("ready")
+}
+
+fn release_path(output: &Path) -> PathBuf {
+    output.with_extension("release")
+}
+
+/// The shell's accessibility in a real window. A path is typed and Enter
+/// pressed through GPUI-level dispatch (not OS input), an entry is selected,
+/// then the window is held open while the parent reads its native UI
+/// Automation tree, read-only. The child reports its process ID and window
+/// handle; it never reads the tree itself.
+fn a11y_child(backend: String, output: PathBuf) -> Result<(), String> {
+    if !compatible_host(&backend) {
+        return Err("Requested backend does not match this native host".into());
+    }
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let saved = shell_checkout(temp.path(), "a11y checkout Ω 東京")?;
+    let canonical = fs::canonicalize(&saved).map_err(|e| e.to_string())?;
+    let observation: Observation = Rc::default();
+    let captured = observation.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    // The ready and release files sit beside the record.
+    let sync = output.clone();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let options = WindowOptions {
+                titlebar: Some(gpui_kit::TitlebarOptions {
+                    title: Some(A11Y_TITLE.into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let (handle, view) = match vfa_desktop::app::open_desktop(cx, options, None) {
+                Ok(opened) => opened,
+                Err(error) => {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
+                    return;
+                }
+            };
+            *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                let result = async {
+                    let value = a11y_steps(cx, handle, &view, &saved, &canonical, &sync).await?;
+                    close_after_frame(handle, cx, backend, value, captured.clone())
+                }
+                .await;
+                if let Err(error) = result {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.update(|cx| cx.quit());
+                }
+            }));
+        });
+    drop(temp);
+    write_observation(
+        observation,
+        &output,
+        "Event loop returned without an a11y record",
+    )
+}
+
+async fn a11y_steps(
+    cx: &mut AsyncApp,
+    handle: AnyWindowHandle,
+    view: &Entity<DesktopApp>,
+    saved: &Path,
+    canonical: &Path,
+    output: &Path,
+) -> Result<Value, String> {
+    let focused = |cx: &mut AsyncApp, id: &'static str| {
+        handle
+            .update(cx, |_, window, cx| {
+                window.render_frame(cx);
+                window.find(id).focused()
+            })
+            .map_err(|error| error.to_string())
+    };
+    let focused_at_launch = focused(cx, "checkout-path-input")?;
+    let typed = saved.display().to_string();
+    act(handle, cx, |window, cx| {
+        window.input(&typed, cx);
+        window.press("enter", cx);
+    })?;
+    let loading_after_enter = view.update(cx, |app, _| app.state().is_loading());
+    let focused_while_loading = focused(cx, "checkout-path-input")?;
+    let (status, root, _) = settled(cx, view).await?;
+    quiet(cx, view).await?;
+    let focused_after_load = focused(cx, "checkout-path-input")?;
+    view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
+    quiet(cx, view).await?;
+    let selection = view.update(cx, |app, _| app.browser().selected().map(|s| s.id.clone()));
+    let hwnd = handle
+        .update(cx, |_, window, cx| {
+            window.render_frame(cx);
+            match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
+                Ok(RawWindowHandle::Win32(win32)) => Some(win32.hwnd.get() as i64),
+                _ => None,
+            }
+        })
+        .map_err(|error| error.to_string())?
+        .ok_or("The window has no Win32 handle")?;
+    let active_before = handle
+        .update(cx, |_, window, _| window.is_window_active())
+        .map_err(|error| error.to_string())?;
+    // Written whole, then renamed: the parent never reads a partial file.
+    let ready = ready_path(output);
+    let partial = ready.with_extension("ready-partial");
+    write_new(
+        &partial,
+        &json!({
+            "pid": std::process::id(),
+            "hwnd": hwnd,
+            "redact": [canonical.display().to_string(), saved.display().to_string()],
+        }),
+    )?;
+    fs::rename(&partial, &ready).map_err(|e| e.to_string())?;
+    let release = release_path(output);
+    let held = Instant::now();
+    while !release.exists() {
+        if held.elapsed() >= A11Y_HOLD {
+            return Err("The reader did not finish within the hold".into());
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(50))
+            .await;
+    }
+    let held_ms = ms(held.elapsed());
+    let (active_after, focused_after_read) = handle
+        .update(cx, |_, window, cx| {
+            window.render_frame(cx);
+            (
+                window.is_window_active(),
+                window.find("checkout-path-input").focused(),
+            )
+        })
+        .map_err(|error| error.to_string())?;
+    Ok(json!({
+        "a11y_steps": {
+            "path_focused_at_launch": focused_at_launch,
+            "loading_after_enter": loading_after_enter,
+            "path_focused_while_loading": focused_while_loading,
+            "load_status": status,
+            "root_is_canonical": root.as_deref() == Some(canonical),
+            "path_focused_after_load": focused_after_load,
+            "selection": selection,
+            "window_active_before_read": active_before,
+            "window_active_after_read": active_after,
+            "path_focused_after_read": focused_after_read,
+            "held_ms": held_ms,
+        },
+    }))
+}
+
+/// RFC 4648 base64, for PowerShell's -EncodedCommand (UTF-16LE text).
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            if i <= chunk.len() {
+                out.push(char::from(ALPHABET[((n >> shift) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// Replace every redacted text in every string of `value`.
+fn redact(value: &mut Value, secrets: &[(String, &str)]) {
+    match value {
+        Value::String(text) => {
+            for (secret, placeholder) in secrets {
+                if !secret.is_empty() && text.contains(secret.as_str()) {
+                    *text = text.replace(secret.as_str(), placeholder);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| redact(item, secrets)),
+        Value::Object(map) => map.values_mut().for_each(|item| redact(item, secrets)),
+        _ => {}
+    }
+}
+
+/// Read the child's window through Windows UI Automation, read-only, with
+/// the in-box Windows PowerShell. The reader validates the process identity
+/// and window ownership itself and aborts on any mismatch; the parent checks
+/// first that the reported process is the one it launched.
+fn uia_read(child: u32, ready: &Value, executable: &Path) -> Result<Value, String> {
+    if ready["pid"].as_u64() != Some(u64::from(child)) {
+        return Err("the reported process is not the launched child".into());
+    }
+    let hwnd = ready["hwnd"]
+        .as_i64()
+        .filter(|hwnd| *hwnd != 0)
+        .ok_or("no window handle reported")?;
+    let script: Vec<u8> = include_str!("uia_probe.ps1")
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?)
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let mut reader = Command::new(shell)
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-EncodedCommand",
+        ])
+        .arg(base64(&script))
+        .env("VFA_UIA_PID", child.to_string())
+        .env("VFA_UIA_PARENT", std::process::id().to_string())
+        .env("VFA_UIA_HWND", hwnd.to_string())
+        .env("VFA_UIA_TITLE", A11Y_TITLE)
+        .env("VFA_UIA_EXE", executable)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Cannot start the UIA reader: {e}"))?;
+    let collect = |mut pipe: Box<dyn Read + Send>| {
+        thread::spawn(move || {
+            let mut text = String::new();
+            let _ = pipe.read_to_string(&mut text);
+            text
+        })
+    };
+    let stdout = collect(Box::new(reader.stdout.take().ok_or("no reader stdout")?));
+    let stderr = collect(Box::new(reader.stderr.take().ok_or("no reader stderr")?));
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = reader.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
+        if started.elapsed() >= A11Y_READ {
+            // Only the reader this harness started.
+            reader.kill().map_err(|e| e.to_string())?;
+            reader.wait().map_err(|e| e.to_string())?;
+            return Err("The UIA reader did not finish in time".into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    let stdout = stdout.join().map_err(|_| "reader stdout thread panicked")?;
+    let stderr = stderr.join().map_err(|_| "reader stderr thread panicked")?;
+    let mut value: Value = serde_json::from_str(stdout.trim()).map_err(|_| {
+        format!(
+            "The UIA reader returned no JSON (exit {:?}); stderr has {} bytes",
+            status.code(),
+            stderr.len()
+        )
+    })?;
+    value["reader_exit_code"] = json!(status.code());
+    value["read_ms"] = json!(ms(started.elapsed()));
+    Ok(value)
+}
+
+/// The parent alone judges what assistive technology can reach.
+fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
+    let steps = &value["a11y_steps"];
+    let uia = &value["uia"];
+    let mut failed = Vec::new();
+    let mut expect = |what: &str, ok: bool| {
+        if !ok {
+            failed.push(what.to_string());
+        }
+    };
+    expect("load_status is CURRENT", steps["load_status"] == "CURRENT");
+    expect("root is canonical", steps["root_is_canonical"] == true);
+    expect(
+        "selection is alpha-agent",
+        steps["selection"] == "alpha-agent",
+    );
+    expect(
+        "path field focused at launch",
+        steps["path_focused_at_launch"] == true,
+    );
+    expect("Enter started a load", steps["loading_after_enter"] == true);
+    expect(
+        "path field keeps focus while loading",
+        steps["path_focused_while_loading"] == true,
+    );
+    expect(
+        "path field keeps focus after the load",
+        steps["path_focused_after_load"] == true,
+    );
+    expect(
+        "held_ms inside the run",
+        steps["held_ms"]
+            .as_f64()
+            .is_some_and(|t| (0.0..=child_ms).contains(&t)),
+    );
+    expect(
+        "the UIA reader reported no error",
+        uia.get("error").is_none(),
+    );
+    expect("the UIA reader exited 0", uia["reader_exit_code"] == 0);
+    let identity = &uia["identity"];
+    for key in [
+        "process_id_matches",
+        "parent_matches",
+        "executable_matches",
+        "window_handle_matches",
+        "title_matches",
+        "every_element_same_pid",
+    ] {
+        expect(&format!("identity: {key}"), identity[key] == true);
+    }
+    expect(
+        "window class is GPUI's",
+        identity["window_class"] == "Zed::Window",
+    );
+    let nodes = uia["nodes"].as_array().cloned().unwrap_or_default();
+    let of = |kind: &str| -> Vec<&Value> {
+        nodes
+            .iter()
+            .filter(|node| node["type"] == format!("ControlType.{kind}"))
+            .collect()
+    };
+    let has = |kind: &str, name: &str| of(kind).iter().any(|node| node["name"] == name);
+    for (kind, name) in [
+        ("Edit", "Checkout folder path"),
+        ("Button", "Load path"),
+        ("Button", "Choose folder…"),
+        ("Text", "Checkout: <checkout>"),
+        ("StatusBar", "Status: CURRENT"),
+        ("Button", "Refresh the catalog from this checkout"),
+        ("Tab", "Collections"),
+        ("Edit", "Search agents"),
+        ("ComboBox", "Provider filter"),
+        ("ComboBox", "Harness filter"),
+        ("Group", "Entry details. Arrow and page keys scroll."),
+        ("Text", "Alpha IAM"),
+        ("Text", "ID: alpha-agent"),
+        ("Text", "Catalog, current surface"),
+    ] {
+        expect(&format!("{kind} named {name}"), has(kind, name));
+    }
+    expect(
+        "freshness is a status",
+        of("StatusBar").iter().any(|node| {
+            node["name"]
+                .as_str()
+                .is_some_and(|name| name.ends_with("all catalog data current."))
+        }),
+    );
+    let tabs = of("TabItem");
+    expect("six collection tabs", tabs.len() == 6);
+    expect(
+        "every tab exposes a selected state",
+        tabs.iter().all(|tab| tab["selected"].is_boolean()),
+    );
+    let selected_tabs: Vec<&Value> = tabs
+        .iter()
+        .filter(|tab| tab["selected"] == true)
+        .map(|tab| &tab["name"])
+        .collect();
+    expect(
+        "only the Agents tab is selected",
+        selected_tabs == [&json!("Agents: 3, CURRENT")],
+    );
+    expect(
+        "the entry list is a list",
+        of("List").iter().any(|node| {
+            node["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with("Agents entries, 3 shown"))
+        }),
+    );
+    let items = of("ListItem");
+    expect("three entries", items.len() == 3);
+    let selected_items: Vec<&Value> = items
+        .iter()
+        .filter(|item| item["selected"] == true)
+        .map(|item| &item["name"])
+        .collect();
+    expect(
+        "only alpha-agent is selected",
+        selected_items == [&json!("Alpha IAM (alpha-agent)")],
+    );
+    // Keyboard focus is an OS fact of the foreground window. It is judged
+    // only when the window was active throughout the read; otherwise it is
+    // recorded and the record says the window was in the background.
+    if steps["window_active_before_read"] == true && steps["window_active_after_read"] == true {
+        let focused: Vec<&Value> = nodes.iter().filter(|node| node["focus"] == true).collect();
+        expect(
+            "UIA focus is on the path field",
+            focused.len() == 1
+                && focused[0]["type"] == "ControlType.Edit"
+                && focused[0]["name"] == "Checkout folder path",
+        );
+    }
+    failed
+}
+
 fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     if !compatible_host(&backend) {
         return Err("Requested backend does not match this native host".into());
@@ -1917,6 +2337,7 @@ fn run() -> Result<(), String> {
             "worker_shutdown" => worker_shutdown_child(backend, output),
             "shell" => shell_child(backend, output),
             "catalog" => catalog_child(backend, output),
+            "a11y" => a11y_child(backend, output),
             _ => Err("Unsupported native child scenario".into()),
         };
     }
@@ -1938,11 +2359,11 @@ fn run() -> Result<(), String> {
     let scenario = text(scenario.ok_or("Missing --scenario")?)?;
     if !matches!(
         scenario.as_str(),
-        "bootstrap" | "bridge" | "admission" | "worker_shutdown" | "shell" | "catalog"
+        "bootstrap" | "bridge" | "admission" | "worker_shutdown" | "shell" | "catalog" | "a11y"
     ) {
         return Err(
-            "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown, shell or \
-             catalog"
+            "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown, shell, \
+             catalog or a11y"
                 .into(),
         );
     }
@@ -1953,6 +2374,9 @@ fn run() -> Result<(), String> {
     }
     if scenario == "worker_shutdown" && backend != "windows" {
         return Err(worker_shutdown_unsupported(&backend));
+    }
+    if scenario == "a11y" && backend != "windows" {
+        return Err(a11y_unsupported(&backend));
     }
     if !compatible_host(&backend) {
         return Err(
@@ -1986,6 +2410,7 @@ fn run() -> Result<(), String> {
     };
     let budget = Duration::from_secs(match scenario.as_str() {
         "admission" | "catalog" => 30,
+        "a11y" => 40,
         _ => 10,
     });
     let prefix = format!("{scenario}-{backend}-{}-{stamp}", std::process::id());
@@ -2019,9 +2444,32 @@ fn run() -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("Cannot launch native probe: {e}"))?;
     let mut timed_out = false;
+    // a11y only: the UIA reading of the held window, and what to redact.
+    let mut uia: Option<Value> = None;
+    let mut redactions: Vec<(String, &str)> = Vec::new();
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             break status;
+        }
+        if scenario == "a11y" && uia.is_none() {
+            let ready = fs::read(ready_path(&record))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+            if let Some(ready) = ready {
+                for text in ready["redact"].as_array().into_iter().flatten() {
+                    if let Some(text) = text.as_str() {
+                        redactions.push((text.to_string(), "<checkout>"));
+                    }
+                }
+                redactions.push((std::env::temp_dir().display().to_string(), "<temp>"));
+                uia = Some(
+                    uia_read(child.id(), &ready, &executable)
+                        .unwrap_or_else(|error| json!({ "error": error })),
+                );
+                // The ready file names the temporary checkout.
+                fs::remove_file(ready_path(&record)).map_err(|e| e.to_string())?;
+                fs::write(release_path(&record), b"").map_err(|e| e.to_string())?;
+            }
         }
         if started.elapsed() >= budget {
             timed_out = true;
@@ -2033,14 +2481,24 @@ fn run() -> Result<(), String> {
     // The parent's own clock: it started before the child, so it bounds the
     // child's self-reported times from above.
     let child_ms = ms(started.elapsed());
-    let observation = fs::read(&record)
+    let mut observation = fs::read(&record)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    if scenario == "a11y" {
+        let _ = fs::remove_file(release_path(&record));
+        if let Some(observation) = observation.as_mut() {
+            observation["uia"] = uia
+                .take()
+                .unwrap_or_else(|| json!({ "error": "no reading" }));
+            redact(observation, &redactions);
+        }
+    }
     let judge: Option<fn(&Value, f64) -> Vec<String>> = match scenario.as_str() {
         "admission" => Some(admission_failures),
         "worker_shutdown" => Some(worker_shutdown_failures),
         "shell" => Some(shell_failures),
         "catalog" => Some(catalog_failures),
+        "a11y" => Some(a11y_failures),
         _ => None,
     };
     let failed_checks = judge.map(|judge| {
@@ -2102,6 +2560,17 @@ fn run() -> Result<(), String> {
              child; input is GPUI-level dispatch into the native window, not OS input, and real \
              OS input during the run can disturb it; AT, IME, 200% scale and pixels/compositor \
              display are not observed; the scale factor and appearance are recorded, not judged"
+        }
+        "a11y" => {
+            "Windows only: the shell in one real window, loaded from a path typed with Enter \
+             through GPUI-level dispatch (not OS input) and an entry selected; the window is \
+             held while an in-box Windows PowerShell reads its UI Automation tree read-only, \
+             starting from the reported window handle after validating the process ID, parent \
+             process, executable, window handle and title, and aborting on any mismatch; no \
+             input, focus change, pattern invocation, clipboard or foreground change is made; \
+             keyboard focus is judged only when the window was active, and the OS decides that; \
+             UIA tree inspection is not native keyboard or screen-reader acceptance (R13.7), \
+             no live-region announcement is observed, and checkout paths are redacted"
         }
         _ => {
             "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"

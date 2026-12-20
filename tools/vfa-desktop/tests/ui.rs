@@ -6,6 +6,8 @@ use gpui_kit::{
 };
 use vfa_desktop::open_bootstrap;
 
+#[path = "ui/a11y.rs"]
+mod a11y;
 #[path = "ui/catalog.rs"]
 mod catalog;
 #[path = "ui/context.rs"]

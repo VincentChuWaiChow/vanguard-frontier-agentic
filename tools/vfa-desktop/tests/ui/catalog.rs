@@ -8,7 +8,7 @@ use gpui_kit::{AnyWindowHandle, Entity, Role, SharedString, TestAppContext};
 use vfa_desktop::app::DesktopApp;
 use vfa_desktop::catalog::Collection;
 
-use super::context::{checkout, label, look, open};
+use super::context::{checkout, label, look, named, open};
 
 const ABSENT: &str = "Unavailable (not in the catalog)";
 
@@ -39,13 +39,7 @@ pub(super) fn click(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) 
 
 pub(super) fn text_of(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) -> String {
     let id = SharedString::from(id.to_string());
-    look(cx, handle, move |window, _| {
-        window
-            .find(id)
-            .label()
-            .expect("labelled element")
-            .to_string()
-    })
+    look(cx, handle, move |window, _| named(&window.find(id)))
 }
 
 /// Rows come from an engine search on a background worker; let it publish.
@@ -361,8 +355,8 @@ fn selection_is_exposed_and_switching_collection_clears_it(cx: &mut TestAppConte
         assert_eq!(row.role(), Some(Role::ListBoxOption));
         assert_eq!(row.selected(), Some(true));
         assert_ne!(window.find("row-agents-zeta-agent").selected(), Some(true));
-        assert_eq!(window.find("collection-agents").checked(), Some(true));
-        assert_ne!(window.find("collection-rules").checked(), Some(true));
+        assert_eq!(window.find("collection-agents").selected(), Some(true));
+        assert_eq!(window.find("collection-rules").selected(), Some(false));
     });
     show(cx, &view, Collection::Rules);
     assert!(cx.read(|cx| view.read(cx).browser().selected().is_none()));

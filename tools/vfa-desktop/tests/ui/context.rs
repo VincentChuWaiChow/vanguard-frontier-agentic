@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use gpui_kit::base::test_support::ElementSnapshot;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, Entity, TestAppContext, Window, WindowBounds,
@@ -74,14 +75,18 @@ pub(super) fn look<R>(
     .expect("test window remains live")
 }
 
+/// What AT reads as the element's name: its label, or for a static-text
+/// (label role) node, its value.
+pub(super) fn named(snapshot: &ElementSnapshot) -> String {
+    snapshot
+        .label()
+        .or(snapshot.value())
+        .expect("named element")
+        .to_string()
+}
+
 pub(super) fn label(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> String {
-    look(cx, handle, |window, _| {
-        window
-            .find(id)
-            .label()
-            .expect("labelled element")
-            .to_string()
-    })
+    look(cx, handle, |window, _| named(&window.find(id)))
 }
 
 pub(super) fn disabled(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> bool {

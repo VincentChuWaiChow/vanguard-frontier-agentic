@@ -12,12 +12,13 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use gpui_kit::base::Button as BaseButton;
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_kit::component::theme::ActiveTheme as _;
-use gpui_kit::component::{Disableable as _, Selectable as _, Sizable as _};
+use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, FocusHandle, FontWeight,
@@ -76,7 +77,8 @@ pub struct DesktopApp {
     provider_select: Entity<Choices>,
     harness_select: Entity<Choices>,
     refreshing: bool,
-    refresh_note: Option<String>,
+    /// The last refresh outcome and its role: an alert when it failed.
+    refresh_note: Option<(String, Role)>,
     _load: Option<Task<()>>,
     _prompt: Option<Task<()>>,
     _search: Option<Task<()>>,
@@ -357,7 +359,12 @@ impl DesktopApp {
             .state
             .loaded()
             .is_some_and(|snapshot| snapshot.is_current_data());
-        self.refresh_note = Some(match (&refreshed.error, refreshed.changed) {
+        let role = if refreshed.error.is_some() {
+            Role::Alert
+        } else {
+            Role::Status
+        };
+        let note = match (&refreshed.error, refreshed.changed) {
             // A source-level failure: the engine kept the last data, stale.
             (Some(error), true) => format!(
                 "Refresh failed: {}. The last loaded data is kept and marked STALE.",
@@ -372,7 +379,8 @@ impl DesktopApp {
             }
             (None, true) => "Refreshed: the catalog changed.".to_string(),
             (None, false) => "Refreshed: no changes.".to_string(),
-        });
+        };
+        self.refresh_note = Some((note, role));
         self.start_search(cx);
         cx.notify();
     }
@@ -641,7 +649,9 @@ impl DesktopApp {
                     .child(
                         div()
                             .id("checkout-path")
-                            .aria_label(path_label)
+                            // Static text: AT reads a label node's value.
+                            .role(Role::Label)
+                            .aria_value(path_label)
                             .flex_1()
                             .text_sm()
                             .child(path_text)
@@ -650,6 +660,7 @@ impl DesktopApp {
                     .child(
                         div()
                             .id("checkout-status")
+                            .role(Role::Status)
                             .aria_label(format!("Status: {status}"))
                             .text_sm()
                             .child(status)
@@ -689,27 +700,37 @@ impl DesktopApp {
             )
     }
 
-    fn notice_text(&self) -> Option<String> {
+    /// The notice line and its role: an alert for an unavailable checkout,
+    /// a status otherwise.
+    fn notice_text(&self) -> Option<(String, Role)> {
         if self.is_locked() {
-            return Some(LOCKED_TEXT.to_string());
+            return Some((LOCKED_TEXT.to_string(), Role::Status));
         }
         if let Some(notice) = &self.notice {
-            return Some(notice.to_string());
+            return Some((notice.to_string(), Role::Status));
         }
         match &self.state {
-            PickerState::NotConfigured => {
-                Some("No checkout selected. Choose a folder to load its catalog.".into())
+            PickerState::NotConfigured => Some((
+                "No checkout selected. Choose a folder to load its catalog.".into(),
+                Role::Status,
+            )),
+            PickerState::Loading { path, .. } => {
+                Some((format!("Loading {}.", path.display()), Role::Status))
             }
-            PickerState::Loading { path, .. } => Some(format!("Loading {}.", path.display())),
             PickerState::Unavailable {
                 reason, previous, ..
-            } => Some(match previous {
-                Some(kept) => format!(
-                    "UNAVAILABLE: {reason} Choose another folder. {} stays loaded.",
-                    kept.context().source().root().display()
-                ),
-                None => format!("UNAVAILABLE: {reason} Choose another folder or correct the path."),
-            }),
+            } => Some((
+                match previous {
+                    Some(kept) => format!(
+                        "UNAVAILABLE: {reason} Choose another folder. {} stays loaded.",
+                        kept.context().source().root().display()
+                    ),
+                    None => {
+                        format!("UNAVAILABLE: {reason} Choose another folder or correct the path.")
+                    }
+                },
+                Role::Alert,
+            )),
             PickerState::Loaded(_) => None,
         }
     }
@@ -728,10 +749,11 @@ impl DesktopApp {
             .p_3()
             .min_h_0()
             .overflow_y_scroll();
-        if let Some(text) = self.notice_text() {
+        if let Some((text, role)) = self.notice_text() {
             main = main.child(
                 div()
                     .id("checkout-notice")
+                    .role(role)
                     .aria_label(text.clone())
                     .text_sm()
                     .child(text)
@@ -743,7 +765,8 @@ impl DesktopApp {
                 .child(
                     div()
                         .id("context-identity")
-                        .aria_label(format!(
+                        .role(Role::Label)
+                        .aria_value(format!(
                             "Loaded checkout {}, revision {}, {}",
                             snapshot.context().source().root().display(),
                             snapshot.revision(),
@@ -788,6 +811,7 @@ impl DesktopApp {
                     .child(
                         div()
                             .id("catalog-freshness")
+                            .role(Role::Status)
                             .aria_label(summary.clone())
                             .flex_1()
                             .text_sm()
@@ -817,6 +841,7 @@ impl DesktopApp {
                 row.child(
                     div()
                         .id("catalog-problems")
+                        .role(Role::Alert)
                         .aria_label(text.clone())
                         .w_full()
                         .overflow_hidden()
@@ -825,10 +850,11 @@ impl DesktopApp {
                         .test_support(),
                 )
             })
-            .when_some(self.refresh_note.clone(), |row, note| {
+            .when_some(self.refresh_note.clone(), |row, (note, role)| {
                 row.child(
                     div()
                         .id("refresh-note")
+                        .role(role)
                         .aria_label(note.clone())
                         .w_full()
                         .overflow_hidden()
@@ -896,19 +922,49 @@ impl DesktopApp {
             (theme.border, theme.muted_foreground, theme.ring)
         };
         let shown = self.browser.collection();
-        let tabs = Collection::ALL.map(|collection| {
+        let (tab_fg, tab_selected, tab_hover, tab_hover_fg, radius) = {
+            let theme = cx.theme();
+            let hover = if theme.mode.is_dark() {
+                theme.accent.opacity(0.5)
+            } else {
+                theme.accent
+            };
+            (
+                theme.secondary_foreground,
+                theme.secondary_active,
+                hover,
+                theme.accent_foreground,
+                theme.radius,
+            )
+        };
+        // Kit's styled Button cannot carry a selected state for AT, so each
+        // collection is Kit's unstyled Button with the tab role, styled like
+        // a small ghost button. It keeps the Button's focus, Tab stop and
+        // Enter/Space activation (R13.1).
+        let tabs = Collection::ALL.iter().enumerate().map(|(ix, &collection)| {
             let (status, count) = collection_status(snapshot, collection);
             let word = status.word();
-            Button::new(SharedString::from(format!(
+            let is_shown = collection == shown;
+            BaseButton::new(SharedString::from(format!(
                 "collection-{}",
                 collection.key()
             )))
-            .label(format!("{} {count}", collection.name()))
+            .role(Role::Tab)
             .accessibility_label(format!("{}: {count}, {word}", collection.name()))
-            .small()
-            .ghost()
-            .selected(collection == shown)
-            .toggled(collection == shown)
+            .aria_selected(is_shown)
+            .aria_position_in_set(ix + 1)
+            .aria_size_of_set(Collection::ALL.len())
+            .h_6()
+            .px_2()
+            .rounded(radius)
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
+            .text_sm()
+            .text_color(tab_fg)
+            .when(is_shown, |tab| tab.bg(tab_selected))
+            .hover(move |style| style.bg(tab_hover).text_color(tab_hover_fg))
+            .focus(move |style| style.border_color(ring))
+            .child(format!("{} {count}", collection.name()))
             .on_click(cx.listener(move |app, _, _, cx| app.show_collection(collection, cx)))
         });
         let (status, count) = collection_status(snapshot, shown);
@@ -1011,7 +1067,8 @@ impl DesktopApp {
                 bar.child(
                     div()
                         .id("filter-note")
-                        .aria_label(note)
+                        .role(Role::Label)
+                        .aria_value(note)
                         .text_sm()
                         .text_color(muted)
                         .child(note)
@@ -1021,6 +1078,7 @@ impl DesktopApp {
         let list = match empty_text {
             Some(text) => div()
                 .id("collection-state")
+                .role(Role::Status)
                 .aria_label(text.clone())
                 .text_sm()
                 .child(text)
@@ -1066,7 +1124,18 @@ impl DesktopApp {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().flex().flex_row().flex_wrap().gap_1().children(tabs))
+            .child(
+                div()
+                    .id("collection-tabs")
+                    .role(Role::TabList)
+                    .aria_label("Collections")
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(tabs)
+                    .test_support(),
+            )
             .child(filter_bar)
             .when(updating, |column| {
                 let text = format!(
@@ -1076,6 +1145,7 @@ impl DesktopApp {
                 column.child(
                     div()
                         .id("list-updating")
+                        .role(Role::Status)
                         .aria_label(text.clone())
                         .text_sm()
                         .text_color(muted)
@@ -1159,6 +1229,7 @@ impl DesktopApp {
             .test_support()
             .track_focus(&self.details_focus)
             .tab_index(0)
+            .role(Role::Region)
             .aria_label("Entry details. Arrow and page keys scroll.")
             .flex_1()
             .min_h_0()
@@ -1183,7 +1254,8 @@ impl DesktopApp {
             return panel.child(
                 div()
                     .id("entity-placeholder")
-                    .aria_label(text)
+                    .role(Role::Label)
+                    .aria_value(text)
                     .text_sm()
                     .text_color(muted)
                     .child(text)
@@ -1194,6 +1266,7 @@ impl DesktopApp {
             .child(
                 div()
                     .id("entity-title")
+                    .role(Role::Heading)
                     .aria_label(found.title.clone())
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(found.title.clone())
@@ -1204,7 +1277,8 @@ impl DesktopApp {
                 let slug = field.label.to_lowercase().replace(' ', "-");
                 div()
                     .id(SharedString::from(format!("detail-{slug}")))
-                    .aria_label(format!("{}: {value}", field.label))
+                    .role(Role::Label)
+                    .aria_value(format!("{}: {value}", field.label))
                     .flex()
                     .flex_row()
                     .gap_3()
@@ -1254,6 +1328,7 @@ impl Render for DesktopApp {
                     .child(
                         div()
                             .id("surface-nav")
+                            .role(Role::Navigation)
                             .aria_label("Surfaces")
                             .w(px(168.))
                             .flex()
@@ -1264,7 +1339,8 @@ impl Render for DesktopApp {
                             .child(
                                 div()
                                     .id("nav-catalog")
-                                    .aria_label("Catalog, current surface")
+                                    .role(Role::Label)
+                                    .aria_value("Catalog, current surface")
                                     .px_2()
                                     .py_1()
                                     .rounded_sm()

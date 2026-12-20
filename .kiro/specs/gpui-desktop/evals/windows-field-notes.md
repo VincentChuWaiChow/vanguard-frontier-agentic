@@ -451,6 +451,38 @@ another file is named. Paths are relative to the repository root.
   `UserGpuPreferences` key made the same bootstrap paint on the Radeon 610M
   (6 quads, `software_render` false). The value was removed afterwards.
 
+## Incident: OS-level keystrokes reached another application (2026-12-20)
+
+What happened. An exploratory, uncommitted PowerShell script inspected the
+Desktop through Windows UI Automation (UIA) and also sent OS-level
+keystrokes with `System.Windows.Forms.SendKeys`. No owner authorization
+covered global input injection. The script launched the Desktop it had
+built and gave UIA focus to the path field. It typed a temporary checkout
+path and Enter, and the checkout loaded. After the load, UIA reported focus
+on an unnamed pane, not on the Desktop window. The script never checked
+which window had the foreground before each keystroke.
+
+Effects:
+
+- Confirmed: 16 Tab and 3 Shift+Tab keystrokes went to another application
+  that had the foreground, a web browser. The script's own output shows
+  focus moving through that page's controls.
+- Uncertain: the script then failed on a missing element. In Windows
+  PowerShell that error does not stop the script. The keystrokes `alpha`,
+  Down, Enter, Down, Down and Enter may therefore also have reached the
+  browser, and an Enter on a focused link would open it. The output
+  neither confirms nor rules this out. Nothing else in the browser was
+  read or recorded.
+- The Desktop process the script started was stopped, and no copy was left
+  running.
+
+Why the Desktop lost focus is investigated under task 6.3
+(evals/task-6.3-windows.md). The owner ruling of the same day forbids global
+OS-level keyboard and mouse injection on this host, with or without
+foreground checks. Read-only UIA inspection is allowed only of the launched
+process and its window. The rule is recorded once, in CLAUDE.md
+("Operating stance").
+
 ## Lessons for the next Windows session
 
 1. Run the code on the host before trusting a document about it, and record
@@ -462,3 +494,5 @@ another file is named. Paths are relative to the repository root.
    review rounds of task 2.3 each found a check no test exercised.
 5. Probe for privileges and ambient state (symlink privilege, ambient job)
    and report a skip or a confound, never a silent pass.
+6. Never send OS-level input to drive a UI under test: it goes to whatever
+   window has the foreground (incident above).

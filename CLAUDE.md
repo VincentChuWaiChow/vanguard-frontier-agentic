@@ -47,6 +47,7 @@ If you touched the catalog (agents/skills/roles/providers), run `npm run manifes
 - Default to **least privilege**, **zero trust**, and **safe rollback paths**.
 - Separate **verified facts**, **judgment**, **assumptions**, and **unknowns**.
 - Treat broad permissions, destructive automation, and MCP mutation paths as high risk.
+- **Desktop automation is in-process or read-only.** Never inject global OS-level keyboard or mouse input (SendKeys, SendInput, xdotool and the like) on a development machine, even with foreground-window checks. Drive the Desktop UI through its existing GPUI test harness and assert application-state effects. Windows UI Automation is allowed read-only, scoped to the process you launched and its window: validate both, abort on any mismatch or unexpected error, and never touch other applications, the clipboard or the foreground. Real OS-level input needs a separately authorized, isolated interactive environment. UIA tree inspection alone is not native keyboard or screen-reader acceptance (R13.7).
 - Do not add secrets, credentials, tokens, tenant IDs, or customer data.
 
 ## How to work here

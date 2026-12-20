@@ -177,6 +177,19 @@ Do not use the keyboard or mouse during the run: real OS input also reaches
 the window. AT, IME, 200% scale and pixels are not observed; the window's
 scale factor and appearance are recorded, not judged.
 
+For accessibility on Windows (owner remediation on task 6.3), use
+`--scenario a11y --backend windows`; it runs on no other backend. The child
+opens the shell, types a checkout path with Enter through GPUI dispatch,
+selects an entry and holds its window. The parent then reads the window's
+UI Automation tree with the in-box Windows PowerShell and
+`tests/uia_probe.ps1`. The reader is read-only: it sends no input and
+changes no focus, clipboard or foreground. It starts from the window handle
+the child reported. It checks the process ID, parent process, executable,
+handle and title, and aborts on any mismatch. The parent judges the control
+types, names, selected states and, when the window is active, keyboard
+focus. Checkout paths are redacted. This is UIA tree evidence, not keyboard
+or screen-reader acceptance (R13.7).
+
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
 application shutdown proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through
