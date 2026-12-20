@@ -20,7 +20,7 @@ fn debug_hides_selected_environment_values_and_arguments() {
     process_cases::debug_hides_selected_environment_values_and_arguments();
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
     process_cases::native_non_unicode_paths_and_arguments_are_preserved_but_json_fails();

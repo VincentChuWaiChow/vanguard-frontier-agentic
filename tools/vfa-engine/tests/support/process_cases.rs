@@ -277,6 +277,51 @@ pub fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
     }
 }
 
+/// Windows counterpart: an unpaired UTF-16 surrogate is a valid native
+/// argument and NTFS name but has no UTF-8 form. The identity is kept and only
+/// JSON refuses it.
+#[cfg(windows)]
+pub fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
+    use std::os::windows::ffi::OsStringExt;
+    let unpaired = |prefix: &str| {
+        let mut wide: Vec<u16> = prefix.encode_utf16().collect();
+        wide.push(0xD800);
+        OsString::from_wide(&wide)
+    };
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let invalid = unpaired("native-argument-");
+    assert!(invalid.to_str().is_none());
+    let spec = ProgramSpec::resolve(
+        &std::env::current_exe().unwrap(),
+        vec![invalid.clone()],
+        &root,
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(spec.arguments(), [invalid]);
+    assert!(matches!(
+        spec.to_json(),
+        Err(ProgramError::Unrepresentable { field: "argument" })
+    ));
+    let directory = root.join(unpaired("native-directory-"));
+    std::fs::create_dir(&directory).unwrap();
+    let spec = ProgramSpec::resolve(
+        &std::env::current_exe().unwrap(),
+        Vec::new(),
+        &directory,
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(spec.working_directory(), directory);
+    assert!(matches!(
+        spec.to_json(),
+        Err(ProgramError::Unrepresentable {
+            field: "working directory"
+        })
+    ));
+}
+
 #[cfg(windows)]
 pub fn windows_batch_files_are_not_admitted_as_shell_free_executables() {
     let fixture = tempfile::tempdir().unwrap();
