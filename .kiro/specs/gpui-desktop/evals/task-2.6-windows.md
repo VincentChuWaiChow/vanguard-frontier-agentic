@@ -176,4 +176,74 @@ Verified on this host. Nothing here is native Linux or macOS evidence.
 - GPUI's test scheduler panics after 15 s parked, so a hang in these tests
   fails instead of stalling.
 - The non-Windows expectation is type-checked here, not run.
+- CI on `69b853bf`: all 11 workflows passed. That covers the macOS engine leg,
+  which confirms the launch-failure fix, and the Desktop bridge tests on Linux,
+  macOS and Windows runners, where the non-Windows `CleanupUnverified`
+  expectation runs. These are CI compile-and-headless results, not native
+  acceptance.
+
+### Increment 3: native admission on Windows (Windows 11 host, 2026-12-20)
+
+Native evidence from this Windows 11 desktop session only. Native macOS and
+Linux admission are DEFERRED / UNVERIFIED. Every non-Windows backend fails
+closed with "not implemented on the `<backend>` target"; none passes or skips.
+
+- RED: before the change, `--scenario admission` was rejected ("Only
+  --scenario bootstrap/bridge are implemented").
+- Scenario: `native_smoke --scenario admission --backend windows`. In one real
+  bootstrap window, through `EngineBridge` on persistent engine hosts and the
+  engine's helper, the child observes these steps in order, each by foreground
+  delivery and never a sleep:
+  1. A Wait shutdown is requested while a root is running. Its ticket stays
+     pending until the release file exists. The root then gives
+     `Exited{Some(0)}`, reaped and with cleanup verified, retained when the
+     ticket resolves.
+  2. A timeout gives `Stopped{Timeout}`, reaped and with cleanup verified.
+  3. A queued operation cancelled before launch gives `CancelledBeforeStart`
+     and no streams.
+  4. After the descendant reports it started, a Cancel shutdown gives
+     `Stopped{Requested}`, reaped and with descendant cleanup verified, within
+     10 s.
+
+  Each host joins off the UI thread before a final native frame closes the
+  window. The parent alone decides PASS from the recorded facts.
+- GREEN:
+  - Desktop README gates on 1.99.1 are clean. Headless tests: bridge 7,
+    engine_contracts 7, process_contracts 5, ui 1. `validate:gpui-ci` passes.
+  - Native admission passed 3 runs for the implementer, 2 for the
+    independent reviewer and 1 for the orchestrator. Every run reported
+    backend `windows` on the RTX 5080 with an empty failed-check list.
+  - Cancel to terminal was about 1.6 to 2.2 ms. The timeout step was about
+    2.05 s for a 2 s timeout.
+  - Bootstrap and bridge still pass. No helper or `native_smoke` process was
+    left after any run.
+- Negative probes: admission on `x11`, `wayland`, `macos`, an unknown or empty
+  backend, and a direct child call all exit 1 and write no evidence. An
+  unknown scenario fails.
+- Review: the first independent review rejected the scenario. Three mutants
+  passed the parent check:
+  - the Wait step's cleanup facts set false;
+  - an impossible 5 ms elapsed time;
+  - a cancel issued before the descendant was seen, caught only by a race.
+
+  The fix requires cleanup facts on every launched step and a running Wait
+  shutdown with a pending ticket. It adds a timeout lower bound, ordered
+  timestamps, null I/O and protocol errors, and a check of the child's times
+  against the parent's own clock. The second review accepted it. These
+  mutants now fail with a named check: 2a, 2c, 5, 1a, a Wait requested
+  before `waiting`, a late cancel, a missing `io_error` key, and inflated
+  completion times.
+- Limits, also in the README:
+  - The evidence is self-reported by the child. A plausible fabricated
+    elapsed time survives (seen in review); impossible values are rejected.
+  - The cleanup flags are the engine's own verdicts. There is no independent
+    OS process census, which would need new unsafe code or a dependency.
+  - The in-step order checks mostly guard the probe's own sequence.
+  - Recorded phases are read just before each request.
+  - Elapsed times include queueing and launch.
+  - Root-first-exit, inherited-job and missing-prerequisite native scenarios
+    from the increment plan were not built.
+- Pre-existing, outside this increment: the bridge scenario records
+  `runtime_stopped` and `engine_host_joined_off_foreground` as literals that
+  are true by construction, and the parent judges them. Left unchanged.
 

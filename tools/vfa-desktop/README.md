@@ -4,7 +4,8 @@ Task 1.4 adds the native GPUI Kit foundation, not the finished catalog applicati
 The normal bootstrap does not yet expose catalog workflows or trusted execution.
 The approved Linux-only task 1.5 preparation adds `engine_bridge`: bounded report
 subscriptions deliver existing engine outcomes to weak GPUI entities. It does not
-complete application lifecycle, process admission or the cross-platform task.
+complete application lifecycle or the cross-platform task; native process
+admission is probed on Windows only (see below).
 Kit owns the window's Root; the application supplies its content and bundled Assets.
 
 Desktop depends on the presentation-free [`vfa-engine`](../vfa-engine/README.md) crate by
@@ -87,15 +88,56 @@ read-only report fixtures, observes foreground delivery and waits for runtime
 shutdown plus a real off-UI host join before removing its window. It does not
 wire user-facing report controls into the normal bootstrap.
 
-This is not pixel/compositor-display, AT, clipboard, IME, packaging or the later
-runtime/process admission proof. The pinned implementation executes frame callbacks
+For native process admission (task 2.6), use `--scenario admission --backend windows`
+on a Windows x64 MSVC desktop session. Every other backend fails closed with "not
+implemented on the `<backend>` target": macOS and Linux native admission remain
+DEFERRED/UNVERIFIED, not skipped as passing. In one real bootstrap window the child
+drives `EngineBridge` on persistent engine hosts with the engine's process helper,
+compiled by the parent before the child's 30 s budget starts. In order, it checks:
+
+- a Wait shutdown requested while a root is running, after its output reported
+  `waiting`, leaves the `ShutdownTicket` pending until the probe creates the root's
+  release file in a fresh working directory; the root then delivers
+  `Exited{code: Some(0)}` without a cancel, reaped, its wait observed and its
+  descendant cleanup verified, and the outcome is already retained when the ticket
+  resolves;
+- on a second host, a timeout delivers `Stopped{Timeout}` no earlier than the
+  configured timeout, with the root reaped, its wait observed and descendant cleanup
+  verified, and an operation queued behind it and cancelled before launch delivers
+  `CancelledBeforeStart` and no output streams;
+- a live root whose output shows its unjoined descendant started, then a Cancel
+  shutdown while it is running, delivers `Stopped{Requested}` with the root reaped,
+  its wait observed and the descendant cleanup verified, within 10 s of the cancel
+  (R14.4);
+- each host joins off the UI thread, and only then does one native frame turn with a
+  nonempty scene and reported GPU information close the window.
+
+Each outcome is observed through the bridge's own foreground delivery, never a sleep.
+The child records facts per step (terminal, flags, supervisor I/O and protocol
+errors, and fractional milliseconds on one monotonic clock) and the parent alone
+decides PASS. `CleanupUnverified`, any I/O or protocol error, a missing outcome, a
+wrong order, a timeout or a wrong backend fail it, and the parent checks the child's
+times against its own wall clock. The terminals, `cancellation_requested` and the
+gap between the timeout step and the step before it are evidence of engine
+behavior. The in-step order checks mostly guard the probe's own sequence: each
+later time is read later on the same clock, so they catch a probe that issues a
+request too early, not an engine fault. A recorded phase is read just before its
+request, not when the request lands. A step's elapsed time runs from its start
+call, so it includes queueing and launch. The evidence is self-reported by the
+child: the parent rejects impossible values but cannot detect plausible fabricated
+ones. The flags are the engine's own cleanup verdicts, not an independent
+operating-system process census.
+
+This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
+application shutdown proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through
 an intervening native draw turn. With `--scenario bootstrap`, Linux requires
 reported renderer/GPU information; Windows reports it too (adapter name, driver
 and software flag), and that scenario records it without requiring it; macOS
-does not report it, and it is not fabricated there. `--scenario bridge` instead
-requires reported GPU information on every backend it runs on (`x11`, `wayland`
-and `windows`) and records no GPU field.
+does not report it, and it is not fabricated there. `--scenario bridge` and
+`--scenario admission` instead require reported GPU information on every backend
+they run on (`x11`, `wayland` and `windows` for the bridge, `windows` for admission)
+and record it.
 
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual
