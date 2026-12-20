@@ -187,6 +187,31 @@ fn hold(limit: u64) -> Result<u8, String> {
     Ok(0)
 }
 
+// Waits until the test creates `name` in this process's cwd, polling every
+// 10 ms; fails after `limit` ms, so an unreleased helper is always finite.
+fn await_release(name: &str, limit: u64) -> Result<(), String> {
+    let start = Instant::now();
+    while !std::path::Path::new(name).exists() {
+        if start.elapsed() >= Duration::from_millis(limit) {
+            return Err(format!("{name} was never created"));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+// Root with no descendant that reports `waiting` on stdout, then exits 0 only
+// once the test creates `release` in its cwd: it cannot finish on its own
+// before the test decides, so a test can order events around it.
+fn release(limit: u64) -> Result<u8, String> {
+    let mut out = io::stdout().lock();
+    out.write_all(b"waiting\n")
+        .and_then(|_| out.flush())
+        .map_err(|e| e.to_string())?;
+    await_release("release", limit)?;
+    Ok(0)
+}
+
 // Root that starts an UNJOINED finite descendant inheriting stdout/stderr, then
 // lives `root` ms. `own` moves the descendant into its own process group (Unix
 // only), out of reach of a signal to the root's group.
@@ -250,11 +275,9 @@ fn descendant(arguments: &[OsString]) -> Result<u8, String> {
 // every other platform rejects them before any process starts.
 #[cfg(windows)]
 mod job_modes {
-    use super::{hold, tree_record};
+    use super::{await_release, hold, tree_record};
     use std::io::{self, BufRead};
-    use std::path::Path;
     use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
 
     // Root of a three-level tree that exits FIRST: it reports the PIDs of a
     // live child and grandchild, then returns without waiting either one.
@@ -345,13 +368,7 @@ mod job_modes {
         // Deliberately not waited: dropping a std Child neither kills nor
         // reaps it, so this root exits while the descendant still holds.
         drop(descendant);
-        let start = Instant::now();
-        while !Path::new("job-orphan-release").exists() {
-            if start.elapsed() >= Duration::from_millis(limit) {
-                return Err("job-orphan root was never released".into());
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        await_release("job-orphan-release", limit)?;
         Ok(0)
     }
 
@@ -489,6 +506,7 @@ fn run() -> Result<u8, String> {
         }
         "output-export" if arguments.len() == 2 => output_export(text(&arguments[1])?),
         "output-hold" if arguments.len() == 2 => hold(millis(&arguments[1])?),
+        "output-release" if arguments.len() == 2 => release(millis(&arguments[1])?),
         "output-descendant" if arguments.len() == 5 => descendant(&arguments),
         "output-redaction" if arguments.len() == 2 => redaction_case(text(&arguments[1])?),
         "job-tree" if arguments.len() == 2 => job_modes::job_tree(millis(&arguments[1])?),

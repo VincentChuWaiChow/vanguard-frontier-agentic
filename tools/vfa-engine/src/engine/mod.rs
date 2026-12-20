@@ -7,6 +7,7 @@ pub mod export_protocol;
 pub mod findings;
 pub mod governance;
 pub mod helper_runtime;
+pub mod operations;
 pub mod profile;
 pub mod runtime;
 pub mod session;

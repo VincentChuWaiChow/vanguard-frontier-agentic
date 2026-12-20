@@ -1,11 +1,16 @@
-//! Minimal owned contracts for the installation-free report service host.
+//! Minimal owned contracts for the installation-free engine host, which serves
+//! read-only reports and bounded process operations.
 //!
-//! Request IDs are local to one host, not Desktop operation/session/context IDs.
-//! Native foreground delivery and full Desktop lifecycle remain adapter work.
+//! Request IDs are local to one host. A process operation's 2.6 identity is its
+//! `RequestId` (D-5); binding it to journal operation IDs and Desktop session or
+//! source contexts is later work (4.3, 5.x). Native foreground delivery and
+//! full Desktop lifecycle remain adapter work.
 
 use std::fmt;
 
 use crate::headless::ReportResult;
+
+use super::operations::{ProcessFacts, ProcessTerminal};
 
 /// Pending, active and unacknowledged terminal requests share this same budget.
 pub const MAX_RETAINED_REQUESTS: usize = 32;
@@ -55,6 +60,18 @@ pub enum ShutdownChoice {
     Cancel,
 }
 
+/// Observable request phase (R9.1). `Terminal` is reported only once the
+/// outcome is readable, so it agrees with `outcome()` and `release()`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestPhase {
+    Queued,
+    Running,
+    /// Cancellation was requested and no outcome is published yet, whether
+    /// the request had started or not.
+    Cancelling,
+    Terminal,
+}
+
 /// Cancellation is admission/observation control, not evidence of cleanup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cancellation {
@@ -75,6 +92,14 @@ pub enum ReportCompletion {
     /// Its actual observed result wins, with cancellation recorded separately.
     Report {
         report: Box<ReportResult>,
+        cancellation_requested: bool,
+    },
+    /// A process operation's single terminal. `facts` is `None` only for
+    /// `LaunchFailed`. As for reports, an observed result wins and a cancel
+    /// that arrived while running is recorded in `cancellation_requested`.
+    Process {
+        terminal: ProcessTerminal,
+        facts: Option<ProcessFacts>,
         cancellation_requested: bool,
     },
     CancelledBeforeStart,

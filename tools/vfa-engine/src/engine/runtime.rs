@@ -1,8 +1,12 @@
-//! Persistent presentation-neutral Tokio host, currently serving read-only reports.
+//! Persistent presentation-neutral Tokio host serving read-only reports and
+//! bounded process operations, one active request at a time.
 //!
-//! All started blocking work stays tracked until its JoinHandle completes. A
-//! lost observer is not cancellation or cleanup. Terminal outcomes remain in a
+//! All started work stays tracked until its JoinHandle completes. A lost
+//! observer is not cancellation or cleanup. Terminal outcomes remain in a
 //! bounded registry until explicit release. No profile/journal is opened here.
+//! A running process operation is stopped only through its request cell's
+//! cancel, and its outcome is published only after the supervisor observed
+//! the reap and drain, so Wait and Cancel shutdown acknowledge after it.
 //!
 //! `ReportTicket::wait` and `ShutdownTicket::wait` use runtime-neutral channel
 //! futures. The native adapter must own subscription handles and foreground
@@ -13,15 +17,19 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{mpsc as std_mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use tokio::sync::{mpsc, watch, Notify};
 
 use crate::headless::{ReportRequest, ReportService};
+use crate::subprocess::bounded::OutputProtocol;
+use crate::subprocess::program::ProgramSpec;
 
 use super::contracts::{
-    Cancellation, EngineError, ReportCompletion, ReportOutcome, RequestId, ShutdownChoice,
-    MAX_RETAINED_REQUESTS,
+    Cancellation, EngineError, ReportCompletion, ReportOutcome, RequestId, RequestPhase,
+    ShutdownChoice, MAX_RETAINED_REQUESTS,
 };
+use super::operations::{ProcessFacts, ProcessOutput, ProcessTerminal, ProcessWork};
 
 const QUEUED: u8 = 0;
 const RUNNING: u8 = 1;
@@ -42,9 +50,29 @@ static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 struct RequestCell {
     phase: AtomicU8,
     outcome: watch::Sender<RetainedOutcome>,
+    /// Signalled once, on RUNNING -> CANCELLED_RUNNING. notify_one stores a
+    /// permit, so a cancel that lands before running work waits is kept.
+    stop: Notify,
 }
 
 impl RequestCell {
+    fn new(outcome: watch::Sender<RetainedOutcome>) -> Self {
+        Self {
+            phase: AtomicU8::new(QUEUED),
+            outcome,
+            stop: Notify::new(),
+        }
+    }
+
+    /// publish() swaps TERMINAL before it stores the outcome. Wait until the
+    /// outcome is readable, so a terminal answer agrees with outcome() and
+    /// release(). The wait spans only publish's own non-blocking steps.
+    fn await_published(&self) {
+        while self.outcome.borrow().is_none() {
+            thread::yield_now();
+        }
+    }
+
     fn cancel(&self) -> Cancellation {
         loop {
             let phase = self.phase.load(Ordering::Acquire);
@@ -54,13 +82,7 @@ impl RequestCell {
                 CANCELLED_QUEUED => return Cancellation::PreventedLaunch,
                 CANCELLED_RUNNING => return Cancellation::RequestedForStartedWork,
                 _ => {
-                    // publish() swaps TERMINAL before it stores the outcome.
-                    // Answer once the outcome is readable, so outcome() and
-                    // release() agree with this answer. The wait spans only
-                    // publish's own non-blocking steps.
-                    while self.outcome.borrow().is_none() {
-                        thread::yield_now();
-                    }
+                    self.await_published();
                     return Cancellation::AlreadyTerminal;
                 }
             };
@@ -69,7 +91,22 @@ impl RequestCell {
                 .compare_exchange(phase, next, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
             {
+                if next == CANCELLED_RUNNING {
+                    self.stop.notify_one();
+                }
                 return answer;
+            }
+        }
+    }
+
+    fn phase(&self) -> RequestPhase {
+        match self.phase.load(Ordering::Acquire) {
+            QUEUED => RequestPhase::Queued,
+            RUNNING => RequestPhase::Running,
+            CANCELLED_QUEUED | CANCELLED_RUNNING => RequestPhase::Cancelling,
+            _ => {
+                self.await_published();
+                RequestPhase::Terminal
             }
         }
     }
@@ -86,6 +123,11 @@ impl RequestCell {
         let completion = match result {
             WorkResult::Report(report) => ReportCompletion::Report {
                 report,
+                cancellation_requested,
+            },
+            WorkResult::Process { terminal, facts } => ReportCompletion::Process {
+                terminal,
+                facts,
                 cancellation_requested,
             },
             WorkResult::Cancelled => ReportCompletion::CancelledBeforeStart,
@@ -172,6 +214,7 @@ impl Shared {
 
 enum Work {
     Report(ReportRequest),
+    Process(ProcessWork),
     #[cfg(test)]
     Probe(Probe),
 }
@@ -184,6 +227,10 @@ struct Request {
 
 enum WorkResult {
     Report(Box<crate::headless::ReportResult>),
+    Process {
+        terminal: ProcessTerminal,
+        facts: Option<ProcessFacts>,
+    },
     Cancelled,
     Failed(EngineError),
     #[cfg(test)]
@@ -209,6 +256,23 @@ impl EngineClient {
     /// slots.
     pub fn build_report(&self, request: ReportRequest) -> Result<ReportTicket, EngineError> {
         self.submit(Work::Report(request))
+    }
+
+    /// Admit one bounded process operation through the same admission,
+    /// queue and single active slot as reports. The returned `ProcessOutput`
+    /// yields the safe redacted display streams once launched, or `None` when
+    /// nothing launched. No authorization, preview binding or trust check is
+    /// added here (D-9): pass an already validated `ProgramSpec`. Cancel before
+    /// launch spawns nothing; cancel or timeout after launch stops and reaps
+    /// the tree before the single outcome is published.
+    pub fn start_process(
+        &self,
+        spec: ProgramSpec,
+        timeout: Duration,
+        protocol: OutputProtocol,
+    ) -> Result<(ReportTicket, ProcessOutput), EngineError> {
+        let (work, output) = ProcessWork::new(spec, timeout, protocol);
+        Ok((self.submit(Work::Process(work))?, output))
     }
 
     fn submit(&self, work: Work) -> Result<ReportTicket, EngineError> {
@@ -241,10 +305,7 @@ impl EngineClient {
             .map(RequestId)
             .map_err(|_| EngineError::IdExhausted)?;
         let (outcome, receiver) = watch::channel(None);
-        let cell = Arc::new(RequestCell {
-            phase: AtomicU8::new(QUEUED),
-            outcome,
-        });
+        let cell = Arc::new(RequestCell::new(outcome));
         registry.requests.insert(id, cell.clone());
         // Same as try_send (reserve, then push), split only so a test can hold
         // open the window where a permit is taken but nothing is queued yet.
@@ -285,6 +346,11 @@ impl EngineClient {
             cell,
             stopped: self.shared.stopped.clone(),
         })
+    }
+
+    /// Observable phase (R9.1); `Terminal` implies a readable outcome.
+    pub fn phase(&self, id: RequestId) -> Result<RequestPhase, EngineError> {
+        Ok(self.shared.cell(id)?.phase())
     }
 
     pub fn outcome(&self, id: RequestId) -> Result<RetainedOutcome, EngineError> {
@@ -600,6 +666,17 @@ fn start_work(work: Work, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<Wor
             }
             WorkResult::Report(Box::new(ReportService::generate(&request)))
         }),
+        // Async, so the supervisor keeps the host runtime context throughout.
+        Work::Process(work) => tokio::spawn(async move {
+            if !cell.begin() {
+                // Dropping `work` drops its delivery sender: nothing launched.
+                return WorkResult::Cancelled;
+            }
+            match work.run(&cell.stop).await {
+                Ok((terminal, facts)) => WorkResult::Process { terminal, facts },
+                Err(error) => WorkResult::Failed(error),
+            }
+        }),
         #[cfg(test)]
         Work::Probe(probe) => start_probe(probe, cell),
     }
@@ -806,6 +883,65 @@ mod tests {
         ));
         block_on(host.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
         host.join().unwrap();
+    }
+
+    /// The dequeue-to-begin window: a cancel that lands after the host's own
+    /// CANCELLED_QUEUED check must still stop process work before launch, and
+    /// drop the stream delivery. The spec names a launchable program, so only
+    /// the begin() guard keeps it from running.
+    #[test]
+    fn process_work_cancelled_before_begin_never_launches() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let cwd = std::env::temp_dir();
+        let spec = ProgramSpec::resolve(
+            &std::env::current_exe().unwrap(),
+            vec!["--list".into()],
+            &cwd,
+            vec![],
+        )
+        .unwrap();
+        let (work, output) = ProcessWork::new(spec, Duration::from_secs(30), OutputProtocol::Text);
+        let (sender, _receiver) = watch::channel(None);
+        let cell = Arc::new(RequestCell::new(sender));
+        assert_eq!(cell.cancel(), Cancellation::PreventedLaunch);
+        // start_work spawns, so it runs inside the runtime context.
+        let result = runtime
+            .block_on(async { start_work(Work::Process(work), cell.clone()).await })
+            .unwrap();
+        assert!(matches!(result, WorkResult::Cancelled));
+        assert!(block_on(output.streams()).is_none(), "nothing was launched");
+        assert_eq!(cell.phase(), RequestPhase::Cancelling);
+    }
+
+    /// D-3: a cancel that lands while the root is exiting on its own records
+    /// the request but never turns the observed exit into a stop.
+    #[test]
+    fn a_cancel_racing_a_natural_exit_keeps_exited() {
+        let (sender, receiver) = watch::channel(None);
+        let cell = RequestCell::new(sender);
+        assert!(cell.begin());
+        assert_eq!(cell.cancel(), Cancellation::RequestedForStartedWork);
+        let id = RequestId(1);
+        cell.publish(
+            id,
+            WorkResult::Process {
+                terminal: ProcessTerminal::Exited { code: Some(0) },
+                facts: None,
+            },
+        );
+        let outcome = receiver.borrow().clone().expect("published");
+        assert!(matches!(
+            outcome.completion,
+            ReportCompletion::Process {
+                terminal: ProcessTerminal::Exited { code: Some(0) },
+                cancellation_requested: true,
+                ..
+            }
+        ));
     }
 
     #[test]

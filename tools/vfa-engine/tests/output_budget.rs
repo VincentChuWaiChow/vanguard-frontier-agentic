@@ -11,6 +11,9 @@ use vfa_engine::subprocess::SubprocessExecutor;
 
 #[path = "support/fixture_dir.rs"]
 mod fixture_dir;
+#[cfg(windows)]
+#[path = "support/windows_process.rs"]
+mod windows_process;
 
 /// The compiled helper is published once per helper source under the Cargo
 /// target directory; only its path is static, so nothing is leaked per run.
@@ -521,49 +524,16 @@ async fn redacted_truncation_describes_the_projection_the_record_carries() {
 /// `output-descendant` helper reports its descendant's pid on stderr there.
 #[cfg(windows)]
 mod windows_job {
-    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    use std::time::Duration;
+    use super::windows_process;
+    use std::os::windows::io::OwnedHandle;
     use vfa_engine::subprocess::bounded::{BoundedOutputHandle, OutputCompletion};
     use vfa_engine::subprocess::windows::JOB_EMPTY_BOUND;
-    use windows_sys::Win32::Foundation::{FALSE, WAIT_OBJECT_0};
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    };
 
-    /// Reads the `descendant <pid>` record (heartbeat dots can only precede
-    /// it) and opens the descendant while it still holds, so the PID names
-    /// it; the handle then outlives the process, so no PID reuse aliases it.
+    /// Opens the descendant the helper reports on stderr; the stderr
+    /// receiver is consumed here and dropped afterwards.
     pub async fn descendant(handle: &mut BoundedOutputHandle) -> OwnedHandle {
         let mut stderr = handle.take_stderr().unwrap();
-        let pid = tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                let record = stderr
-                    .recv()
-                    .await
-                    .expect("the helper reports its descendant on stderr");
-                if let Some((_, pid)) = record.text().rsplit_once("descendant ") {
-                    break pid.trim().parse::<u32>().expect("numeric descendant pid");
-                }
-            }
-        })
-        .await
-        .expect("the descendant record must actually arrive; no sleep-as-proof");
-        // SAFETY: OpenProcess takes only plain values and dereferences no
-        // pointer. The result is checked for NULL before ownership is taken,
-        // and the OwnedHandle is its sole owner, so it is closed exactly once.
-        unsafe {
-            let raw = OpenProcess(
-                PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
-                FALSE,
-                pid,
-            );
-            assert!(
-                !raw.is_null(),
-                "OpenProcess({pid}) failed: {}",
-                std::io::Error::last_os_error()
-            );
-            OwnedHandle::from_raw_handle(raw)
-        }
+        windows_process::open_reported_descendant(&mut stderr).await
     }
 
     /// The Windows contract after a bounded stop or timeout: the job stop
@@ -580,12 +550,8 @@ mod windows_job {
             "the job must be stopped and observed empty"
         );
         assert!(c.descendant_cleanup_verified);
-        let millis = u32::try_from(JOB_EMPTY_BOUND.as_millis()).unwrap();
-        // SAFETY: `descendant` is a live owned handle opened with SYNCHRONIZE
-        // and borrowed for the whole call, so it cannot close during the wait.
-        let waited = unsafe { WaitForSingleObject(descendant.as_raw_handle(), millis) };
-        assert_eq!(
-            waited, WAIT_OBJECT_0,
+        assert!(
+            windows_process::exited_within(descendant, JOB_EMPTY_BOUND),
             "the descendant must be observed gone within JOB_EMPTY_BOUND"
         );
     }

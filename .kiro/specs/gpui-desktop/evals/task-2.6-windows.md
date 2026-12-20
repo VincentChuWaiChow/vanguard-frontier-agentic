@@ -86,3 +86,53 @@ D7, D10 and D11:
 
 Each increment records its RED run, GREEN run and the mutation that a test
 kills in the sections below.
+
+### Increment 1: engine (Windows 11 host, 2026-12-20)
+
+Verified on this host. Nothing here is native Linux or macOS evidence.
+
+- RED: before any engine code, `cargo test -p vfa-engine --test lifecycle`
+  failed to compile (17 errors: no `engine::operations`, no `RequestPhase`,
+  no `start_process`, no `phase`, no `ReportCompletion::Process`).
+- GREEN, from `tools/vfa-tui`:
+  - fmt and clippy with `-D warnings`: clean.
+  - `cargo test --no-fail-fast`: every binary passes, no failure.
+  - `tests/lifecycle.rs`: 8 of 8 pass, on stable and on the 1.97 MSRV.
+  - Engine lib: 739 tests pass.
+- GREEN, Desktop (README commands, 1.99.1): fmt, clippy over all targets, the
+  `native_smoke` clippy and the headless tests all pass.
+- Lifecycle tests: prelaunch cancel spawns nothing (marker file, with a
+  positive control). Cancel reaps the tree and publishes one outcome
+  (`Arc::ptr_eq`, then `AlreadyTerminal`) within the 10 s bound, and the
+  Windows descendant is already gone at publish. A late cancel after an exit
+  keeps `Exited`. A timeout gives one `Stopped{Timeout}`. A Cancel shutdown
+  publishes the stop before its acknowledgment, and a Wait shutdown lets the
+  operation finish. The phase moves from queued through running and
+  cancelling to terminal. A launch failure is one request's `LaunchFailed`,
+  and the host serves the next operation.
+- Mutations, each killed by a named test:
+
+  | Mutant | Killed by |
+  | --- | --- |
+  | Cancel never wakes the stop | 4 lifecycle tests |
+  | Launch before the `begin()` check | 5 lifecycle tests and `process_work_cancelled_before_begin_never_launches` |
+  | Cleanup failure mapped to `Stopped` | mapping unit tests |
+  | A late cancel turns `Exited` into a stop | `a_cancel_racing_a_natural_exit_keeps_exited` |
+  | Outcome published without awaiting the reap | `cancel_reaps_tree_once_and_publishes_one_outcome`, through the stream-closed check on every OS |
+  | Host returns on Cancel shutdown without the active task | `cancel_shutdown_reaps_before_ack` |
+  | Launch failure panics | `launch_failure_is_one_outcome_and_the_host_keeps_serving` |
+
+- An independent review first rejected the increment for test gaps, not code
+  defects. The last three mutants above survived, and a mapping test only
+  compared a value with itself. Those gaps are closed above.
+- Known limit: `cancel_shutdown_reaps_before_ack` alone cannot tell an
+  engine reap from the runtime drop's kill-on-close, because dropping the
+  runtime also ends the supervisor. Shutdown and cancel share one
+  `ProcessWork::run`, and the cancel test kills that mutant.
+- Open for the owner: a panic inside the output supervisor gives that request
+  `Failed` and the host keeps serving, while a panic in the work task fails
+  the host closed. On Unix such a panic can leave descendants, because
+  kill-on-drop stops only the root.
+- Not verified: the `cfg(not(windows))` paths were reviewed, not compiled or
+  run (no Linux target here). CI's Linux and macOS legs will compile and run
+  them. Native macOS verification is DEFERRED / UNVERIFIED.
