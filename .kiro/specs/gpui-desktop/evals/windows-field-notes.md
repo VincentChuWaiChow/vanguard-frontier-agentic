@@ -441,8 +441,11 @@ another file is named. Paths are relative to the repository root.
 - **The hosted runner is not a GPU.** `windows-2025` runners render on WARP
   ("Microsoft Basic Render Driver", `software_render` true). The local host
   renders on the RTX 5080 with `software_render` false (evals/task-8.2.md).
-  Which adapter was chosen, and why the Radeon 610M was not, is still
-  undetermined.
+  Why not the Radeon 610M (determined 2026-12-20): GPUI walks
+  `EnumAdapters` from index 0, and index 0 is the adapter showing the desktop
+  primary. Here the RTX 5080 drives both outputs and the 610M none, so the
+  610M comes second. `EnumAdapterByGpuPreference(MINIMUM_POWER)` would put the
+  610M first, but GPUI never calls it (evals/task-8.2.md).
 
 ## Lessons for the next Windows session
 

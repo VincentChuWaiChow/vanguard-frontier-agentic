@@ -555,3 +555,34 @@ Docker CLI 29.7.2 was present but `docker info` could not reach
 appears in 2 of the 5 failed container runs checked; the cause is not known.
 The `native-probe` jobs on `windows-2025` and `macos-15` keep running on pull
 requests and pushes. Task 8.2 stays unchecked.
+
+## Why the RTX 5080 rendered (2026-12-20)
+
+This settles the "Not determined" item of the local Windows native run above;
+the integrated-GPU path itself stays UNVERIFIED.
+
+- GPUI's choice, from the locked source: `get_adapter` in
+  `gpui-fast-windows` 0.1.14 `src/directx_devices.rs` (the same file in
+  `gpui-pre-windows` 0.3.12) walks `IDXGIFactory::EnumAdapters` from index 0
+  on a `CreateDXGIFactory2` factory and keeps the first adapter that creates a
+  Direct3D 11 device at feature level 10.1 or higher. It never calls
+  `EnumAdapterByGpuPreference`.
+- DXGI's order, from Microsoft's `IDXGIFactory::EnumAdapters` reference:
+  index 0 is the adapter with the output on which the desktop primary is
+  displayed, then other adapters with outputs, then adapters without outputs.
+- The host, observed with a read-only probe that makes the same calls
+  (`windows` 0.62.2, outside the repository): `EnumAdapters` returns
+  0 NVIDIA GeForce RTX 5080 Laptop GPU (2 outputs), 1 AMD Radeon(TM) 610M
+  (0 outputs), 2 Microsoft Basic Render Driver (software). By preference,
+  `MINIMUM_POWER` puts the 610M first; `UNSPECIFIED` and `HIGH_PERFORMANCE`
+  put the RTX 5080 first.
+- The current user's `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`
+  key, read without change, has no entry for the probe binaries and no
+  `DirectXUserGlobalSettings` value, so no Windows graphics preference was in
+  play.
+
+So the RTX 5080 rendered because it drives the displays: it is DXGI's
+index 0 and accepts the device. On this host the 610M has no output, so
+GPUI cannot reach it unless the desktop primary moves to the 610M. Whether a
+per-app Windows graphics preference would reorder `EnumAdapters` is not stated
+in the page above and was not tried, since that changes a system setting.
