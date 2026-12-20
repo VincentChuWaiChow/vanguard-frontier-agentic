@@ -2288,14 +2288,16 @@ mod tests {
                 Some(tokio::sync::mpsc::error::TryRecvError::Disconnected)
             );
         }
-        // An observation only: the engine observed no kill, so none is asserted.
+        // An observation only, sampled after the host join and the checks
+        // above, not at the acknowledgment: the engine observed no kill, so
+        // none is asserted.
         #[cfg(windows)]
         {
             let bound = crate::subprocess::windows::JOB_EMPTY_BOUND;
             let at_once = windows_process::exited_within(&descendant, Duration::ZERO);
             let within_bound = windows_process::exited_within(&descendant, bound);
             eprintln!(
-                "decision 2 observation: descendant exited at the failed ack: {at_once}; \
+                "decision 2 observation: descendant exited by the host join: {at_once}; \
                  within {bound:?}: {within_bound}"
             );
         }

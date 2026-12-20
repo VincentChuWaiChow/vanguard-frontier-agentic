@@ -300,8 +300,12 @@ requests, refusal of later admission and descendant cleanup uncertainty.
   - shutdown and join, which both return the failure;
   - stream senders, which are closed.
 - Descendant cleanup is observed, not asserted. On this host the
-  descendant had already exited at the failed acknowledgment, and within
-  `JOB_EMPTY_BOUND`. The engine itself observed no kill, so it claims none.
+  descendant had exited by the time it was sampled. That sample is taken
+  after the host join and the later checks, not at the acknowledgment, so
+  it does not show the descendant was gone when the acknowledgment arrived.
+  The engine itself observed no kill, so it claims none. Correction: an
+  earlier version of this entry said "at the failed acknowledgment", which
+  the test never measured. An independent review found this.
 - Mutation:
   - Publishing the supervisor failure request-locally: the test fails,
     because admission is not refused.
@@ -330,4 +334,5 @@ requests, refusal of later admission and descendant cleanup uncertainty.
   test keeps requiring `ShuttingDown` exactly, because its host is held open
   by the release file. A mutant that drops the `ShuttingDown` checks still
   refuses through the closed channel, so the widened Cancel test cannot see
-  it; the strict Wait test fails on it. Lifecycle passes 5 of 5 locally.
+  it; the strict Wait test fails on it. All 8 lifecycle tests pass in each
+  of 5 unfiltered local runs.

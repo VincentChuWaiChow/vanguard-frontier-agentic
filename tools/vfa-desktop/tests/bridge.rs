@@ -448,9 +448,17 @@ async fn foreground_cancel_of_a_running_scan_delivers_then_acknowledges(cx: &mut
         let id = bridge
             .update(cx, |bridge, cx| bridge.build_report(input, cx))
             .unwrap();
+        // Bounded, so a scan that never leaves the queue fails here, not by hanging.
+        let deadline = std::time::Instant::now() + LONG;
         let answer = loop {
             match cx.update(|cx| bridge.read(cx).phase(id)).unwrap() {
-                RequestPhase::Queued => thread::yield_now(),
+                RequestPhase::Queued => {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the scan never left the queue"
+                    );
+                    thread::yield_now();
+                }
                 _ => break cx.update(|cx| bridge.read(cx).cancel(id)).unwrap(),
             }
         };

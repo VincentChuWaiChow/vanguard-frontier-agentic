@@ -47,7 +47,9 @@ criteria and dependencies are unchanged.
 
 Until the owner supplies or approves 1 and 2, and 3 is available or the owner
 rules otherwise, `app.rs`, `checkout_picker.rs` and `tests/ui/context.rs`
-stay unwritten. Tasks 6.2 and 6.3 depend on 6.1 and are not started.
+stay unwritten. Tasks 6.2 and 6.3 depend on 6.1 (6.3 through 6.2) and are
+not started. 6.3 also depends on 3.2, which is unchecked; only its engine
+preparation is done.
 
 ## Ready without those inputs (engine side, no new code)
 
