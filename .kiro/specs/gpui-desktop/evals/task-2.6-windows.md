@@ -252,3 +252,20 @@ closed with "not implemented on the `<backend>` target"; none passes or skips.
   non-blocking native-runner probe. That is CI evidence, not native macOS or
   Linux acceptance.
 
+## Owner ruling, PR #271 decision 2 (2026-12-20): fail the host closed
+
+This answers the open item from increment 1. A panic of the output supervisor
+is a host-level failure, handled by the existing host failure mechanism, with
+no new lifecycle state machine. The required properties:
+
+- New execution admission stops.
+- Outstanding requests resolve exactly once.
+- Known terminal outcomes and evidence are preserved.
+- Cleanup is attempted through existing process ownership.
+- Verified cleanup is never claimed without an observation.
+- Successful shutdown is never acknowledged prematurely.
+- Ordinary launch failures stay request-local.
+
+Deterministic regression tests must cover an active request, queued
+requests, refusal of later admission and descendant cleanup uncertainty.
+

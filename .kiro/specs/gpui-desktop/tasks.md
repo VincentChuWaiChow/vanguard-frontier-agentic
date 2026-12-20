@@ -435,7 +435,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 4.7 Integrate cancellation and shutdown of real blocking workers
   - Depends: 1.5, 2.6, 3.4, 4.2, 4.3
-  - Paths: tools/vfa-engine/src/engine/runtime.rs; tools/vfa-engine/tests/worker_shutdown.rs; tools/vfa-desktop/tests/bridge.rs; tools/vfa-desktop/tests/native_smoke.rs
+  - Paths: tools/vfa-engine/src/engine/runtime.rs; tools/vfa-engine/src/engine/contracts.rs; tools/vfa-engine/src/headless/reporter.rs; tools/vfa-engine/tests/worker_shutdown.rs; tools/vfa-desktop/tests/bridge.rs; tools/vfa-desktop/tests/native_smoke.rs
   - Design: D3, D8, D10, D11, D12
   - Requirements: R9.2, R9.4, R9.7-R9.9, R10.9-R10.11
   - Verification: V6, V7, V8
@@ -443,6 +443,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: Actual scans cooperate with cancellation; controlled SQLite busy/interruption, writer drain and foreground shutdown acknowledgment finish with observed worker exit and preserved evidence.
   - Negative: Dropping a future, returning from shutdown_timeout or passing subprocess-only admission cannot prove blocking workers stopped; no premature terminal/shutdown success under pressure.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Path reconciliation (owner ruling 2026-12-20, PR #271 decision 3): `contracts.rs` (the cancelled-while-running completion) and `headless/reporter.rs` (cooperative scan checks, reusing the existing report generation) join the Paths. Requirements, dependencies and acceptance criteria are unchanged. Evidence: evals/task-4.7-windows.md.
 
 - [ ] 5. Authoritative export and gate integration
 

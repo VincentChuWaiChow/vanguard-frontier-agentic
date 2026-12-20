@@ -129,3 +129,23 @@ kill in the sections below.
   controller (D-8). The record states it here rather than leave it in a
   delegate's report.
 
+## Owner ruling, PR #271 (2026-12-20)
+
+- Decision 1: the PR stays a draft on this branch. Normal commits and pushes
+  are authorized; no merge, publication, release or additional PR.
+- Decision 3: the path extension is approved. `reporter.rs` and
+  `contracts.rs` are added to 4.7's Paths in `tasks.md`; requirements,
+  dependencies and acceptance criteria are unchanged. Scan cancellation reuses
+  the current report generation. There is no second scanner and no second
+  cancellation state.
+- Decision 4: a minimal `#[cfg(test)]` journal-close fault seam is accepted.
+  It may not use a production switch, an environment-variable backdoor, a new
+  dependency or a trait hierarchy. It must run the real shutdown
+  orchestration, inject only the close failure and be absent from non-test
+  builds. A test must fail when the close error is discarded.
+- Additional requirement: resolve or prove safe the panic-path ordering
+  deviation above, and prove by mutation that the four rejected test gaps
+  are closed.
+- Decision 2, the supervisor-panic rule, belongs to task 2.6. See
+  `task-2.6-windows.md`.
+
