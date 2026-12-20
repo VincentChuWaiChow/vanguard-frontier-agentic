@@ -1275,7 +1275,7 @@ class BaseRuntimeShell(unittest.TestCase):
                 tools = HB.adapter("claude-code").tools(self.spec(tier, tuple(shell)))
                 self.assertFalse(set(tools) & set(cc["grant"]["capabilities"][mark]))
                 for cap in shell:
-                    self.assertTrue(set(cc["grant"]["capabilities"][cap]) <= set(tools))
+                    self.assertLessEqual(set(cc["grant"]["capabilities"][cap]), set(tools))
                 with self.assertRaisesRegex(HB.ProfileError, "only a writer may ask"):
                     self.spec(tier, (mark,))
 
