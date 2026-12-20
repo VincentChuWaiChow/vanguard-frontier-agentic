@@ -27,6 +27,8 @@ sections:
         url: /docs/agentic-delegation/
       - title: "Governance"
         url: /docs/governance/
+      - title: "Execution Tiers"
+        url: /docs/execution-tiers/
       - title: "Harness Authoring Rules"
         url: /docs/harness-authoring-rules/
       - title: "Roadmap"

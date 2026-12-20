@@ -31,6 +31,9 @@ defaults:
 # Plugins
 plugins:
   - jekyll-seo-tag
+  # Rewrites relative links to .md files into the target page's URL, so a link that
+  # works on GitHub also works on the site. Links to excluded files stay as written.
+  - jekyll-relative-links
 
 # Site navigation lives in docs/_data/navigation.yml.
 repository: VincentChuWaiChow/vanguard-frontier-agentic
@@ -81,7 +84,6 @@ exclude:
   - "docs/compatibility.md"
   - "docs/cross-harness-skills.md"
   - "docs/evidence-output-spec.md"
-  - "docs/execution-tiers.md"
   - "docs/language-stack-boards.md"
   - "docs/least-privilege-rbac.md"
   - "docs/marketplace-model.md"
