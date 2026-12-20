@@ -407,8 +407,11 @@ async fn phase_reports_queued_running_cancelling_terminal() {
 }
 
 /// D-3: a launch failure is that request's outcome, never the host's: the
-/// host serves the next operation. The file passes resolution but is not a
-/// program the OS can start.
+/// host serves the next operation. The file passes resolution, then cannot
+/// start. Windows refuses a text file named `.exe` as a bad image. On Unix
+/// the file loses its exec bit after resolution, so launch refuses it: a text
+/// file with the exec bit is not enough there, because macOS `posix_spawnp`
+/// hands an ENOEXEC file to `/bin/sh` and it starts (CI, 2026-12-20).
 #[tokio::test]
 async fn launch_failure_is_one_outcome_and_the_host_keeps_serving() {
     let dir = tempfile::tempdir().unwrap();
@@ -425,6 +428,11 @@ async fn launch_failure_is_one_outcome_and_the_host_keeps_serving() {
         std::fs::set_permissions(&bogus, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     let unlaunchable = ProgramSpec::resolve(&bogus, vec![], dir.path(), vec![]).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&bogus, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
     let (host, client) = EngineHost::start().unwrap();
     let (ticket, output) = start(&client, unlaunchable, LONG);
     let failed = outcome(ticket).await;

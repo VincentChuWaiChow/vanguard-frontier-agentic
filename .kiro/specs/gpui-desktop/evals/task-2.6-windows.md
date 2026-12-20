@@ -136,3 +136,10 @@ Verified on this host. Nothing here is native Linux or macOS evidence.
 - Not verified: the `cfg(not(windows))` paths were reviewed, not compiled or
   run (no Linux target here). CI's Linux and macOS legs will compile and run
   them. Native macOS verification is DEFERRED / UNVERIFIED.
+- CI on `de6bd9e3`: Linux CI and the Windows leg passed. The macOS leg failed
+  `launch_failure_is_one_outcome_and_the_host_keeps_serving`: a text file with
+  the exec bit still started there, because macOS `posix_spawnp` hands an
+  ENOEXEC file to `/bin/sh`. The test was wrong, not the engine. On Unix the
+  file now loses its exec bit after resolution, and launch-time path
+  validation refuses it. This is CI compile-and-test evidence, not native
+  macOS acceptance.
