@@ -508,6 +508,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: Resolve Impeccable context/visual direction and craft-floor prerequisites before UI edits without inventing facts; canonical context, saved-source validation and unavailable/picker state work with keyboard and pointer through the real bridge.
   - Negative: No implicit source/trust grant, telemetry, download, helper/network/target write, credential prompt or cloud action at launch/browse; obsolete results cannot repopulate a switched context.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Windows scoped preparation (2026-12-20): the owner approved the visual direction (`tools/vfa-desktop/design/product-context.md`; `tools/vfa-desktop/PRODUCT.md`). The shell, the context bar and the explicit picker run over the engine's `SourceSession`, with loads on GPUI's background executor, one at a time. Nine headless `ui` tests and three mutants pass, and `native_smoke --scenario shell --backend windows` passes 3 of 3 natively. Saved-source persistence, native keyboard, pointer and AT, 200% scale, macOS and native Linux remain unverified. Evidence: evals/task-6.1-windows.md. Full task unchecked.
 
 - [ ] 6.2 Build catalog lists and complete entity details
   - Depends: 3.1, 6.1

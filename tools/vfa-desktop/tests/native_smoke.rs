@@ -1,6 +1,6 @@
-//! Explicit real-window probes: the bootstrap, the foreground bridge and, on
-//! Windows only, native process admission and worker shutdown. Every other
-//! admission or worker-shutdown target fails closed.
+//! Explicit real-window probes: the bootstrap, the foreground bridge, the
+//! shell's checkout picker and, on Windows only, native process admission and
+//! worker shutdown. Every other admission or worker-shutdown target fails closed.
 
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, QuitMode, Window, WindowOptions,
@@ -1065,6 +1065,146 @@ fn worker_shutdown_failures(value: &Value, child_ms: f64) -> Vec<String> {
     failures
 }
 
+fn shell_checkout(temp: &Path, name: &str) -> Result<PathBuf, String> {
+    fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
+        fs::create_dir_all(target)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            fs::copy(entry.path(), target.join(entry.file_name()))?;
+        }
+        Ok(())
+    }
+    let root = temp.join(name);
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../vfa-engine/tests/fixtures/compatibility/core/catalog"),
+        &root.join("catalog"),
+    )
+    .map_err(|e| e.to_string())?;
+    fs::write(
+        root.join("package.json"),
+        r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(root)
+}
+
+/// Wait, bounded, until the shell's one load finished; report its state.
+async fn settled(
+    cx: &mut AsyncApp,
+    view: &Entity<vfa_desktop::app::DesktopApp>,
+) -> Result<(String, Option<PathBuf>, f64), String> {
+    let started = Instant::now();
+    loop {
+        let (loading, word, root) = view.update(cx, |app, _| {
+            let state = app.state();
+            (
+                state.is_loading(),
+                state.status().word().to_string(),
+                state
+                    .loaded()
+                    .map(|s| s.context().source().root().to_path_buf()),
+            )
+        });
+        if !loading {
+            return Ok((word, root, ms(started.elapsed())));
+        }
+        if started.elapsed() >= Duration::from_secs(5) {
+            return Err("The shell's checkout load did not finish within 5 s".into());
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(20))
+            .await;
+    }
+}
+
+/// The real shell in a real window: a saved checkout is validated and loaded
+/// by the engine off the foreground, then a missing one is refused while the
+/// loaded context stays. Keyboard, pointer and AT are not driven natively here.
+fn shell_child(backend: String, output: PathBuf) -> Result<(), String> {
+    if !compatible_host(&backend) {
+        return Err("Requested backend does not match this native host".into());
+    }
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let saved = shell_checkout(temp.path(), "saved checkout Ω 東京")?;
+    let canonical = fs::canonicalize(&saved).map_err(|e| e.to_string())?;
+    let missing = temp.path().join("missing checkout");
+    let observation: Observation = Rc::default();
+    let captured = observation.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let opened =
+                vfa_desktop::app::open_desktop(cx, WindowOptions::default(), Some(saved.clone()));
+            let (handle, view) = match opened {
+                Ok(opened) => opened,
+                Err(error) => {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
+                    return;
+                }
+            };
+            *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                let result = async {
+                    let (saved_status, saved_root, saved_ms) = settled(cx, &view).await?;
+                    view.update(cx, |app, cx| app.load(missing.clone(), cx));
+                    let (missing_status, kept_root, missing_ms) = settled(cx, &view).await?;
+                    let value = json!({
+                        "shell_steps": {
+                            "saved_status": saved_status,
+                            "saved_root_is_canonical": saved_root.as_deref() == Some(canonical.as_path()),
+                            "saved_wait_ms": saved_ms,
+                            "missing_status": missing_status,
+                            "loaded_context_kept": kept_root.as_deref() == Some(canonical.as_path()),
+                            "missing_wait_ms": missing_ms,
+                        },
+                    });
+                    close_after_frame(handle, cx, backend, value, captured.clone())
+                }
+                .await;
+                if let Err(error) = result {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.update(|cx| cx.quit());
+                }
+            }));
+        });
+    drop(temp);
+    write_observation(
+        observation,
+        &output,
+        "Event loop returned without a shell record",
+    )
+}
+
+/// The parent alone judges the shell from the child's recorded facts.
+fn shell_failures(value: &Value, child_ms: f64) -> Vec<String> {
+    let steps = &value["shell_steps"];
+    let mut failed = Vec::new();
+    for (key, expected) in [
+        ("saved_status", json!("CURRENT")),
+        ("saved_root_is_canonical", json!(true)),
+        ("missing_status", json!("UNAVAILABLE")),
+        ("loaded_context_kept", json!(true)),
+    ] {
+        if steps[key] != expected {
+            failed.push(format!("{key} is {}, expected {expected}", steps[key]));
+        }
+    }
+    for key in ["saved_wait_ms", "missing_wait_ms"] {
+        if !steps[key]
+            .as_f64()
+            .is_some_and(|t| (0.0..=child_ms).contains(&t))
+        {
+            failed.push(format!("{key} {} is outside the child's run", steps[key]));
+        }
+    }
+    failed
+}
+
 fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     if !compatible_host(&backend) {
         return Err("Requested backend does not match this native host".into());
@@ -1163,6 +1303,7 @@ fn run() -> Result<(), String> {
             "bridge" => bridge_child(backend, output),
             "admission" => admission_child(backend, output),
             "worker_shutdown" => worker_shutdown_child(backend, output),
+            "shell" => shell_child(backend, output),
             _ => Err("Unsupported native child scenario".into()),
         };
     }
@@ -1184,10 +1325,11 @@ fn run() -> Result<(), String> {
     let scenario = text(scenario.ok_or("Missing --scenario")?)?;
     if !matches!(
         scenario.as_str(),
-        "bootstrap" | "bridge" | "admission" | "worker_shutdown"
+        "bootstrap" | "bridge" | "admission" | "worker_shutdown" | "shell"
     ) {
         return Err(
-            "Unknown --scenario; choose bootstrap, bridge, admission or worker_shutdown".into(),
+            "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown or shell"
+                .into(),
         );
     }
     let backend = text(backend.ok_or("Missing --backend")?)?;
@@ -1212,6 +1354,13 @@ fn run() -> Result<(), String> {
     if scenario == "bridge" && !matches!(backend.as_str(), "x11" | "wayland" | "windows") {
         return Err(
             "The foreground bridge supports x11/wayland on Linux and windows on Windows".into(),
+        );
+    }
+    // Like the bridge, the shell writes its evidence after the event loop
+    // returns, which macOS never does (its quit exits inside the loop).
+    if scenario == "shell" && !matches!(backend.as_str(), "x11" | "wayland" | "windows") {
+        return Err(
+            "The shell scenario supports x11/wayland on Linux and windows on Windows".into(),
         );
     }
     // Compile (or reuse) the helper before the child's own budget starts.
@@ -1271,6 +1420,7 @@ fn run() -> Result<(), String> {
     let judge: Option<fn(&Value, f64) -> Vec<String>> = match scenario.as_str() {
         "admission" => Some(admission_failures),
         "worker_shutdown" => Some(worker_shutdown_failures),
+        "shell" => Some(shell_failures),
         _ => None,
     };
     let failed_checks = judge.map(|judge| {
@@ -1316,6 +1466,13 @@ fn run() -> Result<(), String> {
              display, AT, IME or full application shutdown; macOS and Linux native worker \
              shutdown remain DEFERRED/UNVERIFIED"
         }
+        "shell" => {
+            "The shell in one real window: a saved checkout loaded by the shared engine off the \
+             foreground, then a missing checkout refused while the loaded context stays, judged \
+             from the child's recorded state; self-reported by the child; keyboard, pointer, \
+             native folder dialog, AT, 200% scale and pixels/compositor display are not driven or \
+             observed natively here"
+        }
         _ => {
             "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"
         }
@@ -1332,6 +1489,8 @@ fn run() -> Result<(), String> {
         "lockfile_sha256": digest(include_bytes!("../Cargo.lock")),
         "bootstrap_source_sha256": digest(include_bytes!("../src/lib.rs")),
         "bridge_source_sha256": digest(include_bytes!("../src/engine_bridge.rs")),
+        "shell_source_sha256": digest(include_bytes!("../src/app.rs")),
+        "picker_source_sha256": digest(include_bytes!("../src/checkout_picker.rs")),
         "toolkit_provenance_sha256": digest(include_bytes!("../provenance/toolkit.json")),
         "platform_os": std::env::consts::OS, "platform_arch": std::env::consts::ARCH,
         "observed_at_unix_ns": stamp,

@@ -148,6 +148,17 @@ only after acknowledging can still pass here: its thread releases the profile
 before the foreground reacquires it. The engine's own unit tests catch that
 order. The evidence is self-reported by the child, as for admission.
 
+For the shell (task 6.1), use `--scenario shell` with `x11` or `wayland` on
+Linux, or `windows` on Windows; macOS is excluded for the same reason as the
+bridge. The child opens the real shell with a saved checkout built from the
+engine's read-only catalog fixture under a path with spaces and non-ASCII text.
+It records that the shared engine loaded it off the foreground as `CURRENT` at
+its canonical path, then that a missing checkout is `UNAVAILABLE` while the
+loaded context stays, before one native frame closes the window. The parent
+judges those facts. Keyboard, pointer, the native folder dialog, AT and 200%
+scale are not driven natively here; the headless `ui` tests drive keyboard and
+pointer through Kit's harness, which is not native evidence.
+
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
 application shutdown proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through

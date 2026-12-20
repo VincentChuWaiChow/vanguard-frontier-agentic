@@ -1,5 +1,8 @@
-//! Native bootstrap and report bridge; full application/runtime lifecycle follows later.
+//! Native shell, checkout picker, bootstrap probe and report bridge; the full
+//! application/runtime lifecycle follows later.
 
+pub mod app;
+pub mod checkout_picker;
 pub mod engine_bridge;
 
 use gpui_kit::component::button::Button;
@@ -68,7 +71,10 @@ pub fn run() -> Result<(), String> {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
             gpui_kit::init(cx);
-            if let Err(failure) = open_bootstrap(cx, WindowOptions::default()) {
+            // Kit's init forces Light; the default appearance follows the OS (design D4).
+            gpui_kit::component::theme::Theme::sync_system_appearance(None, cx);
+            // No saved-source store exists yet, so the picker opens unselected (R1.1).
+            if let Err(failure) = app::open_desktop(cx, WindowOptions::default(), None) {
                 // On macOS cx.quit() ends in -[NSApplication terminate:], which exits inside
                 // the event loop, so run() never returns the error: report it here as main does.
                 if cfg!(target_os = "macos") {

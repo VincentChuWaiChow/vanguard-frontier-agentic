@@ -6,6 +6,9 @@ use gpui_kit::{
 };
 use vfa_desktop::open_bootstrap;
 
+#[path = "ui/context.rs"]
+mod context;
+
 #[gpui_kit::test]
 fn bootstrap_click_changes_application_state(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);

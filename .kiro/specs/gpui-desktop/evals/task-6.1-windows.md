@@ -1,9 +1,11 @@
-# Task 6.1 on Windows: scoped preparation (SPEC, blocked before DECISION)
+# Task 6.1 on Windows: scoped preparation
 
-Status: SPEC only. No UI, engine or test code has changed for 6.1. Task 6.1
-stays unchecked. This record says what 6.1 needs on Windows and what is ready.
-It also names the inputs that only the owner can supply, without which UI edits
-cannot start under the task's own criteria.
+Status: scoped preparation implemented and tested on Windows (see "Decision",
+"Implementation" and "Evidence" at the end). Task 6.1 stays unchecked: its
+dependencies 1.4, 1.5, 2.6, 3.1 and 4.7 are unchecked, native keyboard,
+pointer and AT checks have not run, and macOS and native Linux are not
+verified. The sections up to "Owner answers" are the original SPEC record,
+kept as written.
 
 ## Authority
 
@@ -105,3 +107,108 @@ work is scoped preparation under the Windows-first ruling.
 The owner rules on blocked items 1 to 3. After that comes the DECISION record
 for 6.1, then implementation with the RED and GREEN evidence the Windows-first
 ruling requires.
+
+## Decision (2026-12-20)
+
+- Where the session lives. The engine's own `SourceSession` holds the
+  checkout identity, marker validation, epochs and the nonterminal-operation
+  guard. The Desktop holds one session behind a mutex and runs each load on
+  GPUI's background executor, never on the UI thread. The runtime host gains no
+  `SelectCheckout` command in this task: engine runtime changes are outside
+  6.1's paths, and design D3 marks its command list as a sketch, not compiled
+  symbols. Catalog loading is synchronous file reading, not the subprocess or
+  persistence work that D3 places in the Tokio host.
+- One load at a time. While a load runs, the picker controls are disabled and
+  any other load request is refused with plain text. A queued second load could
+  otherwise leave the engine holding a checkout other than the one the
+  operator asked for last. That is the 6.1 form of "obsolete results cannot
+  repopulate a switched context". Per-request tags for searches and refreshes
+  belong to 6.3.
+- A failed change keeps the context. A refused `select` never replaces the
+  engine's snapshot, so the shell shows `UNAVAILABLE` for the attempted path and
+  names the checkout that stays loaded.
+- Saved source. `DesktopApp::new` validates a saved path exactly as a fresh
+  selection is validated. No store of saved paths exists yet: the profile
+  declares `preferences.json`, but nothing reads or writes it. The binary
+  therefore starts unselected (R1.1). Persisting the selection belongs to the
+  preferences work (6.8, 6.9) and is not done here.
+- Operations. `register_operation` and `transition_operation` pass through to
+  the engine session. No 6.1 surface starts an operation yet, so tests drive the
+  lock directly.
+
+## Implementation
+
+- `tools/vfa-desktop/src/checkout_picker.rs`: the fixed status words, a
+  mapping from collection status, one status word for a loaded context,
+  `PickerState`, and plain failure text. A relative path is refused with "the
+  launch folder is never used".
+- `tools/vfa-desktop/src/app.rs`: the shell, laid out as the owner decided.
+  - Context bar: label, canonical path, status word, path field, "Load path",
+    and "Choose folder…" as the one primary-accent button, which opens the
+    native folder dialog only on that click.
+  - Left sidebar: one current surface, Catalog.
+  - Main area: a scrollable notice plus the loaded identity, revision and six
+    collection rows with counts and status words.
+  - Every control has a stable ID and an accessible name. The path field
+    holds focus at launch.
+- `tools/vfa-desktop/src/lib.rs`: `run()` opens the shell instead of the
+  bootstrap probe, and follows the OS light or dark appearance after Kit's
+  init forces light. `open_bootstrap` stays for the existing probes.
+- `tools/vfa-desktop/tests/ui/context.rs`, registered from `tests/ui.rs`:
+  eight headless tests.
+- `tools/vfa-desktop/tests/native_smoke.rs`: a new `shell` scenario, for x11,
+  wayland and windows. The README documents it.
+
+## Evidence (Windows 11 reference host, Desktop lock `f8becddc...`)
+
+- Headless (Kit harness, real engine loads on real temporary files, a path
+  with spaces and non-ASCII text). All 9 `ui` tests pass; the Desktop suite
+  passes (bridge 8, engine_contracts 7, process_contracts 5, ui 9). The tests
+  cover:
+  - launch with no saved checkout: `NOT_CONFIGURED`, the picker text, no
+    dialog opened and nothing loaded;
+  - keyboard only: the path field is focused at launch, typing and Enter load
+    the canonical checkout as `CURRENT` with collection counts, and Tab and
+    Shift-Tab move through the actions;
+  - pointer only: the click opens a directories-only, single-folder dialog,
+    and the chosen folder loads;
+  - a saved checkout loads, and a missing saved one is `UNAVAILABLE` with the
+    corrective action enabled;
+  - a relative path and a folder without the markers are `UNAVAILABLE`;
+  - switching gives a new epoch at the new path, and a failed switch keeps the
+    loaded context;
+  - a dialog answer that arrives during a load is refused;
+  - a nonterminal operation disables both actions and blocks typing and
+    replacement through `QUEUED`, `RUNNING` and `CANCELLING`, until a terminal
+    status unlocks it.
+- Kit gap, recorded as is: Kit 0.9.1 does not expose a disabled flag on an
+  `Input`'s accessibility snapshot. The lock on the path field is proven by its
+  effect, typed text not arriving. Native AT must check what a screen reader is
+  told.
+- Mutants, each reverted after its run:
+  - letting a second load start during a load fails the one-load test;
+  - a choose button that is never disabled fails two tests;
+  - dropping the kept context on a failed switch fails the switch test, and
+    also fails the native shell scenario (`loaded_context_kept is false`);
+  - not focusing the path field at launch fails the keyboard test, observed
+    while the tests were written.
+- Native: `native_smoke --scenario shell --backend windows` PASS 3 of 3 on the
+  RTX 5080 laptop GPU (hardware render, 28 painted quads). Each run shows the
+  saved checkout `CURRENT` at its canonical path, then the missing checkout
+  `UNAVAILABLE` with the loaded context kept. The scenario fails closed on
+  wrong-host backends (x11, macos). Evidence was written to
+  `%TEMP%\vfa-shell-final-<stamp>` and is not committed.
+- Gates: Desktop fmt, check, both clippy runs and the tests pass.
+  `check_bootstrap.py --self-test` passes, so the normal production graph
+  still excludes test support. `validate:gpui-ci` and `verify.py --design
+  --tasks` pass.
+
+## Still unverified
+
+- Native keyboard, pointer and native folder-dialog interaction; native AT
+  names, roles and states; 200% scale in a real window (R13.6); light and dark
+  readability by inspection. The headless tests are not native evidence.
+- Engine-level proof of R15.1/R15.7 during browse comes from the engine
+  (selection never invokes helpers). This task added no network, helper,
+  download or write path. No in-process network census was run.
+- macOS and native Linux: not run. WSL is not native Linux.
