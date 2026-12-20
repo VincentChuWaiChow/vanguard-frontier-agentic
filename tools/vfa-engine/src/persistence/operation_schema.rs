@@ -523,6 +523,11 @@ fn recover_hot_journal(path: &Path) -> Result<(), JournalError> {
     connection
         .busy_timeout(BUSY_TIMEOUT)
         .map_err(|error| JournalError::sqlite("crash recovery busy timeout", error))?;
+    // Test builds only: lets a test act in the window the recheck below closes.
+    #[cfg(test)]
+    if let Some(swap) = tests::BEFORE_SIDECAR_RECHECK.get() {
+        swap(path);
+    }
     // Revalidate at the action boundary: the held descriptor pins the vetted
     // inode, so a sidecar renamed in since then has a different identity.
     let current = vet_sidecars(path)?;
@@ -679,6 +684,95 @@ fn migrate(connection: &mut Connection, from: i32) -> Result<(), JournalError> {
 #[cfg(test)]
 mod tests {
     use crate::engine::profile::private_temp_dir as private_dir;
+    use std::cell::Cell;
+    use std::path::Path;
+
+    thread_local! {
+        /// Runs in `recover_hot_journal` after the sidecar is vetted and the
+        /// connection opened, just before the recheck. Test builds only.
+        pub(super) static BEFORE_SIDECAR_RECHECK: Cell<Option<fn(&Path)>> = const { Cell::new(None) };
+    }
+
+    /// Gives a store at `path` a hot rollback journal, as a crash mid-commit
+    /// would leave it: copied while a writer's spilled transaction is open.
+    fn hot_journal_store(path: &Path) {
+        let source = path.with_file_name("source.sqlite");
+        let writer = rusqlite::Connection::open(&source).unwrap();
+        writer
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS t (v BLOB); INSERT INTO t VALUES (zeroblob(64));",
+            )
+            .unwrap();
+        writer
+            .execute_batch(
+                "PRAGMA cache_size = 10; BEGIN IMMEDIATE;
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 512)
+                 INSERT INTO t SELECT zeroblob(2048) FROM n;",
+            )
+            .unwrap();
+        let journal = super::sidecar(&source, "-journal");
+        assert!(
+            std::fs::metadata(&journal).unwrap().len() > 0,
+            "journal must be hot"
+        );
+        std::fs::write(path, std::fs::read(&source).unwrap()).unwrap();
+        std::fs::write(
+            super::sidecar(path, "-journal"),
+            std::fs::read(&journal).unwrap(),
+        )
+        .unwrap();
+        writer.execute_batch("ROLLBACK;").unwrap();
+        #[cfg(unix)]
+        for file in [path.to_path_buf(), super::sidecar(path, "-journal")] {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+    }
+
+    /// The recheck in `recover_hot_journal` itself, not only the comparison it
+    /// calls: a sidecar swapped for an identical copy after vetting is refused,
+    /// and nothing is played back. Without the swap, the same store recovers.
+    #[test]
+    fn a_rollback_journal_swapped_after_vetting_is_not_played_back() {
+        let (_temp, dir) = private_dir();
+        let path = dir.join("operations.sqlite");
+        let journal = super::sidecar(&path, "-journal");
+
+        hot_journal_store(&path);
+        super::recover_hot_journal(&path).unwrap();
+        assert!(!journal.exists(), "an unswapped hot journal is played back");
+
+        hot_journal_store(&path);
+        let store = std::fs::read(&path).unwrap();
+        let sidecar = std::fs::read(&journal).unwrap();
+        BEFORE_SIDECAR_RECHECK.set(Some(|path: &Path| {
+            let journal = super::sidecar(path, "-journal");
+            let bytes = std::fs::read(&journal).unwrap();
+            std::fs::rename(&journal, path.with_file_name("vetted-journal")).unwrap();
+            std::fs::write(&journal, bytes).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o600)).unwrap();
+            }
+        }));
+        let result = super::recover_hot_journal(&path);
+        BEFORE_SIDECAR_RECHECK.set(None);
+        assert!(
+            matches!(&result, Err(super::JournalError::InvalidStore(reason)) if reason == "rollback journal identity changed"),
+            "{result:?}"
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            store,
+            "the store is not rewritten"
+        );
+        assert_eq!(
+            std::fs::read(&journal).unwrap(),
+            sidecar,
+            "the swapped journal is not played"
+        );
+    }
 
     /// Hot-journal playback happens on the first schema read, before any
     /// pragma could raise `synchronous`, so it relies on the build's default.
@@ -763,7 +857,8 @@ mod tests {
 
     /// No caller-visible seam sits between vetting a rollback journal and the
     /// recheck in `recover_hot_journal`, so the comparison it calls is driven
-    /// directly: a sidecar renamed in after vetting is another file.
+    /// directly: a sidecar renamed in after vetting is another file. The
+    /// recheck itself is driven through the test-only `BEFORE_SIDECAR_RECHECK`.
     #[cfg(windows)]
     #[test]
     fn a_sidecar_swapped_after_vetting_has_another_identity() {

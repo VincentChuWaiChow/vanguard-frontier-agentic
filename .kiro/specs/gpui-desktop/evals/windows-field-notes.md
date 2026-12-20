@@ -419,6 +419,23 @@ another file is named. Paths are relative to the repository root.
   keep the UNC spelling, so one directory has two canonical roots. The
   existing-destination check still saw the same file through both.
 
+## Authorized installs (2026-12-20)
+
+- **Rust 1.97 for the declared MSRV.** `rustup toolchain install 1.97
+  --profile minimal` put rustc 1.97.1 in the user profile beside `stable` and
+  `1.99.1`. `cargo +1.97 test --locked` with its own `CARGO_TARGET_DIR` kept
+  the stable build cache intact; it passed 1503 tests, 0 failed, 1 ignored.
+- **Kyverno CLI v1.20.0.** The Windows archive's SHA-256 matched the release
+  `checksums.txt`, whose Linux entry is the hash
+  `.github/workflows/kyverno-policy-fixtures.yml` already pins. Unpacked under
+  `%LOCALAPPDATA%\Programs\kyverno\v1.20.0`; it is not on PATH. The gate uses
+  it only through `KYVERNO_CLI`, as a Windows path (`cygpath -w`). With it set
+  the kyverno suite skips nothing; pointed at another binary it fails the
+  pinned-version check, as it should.
+- **A test-only hook in journal recovery.** The vetted sidecar can be swapped
+  on Windows while the vetting handle is still open, because that handle allows
+  delete sharing; the swapped copy has a new file ID, and the recheck refuses it.
+
 ## Rendering
 
 - **The hosted runner is not a GPU.** `windows-2025` runners render on WARP
