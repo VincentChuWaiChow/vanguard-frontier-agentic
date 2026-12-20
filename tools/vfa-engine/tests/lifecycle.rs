@@ -149,7 +149,7 @@ impl Descendant {
         // Windows reports the pid on stderr before `descendant-started`; the
         // handle is opened while the descendant still holds.
         #[cfg(windows)]
-        let process = windows_process::open_reported_descendant(err).await;
+        let process = windows_process::open_reported_descendant(err, OutputRecord::text).await;
         #[cfg(not(windows))]
         let _ = err;
         assert_eq!(next_text(out).await, "descendant-started");

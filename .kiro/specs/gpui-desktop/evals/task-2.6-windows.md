@@ -269,3 +269,45 @@ no new lifecycle state machine. The required properties:
 Deterministic regression tests must cover an active request, queued
 requests, refusal of later admission and descendant cleanup uncertainty.
 
+
+### Implementation and evidence (2026-12-20)
+
+- `ProcessWork::run` still returns `Err` only when the output supervisor
+  failed. The process task now hands that back as
+  `WorkResult::SupervisorFailed`. `run_host` takes it down the same branch
+  as a panicked work task's `JoinError`. That branch marks the host failed
+  and raises shutdown, which stops admission. It publishes one `Failed` to
+  the active request and drains every queued request to `Failed`. The
+  shutdown result is the failure, never success. No new state or lifecycle
+  exists. A launch failure is still `Ok(LaunchFailed)`, so it stays that
+  request's outcome.
+- Cleanup is whatever the supervisor's drop does with the child and the
+  Windows job it owns. The failed request gets `Failed` with no process
+  facts, never a terminal that claims a stop.
+- Test seam: a `#[cfg(test)]` trigger on `ProcessWork` calls a
+  `#[cfg(test)]` `abort_supervisor` once streams are delivered. The abort
+  ends the supervisor task with a cancelled `JoinError`, not a panic.
+  `wait()` treats every join error the same way, so the path it drives is
+  the panic path. The difference is recorded here, not hidden.
+- Test `supervisor_failure_fails_the_host_closed` (engine runtime unit
+  tests) uses a real helper whose descendant is still running. It covers:
+  - an earlier `Exited{0}` outcome, which stays retained unchanged;
+  - an active request, which gets one `Failed`, the same `Arc` on repeat
+    observation, and `AlreadyTerminal` on cancel;
+  - a queued request, which gets `Failed` and has no streams;
+  - a request cancelled before launch, which keeps `CancelledBeforeStart`;
+  - later admission, which is refused with `Stopped`;
+  - shutdown and join, which both return the failure;
+  - stream senders, which are closed.
+- Descendant cleanup is observed, not asserted. On this host the
+  descendant had already exited at the failed acknowledgment, and within
+  `JOB_EMPTY_BOUND`. The engine itself observed no kill, so it claims none.
+- Mutation:
+  - Publishing the supervisor failure request-locally: the test fails,
+    because admission is not refused.
+  - Turning a launch failure into a work failure:
+    `launch_failure_is_one_outcome_and_the_host_keeps_serving` fails.
+- Workspace tests pass 1539 with 0 failures. fmt, clippy and the Desktop
+  `cargo check` are clean, and the Desktop bridge tests pass 7.
+- Provenance: the code was ported from the stopped implementer's stash
+  after this review. The stash itself remains unreviewed.

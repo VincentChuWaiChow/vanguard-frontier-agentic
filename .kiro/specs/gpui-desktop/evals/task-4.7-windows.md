@@ -234,15 +234,10 @@ kill in the sections below.
 
 ## Handoff (2026-12-20, host shutdown)
 
-Not done; the next session starts here:
-
-- Owner decision 2, the supervisor-panic rule (see `task-2.6-windows.md`).
-
-An implementer workflow for these was stopped before the shutdown, after it
-had begun editing. Its partial, unreviewed edits are in the local stash
-`wip(unreviewed): decisions 2/4 + close order ...`. They were never
-committed or reviewed; treat them as a starting point to review, not as
-evidence.
+Owner decisions 2 and 4 and the panic-path close order are now done. Each
+was reviewed, tested and committed; decision 2 is recorded in
+`task-2.6-windows.md`. The local stash from the stopped implementer is
+superseded and is not evidence.
 
 Still to come: 4.7 increment 2 (Desktop bridge), increment 3 (native Windows
 `worker_shutdown`), then the scoped preparation of 6.1, 6.2 and 6.3. Task

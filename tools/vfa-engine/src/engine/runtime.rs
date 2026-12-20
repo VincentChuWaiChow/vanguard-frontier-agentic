@@ -10,7 +10,9 @@
 //! its cancelled outcome is published only after its worker's JoinHandle
 //! completed. A running process operation is stopped only through its request cell's
 //! cancel, and its outcome is published only after the supervisor observed
-//! the reap and drain, so Wait and Cancel shutdown acknowledge after it.
+//! the reap and drain, so Wait and Cancel shutdown acknowledge after it. A
+//! failed output supervisor fails the host closed, as a panicked work task
+//! does (decision 2); a launch failure stays that request's outcome.
 //!
 //! `ReportTicket::wait` and `ShutdownTicket::wait` use runtime-neutral channel
 //! futures. The native adapter must own subscription handles and foreground
@@ -144,7 +146,9 @@ impl RequestCell {
             WorkResult::Failed(_) if previous == CANCELLED_QUEUED => {
                 ReportCompletion::CancelledBeforeStart
             }
-            WorkResult::Failed(error) => ReportCompletion::Failed(error),
+            WorkResult::Failed(error) | WorkResult::SupervisorFailed(error) => {
+                ReportCompletion::Failed(error)
+            }
             #[cfg(test)]
             WorkResult::Probe(kind) => ReportCompletion::Probe {
                 kind,
@@ -243,6 +247,9 @@ enum WorkResult {
     /// A started scan saw the cancel at a check; its worker has returned.
     CancelledWhileRunning,
     Failed(EngineError),
+    /// The output supervisor failed (decision 2). The host never publishes
+    /// it as is: it takes the fail-closed path of a panicked work task.
+    SupervisorFailed(EngineError),
     #[cfg(test)]
     Probe(&'static str),
     /// Pauses `publish` after the terminal phase swap, before the outcome.
@@ -694,20 +701,24 @@ async fn run_host(
             _ = shared.control.notified() => {}
             result = async { (&mut active.as_mut().expect("active branch is enabled").task).await }, if has_active => {
                 let completed = active.take().expect("tracked active work");
-                match result {
-                    Ok(result) => completed.cell.publish(completed.id, result),
-                    Err(error) => {
-                        let failure = EngineError::WorkFailed(error.to_string());
-                        shared.status.store(HOST_FAILED, Ordering::Release);
-                        shared.shutdown.fetch_max(2, Ordering::AcqRel);
-                        completed.cell.publish(completed.id, WorkResult::Failed(failure.clone()));
-                        receiver.close();
-                        while let Some(request) = receiver.recv().await {
-                            request.cell.publish(request.id, WorkResult::Failed(failure.clone()));
-                        }
-                        return Err(failure);
+                // A panicked work task and a failed output supervisor (decision
+                // 2) take the same fail-closed path.
+                let failure = match result {
+                    Ok(WorkResult::SupervisorFailed(failure)) => failure,
+                    Ok(result) => {
+                        completed.cell.publish(completed.id, result);
+                        continue;
                     }
+                    Err(error) => EngineError::WorkFailed(error.to_string()),
+                };
+                shared.status.store(HOST_FAILED, Ordering::Release);
+                shared.shutdown.fetch_max(2, Ordering::AcqRel);
+                completed.cell.publish(completed.id, WorkResult::Failed(failure.clone()));
+                receiver.close();
+                while let Some(request) = receiver.recv().await {
+                    request.cell.publish(request.id, WorkResult::Failed(failure.clone()));
                 }
+                return Err(failure);
             }
             request = receiver.recv(), if !has_active => {
                 match request {
@@ -751,7 +762,7 @@ fn start_work(work: Work, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<Wor
             }
             match work.run(&cell.stop).await {
                 Ok((terminal, facts)) => WorkResult::Process { terminal, facts },
-                Err(error) => WorkResult::Failed(error),
+                Err(error) => WorkResult::SupervisorFailed(error),
             }
         }),
         #[cfg(test)]
@@ -969,6 +980,11 @@ fn start_probe(probe: Probe, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[path = "../../../../tests/support/fixture_dir.rs"]
+    mod fixture_dir;
+    #[cfg(windows)]
+    #[path = "../../../../tests/support/windows_process.rs"]
+    mod windows_process;
     use futures_util::FutureExt;
     use std::future::Future;
     use std::task::{Context, Poll, Wake, Waker};
@@ -2134,5 +2150,149 @@ mod tests {
         assert_eq!(result, Err(EngineError::HostPanicked));
         waiter.join().unwrap();
         assert_eq!(host.join(), Err(EngineError::HostPanicked));
+    }
+
+    /// Decision 2: a failed output supervisor fails the host closed through
+    /// the existing work-failure path, with a real launched helper whose
+    /// descendant still runs. The failed request gets that path's single
+    /// Failed outcome, never a process terminal, so no cleanup is claimed;
+    /// cleanup is only what dropping the supervisor's child and Windows job
+    /// does, and the OS view of the descendant is printed, not asserted.
+    #[tokio::test]
+    async fn supervisor_failure_fails_the_host_closed() {
+        async fn within<T>(future: impl Future<Output = T>) -> T {
+            tokio::time::timeout(Duration::from_secs(15), future)
+                .await
+                .expect("a bounded event")
+        }
+        let helper = fixture_dir::compiled_helper(
+            "output-budget",
+            "output-helper",
+            "vfa_output_helper",
+            include_str!("../../tests/support/process_helper.rs"),
+        );
+        let spec = |args: &[&str]| {
+            ProgramSpec::resolve(
+                &helper,
+                args.iter().map(Into::into).collect(),
+                helper.parent().unwrap(),
+                vec![],
+            )
+            .unwrap()
+        };
+        const LONG: Duration = Duration::from_secs(60);
+        let (host, client) = EngineHost::start().unwrap();
+        let (finished, _) = client
+            .start_process(spec(&["exit", "0"]), LONG, OutputProtocol::Text)
+            .unwrap();
+        let finished_id = finished.id();
+        let finished = within(finished.wait()).await.unwrap();
+
+        let trigger = Arc::new(Notify::new());
+        let (mut work, output) = ProcessWork::new(
+            spec(&["output-descendant", "30000", "30000", "shared", "text"]),
+            LONG,
+            OutputProtocol::Text,
+        );
+        work.fail_supervisor = Some(trigger.clone());
+        let active = client.submit(Work::Process(work)).unwrap();
+        let active_id = active.id();
+        let (mut out, mut err) = within(output.streams()).await.expect("launched");
+        #[cfg(windows)]
+        let descendant = windows_process::open_reported_descendant(
+            &mut err,
+            crate::subprocess::bounded::OutputRecord::text,
+        )
+        .await;
+        let record = within(out.recv()).await.expect("an open record stream");
+        assert_eq!(record.text(), "descendant-started");
+        let (queued, queued_output) = client
+            .start_process(spec(&["exit", "0"]), LONG, OutputProtocol::Text)
+            .unwrap();
+        let (cancelled, cancelled_output) = client
+            .start_process(spec(&["exit", "0"]), LONG, OutputProtocol::Text)
+            .unwrap();
+        assert_eq!(cancelled.cancel(), Cancellation::PreventedLaunch);
+
+        trigger.notify_one();
+        let failed = within(active.wait()).await.unwrap();
+        assert!(
+            matches!(
+                &failed.completion,
+                ReportCompletion::Failed(EngineError::WorkFailed(_))
+            ),
+            "the failed request got {:?}",
+            failed.completion
+        );
+        assert!(matches!(
+            client.start_process(spec(&["exit", "0"]), LONG, OutputProtocol::Text),
+            Err(EngineError::Stopped)
+        ));
+        let queued_outcome = within(queued.wait()).await.unwrap();
+        assert!(
+            matches!(
+                &queued_outcome.completion,
+                ReportCompletion::Failed(EngineError::WorkFailed(_))
+            ),
+            "the queued request got {:?}",
+            queued_outcome.completion
+        );
+        assert!(within(queued_output.streams()).await.is_none());
+        let cancelled_outcome = within(cancelled.wait()).await.unwrap();
+        assert!(
+            matches!(
+                &cancelled_outcome.completion,
+                ReportCompletion::CancelledBeforeStart
+            ),
+            "the cancelled request got {:?}",
+            cancelled_outcome.completion
+        );
+        assert!(within(cancelled_output.streams()).await.is_none());
+        let acknowledged = within(client.request_shutdown(ShutdownChoice::Wait).wait()).await;
+        assert!(
+            matches!(acknowledged, Err(EngineError::WorkFailed(_))),
+            "acknowledged {acknowledged:?}"
+        );
+        assert!(matches!(host.join(), Err(EngineError::WorkFailed(_))));
+
+        // One outcome per request, and the earlier terminal one is kept.
+        for _ in 0..2 {
+            let observed = within(client.observe(active_id).unwrap().wait()).await;
+            assert!(Arc::ptr_eq(&failed, &observed.unwrap()));
+        }
+        assert_eq!(
+            client.cancel(active_id).unwrap(),
+            Cancellation::AlreadyTerminal
+        );
+        assert!(Arc::ptr_eq(
+            &finished,
+            &client.outcome(finished_id).unwrap().unwrap()
+        ));
+        assert!(matches!(
+            &finished.completion,
+            ReportCompletion::Process {
+                terminal: ProcessTerminal::Exited { code: Some(0) },
+                ..
+            }
+        ));
+        // The supervisor's stream senders ended with it.
+        for receiver in [&mut out, &mut err] {
+            while let Ok(_record) = receiver.try_recv() {}
+            assert_eq!(
+                receiver.try_recv().err(),
+                Some(tokio::sync::mpsc::error::TryRecvError::Disconnected)
+            );
+        }
+        // An observation only: the engine observed no kill, so none is asserted.
+        #[cfg(windows)]
+        {
+            let bound = crate::subprocess::windows::JOB_EMPTY_BOUND;
+            let at_once = windows_process::exited_within(&descendant, Duration::ZERO);
+            let within_bound = windows_process::exited_within(&descendant, bound);
+            eprintln!(
+                "decision 2 observation: descendant exited at the failed ack: {at_once}; \
+                 within {bound:?}: {within_bound}"
+            );
+        }
     }
 }

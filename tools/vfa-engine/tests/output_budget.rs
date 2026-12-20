@@ -526,14 +526,14 @@ async fn redacted_truncation_describes_the_projection_the_record_carries() {
 mod windows_job {
     use super::windows_process;
     use std::os::windows::io::OwnedHandle;
-    use vfa_engine::subprocess::bounded::{BoundedOutputHandle, OutputCompletion};
+    use vfa_engine::subprocess::bounded::{BoundedOutputHandle, OutputCompletion, OutputRecord};
     use vfa_engine::subprocess::windows::JOB_EMPTY_BOUND;
 
     /// Opens the descendant the helper reports on stderr; the stderr
     /// receiver is consumed here and dropped afterwards.
     pub async fn descendant(handle: &mut BoundedOutputHandle) -> OwnedHandle {
         let mut stderr = handle.take_stderr().unwrap();
-        windows_process::open_reported_descendant(&mut stderr).await
+        windows_process::open_reported_descendant(&mut stderr, OutputRecord::text).await
     }
 
     /// The Windows contract after a bounded stop or timeout: the job stop

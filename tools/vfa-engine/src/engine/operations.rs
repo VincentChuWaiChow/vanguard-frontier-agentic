@@ -115,6 +115,10 @@ pub(crate) struct ProcessWork {
     timeout: Duration,
     protocol: OutputProtocol,
     output: oneshot::Sender<ProcessStreams>,
+    /// Test-only trigger (decision 2): once notified after launch, the
+    /// supervisor task is aborted, as a panic in it would end it.
+    #[cfg(test)]
+    pub(crate) fail_supervisor: Option<std::sync::Arc<Notify>>,
 }
 
 impl ProcessWork {
@@ -130,6 +134,8 @@ impl ProcessWork {
                 timeout,
                 protocol,
                 output,
+                #[cfg(test)]
+                fail_supervisor: None,
             },
             ProcessOutput { receiver },
         )
@@ -139,7 +145,8 @@ impl ProcessWork {
     /// the streams to the caller, and after a stop wake-up requests the root
     /// stop and still awaits the supervisor, so the result always follows an
     /// observed reap and drain (D-7). `Err` only when the supervisor itself
-    /// failed, which leaves no facts to map.
+    /// failed, which leaves no facts to map: the host then fails closed
+    /// (decision 2), so that request never maps to a terminal here.
     pub(crate) async fn run(
         self,
         stop: &Notify,
@@ -149,6 +156,8 @@ impl ProcessWork {
             timeout,
             protocol,
             output,
+            #[cfg(test)]
+            fail_supervisor,
         } = self;
         let mut handle =
             match SubprocessExecutor::spawn_bounded_redacted(&spec, timeout, protocol).await {
@@ -159,6 +168,11 @@ impl ProcessWork {
         if let (Some(stdout), Some(stderr)) = (handle.take_stdout(), handle.take_stderr()) {
             // A caller that dropped its ProcessOutput only loses the display.
             let _ = output.send((stdout, stderr));
+        }
+        #[cfg(test)]
+        if let Some(trigger) = fail_supervisor {
+            trigger.notified().await;
+            handle.abort_supervisor();
         }
         let completion = tokio::select! {
             completion = handle.wait() => completion,

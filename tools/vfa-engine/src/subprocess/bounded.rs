@@ -273,6 +273,13 @@ impl BoundedOutputHandle {
     pub fn budget(&self) -> BudgetSnapshot {
         self.budget.snapshot()
     }
+    /// Test-only (decision 2): end the supervisor task as a panic in it would.
+    /// Its owned child and Windows job are dropped with it; wait() then
+    /// reports the supervisor failure.
+    #[cfg(test)]
+    pub(crate) fn abort_supervisor(&self) {
+        self.supervisor.abort();
+    }
     /// JoinHandle remains in self across await: cancelling this observer cannot
     /// detach readers or discard the reliable terminal result. Repeated waits
     /// share the same Arc, after observing the entire supervisor's completion.

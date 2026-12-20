@@ -1,11 +1,11 @@
 //! Windows observation of a helper's reported descendant: the
 //! `output-descendant` helper mode writes `descendant <pid>` on stderr there.
-//! Shared by tests/output_budget.rs and tests/lifecycle.rs.
+//! Shared by tests/output_budget.rs, tests/lifecycle.rs and the engine
+//! runtime's unit tests, so it names no crate path: `text` reads a record.
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::time::Duration;
 use tokio::sync::mpsc::Receiver;
-use vfa_engine::subprocess::bounded::OutputRecord;
 use windows_sys::Win32::Foundation::{FALSE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{
     OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
@@ -14,14 +14,17 @@ use windows_sys::Win32::System::Threading::{
 /// Reads the `descendant <pid>` record (heartbeat dots can only precede it)
 /// and opens the descendant while it still holds, so the PID names it; the
 /// handle then outlives the process, so no PID reuse aliases it.
-pub async fn open_reported_descendant(stderr: &mut Receiver<OutputRecord>) -> OwnedHandle {
+pub async fn open_reported_descendant<R>(
+    stderr: &mut Receiver<R>,
+    text: impl Fn(&R) -> &str,
+) -> OwnedHandle {
     let pid = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let record = stderr
                 .recv()
                 .await
                 .expect("the helper reports its descendant on stderr");
-            if let Some((_, pid)) = record.text().rsplit_once("descendant ") {
+            if let Some((_, pid)) = text(&record).rsplit_once("descendant ") {
                 break pid.trim().parse::<u32>().expect("numeric descendant pid");
             }
         }
