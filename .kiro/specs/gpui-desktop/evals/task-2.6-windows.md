@@ -246,4 +246,9 @@ closed with "not implemented on the `<backend>` target"; none passes or skips.
 - Pre-existing, outside this increment: the bridge scenario records
   `runtime_stopped` and `engine_host_joined_off_foreground` as literals that
   are true by construction, and the parent judges them. Left unchanged.
+- CI: the Rust jobs for `686aa995` were cancelled by the next push.
+  `e643ec24` carries the same code, and all 11 of its workflows passed,
+  including the macOS and Windows compile and headless jobs and the
+  non-blocking native-runner probe. That is CI evidence, not native macOS or
+  Linux acceptance.
 

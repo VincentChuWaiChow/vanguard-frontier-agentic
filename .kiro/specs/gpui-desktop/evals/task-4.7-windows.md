@@ -111,3 +111,21 @@ Dependencies:
 
 Each increment records its RED run, GREEN run and the mutations that tests
 kill in the sections below.
+
+### Increment 1: engine (in progress, 2026-12-20)
+
+- Not committed. The first independent review rejected it for test gaps,
+  not code defects:
+  - The production report worker's cancellation wiring was duplicated by
+    the test probe, so a worker that never cancels passed every test.
+  - A close error discarded at the host's call site was not caught.
+  - The cancellation checks were counted, not placed.
+  - D-6 had no direct test.
+
+  A fix and a second review are running.
+- Deviation from D-5's step order: after a host panic, the controller closes
+  before the runtime drop, so a blocking worker may still be running. That
+  is before its exit is observed. It is safe because no work holds the
+  controller (D-8). The record states it here rather than leave it in a
+  delegate's report.
+
