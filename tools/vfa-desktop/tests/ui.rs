@@ -10,6 +10,8 @@ use vfa_desktop::open_bootstrap;
 mod catalog;
 #[path = "ui/context.rs"]
 mod context;
+#[path = "ui/search.rs"]
+mod search;
 
 #[gpui_kit::test]
 fn bootstrap_click_changes_application_state(cx: &mut TestAppContext) {

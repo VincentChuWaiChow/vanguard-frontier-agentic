@@ -12,8 +12,10 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use gpui_kit::component::IndexPath;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_kit::component::theme::ActiveTheme as _;
 use gpui_kit::component::{Disableable as _, Selectable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -24,21 +26,38 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _,
     UniformListScrollHandle, Window, WindowOptions, div, point, px, uniform_list,
 };
+use vfa_engine::engine::catalog::EntityId;
 use vfa_engine::engine::session::{OperationId, SessionError, SourceSession};
 use vfa_engine::engine::snapshot::CatalogSnapshot;
 use vfa_engine::persistence::operations::OperationStatus;
 
-use crate::catalog::details::details;
-use crate::catalog::{CatalogBrowser, Collection, status as collection_status};
+use crate::catalog::details::{details, inert};
+use crate::catalog::filters::{Filters, Options, no_match};
+use crate::catalog::search::{self, Outcome, Refreshed, SharedEngine};
+use crate::catalog::{CatalogBrowser, Collection, freshness, status as collection_status};
 use crate::checkout_picker::{
     DataStatus, PickerState, context_status, failure_text, is_nonterminal,
 };
 
 const LOCKED_TEXT: &str = "Source changes are locked until every running operation finishes.";
 const BUSY_LOADING: &str = "A checkout is still loading. Wait for it to finish, then choose again.";
+const BUSY_REFRESHING: &str = "The checkout is refreshing. Wait for it to finish, then try again.";
+
+type Choices = SelectState<SearchableVec<String>>;
+
+/// First choice of each filter select: no filter. A keyboard user chooses it
+/// to clear one filter. Catalog values are kebab-case, so these labels cannot
+/// collide with one.
+const ALL_PROVIDERS: &str = "All providers";
+const ALL_HARNESSES: &str = "All harnesses";
+
+/// A select's confirmed value as a filter: the "All" choice is no filter.
+fn chosen(value: &Option<String>, all: &str) -> Option<String> {
+    value.clone().filter(|value| value != all)
+}
 
 pub struct DesktopApp {
-    session: Arc<Mutex<SourceSession>>,
+    engine: SharedEngine,
     state: PickerState,
     notice: Option<SharedString>,
     path_input: Entity<InputState>,
@@ -48,9 +67,21 @@ pub struct DesktopApp {
     list_scroll: UniformListScrollHandle,
     details_focus: FocusHandle,
     details_scroll: ScrollHandle,
+    filters: Filters,
+    options: Options,
+    /// Filter choices changed with the data; the selects take them at the
+    /// next render, which has the window they need.
+    options_dirty: bool,
+    search_input: Entity<InputState>,
+    provider_select: Entity<Choices>,
+    harness_select: Entity<Choices>,
+    refreshing: bool,
+    refresh_note: Option<String>,
     _load: Option<Task<()>>,
     _prompt: Option<Task<()>>,
-    _input_events: Subscription,
+    _search: Option<Task<()>>,
+    _refresh: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl DesktopApp {
@@ -68,8 +99,41 @@ impl DesktopApp {
                 this.load_from_input(cx);
             }
         });
+        let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+        let search_events = cx.subscribe_in(&search_input, window, |this, input, event, _, cx| {
+            if let InputEvent::Change = event {
+                // Kept exactly as typed (R3.7).
+                this.filters.text = input.read(cx).value().to_string();
+                this.start_search(cx);
+            }
+        });
+        let provider_select =
+            cx.new(|cx| SelectState::new(SearchableVec::new(Vec::new()), None, window, cx));
+        let harness_select =
+            cx.new(|cx| SelectState::new(SearchableVec::new(Vec::new()), None, window, cx));
+        let provider_events = cx.subscribe_in(
+            &provider_select,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<String>>, _, cx| {
+                let SelectEvent::Confirm(value) = event;
+                this.filters.provider = chosen(value, ALL_PROVIDERS);
+                this.start_search(cx);
+            },
+        );
+        let harness_events = cx.subscribe_in(
+            &harness_select,
+            window,
+            |this, _, event: &SelectEvent<SearchableVec<String>>, _, cx| {
+                let SelectEvent::Confirm(value) = event;
+                this.filters.harness = chosen(value, ALL_HARNESSES);
+                this.start_search(cx);
+            },
+        );
         let mut app = Self {
-            session: Arc::new(Mutex::new(SourceSession::new())),
+            engine: Arc::new(Mutex::new(search::Engine {
+                session: SourceSession::new(),
+                controller: Default::default(),
+            })),
             state: PickerState::NotConfigured,
             notice: None,
             path_input,
@@ -81,9 +145,19 @@ impl DesktopApp {
             list_scroll: UniformListScrollHandle::new(),
             details_focus: cx.focus_handle().tab_stop(true),
             details_scroll: ScrollHandle::new(),
+            filters: Filters::default(),
+            options: Options::default(),
+            options_dirty: false,
+            search_input,
+            provider_select,
+            harness_select,
+            refreshing: false,
+            refresh_note: None,
             _load: None,
             _prompt: None,
-            _input_events: input_events,
+            _search: None,
+            _refresh: None,
+            _subscriptions: vec![input_events, search_events, provider_events, harness_events],
         };
         if let Some(path) = saved {
             app.load(path, cx);
@@ -99,18 +173,265 @@ impl DesktopApp {
         &self.browser
     }
 
+    pub fn filters(&self) -> &Filters {
+        &self.filters
+    }
+
+    pub fn filter_options(&self) -> &Options {
+        &self.options
+    }
+
+    pub fn is_refreshing(&self) -> bool {
+        self.refreshing
+    }
+
+    /// The engine controller's selection, which a Preview's confirmation
+    /// gate reads; `None` while the engine is busy or unusable.
+    pub fn engine_selection(&self) -> Option<EntityId> {
+        if self.state.is_loading() || self.refreshing {
+            return None;
+        }
+        search::lock(&self.engine)
+            .ok()
+            .and_then(|engine| search::selection(&engine))
+    }
+
     /// Show one of the six collections of the loaded context.
     pub fn show_collection(&mut self, collection: Collection, cx: &mut Context<Self>) {
         if let Some(snapshot) = self.state.loaded().cloned() {
             self.browser.show(collection, &snapshot);
+            self.start_search(cx);
             cx.notify();
         }
     }
 
-    /// Select an entity of the shown collection by its stable ID.
+    /// Select an entity of the shown collection by its stable ID. The engine
+    /// accepts only an ID of its current visible result (R3.6). Ignored while
+    /// a load or refresh is replacing the data.
     pub fn select_entity(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.browser.select(id);
+        if self.state.is_loading() || self.refreshing {
+            return;
+        }
+        match self.browser.entity(id) {
+            Some(entity) => {
+                let chosen = search::lock(&self.engine)
+                    .map(|mut engine| search::select(&mut engine, entity));
+                match chosen {
+                    Ok(selection) => self.browser.set_selection(selection.as_ref()),
+                    Err(error) => self.notice = Some(error.into()),
+                }
+            }
+            None => self.browser.select_provider(id),
+        }
         cx.notify();
+    }
+
+    /// Run the shown collection's search with the current filters. The
+    /// request is made here, in the order the operator changed the query;
+    /// an obsolete result is rejected (R1.5). While a load or refresh holds
+    /// the engine, the search waits: both search again when they finish.
+    pub fn start_search(&mut self, cx: &mut Context<Self>) {
+        if self.state.loaded().is_none() {
+            return;
+        }
+        // Providers is derived by the Desktop and has no engine search.
+        let kind = self.browser.collection().kind();
+        if kind.is_some() {
+            self.browser.await_search();
+        }
+        if self.state.is_loading() || self.refreshing {
+            cx.notify();
+            return;
+        }
+        // The engine holds a selection only while the Desktop shows one, so
+        // leaving a view, Providers included, never keeps it or brings it
+        // back. Showing a view clears the Desktop's selection first.
+        let cleared = self.browser.selected().is_none();
+        let request = search::lock(&self.engine).map(|mut engine| {
+            if cleared {
+                engine.controller.clear_selection();
+            }
+            kind.map(|kind| search::request(&mut engine, self.filters.query(kind)))
+        });
+        let request = match request {
+            Ok(None) => return,
+            Ok(Some(Ok(request))) => request,
+            Ok(Some(Err(error))) | Err(error) => {
+                self.notice = Some(error.into());
+                cx.notify();
+                return;
+            }
+        };
+        let engine = Arc::clone(&self.engine);
+        let work = cx
+            .background_executor()
+            .spawn(async move { search::complete(&engine, request) });
+        self._search = Some(cx.spawn(async move |this, cx| {
+            let outcome = work.await;
+            let _ = this.update(cx, |app, cx| app.finish_search(outcome, cx));
+        }));
+        cx.notify();
+    }
+
+    fn finish_search(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
+        match outcome {
+            Outcome::Published {
+                snapshot,
+                sequence,
+                query,
+                entities,
+            } => {
+                // A load or refresh holds the engine and searches again when
+                // it finishes: drop this result rather than wait on the lock
+                // here, on the UI thread (R14.5).
+                if self.state.is_loading() || self.refreshing {
+                    cx.notify();
+                    return;
+                }
+                // A result for another snapshot, another collection or
+                // filters the operator has since changed is not shown.
+                let current = self
+                    .state
+                    .loaded()
+                    .is_some_and(|shown| Arc::ptr_eq(shown, &snapshot))
+                    && query == self.filters.query(query.collection);
+                if current {
+                    // Read the selection here, on the UI thread, so a newer
+                    // selection is never replaced by one taken on a worker.
+                    let selection = search::lock(&self.engine)
+                        .ok()
+                        .and_then(|engine| search::selection(&engine));
+                    self.browser.publish(
+                        &snapshot,
+                        sequence,
+                        query.collection,
+                        &entities,
+                        selection.as_ref(),
+                    );
+                }
+            }
+            Outcome::Rejected => {}
+            Outcome::Failed(error) => self.notice = Some(error.into()),
+        }
+        cx.notify();
+    }
+
+    /// Re-read the selected checkout through the engine's reload path (R4.5).
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.state.is_loading() {
+            self.notice = Some(BUSY_LOADING.into());
+            cx.notify();
+            return;
+        }
+        if self.refreshing || self.state.loaded().is_none() {
+            return;
+        }
+        self.refreshing = true;
+        self.refresh_note = None;
+        // A notice about the previous data no longer applies.
+        self.notice = None;
+        let engine = Arc::clone(&self.engine);
+        let work = cx
+            .background_executor()
+            .spawn(async move { search::refresh(&engine) });
+        self._refresh = Some(cx.spawn(async move |this, cx| {
+            let refreshed = work.await;
+            let _ = this.update(cx, |app, cx| app.finish_refresh(refreshed, cx));
+        }));
+        cx.notify();
+    }
+
+    fn finish_refresh(&mut self, refreshed: Refreshed, cx: &mut Context<Self>) {
+        self.refreshing = false;
+        let usable = refreshed.snapshot.is_some();
+        if let Some(snapshot) = refreshed.snapshot {
+            self.adopt(&snapshot);
+            self.state = PickerState::Loaded(snapshot);
+        }
+        // The engine already dropped a selection whose entity is gone. With
+        // no snapshot (the engine is unusable) nothing changed: keep it.
+        if usable {
+            self.browser.set_selection(refreshed.selection.as_ref());
+        }
+        let current = self
+            .state
+            .loaded()
+            .is_some_and(|snapshot| snapshot.is_current_data());
+        self.refresh_note = Some(match (&refreshed.error, refreshed.changed) {
+            // A source-level failure: the engine kept the last data, stale.
+            (Some(error), true) => format!(
+                "Refresh failed: {}. The last loaded data is kept and marked STALE.",
+                inert(error.trim_end_matches('.'))
+            ),
+            (Some(error), false) => {
+                format!("Refresh failed: {}.", inert(error.trim_end_matches('.')))
+            }
+            (None, _) if !current => {
+                "Refreshed, but not all catalog data is current: see the problems listed."
+                    .to_string()
+            }
+            (None, true) => "Refreshed: the catalog changed.".to_string(),
+            (None, false) => "Refreshed: no changes.".to_string(),
+        });
+        self.start_search(cx);
+        cx.notify();
+    }
+
+    /// Take a newly published snapshot: bind the browser and update the
+    /// filter choices, clearing a choice the data no longer offers.
+    fn adopt(&mut self, snapshot: &Arc<CatalogSnapshot>) {
+        self.browser.sync(snapshot);
+        let options = Options::from_store(snapshot.catalog());
+        if options != self.options {
+            self.options = options;
+            self.options_dirty = true;
+        }
+        let dropped = self.filters.retain_offered(&self.options);
+        if !dropped.is_empty() {
+            self.options_dirty = true;
+            self.notice = Some(dropped.join(" ").into());
+        }
+    }
+
+    /// Clear the search text and both filters.
+    fn clear_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.filters = Filters::default();
+        self.search_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.options_dirty = true;
+        self.start_search(cx);
+    }
+
+    /// Give the selects the current choices and chosen values.
+    fn apply_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.options_dirty) {
+            return;
+        }
+        for (select, all, values, chosen) in [
+            (
+                self.provider_select.clone(),
+                ALL_PROVIDERS,
+                &self.options.providers,
+                self.filters.provider.clone(),
+            ),
+            (
+                self.harness_select.clone(),
+                ALL_HARNESSES,
+                &self.options.harnesses,
+                self.filters.harness.clone(),
+            ),
+        ] {
+            let items: Vec<String> = std::iter::once(all.to_string())
+                .chain(values.iter().cloned())
+                .collect();
+            select.update(cx, |select, cx| {
+                select.set_items(SearchableVec::new(items), window, cx);
+                match &chosen {
+                    Some(value) => select.set_selected_value(value, window, cx),
+                    None => select.set_selected_index(Some(IndexPath::new(0)), window, cx),
+                }
+            });
+        }
     }
 
     pub fn is_locked(&self) -> bool {
@@ -133,17 +454,22 @@ impl DesktopApp {
             cx.notify();
             return;
         }
+        if self.refreshing {
+            self.notice = Some(BUSY_REFRESHING.into());
+            cx.notify();
+            return;
+        }
         self.notice = None;
         let previous = self.state.loaded().cloned();
         self.state = PickerState::Loading {
             path: path.clone(),
             previous,
         };
-        let session = Arc::clone(&self.session);
+        let engine = Arc::clone(&self.engine);
         let target = path.clone();
         let work = cx.background_executor().spawn(async move {
-            match session.lock() {
-                Ok(mut session) => session.select(&target),
+            match search::lock(&engine) {
+                Ok(mut engine) => engine.session.select(&target),
                 Err(_) => Err(SessionError::SourceUnavailable {
                     path: target,
                     reason: "the session failed earlier; restart the Desktop",
@@ -166,7 +492,8 @@ impl DesktopApp {
         let previous = self.state.loaded().cloned();
         self.state = match result {
             Ok(snapshot) => {
-                self.browser.sync(&snapshot);
+                self.refresh_note = None;
+                self.adopt(&snapshot);
                 PickerState::Loaded(snapshot)
             }
             Err(SessionError::Busy) => {
@@ -182,6 +509,11 @@ impl DesktopApp {
                 previous,
             },
         };
+        // A failed load keeps the previous context; searches held during
+        // the load run against it.
+        if self.state.loaded().is_some() {
+            self.start_search(cx);
+        }
         cx.notify();
     }
 
@@ -230,7 +562,7 @@ impl DesktopApp {
         &mut self,
         cx: &mut Context<Self>,
     ) -> Result<OperationId, SessionError> {
-        if self.state.is_loading() {
+        if self.state.is_loading() || self.refreshing {
             return Err(SessionError::Busy);
         }
         let id = self.with_session(|session| session.register_operation())?;
@@ -245,7 +577,7 @@ impl DesktopApp {
         next: OperationStatus,
         cx: &mut Context<Self>,
     ) -> Result<(), SessionError> {
-        if self.state.is_loading() {
+        if self.state.is_loading() || self.refreshing {
             return Err(SessionError::Busy);
         }
         self.with_session(|session| session.transition_operation(id, next))?;
@@ -259,13 +591,15 @@ impl DesktopApp {
         Ok(())
     }
 
-    // Never reached while a load holds the lock: callers refuse during Loading.
+    // Never reached while a load or refresh holds the lock: callers refuse
+    // then, as do `finish_search` and `engine_selection`. Searches hold it
+    // only briefly, outside `execute`.
     fn with_session<R>(
         &self,
         f: impl FnOnce(&mut SourceSession) -> Result<R, SessionError>,
     ) -> Result<R, SessionError> {
-        let mut session = self.session.lock().map_err(|_| SessionError::NoSource)?;
-        f(&mut session)
+        let mut engine = search::lock(&self.engine).map_err(|_| SessionError::NoSource)?;
+        f(&mut engine.session)
     }
 
     fn context_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -385,6 +719,9 @@ impl DesktopApp {
         let mut main = div()
             .id("context-main")
             .flex_1()
+            // Long catalog text (paths, issues) must not widen the window's
+            // content past the viewport and push controls out of reach.
+            .min_w_0()
             .flex()
             .flex_col()
             .gap_2()
@@ -421,9 +758,85 @@ impl DesktopApp {
                         ))
                         .test_support(),
                 )
+                .child(self.freshness_row(snapshot, cx))
                 .child(self.catalog_surface(snapshot, cx));
         }
         main
+    }
+
+    /// Revision, observation time, every file that is not current, the last
+    /// refresh outcome and the Refresh action (R4.1-R4.3, R4.5).
+    fn freshness_row(
+        &self,
+        snapshot: &Arc<CatalogSnapshot>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let summary = freshness::summary(snapshot);
+        let problems = freshness::problems(snapshot);
+        let busy = self.refreshing || self.state.is_loading();
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("catalog-freshness")
+                            .aria_label(summary.clone())
+                            .flex_1()
+                            .text_sm()
+                            .text_color(muted)
+                            .child(summary)
+                            .test_support(),
+                    )
+                    .child(
+                        Button::new("refresh-catalog")
+                            .label(if self.refreshing {
+                                "Refreshing…"
+                            } else {
+                                "Refresh"
+                            })
+                            .accessibility_label(if self.refreshing {
+                                "Refresh: refreshing"
+                            } else {
+                                "Refresh the catalog from this checkout"
+                            })
+                            .small()
+                            .disabled(busy)
+                            .on_click(cx.listener(|app, _, _, cx| app.refresh(cx))),
+                    ),
+            )
+            .when(!problems.is_empty(), |row| {
+                let text = problems.join(" ");
+                row.child(
+                    div()
+                        .id("catalog-problems")
+                        .aria_label(text.clone())
+                        .w_full()
+                        .overflow_hidden()
+                        .text_sm()
+                        .child(text)
+                        .test_support(),
+                )
+            })
+            .when_some(self.refresh_note.clone(), |row, note| {
+                row.child(
+                    div()
+                        .id("refresh-note")
+                        .aria_label(note.clone())
+                        .w_full()
+                        .overflow_hidden()
+                        .text_sm()
+                        .child(note)
+                        .test_support(),
+                )
+            })
     }
 
     /// Listbox keys: the list is one Tab stop and the arrows move the
@@ -442,9 +855,13 @@ impl DesktopApp {
             _ => return,
         };
         let id = self.browser.rows()[next].id.clone();
-        self.browser.select(&id);
-        self.list_scroll
-            .scroll_to_item(next, ScrollStrategy::Nearest);
+        self.select_entity(&id, cx);
+        // While a search is pending the engine refuses the move; then the
+        // list stays where it is.
+        if self.browser.selected_index() == Some(next) {
+            self.list_scroll
+                .scroll_to_item(next, ScrollStrategy::Nearest);
+        }
         cx.stop_propagation();
         cx.notify();
     }
@@ -496,6 +913,11 @@ impl DesktopApp {
         });
         let (status, count) = collection_status(snapshot, shown);
         let name = shown.name();
+        let searched = shown.kind().is_some();
+        let shown_rows = self.browser.rows().len();
+        // Rows from the previous search stay in view until the new result
+        // arrives; say so rather than present them as current.
+        let updating = shown_rows > 0 && self.browser.is_pending();
         let empty_text = match status {
             DataStatus::Unavailable => Some(format!(
                 "UNAVAILABLE: {name} could not be loaded from this checkout. The other collections stay available."
@@ -510,8 +932,92 @@ impl DesktopApp {
                 other.word(),
                 name.to_lowercase()
             )),
+            _ if shown_rows == 0 && self.browser.is_pending() => {
+                Some(format!("Searching {}…", name.to_lowercase()))
+            }
+            // Records exist but the search excluded all of them (R3.4).
+            other if shown_rows == 0 && searched => Some(match other {
+                DataStatus::Current => no_match(shown, &self.filters),
+                _ => format!(
+                    "{} The shown {} are {}.",
+                    no_match(shown, &self.filters),
+                    name.to_lowercase(),
+                    other.word()
+                ),
+            }),
             _ => None,
         };
+        let providers_view = !searched;
+        let (no_providers, no_harnesses) = (
+            self.options.providers.is_empty(),
+            self.options.harnesses.is_empty(),
+        );
+        let filter_note = if providers_view {
+            Some(
+                "Providers are derived from agents; search and filters apply to the other collections.",
+            )
+        } else if no_providers || no_harnesses {
+            Some(
+                "Provider and harness choices come from agents; with no agents loaded there are none to choose.",
+            )
+        } else {
+            None
+        };
+        let filter_bar = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(
+                div().w(px(220.)).child(
+                    Input::new(&self.search_input)
+                        .id("catalog-search")
+                        .aria_label(format!("Search {}", name.to_lowercase()))
+                        .small()
+                        .disabled(providers_view),
+                ),
+            )
+            .child(
+                Select::new(&self.provider_select)
+                    .id("filter-provider")
+                    .accessibility_label("Provider filter")
+                    .placeholder("All providers")
+                    .title_prefix("Provider: ")
+                    .cleanable(true)
+                    .small()
+                    .disabled(providers_view || no_providers)
+                    .w(px(200.)),
+            )
+            .child(
+                Select::new(&self.harness_select)
+                    .id("filter-harness")
+                    .accessibility_label("Harness filter")
+                    .placeholder("All harnesses")
+                    .title_prefix("Harness: ")
+                    .cleanable(true)
+                    .small()
+                    .disabled(providers_view || no_harnesses)
+                    .w(px(200.)),
+            )
+            .child(
+                Button::new("clear-filters")
+                    .label("Clear filters")
+                    .small()
+                    .ghost()
+                    .disabled(providers_view || self.filters.is_empty())
+                    .on_click(cx.listener(|app, _, window, cx| app.clear_filters(window, cx))),
+            )
+            .when_some(filter_note, |bar, note| {
+                bar.child(
+                    div()
+                        .id("filter-note")
+                        .aria_label(note)
+                        .text_sm()
+                        .text_color(muted)
+                        .child(note)
+                        .test_support(),
+                )
+            });
         let list = match empty_text {
             Some(text) => div()
                 .id("collection-state")
@@ -529,7 +1035,13 @@ impl DesktopApp {
                 // Listbox pattern: focus stays on the list; the selected row
                 // is reported to AT as the active descendant.
                 .role(Role::ListBox)
-                .aria_label(format!("{name} entries. Arrow keys move the selection."))
+                .aria_label(if updating {
+                    format!(
+                        "{name} entries, {shown_rows} shown from the previous search, updating."
+                    )
+                } else {
+                    format!("{name} entries, {shown_rows} shown. Arrow keys move the selection.")
+                })
                 .h_full()
                 .border_1()
                 .border_color(border)
@@ -555,6 +1067,22 @@ impl DesktopApp {
             .flex_col()
             .gap_2()
             .child(div().flex().flex_row().flex_wrap().gap_1().children(tabs))
+            .child(filter_bar)
+            .when(updating, |column| {
+                let text = format!(
+                    "Updating {}: the rows shown are from the previous search.",
+                    name.to_lowercase()
+                );
+                column.child(
+                    div()
+                        .id("list-updating")
+                        .aria_label(text.clone())
+                        .text_sm()
+                        .text_color(muted)
+                        .child(text)
+                        .test_support(),
+                )
+            })
             .child(
                 div()
                     .flex_1()
@@ -700,7 +1228,8 @@ impl DesktopApp {
 }
 
 impl Render for DesktopApp {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.apply_options(window, cx);
         let theme = cx.theme();
         let (background, foreground, border, accent, accent_fg) = (
             theme.background,

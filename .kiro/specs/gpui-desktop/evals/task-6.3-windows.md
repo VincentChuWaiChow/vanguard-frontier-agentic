@@ -1,0 +1,300 @@
+# Task 6.3 on Windows: scoped preparation
+
+Status: scoped preparation implemented and tested on Windows. Task 6.3
+stays unchecked. Its dependencies 3.2 and 6.2
+are unchecked: 3.2 has engine preparation and an owned-watcher continuation
+(`task-3.2.md`, `task-3.2-watcher.md`), and 6.2 has Windows scoped
+preparation (`task-6.2-windows.md`).
+
+## Authority
+
+The Windows-first owner ruling (tasks.md, 2026-12-20) authorizes scoped
+preparation of 6.1, then 6.2, then 6.3. Each task stays subject to its
+applicable dependencies. Acceptance criteria and dependencies are unchanged.
+
+## What 6.3 requires (tasks.md, unchanged)
+
+- Paths: `tools/vfa-desktop/src/catalog/search.rs`,
+  `tools/vfa-desktop/src/catalog/filters.rs`,
+  `tools/vfa-desktop/src/catalog/freshness.rs`,
+  `tools/vfa-desktop/tests/ui/search.rs`.
+- Requirements R3.1-R3.7 and R4.1-R4.6; design D2, D3, D4, D10; verification
+  V3, V5, V8, V9; checks C3, C4.
+- Positive: actual controls drive the shared intersection and ranking,
+  Unicode, editing after no match, and an honest reload state with stable
+  entity selection.
+- Negative: out-of-order results cannot overwrite current state. A deleted
+  selection clears. A failed refresh never becomes current-empty and never
+  confirms a stale preview.
+
+## Correction to the 6.2 record
+
+The 6.2 record says every list is sorted by ID and calls that design D2's
+stable order. For agents and skills that is not D2's rule: D2 delegates
+their order to the engine's search module, which ranks them when a query is
+entered. With an empty query the shown order does not change, because the
+engine's store already loads agents and skills in case-insensitive ID order.
+One exception: the store has no exact-ID tiebreak, so two IDs that differ
+only in case keep their file order, where the 6.2 Desktop put the
+uppercase one first. D2's "then exact ID" tiebreak is therefore not met for
+such IDs; this is recorded as an engine gap, not patched in the Desktop.
+Only roles, MCP references, rules and integrity entries have case-insensitive
+ID order as their rule. In 6.3 every list except Providers comes from the
+engine's search result, and the Desktop no longer sorts those lists itself.
+
+## Decision (2026-12-20)
+
+- One search path. The engine's `CatalogController` owns request sequences,
+  result acceptance and selection. The Desktop keeps one `Engine` (the
+  `SourceSession` and the controller) behind one mutex. A search takes the
+  lock to make a request, runs `SearchRequest::execute` on GPUI's background
+  executor without the lock, then takes the lock to `accept`. The controller
+  rejects any result whose observation, sequence or query is no longer the
+  newest. The Desktop also ignores a published sequence older than one it
+  has shown.
+- Selection follows the engine. Selecting a row calls the controller's
+  `select`, which accepts only an ID in the current visible result. A
+  filter, reload or deletion that removes the selected entity clears the
+  selection; the next row is never selected in its place (R3.6). The
+  Providers view is derived by the Desktop from agents and is not an engine
+  collection, so it keeps a local selection and has no search. The engine
+  holds a selection only while the Desktop shows one: showing another view,
+  Providers included, clears the engine's selection too, so it never
+  returns later.
+- Filters. One text field, one provider choice and one harness choice apply
+  to the shown collection. Their choices come from the active data through
+  the engine's `provider_names` and `harness_names` (R2.6). Those helpers
+  read agents only, so a provider or harness that appears only on a skill,
+  MCP reference or rule is not offered. This is recorded as an engine gap,
+  not worked around in the Desktop. A chosen value that a reload no longer
+  offers is cleared, and a notice says so until the next refresh. Each
+  select's first choice, "All providers" or "All harnesses", clears that one
+  filter from the keyboard. With no agents loaded there are no choices: both
+  selects are disabled and a note says why. Roles carry no provider or
+  harness, so an active filter excludes every role (D2). The list says this
+  and how to clear it, instead of a bare "no match".
+- Freshness. A manual Refresh button calls `SourceSession::refresh`, the
+  same reload path D2 gives to watcher events, on the background executor.
+  An unchanged refresh keeps the published snapshot and its results. A
+  failed refresh publishes the engine's retained data as `STALE` with the
+  error, never current-empty data. A refresh that succeeds but leaves a
+  file unreadable says so instead of "the catalog changed". The freshness
+  line shows the revision, the observation time in UTC, every collection
+  that is not current with its first issue, and every other load error
+  (such as an optional model-registry file), all as inert text.
+- The UI thread never waits on the engine lock while a load or refresh holds
+  it (R14.5). Selection, searches and the result of a search that finishes
+  during a load or refresh are refused or dropped; the load or refresh
+  searches again when it ends. Rows from a previous search that stay in view
+  while a new one runs are marked as updating, visibly and in the list's
+  accessible name.
+- Watcher. Automatic refresh from file notifications is not wired in this
+  increment. The engine's `WatchedSourceSession` needs a Tokio runtime,
+  which design D3 places on the service host, and the Desktop's session is
+  not on that host yet (6.1 decision). Manual refresh uses the same engine
+  reload path, so the freshness display does not depend on which trigger
+  ran.
+- Preview confirmation (R4.6). No Preview exists in the Desktop yet. The
+  freshness module provides the gate a Preview must use: confirmation needs
+  current data (`is_current_data`) and a current selection. It is
+  unit-tested now and wired when a Preview surface exists.
+
+## Implementation
+
+- `tools/vfa-desktop/src/catalog/search.rs`: `Engine` (the session and the
+  controller behind one mutex), `request` (made on the UI thread in input
+  order), `complete` (execute without the lock, then accept), `select`, and
+  `refresh` (the engine's manual reload, then `synchronize`).
+- `tools/vfa-desktop/src/catalog/filters.rs`: `Filters` (text kept as typed,
+  provider, harness), `Options` from the engine's helpers, clearing of a
+  choice the data no longer offers, and the no-match text.
+- `tools/vfa-desktop/src/catalog/freshness.rs`: the revision and UTC
+  observation line, the list of files that are not current with their first
+  issue as inert text, and the Preview confirmation gate.
+- `tools/vfa-desktop/src/catalog/mod.rs`: `CatalogBrowser` now shows the
+  engine's accepted result in the engine's order, mirrors the engine's
+  selection, and refuses a result older than the one shown.
+- `tools/vfa-desktop/src/app.rs`: the search field (`catalog-search`), the
+  provider and harness selects (`filter-provider`, `filter-harness`, Kit
+  `Select`), `clear-filters`, `refresh-catalog`, `catalog-freshness`,
+  `catalog-problems` and `refresh-note`. Searches wait while a load or
+  refresh holds the engine, and both search again when they finish. A load
+  is refused while a refresh runs. The main area cannot grow wider than the
+  window.
+- `tools/vfa-desktop/tests/ui/search.rs`, registered from `tests/ui.rs`.
+- `tools/vfa-engine/src/engine/catalog.rs`: `CatalogController::clear_selection`,
+  which drops only the selection (sequences and the visible result are
+  kept), with an engine test in `tools/vfa-engine/tests/catalog_session.rs`.
+  This is the one engine change. It is shared by every adapter, not a
+  Desktop-only path.
+
+## Independent review
+
+An eight-agent review workflow (spec, concurrency, UI and test lenses, each
+finding adversarially verified) reported 24 findings. Verification refuted
+3 and left 1 uncertain. All 20 confirmed findings and the uncertain one are
+fixed:
+
+- A search, filter or tab change made during a load that then failed never
+  ran, so the list stayed on "Searching" or stopped matching the field
+  (found by three lenses). A finished load now searches whenever a context
+  is shown.
+- An empty result for another collection could be shown, because the
+  collection check passed trivially on an empty list. A published result
+  now carries its query, and the Desktop applies it only when that query
+  still matches the shown collection and filters.
+- A selection taken on the worker at accept time could overwrite a newer
+  selection made on the UI thread. The result no longer carries a
+  selection; the UI thread reads the engine's selection when it applies a
+  result.
+- The keyboard could not clear one filter: the select's clear button is
+  not a Tab stop. Each select now has an "All" first choice.
+- Empty provider and harness selects opened an empty menu. They are now
+  disabled with a note.
+- A failed optional file left "not all collections are current" with no
+  reason. Its error is now listed, and the line says "catalog data".
+- Every refresh cleared the Providers selection; it is now kept.
+- The engine kept an agent selection that the Desktop had cleared, and it
+  came back after a visit to Providers. It is now cleared in the engine.
+- The no-match text turned ZWNJ and ZWJ into visible codes. `inert` no
+  longer escapes those two joiners; it still escapes U+200B, the
+  bidirectional marks and the other disguising characters.
+- A dropped-filter notice stayed after later refreshes; a refresh now
+  clears it.
+- The uncertain finding: a failed refresh whose data did not change (a
+  poisoned lock) claimed the data was "marked STALE". That sentence now
+  appears only when the engine published retained stale data.
+- Test gaps: ranking was only tested with queries the engine scores as
+  ties; R3.6 only with an empty list; the load error, observation time,
+  `STALE` no-match suffix, "Searching" state, disabled Providers controls
+  and a dropped harness filter were unchecked. Each now has an assertion.
+
+The refuted findings: a narrow window pushing the filter bar out of view,
+and a per-file failure reported as an engine failure. A third, that the
+keystroke test passes through task cancellation rather than result
+rejection, was refuted in the first review and confirmed in the second
+(below): it holds.
+
+A second review workflow (concurrency, UI, and tests-and-record lenses,
+each verified) checked these fixes and this record. It confirmed:
+
+- `finish_search` took the engine lock on the UI thread even while a load
+  or refresh worker held it, which could freeze the window for a whole
+  re-read. It now drops the result in that state without locking.
+- The engine kept an agent selection while Providers was shown, against
+  the Decision above. Showing Providers now clears it.
+- The poisoned-lock refresh note showed a double period and cleared the
+  selection; both are fixed.
+- After the whole checkout failed, the problems list repeated the failure
+  as a parse error of the checkout folder. It is now listed once per
+  collection.
+- Record corrections: the keystroke test covers only task replacement
+  (the engine's and the sequence's rejection of an older result is covered
+  by `an_older_result_is_rejected_and_never_shown`); the search coverage
+  claimed for MCP references, roles and name-only matches had no test
+  (tests added); and the correction to the 6.2 record missed IDs that
+  differ only in case (qualified above).
+- Uncertain, fixed anyway: old rows stayed in view during a new search with
+  nothing marking them, and arrow keys scrolled even when the engine
+  refused the move.
+
+## Evidence (Windows 11 reference host, Desktop lock `f8becddc...`)
+
+- Headless (Kit harness, real engine loads and refreshes on temporary
+  copies of the fixture). All 41 `ui` tests pass (bootstrap 1, 6.1 8,
+  6.2 12, 6.3 20). The Desktop suite passes (bridge 8,
+  engine_contracts 7, process_contracts 5, ui 41). The 6.3 tests
+  cover:
+  - (the keystroke test shows that only the last of several keystrokes
+    is published, through task replacement; result rejection is the
+    separate older-result test)
+  - typed queries give the engine's own result and order, checked against
+    an independent session, with two queries the engine ranks out of ID
+    order;
+  - provider and harness choices from the active data, and their
+    intersection with the query; "All" clears one filter and keeps the
+    others;
+  - `café`, `東京`, ZWNJ and ZWJ in queries; a no-match keeps the field
+    focused and editable;
+  - rules match ID, name (a name-only match included) and summary in ID
+    order; MCP references and roles answer text queries as the engine
+    does; a provider filter on roles explains why no role matches;
+    Providers disables the search controls;
+  - a filter or query that drops the selection clears it, with or without
+    other rows left, and no other row is selected in its place;
+  - only the newest of several keystrokes is shown; an older result is
+    rejected by the engine and by sequence; an empty result of another
+    collection is refused;
+  - an unchanged refresh keeps the revision and selection; a changed one
+    publishes a new revision and freshness line; a deleted selection
+    clears;
+  - a broken or removed file is `STALE` with its last good records and its
+    file named; a refresh that leaves it so says so; the whole checkout
+    gone gives "Refresh failed" and `STALE`; Refresh stays in view with a
+    long issue path;
+  - a failed optional file is named as a load error;
+  - a chosen provider or harness the data drops is cleared with a notice,
+    and the notice goes at the next refresh;
+  - no agents: both selects disabled with a note;
+  - a search held during a failed load runs after it; "Searching" shows
+    until a result arrives;
+  - a Providers selection survives refresh; showing Providers clears the
+    engine's agent selection, and it does not return;
+  - rows from the previous search are marked as updating until the new
+    result arrives;
+  - the confirmation gate needs current data and a current selection.
+- Mutants, each applied alone and reverted: twenty-one mutants of the fixed and earlier
+  behaviour. Seventeen fail at least one test:
+  - a failed load that does not search again;
+  - a result applied to another collection;
+  - the Providers selection replaced by a refresh;
+  - the engine selection kept after the Desktop cleared it, and kept while
+    Providers is shown;
+  - ZWNJ and ZWJ escaped again;
+  - the dropped-filter notice kept;
+  - the "All" choice treated as a filter value;
+  - empty selects left enabled;
+  - a per-file failure announced as "the catalog changed";
+  - optional-file load errors hidden, and a source failure repeated as a
+    load error;
+  - no "updating" mark on previous rows;
+  - a result older than the one shown accepted;
+  - the provider dropped from the query;
+  - confirmation always allowed;
+  - no search after a refresh.
+
+  Four survive, and each is recorded below as untested: the
+  `finish_search` refusal during a load or refresh, its query check, the
+  poisoned-lock branch keeping the selection, and an equivalent mutant (a
+  redundant clause, since removed). The twelve mutants of the first draft
+  were also killed before the review.
+- Native: `native_smoke --scenario shell --backend windows` passes 4 of 4
+  (three planned runs and one rerun to read the output) with the final
+  6.3 `app.rs` (hash `0653d833...`). It draws the real
+  window, which now includes the filter bar and freshness row, and asserts
+  the 6.1 shell states only. No native scenario types a query, chooses a
+  filter or refreshes. Evidence was written to
+  `%TEMP%\vfa-win-shell63-<stamp>` and is not committed.
+- Gates: Desktop fmt, check, both clippy runs and tests pass. The engine
+  change passes `cargo fmt --all --check`, clippy and `cargo test` in
+  `tools/vfa-tui`.
+
+## Still unverified
+
+- Automatic refresh from file notifications: the watcher is not wired
+  (needs the D3 service host and its Tokio runtime).
+- Provider and harness choices read agents only (an engine gap), so a value
+  that appears only on a skill, MCP reference or rule is not offered.
+- No Preview surface exists, so R4.6 is a unit-tested gate, not an
+  observed refusal in the UI.
+- Native keyboard, pointer and screen-reader use of the search field, the
+  Kit selects and the freshness row; Kit `Select` behaviour on a native
+  window; 200% scale (R13.6). The headless tests read GPUI's accessibility
+  snapshot, which is not native AT evidence.
+- Branches with no test: the `finish_search` refusal during a load or
+  refresh, and its check that the result's query still matches the
+  filters (a mutant removing each survives; the headless executor runs on
+  one thread, so the interleavings that reach them cannot be staged); the
+  poisoned-lock refresh note and its kept selection; arrow keys not
+  scrolling while a search is pending.
+- macOS and native Linux: not run. WSL is not native Linux.

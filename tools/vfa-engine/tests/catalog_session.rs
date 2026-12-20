@@ -284,6 +284,35 @@ fn stable_selection_clears_on_filter_or_removal_and_cannot_authorize_stale_data(
 }
 
 #[test]
+fn cleared_selection_stays_cleared_and_keeps_the_visible_result() {
+    let (_t, root) = fixture();
+    let mut s = SourceSession::new();
+    s.select(&root).unwrap();
+    let mut c = CatalogController::new();
+    let result = c
+        .request(&s, query(CollectionKind::Agents, ""))
+        .unwrap()
+        .execute();
+    assert!(c.accept(&s, result));
+    let id = EntityId {
+        collection: CollectionKind::Agents,
+        id: "alpha-agent".into(),
+    };
+    assert!(c.select(&s, id.clone()));
+    c.clear_selection();
+    assert!(c.selection(&s).is_none());
+    assert!(!c.selection_is_current(&s));
+    assert!(c.visible(&s).is_some_and(|r| r.entities().contains(&id)));
+    // A later result that still holds the entity does not bring it back.
+    let result = c
+        .request(&s, query(CollectionKind::Agents, ""))
+        .unwrap()
+        .execute();
+    assert!(c.accept(&s, result));
+    assert!(c.selection(&s).is_none());
+}
+
+#[test]
 fn partial_reloads_retain_prior_records_and_freshness_events_reject_pending_results() {
     let (_t, root) = fixture();
     let mut s = SourceSession::new();

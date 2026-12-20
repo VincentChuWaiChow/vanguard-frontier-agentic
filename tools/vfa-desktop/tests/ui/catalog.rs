@@ -12,7 +12,7 @@ use super::context::{checkout, label, look, open};
 
 const ABSENT: &str = "Unavailable (not in the catalog)";
 
-fn edit_json(root: &Path, file: &str, edit: impl FnOnce(&mut serde_json::Value)) {
+pub(super) fn edit_json(root: &Path, file: &str, edit: impl FnOnce(&mut serde_json::Value)) {
     let path = root.join("catalog").join(file);
     let mut value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -20,7 +20,10 @@ fn edit_json(root: &Path, file: &str, edit: impl FnOnce(&mut serde_json::Value))
     std::fs::write(path, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
 }
 
-fn loaded(cx: &mut TestAppContext, root: PathBuf) -> (AnyWindowHandle, Entity<DesktopApp>) {
+pub(super) fn loaded(
+    cx: &mut TestAppContext,
+    root: PathBuf,
+) -> (AnyWindowHandle, Entity<DesktopApp>) {
     let (handle, view) = open(cx, Some(root));
     assert!(
         cx.read(|cx| view.read(cx).state().loaded().is_some()),
@@ -29,12 +32,12 @@ fn loaded(cx: &mut TestAppContext, root: PathBuf) -> (AnyWindowHandle, Entity<De
     (handle, view)
 }
 
-fn click(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) {
+pub(super) fn click(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) {
     let id = SharedString::from(id.to_string());
     look(cx, handle, move |window, cx| window.click(id, cx));
 }
 
-fn text_of(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) -> String {
+pub(super) fn text_of(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) -> String {
     let id = SharedString::from(id.to_string());
     look(cx, handle, move |window, _| {
         window
@@ -45,8 +48,10 @@ fn text_of(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) -> String
     })
 }
 
-fn show(cx: &mut TestAppContext, view: &Entity<DesktopApp>, collection: Collection) {
+/// Rows come from an engine search on a background worker; let it publish.
+pub(super) fn show(cx: &mut TestAppContext, view: &Entity<DesktopApp>, collection: Collection) {
     view.update(cx, |app, cx| app.show_collection(collection, cx));
+    cx.run_until_parked();
 }
 
 /// Every pair is `(detail element ID, full accessible text)`.
