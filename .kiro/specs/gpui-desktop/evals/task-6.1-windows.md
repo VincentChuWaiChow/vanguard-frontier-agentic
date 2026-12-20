@@ -64,8 +64,17 @@ preparation is done.
   agent folders, and did not find it. It stays an explicit blocker; it is
   not skipped or substituted.
 
-6.1 stays blocked until the owner approves or amends the draft and the
-skill is present.
+Update (same day): the owner installed the skill (version 0.1.51, user
+scope). Its context loader found no PRODUCT.md and no visual
+implementation. In `/impeccable init`, the owner chose:
+- a Desktop-local file, `tools/vfa-desktop/PRODUCT.md`;
+- the platform value `web`, with a note that the app is native GPUI and that
+  Impeccable's web detector, live mode and edit hook do not apply;
+- the drafted product facts, confirmed as written.
+PRODUCT.md holds product truth only. The visual constraints, the craft floor
+and the six open decisions in `design/product-context.md` are still a draft
+awaiting approval. Impeccable's next step, a visual direction for the shell
+(new-work), has not started. 6.1 stays unchecked, and no UI has been built.
 
 ## Ready without those inputs (engine side, no new code)
 

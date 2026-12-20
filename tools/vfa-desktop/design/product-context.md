@@ -7,6 +7,11 @@ from it. Every statement below cites its source in this repository. Anything
 the repository does not settle is listed under "Open decisions" rather than
 filled in.
 
+Update (2026-12-20): the owner confirmed the product facts below as drafted.
+They are now recorded in `tools/vfa-desktop/PRODUCT.md`, written by
+`/impeccable init`. The visual constraints, the craft floor and the open
+decisions in this document remain a DRAFT awaiting approval.
+
 ## Product
 
 - What it is: a native, cross-platform GPUI Kit desktop interface to
