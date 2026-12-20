@@ -1,6 +1,9 @@
 ---
 name: "D365 Live Security Role Guard"
 description: "Live read-only Dataverse security posture discovery — security roles, team/BU assignments, application users, System Administrator spread, SoD privilege combinations — with least-privilege role design proposals and rollback plan. Phase A read-only-runtime; never mutates. Data-plane only via custom read-only security role."
+tools:
+  - "read"
+  - "web"
 ---
 
 # D365 Live Security Role Guard

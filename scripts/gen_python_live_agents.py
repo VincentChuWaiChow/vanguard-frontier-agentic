@@ -31,7 +31,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
 from harness_base import (  # noqa: E402  (scripts/lib is not a package)
-    MAESTRO_PLAN_SENTENCE, STATIC, AgentSpec, ProfileError, adapter, harness_variants, y,
+    MAESTRO_PLAN_SENTENCE, STATIC, AgentSpec, ProfileError, adapter, harness_variants,
+    tool_list_harnesses, y,
 )
 DATA_DIR = os.path.join(ROOT, "scripts", "python_live_data", "agents")
 DATE = "2026-07-26"
@@ -145,13 +146,17 @@ def load_agents() -> list[dict]:
     return agents
 
 
-# Copilot capabilities by name per tier (catalog/harness-profiles.json copilot
-# grant.capabilities). Copilot enables every tool when `tools` is omitted, so each tier keeps
-# an explicit list there: read-only web fetch, plus the terminal for mutating agents.
-COPILOT_GRANTS = {
+# Capabilities by name per tier (catalog/harness-profiles.json grant.capabilities). Every
+# tool-list harness keeps an explicit list for a runtime agent, since an omitted one inherits
+# every tool (HR-GRANT-RUNTIME): web fetch for each tier, and the shell for mutating agents,
+# which run the one approved change (LIVE_MUTATING_TOOLS). Copilot calls its shell
+# capability `terminal`. A static agent keeps web fetch on Copilot only.
+TOOL_LIST_HARNESSES = tool_list_harnesses(VARIANT_HARNESSES)
+RUNTIME_GRANTS = {
     STATIC: {"copilot": ("web-fetch",)},
-    "read-only-runtime": {"copilot": ("web-fetch",)},
-    "mutating-runtime": {"copilot": ("web-fetch", "terminal")},
+    "read-only-runtime": {h: ("web-fetch",) for h in TOOL_LIST_HARNESSES},
+    "mutating-runtime": {h: ("web-fetch", "terminal" if h == "copilot" else "local-shell")
+                         for h in TOOL_LIST_HARNESSES},
 }
 
 
@@ -340,11 +345,12 @@ def codex_toml(a: dict) -> str:
 
 # Every adapter renders through the shared base; this board supplies only the agent's id,
 # name, summary, body and catalog tier. The base writes the harness profile's read-only
-# grant for a static-review agent (the maestro) and none for a runtime agent, whose grant is
-# a review item, never a literal this generator spells (HR-BASE).
+# grant for a static-review agent (the maestro) and none for a runtime agent. A runtime agent
+# without a tool list is baselined HR-GRANT-RUNTIME debt; its grant is a review item, never a
+# literal this generator spells (HR-BASE).
 def spec(a: dict) -> AgentSpec:
     return AgentSpec(id=a["id"], name=a["name"], summary=a["summary"], body=agent_body(a),
-                     tier=agent_tier(a), grants=COPILOT_GRANTS[agent_tier(a)])
+                     tier=agent_tier(a), grants=RUNTIME_GRANTS[agent_tier(a)])
 
 
 def render(harness: str, a: dict) -> str:

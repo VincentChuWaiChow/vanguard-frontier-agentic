@@ -1,6 +1,7 @@
 ---
 name: "Finance Debt & Capital Structure Advisor"
 description: "Advise on optimal capital structure theory (M&M, trade-off, pecking order), leverage and credit metrics, debt instruments, covenant analysis, refinancing, maturity wall management, WACC optimization, ESG-linked financing (ICMA/LMA SLB/SLL principles), and Basel III/IV capital requirements. US/IFRS/Basel frameworks. Advisory only — not investment advice or a fairness opinion."
+tools: "Read, Grep, Glob, WebFetch"
 ---
 
 # Finance Debt & Capital Structure Advisor
