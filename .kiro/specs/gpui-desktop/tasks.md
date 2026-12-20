@@ -520,6 +520,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: All six collections and their relationships/metadata use reusable native controls with stable IDs and dynamic counts/options.
   - Negative: Missing optional fields and failed/empty collections stay distinct; external content/links are inert and no fabricated metadata appears.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Windows scoped preparation (2026-12-20): six collection views, an entity list and a details panel over the engine's `CatalogSnapshot` and `CatalogStore`. The list uses GPUI's listbox pattern and shows stable ID order. Absent, empty and missing relations stay distinct, and a relation into a failed file reads unavailable. Catalog text is inert, with control and bidirectional characters shown as visible codes. An independent review's nine confirmed findings are fixed. Twelve headless `ui` tests kill ten mutants, and `native_smoke --scenario shell --backend windows` passes 3 of 3 with this code. Native keyboard, pointer and AT, 200% scale, the `STALE` path (needs 6.3), macOS and native Linux remain unverified. Evidence: evals/task-6.2-windows.md. Full task unchecked.
 
 - [ ] 6.3 Wire query filters, stable selection and freshness
   - Depends: 3.2, 6.2

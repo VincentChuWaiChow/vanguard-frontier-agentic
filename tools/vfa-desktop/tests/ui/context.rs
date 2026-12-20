@@ -26,7 +26,7 @@ fn copy_tree(source: &Path, target: &Path) {
 }
 
 /// A valid checkout under a path with spaces and non-ASCII text (R12.3).
-fn checkout(temp: &Path, name: &str) -> PathBuf {
+pub(super) fn checkout(temp: &Path, name: &str) -> PathBuf {
     let root = temp.join(name);
     copy_tree(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -41,7 +41,10 @@ fn checkout(temp: &Path, name: &str) -> PathBuf {
     root
 }
 
-fn open(cx: &mut TestAppContext, saved: Option<PathBuf>) -> (AnyWindowHandle, Entity<DesktopApp>) {
+pub(super) fn open(
+    cx: &mut TestAppContext,
+    saved: Option<PathBuf>,
+) -> (AnyWindowHandle, Entity<DesktopApp>) {
     cx.update(gpui_kit::init);
     let opened = cx.update(|cx| {
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
@@ -59,7 +62,7 @@ fn open(cx: &mut TestAppContext, saved: Option<PathBuf>) -> (AnyWindowHandle, En
     opened
 }
 
-fn look<R>(
+pub(super) fn look<R>(
     cx: &mut TestAppContext,
     handle: AnyWindowHandle,
     f: impl FnOnce(&mut Window, &mut App) -> R,
@@ -71,7 +74,7 @@ fn look<R>(
     .expect("test window remains live")
 }
 
-fn label(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> String {
+pub(super) fn label(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> String {
     look(cx, handle, |window, _| {
         window
             .find(id)
@@ -81,7 +84,7 @@ fn label(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> 
     })
 }
 
-fn disabled(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> bool {
+pub(super) fn disabled(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> bool {
     look(cx, handle, |window, _| {
         window.find(id).disabled() == Some(true)
     })
@@ -91,7 +94,7 @@ fn canonical(path: &Path) -> String {
     std::fs::canonicalize(path).unwrap().display().to_string()
 }
 
-fn loaded_root(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> Option<PathBuf> {
+pub(super) fn loaded_root(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> Option<PathBuf> {
     cx.read(|cx| {
         view.read(cx)
             .state()
