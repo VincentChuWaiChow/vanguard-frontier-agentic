@@ -51,6 +51,22 @@ stay unwritten. Tasks 6.2 and 6.3 depend on 6.1 (6.3 through 6.2) and are
 not started. 6.3 also depends on 3.2, which is unchecked; only its engine
 preparation is done.
 
+## Owner answers (2026-12-20)
+
+- Items 1 and 2: "Draft for approval". A draft built only from repository
+  facts is in `tools/vfa-desktop/design/product-context.md`, marked DRAFT
+  and not approved. Every statement cites its source, and whatever the
+  repository does not settle (brand, typography, density, tone, shell
+  layout) is listed as an open decision instead of being invented. Nothing
+  has been built from it.
+- Item 3: "You install it". The owner installs the `impeccable` skill. I
+  checked for it after the answer, under the user and project skill and
+  agent folders, and did not find it. It stays an explicit blocker; it is
+  not skipped or substituted.
+
+6.1 stays blocked until the owner approves or amends the draft and the
+skill is present.
+
 ## Ready without those inputs (engine side, no new code)
 
 - R1.1 and R1.3 (offer selection, `UNAVAILABLE` with a corrective action):
