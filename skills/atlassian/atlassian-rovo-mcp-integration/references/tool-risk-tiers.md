@@ -87,5 +87,5 @@ Denying `executeWrite` blocks deferred writes only for sessions that should neve
 - Tool availability depends on authentication method, scopes, enabled permission groups, and app access [ATL-E04]. Admins grant or revoke at the permission-group level and each tool inherits its group's access [ATL-E05].
 - For a read-only agent, use an identity whose write groups (`write_confluence`, `write_jsm`, and the Jira write tools) are disabled, or an OAuth grant without write scopes [ATL-E04] [ATL-E07] [ATL-E09].
 - `discover` and the execute tools belong to no permission group [ATL-E05], so group settings alone cannot remove them. Combine with the client deny-list.
-- Some groups are labeled "Disabled by default; requires admin enablement", but the ledger could not bind the label to group names [ATL-E10]. UNVERIFIED: do not assume which groups are off; read the actual admin console state and record it.
+- `delete_jira` and `manage_jira` are disabled by default and need admin enablement [ATL-E10]. Every other group's state is the admin's choice [ATL-E05]: read the actual admin console state and record it. What the user granted at login is a second, separate limit (see the auth reference) [ATL-E20].
 - Atlassian's own guidance is least privilege and human review of high-impact changes [ATL-E14].
