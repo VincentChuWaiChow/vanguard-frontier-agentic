@@ -12,6 +12,11 @@
 #   harness process and runs the harness executable, and the window has the
 #   expected title. Every element read is checked against the process ID.
 # - Any mismatch or unexpected error aborts the whole read.
+# - With VFA_UIA_ICON_EXE set, it also reads the window's class icon (a
+#   Win32 read on the validated window handle, GetClassLongPtrW) and compares
+#   its pixels with icon resource 1 of that executable, mapped as a data file
+#   (LoadLibraryExW without running its code). Nothing is drawn on screen and
+#   no screen content is read. The reader is tests/uia_icon_reader.cs.
 #
 # Windows PowerShell 5.1 runs it through -EncodedCommand. Input comes from
 # environment variables; output is one line of ASCII JSON on stdout.
@@ -35,6 +40,7 @@ try {
     $hwnd = [int64]$env:VFA_UIA_HWND
     $title = [string]$env:VFA_UIA_TITLE
     $executable = [string]$env:VFA_UIA_EXE
+    $iconSource = [string]$env:VFA_UIA_ICON_EXE
     if ($target -le 0 -or $parent -le 0 -or $hwnd -eq 0 -or -not $title -or -not $executable) {
         throw 'incomplete probe input'
     }
@@ -96,7 +102,28 @@ try {
         }
     }
 
+    $icon = $null
+    if ($iconSource) {
+        if (-not (Test-Path -LiteralPath $iconSource -PathType Leaf)) {
+            throw 'the application executable is missing'
+        }
+        # The C# reader (uia_icon_reader.cs) comes in an environment
+        # variable: the encoded command line has no room for it.
+        $iconReader = [string]$env:VFA_UIA_ICON_READER
+        if (-not $iconReader) { throw 'the icon reader source is missing' }
+        Add-Type -TypeDefinition $iconReader
+        $reading = [VfaIconReader]::Read([IntPtr]$hwnd, $iconSource)
+        $icon = [ordered]@{
+            class_icon               = $reading.ClassIcon
+            small_class_icon         = $reading.SmallClassIcon
+            width                    = $reading.Width
+            height                   = $reading.Height
+            matches_application_icon = $reading.MatchesApplicationIcon
+        }
+    }
+
     Write-Result ([ordered]@{
+        icon = $icon
         identity = [ordered]@{
             process_id_matches      = $true
             parent_matches          = $true

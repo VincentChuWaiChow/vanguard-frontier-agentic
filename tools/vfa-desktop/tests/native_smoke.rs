@@ -2058,6 +2058,10 @@ fn uia_read(child: u32, ready: &Value, executable: &Path) -> Result<Value, Strin
         .env("VFA_UIA_HWND", hwnd.to_string())
         .env("VFA_UIA_TITLE", A11Y_TITLE)
         .env("VFA_UIA_EXE", executable)
+        // The application binary Cargo built for this test: its icon
+        // resource 1 is what the window should carry.
+        .env("VFA_UIA_ICON_EXE", env!("CARGO_BIN_EXE_vfa-desktop"))
+        .env("VFA_UIA_ICON_READER", include_str!("uia_icon_reader.cs"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -2153,6 +2157,22 @@ fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
     expect(
         "window class is GPUI's",
         identity["window_class"] == "Zed::Window",
+    );
+    // GPUI registers its window class with icon resource 1 of the running
+    // executable and never sends WM_SETICON. Microsoft documents that the
+    // large class icon shows in Alt+Tab and the large icon views of the
+    // taskbar, and a small one derived from it in the title bar and the
+    // small icon views ("About Window Classes", Class Icons).
+    let icon = &uia["icon"];
+    expect("the window class has an icon", icon["class_icon"] == true);
+    expect(
+        "the window icon has a size",
+        icon["width"].as_u64().is_some_and(|w| w >= 16)
+            && icon["height"].as_u64().is_some_and(|h| h >= 16),
+    );
+    expect(
+        "the window icon is the application binary's icon resource 1",
+        icon["matches_application_icon"] == true,
     );
     let nodes = uia["nodes"].as_array().cloned().unwrap_or_default();
     let of = |kind: &str| -> Vec<&Value> {

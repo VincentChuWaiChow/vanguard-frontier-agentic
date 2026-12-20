@@ -187,8 +187,12 @@ changes no focus, clipboard or foreground. It starts from the window handle
 the child reported. It checks the process ID, parent process, executable,
 handle and title, and aborts on any mismatch. The parent judges the control
 types, names, selected states and, when the window is active, keyboard
-focus. Checkout paths are redacted. This is UIA tree evidence, not keyboard
-or screen-reader acceptance (R13.7).
+focus. It also reads the window's class icon on the same validated handle
+(`tests/uia_icon_reader.cs`) and judges that its pixels equal the image of
+the same size in icon resource 1 of the application binary Cargo built,
+mapped as a data file; the small class icon is checked to exist only. Checkout paths
+are redacted. This is UIA tree evidence, not keyboard or screen-reader
+acceptance (R13.7).
 
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
 application shutdown proof. The pinned implementation executes frame callbacks
@@ -207,7 +211,11 @@ The sidebar shows the project's shield mark, embedded from the docs site's
 `static/img/favicon.svg` through `src/assets.rs`, so the site and the app show
 one logo. On Windows (MSVC), `build.rs` embeds `brand/vfa.ico` as icon
 resource 1, which GPUI loads for the window and the taskbar and Explorer
-shows for the executable. The icon holds the shield mark from 16 to 128 px
+shows for the executable. Test binaries carry it too, because GPUI loads
+resource 1 of the running executable: the `a11y` scenario above checks that
+the window's class icon is the application binary's icon. The rendered
+taskbar button and the sidebar mark have not been looked at: the taskbar
+belongs to another process, and Windows has no offscreen pixels here. The icon holds the shield mark from 16 to 128 px
 and the full badge (`assets/logos/vanguard-frontier-agentic-logo.png`) at
 256 px. It is generated, never edited by hand: `tests/brand_icon.rs` fails
 when it drifts from either logo. After a logo changes, regenerate it with

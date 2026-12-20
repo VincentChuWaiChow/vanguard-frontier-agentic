@@ -1,6 +1,6 @@
 //! Embeds `brand/vfa.ico` in the Windows executable as icon resource 1, the
 //! icon GPUI loads for its windows and the taskbar, and the one Explorer
-//! shows. Nothing is done for other targets.
+//! shows; test binaries carry it as well. Nothing is done for other targets.
 //!
 //! The resource file is written here, without a resource compiler: the MSVC
 //! linker accepts a compiled `.res` file as an input. `tests/brand_icon.rs`
@@ -28,8 +28,12 @@ fn main() {
     let resource = resource_file(&bytes).unwrap_or_else(|error| panic!("brand/vfa.ico: {error}"));
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR")).join("vfa-icon.res");
     fs::write(&out, resource).expect("write the icon resource");
-    // Only the application binary carries the icon.
+    // The application binary carries the icon. Test binaries carry it too:
+    // GPUI loads resource 1 of the running executable, and native_smoke's
+    // a11y scenario reads the window class icon of its own child window and
+    // compares it with the application binary's resource 1.
     println!("cargo:rustc-link-arg-bins={}", out.display());
+    println!("cargo:rustc-link-arg-tests={}", out.display());
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {

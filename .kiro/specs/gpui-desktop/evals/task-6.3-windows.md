@@ -439,6 +439,35 @@ run, so keyboard focus was judged. Six native mutants each fail the run:
 
 The `catalog` and `shell` scenarios still pass with the new tabs.
 
+Window icon (2026-12-20, after the logo was embedded at `a24b3a6a`). GPUI
+registers its window class with icon resource 1 of the running executable
+(`LoadImageW` in `gpui-pre-windows` 0.3.12, `platform.rs`) and never sends
+`WM_SETICON`. Microsoft's "About Window Classes" (Class Icons) says the large
+class icon shows in Alt+Tab and the large icon views of the taskbar, and the
+small one in the title bar and the small icon views. `build.rs` now links
+the icon into test binaries as well as the application binary, so the `a11y`
+child's window has it. On the same validated handle, the reader takes the
+class icon with `GetClassLongPtrW` and loads icon resource 1 of the
+application binary (`CARGO_BIN_EXE_vfa-desktop`, mapped with
+`LoadLibraryExW` as a data file) at the same size. It compares colour and
+mask pixels. It sends no message or input to the window and reads no screen
+content. The C# reader is `tests/uia_icon_reader.cs`; it travels in an
+environment variable because the encoded command line had no room for it
+(the first run failed with Windows error 206, filename too long).
+
+Result: PASS 3 of 3 on the reference host at 150% scale. The class icon is 48 by 48
+pixels, a small class icon exists (it is not compared), and the pixels equal
+the image of the same size in the application binary's icon. Two native mutants each fail the run:
+
+- test binaries linked with a badge-only icon: only "the window icon is the
+  application binary's icon resource 1" fails;
+- no icon linked into test binaries: the three icon checks fail.
+
+This shows the class icon Windows uses for the taskbar, not the rendered
+taskbar button, which belongs to Explorer and was not read. The sidebar mark
+was not looked at either; it is decorative, so it is not in the UIA tree,
+and Windows has no offscreen pixels here.
+
 Still open from this remediation:
 
 - No live regions: GPUI has no API to mark a node live, so a changed status
