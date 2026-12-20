@@ -319,3 +319,15 @@ requests, refusal of later admission and descendant cleanup uncertainty.
   Linux does not. Both modules are now declared at file level, relative to
   `src/engine/`. Under WSL's Linux path resolution the old path fails and the
   new one resolves, and `cargo fmt --all --check` exits 0 there.
+- Second CI finding (same day): with the format check fixed, Linux `Gate`
+  failed `cancel_shutdown_reaps_before_ack` (`tests/lifecycle.rs`). After a
+  Cancel shutdown request, admission answered `Stopped` where the test
+  required `ShuttingDown`. Nothing holds a Cancel shutdown open, so the
+  runner killed, reaped and stopped the host while the test thread was
+  still resolving the next `ProgramSpec`. This is a race in the test since
+  `de6bd9e3`, not an engine fault: both answers refuse admission. The Cancel
+  test now accepts either answer and prints the result otherwise. The Wait
+  test keeps requiring `ShuttingDown` exactly, because its host is held open
+  by the release file. A mutant that drops the `ShuttingDown` checks still
+  refuses through the closed channel, so the widened Cancel test cannot see
+  it; the strict Wait test fails on it. Lifecycle passes 5 of 5 locally.

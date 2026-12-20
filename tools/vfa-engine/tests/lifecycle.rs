@@ -306,10 +306,19 @@ async fn cancel_shutdown_reaps_before_ack() {
     let (mut out, mut err) = streams(output).await.expect("launched");
     let descendant = Descendant::started(&mut out, &mut err).await;
     let stopping = host.request_shutdown(ShutdownChoice::Cancel);
-    assert!(matches!(
-        client.start_process(spec(&["exit", "0"]), LONG, OutputProtocol::Text),
-        Err(EngineError::ShuttingDown)
-    ));
+    // Nothing holds a Cancel shutdown open, so the host may already have
+    // stopped by the time this admission runs (seen on a Linux CI runner).
+    // Either answer refuses admission; the Wait test below holds its host
+    // open and requires ShuttingDown exactly.
+    let refused = client.start_process(spec(&["exit", "0"]), LONG, OutputProtocol::Text);
+    assert!(
+        matches!(
+            refused,
+            Err(EngineError::ShuttingDown | EngineError::Stopped)
+        ),
+        "admission after a Cancel shutdown request: {:?}",
+        refused.map(|(ticket, _)| ticket.id())
+    );
     tokio::time::timeout(BOUND, stopping.wait())
         .await
         .expect("bounded Cancel shutdown")
