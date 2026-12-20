@@ -1844,7 +1844,7 @@
     {
       "id": "atlassian-rovo-mcp-integration",
       "path": "skills/atlassian/atlassian-rovo-mcp-integration",
-      "aggregate_sha256": "a264156fcc13a23f85e427246056de7b7be3ebff906b271c2eeb24adc430ebeb",
+      "aggregate_sha256": "7a0ef5c116544677a30f65a540e5fe4ff9d56e1b3c964fff868bbcf78bdd7167",
       "files": [
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/SKILL.md",
@@ -1878,8 +1878,8 @@
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/references/tool-risk-tiers.md",
-          "sha256": "f031cb19a4a751eb118274e168cef1dbca3213e6063d7ebb2c3ba9fbdd3da74b",
-          "bytes": 10423
+          "sha256": "19fa843be482a549736d2ee353249657150728a64d1ea3e8cc28b0170d5c5610",
+          "bytes": 11309
         }
       ]
     },

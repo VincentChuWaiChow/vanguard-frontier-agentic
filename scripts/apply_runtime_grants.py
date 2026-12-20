@@ -37,27 +37,40 @@ def agent_dir(agent_id: str) -> Path:
     return found[0].parent
 
 
-def spec_for(agent_id: str, tier: str, harness: str, caps: list[str]) -> AgentSpec:
+def spec_for(agent_id: str, tier: str, harness: str, caps: list[str],
+             mcp: dict | None = None) -> AgentSpec:
     if tier in (None, STATIC):
         raise ProfileError(f"{agent_id}: only a runtime agent takes a runtime grant, "
                            f"not tier {tier!r}")
     if PROFILES[harness]["grant"]["check"] != "tool_list":
         raise ProfileError(f"{agent_id}: {harness}'s grant is not a tool list")
     return AgentSpec(id=agent_id, name=agent_id, summary="", body="", tier=tier,
-                     grants={harness: tuple(caps)})
+                     grants={harness: tuple(caps)}, mcp_tools=mcp or {})
+
+
+def mcp_tools(agent_id: str, names: list[str], sets: dict) -> dict:
+    """The MCP tools of the named sets, by server, in set order."""
+    out: dict[str, list[str]] = {}
+    for name in names:
+        if name not in sets:
+            raise ProfileError(f"{agent_id}: no MCP tool set {name!r} in the map")
+        tools = out.setdefault(sets[name]["server"], [])
+        tools += [t for t in sets[name]["tools"] if t not in tools]
+    return out
 
 
 def with_markdown_grant(text: str, harness: str, spec: AgentSpec) -> str:
-    """Replace or add the grant field in YAML frontmatter, right after ``description``."""
+    """Replace the grant field in YAML frontmatter where it stands, or add it right after
+    ``description``."""
     if not text.startswith("---\n"):
         raise ProfileError(f"{spec.id}: {harness} adapter has no frontmatter")
     end = text.index("\n---\n", 4)
     lines = text[4:end].split("\n")
     field = PROFILES[harness]["grant"]["field"]
-    kept, skipping = [], False
+    kept, skipping, old_at = [], False, None
     for line in lines:
         if re.match(rf"""["']?{re.escape(field)}["']?\s*:""", line):
-            skipping = True
+            skipping, old_at = True, len(kept)
             continue
         # The old value runs on in indented lines, or in a block sequence YAML lets sit at
         # the key's own indentation ("- item").
@@ -71,6 +84,8 @@ def with_markdown_grant(text: str, harness: str, spec: AgentSpec) -> str:
     at = desc[0] + 1
     while at < len(kept) and kept[at].startswith((" ", "\t")):
         at += 1  # a description folded over several lines
+    if old_at is not None:
+        at = old_at
     kept[at:at] = adapter(harness).grant_lines(spec)
     return "---\n" + "\n".join(kept) + text[end:]
 
@@ -90,7 +105,8 @@ def with_json_grant(text: str, harness: str, spec: AgentSpec) -> str:
 
 def planned() -> dict[Path, str]:
     """Every adapter the map names, with the text it should hold."""
-    data = json.loads(MAP.read_text(encoding="utf-8"))["agents"]
+    full = json.loads(MAP.read_text(encoding="utf-8"))
+    data, sets = full["agents"], full.get("mcp_sets", {})
     out: dict[Path, str] = {}
     for agent_id in sorted(data):
         entry = data[agent_id]
@@ -102,7 +118,7 @@ def planned() -> dict[Path, str]:
                 raise ProfileError(f"{agent_id}: metadata.json names no {harness} adapter")
             path = REPO / variants[harness]
             spec = spec_for(agent_id, meta.get("execution_tier"), harness,
-                            entry["capabilities"])
+                            entry["capabilities"], mcp_tools(agent_id, entry.get("mcp", []), sets))
             text = path.read_text(encoding="utf-8")
             fmt = PROFILES[harness]["adapter"]["format"]
             out[path] = (with_json_grant if fmt == "json" else with_markdown_grant)(

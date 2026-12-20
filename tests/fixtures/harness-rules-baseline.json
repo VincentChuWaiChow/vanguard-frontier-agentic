@@ -335,50 +335,5 @@
   "static_grants": {},
   "maestro_dispatch": {},
   "missing_skill_fail_closed": {},
-  "implicit_grants": {
-    "atlassian-control-evidence-lineage-agent": {
-      "gemini.agent.md": [
-        "tools:omitted"
-      ],
-      "kiro-cli.agent.json": [
-        "tools:omitted"
-      ],
-      "kiro-ide.agent.md": [
-        "tools:omitted"
-      ]
-    },
-    "atlassian-incident-prevention-agent": {
-      "gemini.agent.md": [
-        "tools:omitted"
-      ],
-      "kiro-cli.agent.json": [
-        "tools:omitted"
-      ],
-      "kiro-ide.agent.md": [
-        "tools:omitted"
-      ]
-    },
-    "atlassian-knowledge-integrity-agent": {
-      "gemini.agent.md": [
-        "tools:omitted"
-      ],
-      "kiro-cli.agent.json": [
-        "tools:omitted"
-      ],
-      "kiro-ide.agent.md": [
-        "tools:omitted"
-      ]
-    },
-    "atlassian-live-write-guard-agent": {
-      "gemini.agent.md": [
-        "tools:omitted"
-      ],
-      "kiro-cli.agent.json": [
-        "tools:omitted"
-      ],
-      "kiro-ide.agent.md": [
-        "tools:omitted"
-      ]
-    }
-  }
+  "implicit_grants": {}
 }

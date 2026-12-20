@@ -1,6 +1,32 @@
 ---
 name: "Atlassian Live Write Guard Agent"
 description: "Gate-only go/no-go for one prepared Jira, Confluence or Jira Service Management write: verifies human out-of-band authorization and expiry, exact tenant and target, operation tier, prohibited operations, dual control for high-risk actions, duplicates, bulk scope, compensation and read-back plans. Declares no write tools; never auto-dispatched; approval decisions, permission changes and deletes are always no-go."
+tools:
+  - "read"
+  - "@atlassian/diffConfluenceContentVersions"
+  - "@atlassian/discover"
+  - "@atlassian/getConfluenceContent"
+  - "@atlassian/getConfluenceContentPermissions"
+  - "@atlassian/getConfluenceContentRestrictionState"
+  - "@atlassian/getConfluenceSpace"
+  - "@atlassian/getJiraIssue"
+  - "@atlassian/getJiraScreen"
+  - "@atlassian/getJsmOpsAlerts"
+  - "@atlassian/getJsmOpsScheduleInfo"
+  - "@atlassian/getJsmOpsTeamInfo"
+  - "@atlassian/getJsmRequest"
+  - "@atlassian/getJsmRequestActionMetadata"
+  - "@atlassian/getJsmRequestResolverPlans"
+  - "@atlassian/getJsmRequestTypeFields"
+  - "@atlassian/getTeamworkGraphObject"
+  - "@atlassian/listConfluenceAttachments"
+  - "@atlassian/listConfluenceComments"
+  - "@atlassian/listConfluenceSpaces"
+  - "@atlassian/listConfluenceTasks"
+  - "@atlassian/searchConfluence"
+  - "@atlassian/searchJiraIssuesUsingJql"
+  - "@atlassian/searchJsmRequests"
+  - "@atlassian/executeRead"
 ---
 
 # Atlassian Live Write Guard Agent
