@@ -1760,6 +1760,24 @@ mod tests {
         }
     }
 
+    /// The dequeue-to-begin window on the report arm: a cancel that lands
+    /// before begin() must stop the scan before its first check, so a request
+    /// already answered PreventedLaunch never runs or publishes a report.
+    #[test]
+    fn report_work_cancelled_before_begin_never_scans() {
+        let temp = tempfile::tempdir().unwrap();
+        let (sender, _receiver) = watch::channel(None);
+        let cell = RequestCell::new(sender);
+        assert_eq!(cell.cancel(), Cancellation::PreventedLaunch);
+        let checks = std::sync::atomic::AtomicUsize::new(0);
+        let result = report_worker(&cell, &fixture_request(temp.path()), &|| {
+            checks.fetch_add(1, Ordering::SeqCst);
+        });
+        assert!(matches!(result, WorkResult::Cancelled));
+        assert_eq!(checks.load(Ordering::SeqCst), 0, "no scan check ran");
+        assert_eq!(cell.phase(), RequestPhase::Cancelling);
+    }
+
     fn fixture_request(temp: &std::path::Path) -> ReportRequest {
         ReportRequest {
             catalog_root: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"),

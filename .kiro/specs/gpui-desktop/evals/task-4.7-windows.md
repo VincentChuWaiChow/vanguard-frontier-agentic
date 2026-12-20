@@ -196,4 +196,29 @@ kill in the sections below.
 - Unrelated flake: `a_burst_of_catalog_writes_is_a_bounded_number_of_reloads`
   (`tests/catalog_session.rs`, catalog watcher) failed in 2 of 15 mutant runs
   under load and passed in clean runs. This diff does not touch the watcher.
+- Follow-up (same day): `report_work_cancelled_before_begin_never_scans`
+  closes the report-arm `begin()` survivor. It fails when the mutant ignores
+  a lost `begin()` CAS. The workspace tests pass 1537 with 0 failures, and
+  fmt and clippy are clean.
+
+## Handoff (2026-12-20, host shutdown)
+
+Not done; the next session starts here:
+
+- Owner decision 2, the supervisor-panic rule (see `task-2.6-windows.md`).
+- Owner decision 4: inject only the close failure into a real controller,
+  which kills the surviving close-by-Drop mutant.
+- The panic-path close order. The plan is to close only after the runtime
+  drop on every path. A test then checks, from inside held blocking work,
+  that the profile is still owned.
+
+An implementer workflow for these was stopped before the shutdown, after it
+had begun editing. Its partial, unreviewed edits are in the local stash
+`wip(unreviewed): decisions 2/4 + close order ...`. They were never
+committed or reviewed; treat them as a starting point to review, not as
+evidence.
+
+Still to come: 4.7 increment 2 (Desktop bridge), increment 3 (native Windows
+`worker_shutdown`), then the scoped preparation of 6.1, 6.2 and 6.3. Task
+4.7 stays unchecked.
 
