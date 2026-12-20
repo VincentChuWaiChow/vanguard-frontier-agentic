@@ -1,6 +1,9 @@
 ---
 name: "Python Live Control Evidence Agent"
 description: "Collects, hashes, and stores control evidence in an approved destination and maps it to controls. Cannot approve or execute."
+tools:
+  - "read"
+  - "web"
 ---
 
 # Python Live Control Evidence Agent

@@ -1,6 +1,7 @@
 ---
 name: "Python Live Code Remediation Agent"
 description: "Creates a branch and pull request and runs approved isolated validation for a code/dependency remediation. Cannot merge, deploy, or weaken policy."
+tools: "Read, Grep, Glob, WebFetch, Bash"
 ---
 
 # Python Live Code Remediation Agent

@@ -2,6 +2,12 @@
 name: "accounting-equity-compensation-advisor-agent"
 display_name: "Accounting Equity Compensation Advisor"
 description: "Advise on equity-based compensation accounting under ASC 718 and IFRS 2. Covers stock options, RSUs/PSUs, ESPPs, performance awards, fair value measurement, vesting conditions, forfeitures, modifications, tax effects, and multi-jurisdiction rules. Advisory only."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
 ---
 
 # Accounting Equity Compensation Advisor

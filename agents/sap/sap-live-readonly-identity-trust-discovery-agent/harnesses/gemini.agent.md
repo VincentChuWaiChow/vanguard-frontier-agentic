@@ -2,6 +2,13 @@
 name: "sap-live-readonly-identity-trust-discovery-agent"
 display_name: "SAP Read-Only Identity & Trust Discovery"
 description: "Read-only live agent that lists, gets, describes, and exports SAP IAS application registrations, BTP trust and federation configurations, XSUAA role collections, and IPS connector metadata. Forbidden from any create, update, delete, assign, rotate, modify-trust, or trigger operation."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
+  - "run_shell_command"
 ---
 
 # SAP Read-Only Identity & Trust Discovery

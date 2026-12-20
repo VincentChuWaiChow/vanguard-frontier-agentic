@@ -1,6 +1,7 @@
 ---
 name: "Python Live Exception Governance Agent"
 description: "Records policy exceptions and confirms owner, scope, expiration, compensating controls, and review date. Cannot approve its own exception. Automatically flags expired exceptions."
+tools: "Read, Grep, Glob, WebFetch"
 ---
 
 # Python Live Exception Governance Agent

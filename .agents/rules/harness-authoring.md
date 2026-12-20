@@ -45,7 +45,9 @@ green.
   wildcard on every harness whose grant is a tool list, and carries none of its profile's
   grant-widening forbidden keys in any adapter; the existing omissions are baselined and may
   only shrink (HR-GRANT-RUNTIME). The gate checks that the list exists, not what it holds:
-  what it holds is a review item.
+  what it holds is a review item. Name shell or web access as a profile capability
+  (`local-shell`, `web-fetch`); an agent with no board generator takes its grant from
+  `scripts/runtime_grants/hand-written.json` through `scripts/apply_runtime_grants.py`.
 - A maestro is `static-review`, holds no dispatch tool on any harness, and carries the base's
   dispatch-plan sentence in every adapter and `AGENT.md` (HR-DISPATCH).
 - An agent with a companion skill carries the fail-closed sentence wherever the skill is not

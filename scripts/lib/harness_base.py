@@ -14,7 +14,8 @@ Consumers: tests/validate-harness-rules.py (the gate), scripts/export-marketplac
 Only a ``static-review`` agent gets the profile's read-only grant by default. A board may
 ask, per harness, for named capabilities the profile defines (``grant.capabilities``): a
 static-review agent only for read-only ones (tools inside ``read_only_allowlist``), any other
-tier for any of them, which also writes the profile's read-only grant on that harness. That
+tier for any of them except the edit capability that marks a writer (``workspace_writer.marks``,
+which only a writer names), which also writes the profile's read-only grant on that harness. That
 keeps an explicit list on a harness where an omitted one grants every tool (Copilot). A
 harness the board names nothing for leaves a runtime agent without a grant. Where that
 harness's grant is a tool list, the gate fails the omission (HR-GRANT-RUNTIME; the omissions
@@ -270,6 +271,12 @@ def writer_harnesses() -> list[str]:
     return [h for h, p in PROFILES.items() if p["workspace_writer"]["status"] == "supported"]
 
 
+def tool_list_harnesses(harnesses) -> list[str]:
+    """Those of ``harnesses`` whose grant is a tool list: where a runtime agent names one
+    explicitly (HR-GRANT-RUNTIME), in the order given."""
+    return [h for h in harnesses if PROFILES[h]["grant"]["check"] == "tool_list"]
+
+
 def harness_variants(prefix: str, harnesses: list[str]) -> dict[str, str]:
     """metadata.json ``harness_variants`` for an agent rooted at ``prefix``."""
     return {h: f"{prefix}/harnesses/{PROFILES[h]['adapter']['file']}" for h in harnesses}
@@ -287,8 +294,9 @@ class AgentSpec:
     # harness -> capability names from that harness's grant.capabilities, e.g.
     # {"copilot": ("web-fetch",)}. Never tool names: those live in the profile.
     grants: dict = field(default_factory=dict)
-    # A local workspace writer. Only a writer may name a workspace_writer capability, and a
-    # writer names every one of them on each harness it ships to, all of them supported.
+    # A local workspace writer. Only a writer may name the workspace_writer ``marks``
+    # capability (the edit tools), and a writer names every workspace_writer capability on
+    # each harness it ships to, all of them supported.
     writer: bool = False
 
     def __post_init__(self):
@@ -306,10 +314,15 @@ class AgentSpec:
                         grant["read_only_allowlist"]):
                     raise ProfileError(f"{self.id}: a static-review agent may not ask for "
                                        f"{harness} capability {cap!r}, which is not read-only")
-            write_caps = set(PROFILES[harness]["workspace_writer"].get("capabilities", ()))
-            if not self.writer and write_caps & set(caps):
+            writer_profile = PROFILES[harness]["workspace_writer"]
+            write_caps = set(writer_profile.get("capabilities", ()))
+            # Only the marking capability (the edit tools HR-WRITE reads as a writer) is
+            # writer-only. A runtime agent may name the shell its tier needs; a static-review
+            # agent cannot, because the shell is outside the read-only allowlist.
+            mark = writer_profile.get("marks")
+            if not self.writer and mark in caps:
                 raise ProfileError(f"{self.id}: only a writer may ask for {harness} "
-                                   f"capability {sorted(write_caps & set(caps))}")
+                                   f"capability {mark!r}")
             if self.writer and not write_caps <= set(caps):
                 raise ProfileError(f"{self.id}: a writer names every {harness} "
                                    f"workspace_writer capability {sorted(write_caps)}")

@@ -3,6 +3,13 @@ name: "python-live-rollback-and-recovery-agent"
 display_name: "Python Live Rollback and Recovery Agent"
 description: "Executes only previously approved rollback procedures. Cannot invent a rollback during an active failure. Requires the exact affected target and rollback authority."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
+  - "run_shell_command"
 ---
 
 # Python Live Rollback and Recovery Agent

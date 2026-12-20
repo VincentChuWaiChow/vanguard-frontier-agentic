@@ -1,6 +1,7 @@
 ---
 name: "Playwright E2E Execution Run Agent"
 description: "Executes an existing Playwright E2E suite against an operator-confirmed non-production target and emits a structured run attestation. Read-only-runtime tier; default mode is static and runs nothing."
+tools: "Read, Grep, Glob, Bash"
 ---
 
 # Playwright E2E Execution Run Agent

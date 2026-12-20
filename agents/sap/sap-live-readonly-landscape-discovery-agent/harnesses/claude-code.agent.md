@@ -1,6 +1,7 @@
 ---
 name: "SAP Read-Only Landscape Discovery"
 description: "Read-only live agent that lists, gets, describes, and exports BTP subaccounts, entitlements, destinations, integration flows, and role collections. Forbidden from any create, update, delete, deploy, assign, rotate, import, or trigger operation."
+tools: "Read, Grep, Glob, WebFetch, Bash"
 ---
 
 # SAP Read-Only Landscape Discovery

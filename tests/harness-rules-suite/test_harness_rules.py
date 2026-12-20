@@ -1258,6 +1258,99 @@ class BaseWriter(unittest.TestCase):
                 HB._resolve(raw["base"], bad)
 
 
+class BaseRuntimeShell(unittest.TestCase):
+    """Only the writer mark is writer-only: a runtime agent may name the shell, never edit."""
+
+    def spec(self, tier, caps):
+        return HB.AgentSpec(id="r-agent", name="R", summary="s", body="# R", tier=tier,
+                            grants={"claude-code": caps})
+
+    def test_a_runtime_agent_may_name_the_shell_but_not_the_edit_tools(self):
+        cc = HB.PROFILES["claude-code"]
+        mark = cc["workspace_writer"]["marks"]
+        shell = set(cc["workspace_writer"]["capabilities"]) - {mark}
+        self.assertTrue(shell, "claude-code has a writer capability besides the mark")
+        for tier in ("read-only-runtime", "mutating-runtime"):
+            with self.subTest(tier=tier):
+                tools = HB.adapter("claude-code").tools(self.spec(tier, tuple(shell)))
+                self.assertFalse(set(tools) & set(cc["grant"]["capabilities"][mark]))
+                for cap in shell:
+                    self.assertTrue(set(cc["grant"]["capabilities"][cap]) <= set(tools))
+                with self.assertRaisesRegex(HB.ProfileError, "only a writer may ask"):
+                    self.spec(tier, (mark,))
+
+    def test_a_static_review_agent_still_cannot_name_the_shell(self):
+        with self.assertRaisesRegex(HB.ProfileError, "not read-only"):
+            self.spec("static-review", ("local-shell",))
+
+    def test_tool_list_harnesses_keeps_order_and_drops_switch_grants(self):
+        got = HB.tool_list_harnesses(["codex", "copilot", "claude-code", "cursor", "gemini"])
+        self.assertEqual(got, ["copilot", "claude-code", "gemini"])
+
+
+_grants_spec = importlib.util.spec_from_file_location(
+    "apply_runtime_grants", ROOT / "scripts" / "apply_runtime_grants.py")
+ARG = importlib.util.module_from_spec(_grants_spec)
+_grants_spec.loader.exec_module(ARG)
+
+
+class HandWrittenGrants(unittest.TestCase):
+    """scripts/apply_runtime_grants.py: hand-written runtime agents match their map."""
+
+    def spec(self, harness="gemini", caps=("web-fetch",)):
+        return ARG.spec_for("h-agent", "read-only-runtime", harness, list(caps))
+
+    def test_every_mapped_adapter_matches_the_map(self):
+        drift = [str(p.relative_to(ROOT)) for p, text in ARG.planned().items()
+                 if p.read_text(encoding="utf-8") != text]
+        self.assertEqual(drift, [], "run python3 scripts/apply_runtime_grants.py")
+
+    def test_mapped_agents_are_paid_down(self):
+        mapped = json.loads(ARG.MAP.read_text(encoding="utf-8"))["agents"]
+        debt = VHR.load_baseline()["implicit_grants"]
+        self.assertEqual(sorted(set(mapped) & set(debt)), [])
+
+    def test_markdown_grant_replaces_an_old_list_after_a_folded_description(self):
+        text = ('---\nname: "x"\ndescription: >-\n  long\n  text\ntools:\n  - "*"\n'
+                'kind: "local"\n---\n\n# X\n')
+        out = ARG.with_markdown_grant(text, "gemini", self.spec())
+        tools = HB.adapter("gemini").tools(self.spec())
+        want = ('---\nname: "x"\ndescription: >-\n  long\n  text\ntools:\n'
+                + "".join(f'  - "{t}"\n' for t in tools) + 'kind: "local"\n---\n\n# X\n')
+        self.assertEqual(out, want)
+        self.assertEqual(ARG.with_markdown_grant(out, "gemini", self.spec()), out)
+        # A quoted key, or a block sequence at the key's own indentation, is replaced too.
+        for old in ('"tools":\n- "*"\n', "'tools' : [\"*\"]\n", 'tools:\n- "*"\n- "x"\n'):
+            with self.subTest(old=old):
+                text = f'---\nname: "x"\ndescription: "d"\n{old}kind: "local"\n---\n\n# X\n'
+                data, _ = VHR.parse_adapter(
+                    "gemini.agent.md", ARG.with_markdown_grant(text, "gemini", self.spec()))
+                self.assertEqual(data["tools"], tools)
+                self.assertEqual(data["kind"], "local")
+
+    def test_json_grant_keeps_the_layout_and_refuses_an_unknown_one(self):
+        spec = self.spec("kiro-cli")
+        for kw in ({}, {"ensure_ascii": False}, {"indent": 2},
+                   {"indent": 2, "ensure_ascii": False}):
+            with self.subTest(layout=kw):
+                text = json.dumps({"name": "x", "prompt": "é"}, **kw) + "\n"
+                out = ARG.with_json_grant(text, "kiro-cli", spec)
+                self.assertEqual(json.loads(out)["tools"], HB.adapter("kiro-cli").tools(spec))
+                self.assertEqual(out, json.dumps(json.loads(out), **kw) + "\n")
+        with self.assertRaisesRegex(HB.ProfileError, "layout"):
+            ARG.with_json_grant('{"name":"x"}\n', "kiro-cli", spec)
+
+    def test_refuses_static_tier_switch_grants_and_the_writer_mark(self):
+        for args, needle in (
+                (("h-agent", "static-review", "gemini", ["web-fetch"]), "runtime agent"),
+                (("h-agent", None, "gemini", ["web-fetch"]), "runtime agent"),
+                (("h-agent", "read-only-runtime", "codex", []), "not a tool list"),
+                (("h-agent", "mutating-runtime", "claude-code", ["workspace-edit"]),
+                 "only a writer may ask")):
+            with self.subTest(needle), self.assertRaisesRegex(HB.ProfileError, needle):
+                ARG.spec_for(*args)
+
+
 class ExporterLoader(unittest.TestCase):
     def test_the_node_loader_refuses_a_profile_it_cannot_export(self):
         data = json.loads((ROOT / PROFILE_FILES[0]).read_text())

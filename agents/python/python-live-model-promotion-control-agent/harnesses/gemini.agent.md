@@ -3,6 +3,13 @@ name: "python-live-model-promotion-control-agent"
 display_name: "Python Live Model Promotion Control Agent"
 description: "Promotes exactly one immutable model artifact. Requires risk classification, evaluation evidence, monitoring, and rollback."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
+  - "run_shell_command"
 ---
 
 # Python Live Model Promotion Control Agent
