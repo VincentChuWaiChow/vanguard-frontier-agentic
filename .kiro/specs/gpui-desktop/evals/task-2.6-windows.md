@@ -311,3 +311,11 @@ requests, refusal of later admission and descendant cleanup uncertainty.
   `cargo check` are clean, and the Desktop bridge tests pass 7.
 - Provenance: the code was ported from the stopped implementer's stash
   after this review. The stash itself remains unreviewed.
+- Correction (same day): CI's Linux `Gate` failed `cargo fmt --all --check`
+  on `4ac17411` and on the commits after it. The ported unit test declared
+  `fixture_dir` and `windows_process` with `#[path]` inside `mod tests`.
+  Those paths pass through `src/engine/runtime/tests/`, which does not exist.
+  Windows resolves the `..` segments lexically, so the local gates passed;
+  Linux does not. Both modules are now declared at file level, relative to
+  `src/engine/`. Under WSL's Linux path resolution the old path fails and the
+  new one resolves, and `cargo fmt --all --check` exits 0 there.

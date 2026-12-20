@@ -977,14 +977,19 @@ fn start_probe(probe: Probe, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<
     }
 }
 
+// Shared test support, declared at file level so each path is relative to
+// this file's directory on every platform (an inline module's `#[path]` would
+// pass through a `runtime/tests/` directory that does not exist).
+#[cfg(test)]
+#[path = "../../tests/support/fixture_dir.rs"]
+mod fixture_dir;
+#[cfg(all(test, windows))]
+#[path = "../../tests/support/windows_process.rs"]
+mod windows_process;
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[path = "../../../../tests/support/fixture_dir.rs"]
-    mod fixture_dir;
-    #[cfg(windows)]
-    #[path = "../../../../tests/support/windows_process.rs"]
-    mod windows_process;
     use futures_util::FutureExt;
     use std::future::Future;
     use std::task::{Context, Poll, Wake, Waker};
