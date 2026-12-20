@@ -76,6 +76,15 @@ and the six open decisions in `design/product-context.md` are still a draft
 awaiting approval. Impeccable's next step, a visual direction for the shell
 (new-work), has not started. 6.1 stays unchecked, and no UI has been built.
 
+Update (same day): the owner approved the draft's constraints and craft floor
+and answered all six open decisions. These are recorded under "Owner decisions"
+in `tools/vfa-desktop/design/product-context.md`: Kit defaults plus one
+unnamed accent (Kit's theme primary until named), compact density, plain and
+factual tone, a top context bar with a left sidebar, and Impeccable as
+advisory only. The visual blocker is cleared. 6.1 stays unchecked: its
+dependencies 1.4, 1.5, 2.6, 3.1 and 4.7 are themselves unchecked, so any 6.1
+work is scoped preparation under the Windows-first ruling.
+
 ## Ready without those inputs (engine side, no new code)
 
 - R1.1 and R1.3 (offer selection, `UNAVAILABLE` with a corrective action):

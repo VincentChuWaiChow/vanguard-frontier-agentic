@@ -119,3 +119,25 @@ open:
 
 To approve, the owner confirms this document, or amends it, and answers or
 defers each open decision. Until then, task 6.1 stays blocked and unchecked.
+
+Owner decisions (2026-12-20). The constraints and craft floor above are
+approved as drafted, and the open decisions are answered:
+
+1. Brand: GPUI Kit's default theme plus one restrained accent color; no logo
+   or icon yet. The owner did not name the accent. Until they do, the
+   accent is Kit's own theme primary color, so no color is invented here.
+2. Typography: Kit's default fonts.
+3. Density: compact and tool-like. Critical controls must still stay
+   reachable at 200% scale (R13.6).
+4. Tone: plain and factual. Short, literal text names the state and the next
+   action, for example "No checkout selected. Choose a folder to load its
+   catalog." No jokes and no marketing voice.
+5. Shell layout: a persistent context bar at the top shows the selected
+   checkout and its status, and a left sidebar navigates the surfaces. 6.1
+   builds the bar, the picker and the sidebar frame; later tasks fill the
+   surfaces.
+6. Impeccable: advisory review only, on top of the craft floor. Its web
+   detector cannot check GPUI, so it is never acceptance evidence.
+
+This approves the visual direction only. It does not check task 6.1, and
+6.1's task dependencies still apply.
