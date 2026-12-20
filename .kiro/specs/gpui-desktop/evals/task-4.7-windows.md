@@ -200,6 +200,19 @@ kill in the sections below.
   closes the report-arm `begin()` survivor. It fails when the mutant ignores
   a lost `begin()` CAS. The workspace tests pass 1537 with 0 failures, and
   fmt and clippy are clean.
+- Follow-up (same day): the panic-path deviation is resolved, not argued
+  safe. The host thread now drops the runtime, which waits for started
+  blocking work, before it closes the controller. The close therefore
+  follows every worker's observed exit on every path, and the
+  acknowledgment follows the close. The new test
+  `host_panic_closes_evidence_only_after_blocking_work_exits` uses a real
+  controller on a private profile. Held blocking work, left running by a
+  host panic, tries to reacquire the profile. That must fail, because the
+  profile is still owned. After the acknowledgment, the profile reacquires.
+  The old order (close, then drop) failed the test 3 times out of 3 with
+  "the controller closed before the blocking work exited". The workspace
+  tests pass 1538 with 0 failures. fmt, clippy and the non-test build are
+  clean.
 
 ## Handoff (2026-12-20, host shutdown)
 
@@ -208,9 +221,6 @@ Not done; the next session starts here:
 - Owner decision 2, the supervisor-panic rule (see `task-2.6-windows.md`).
 - Owner decision 4: inject only the close failure into a real controller,
   which kills the surviving close-by-Drop mutant.
-- The panic-path close order. The plan is to close only after the runtime
-  drop on every path. A test then checks, from inside held blocking work,
-  that the profile is still owned.
 
 An implementer workflow for these was stopped before the shutdown, after it
 had begun editing. Its partial, unreviewed edits are in the local stash

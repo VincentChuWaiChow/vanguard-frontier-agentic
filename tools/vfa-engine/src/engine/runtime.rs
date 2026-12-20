@@ -551,13 +551,12 @@ impl EngineHost {
                 let hosted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     runtime.block_on(run_host(worker_shared.clone(), receiver))
                 }));
-                // D-5: run_host returns once admission is closed and the active
-                // work's JoinHandle completed. Close the controller explicitly
-                // before the runtime drop. After a host panic, blocking work may
-                // still run here; it never holds the controller.
-                let closed = close_evidence(&worker_evidence);
-                // Runtime drop blocks until started blocking work returns.
+                // Runtime drop blocks until started blocking work returns, even
+                // after a host panic. D-5: only then close the controller
+                // explicitly, so the close follows every worker's observed exit
+                // on every path, and the acknowledgment follows the close.
                 drop(runtime);
+                let closed = close_evidence(&worker_evidence);
                 let mut result = hosted.unwrap_or_else(|_| {
                     fail_closed(&worker_shared, EngineError::HostPanicked);
                     Err(EngineError::HostPanicked)
@@ -851,6 +850,12 @@ enum Probe {
         started: std_mpsc::Sender<()>,
         gate: Arc<TestGate>,
         exited: Arc<std::sync::atomic::AtomicBool>,
+        /// When set, the held work's last step records whether this profile
+        /// was still owned (its reacquire refused) while the work ran.
+        owned_at_exit: Option<(
+            crate::engine::profile::ProfilePaths,
+            Arc<std::sync::atomic::AtomicBool>,
+        )>,
     },
 }
 
@@ -968,11 +973,16 @@ fn start_probe(probe: Probe, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<
             started,
             gate,
             exited,
+            owned_at_exit,
         } => {
             // Detached handle, still tracked by the runtime's blocking pool.
             drop(tokio::task::spawn_blocking(move || {
                 started.send(()).unwrap();
                 gate.wait();
+                if let Some((paths, owned)) = owned_at_exit {
+                    let refused = crate::engine::profile::ProfileOwner::acquire(paths).is_err();
+                    owned.store(refused, Ordering::SeqCst);
+                }
                 exited.store(true, Ordering::SeqCst);
             }));
             panic!("controlled engine host-thread panic with blocking work held");
@@ -2047,6 +2057,59 @@ mod tests {
         host.join().unwrap();
     }
 
+    /// D-5 on the panic path: the controller closes only after the runtime
+    /// drop, so blocking work still running after a host panic sees the
+    /// profile owned, and the profile is free at the acknowledgment. The
+    /// window only gives an early close time to show; the passing path never
+    /// needs it.
+    #[test]
+    fn host_panic_closes_evidence_only_after_blocking_work_exits() {
+        use crate::engine::profile::{ProfileOwner, ProfilePaths};
+        let (_temp, root) = crate::engine::profile::private_temp_dir();
+        let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+        let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        let journal = crate::persistence::operations::OperationJournal::open(owner).unwrap();
+        let controller =
+            EvidenceController::new(journal, "5d2e8f1a-3b7c-4e9d-a6f0-2c8b1d4e7a93").unwrap();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let gate = GateOwner(TestGate::new());
+        let exited = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let owned = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (started, observed) = std_mpsc::channel();
+        let _panicking = client
+            .submit(Work::Probe(Probe::HostPanicAfterBlocking {
+                started,
+                gate: gate.0.clone(),
+                exited: exited.clone(),
+                owned_at_exit: Some((paths.clone(), owned.clone())),
+            }))
+            .unwrap();
+        observed
+            .recv_timeout(Duration::from_secs(10))
+            .expect("blocking work started before the host panic");
+        let stopped = client.request_shutdown(ShutdownChoice::Wait);
+        let (acknowledged, answer) = std_mpsc::channel();
+        let waiter = thread::spawn(move || acknowledged.send(block_on(stopped.wait())).unwrap());
+        assert_eq!(
+            answer.recv_timeout(Duration::from_millis(200)),
+            Err(std_mpsc::RecvTimeoutError::Timeout),
+            "acknowledged while started blocking work was held"
+        );
+        gate.0.release();
+        assert_eq!(
+            answer.recv_timeout(Duration::from_secs(10)).unwrap(),
+            Err(EngineError::HostPanicked)
+        );
+        assert!(exited.load(Ordering::SeqCst));
+        assert!(
+            owned.load(Ordering::SeqCst),
+            "the controller closed before the blocking work exited"
+        );
+        ProfileOwner::acquire(paths).expect("profile released at the acknowledgment");
+        waiter.join().unwrap();
+        assert_eq!(host.join(), Err(EngineError::HostPanicked));
+    }
+
     /// The acknowledgment follows the runtime drop, which waits for started
     /// blocking work even after a host panic. The bounded window only gives
     /// a non-waiting shutdown time to show; the passing path never needs it.
@@ -2061,6 +2124,7 @@ mod tests {
                 started,
                 gate: gate.0.clone(),
                 exited: exited.clone(),
+                owned_at_exit: None,
             }))
             .unwrap();
         observed
