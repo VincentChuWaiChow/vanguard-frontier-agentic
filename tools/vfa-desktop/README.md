@@ -159,6 +159,24 @@ judges those facts. Keyboard, pointer, the native folder dialog, AT and 200%
 scale are not driven natively here; the headless `ui` tests drive keyboard and
 pointer through Kit's harness, which is not native evidence.
 
+For the catalog (task 6.3), use `--scenario catalog` with the same backends
+as the shell. The child opens the real shell on a copy of that fixture with
+one more agent. In the real window it types queries (`gamma`, `ga`, `東京`),
+keeps `ga` while choosing a provider and a harness with the selects' keys,
+and runs 21 rounds that type `g`, then `amma`, around a refresh in three
+fixed orders on the real multi-threaded executors. Four of those rounds add
+or remove an agent first. It then clicks Refresh after a catalog change and
+after breaking a file. The parent fails the run when a shown list differs
+from a second, independent engine session's result for the filters shown,
+when `ga` is not in the engine's ranked order, when an edited round does not
+advance the revision, when a refresh loses the selection, or when the broken
+file is not `STALE` and named. The oracle shares the engine's matcher and
+ranker; it checks the Desktop's path from the field to the list. Input is
+GPUI-level dispatch into the native window's own dispatch tree, not OS input.
+Do not use the keyboard or mouse during the run: real OS input also reaches
+the window. AT, IME, 200% scale and pixels are not observed; the window's
+scale factor and appearance are recorded, not judged.
+
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
 application shutdown proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through

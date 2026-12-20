@@ -1,7 +1,9 @@
 //! Explicit real-window probes: the bootstrap, the foreground bridge, the
-//! shell's checkout picker and, on Windows only, native process admission and
-//! worker shutdown. Every other admission or worker-shutdown target fails closed.
+//! shell's checkout picker, the catalog's search, filters and refresh and, on
+//! Windows only, native process admission and worker shutdown. Every other
+//! admission or worker-shutdown target fails closed.
 
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, QuitMode, Window, WindowOptions,
 };
@@ -22,9 +24,12 @@ use std::{
     thread::{self, JoinHandle, ThreadId},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use vfa_desktop::app::DesktopApp;
+use vfa_desktop::catalog::freshness;
 use vfa_desktop::engine_bridge::EngineBridge;
 use vfa_engine::{
     engine::{
+        catalog::{CatalogController, SearchQuery},
         contracts::{
             EngineError, ReportCompletion, ReportOutcome, RequestId, RequestPhase, ShutdownChoice,
         },
@@ -32,6 +37,8 @@ use vfa_engine::{
         operations::{ProcessOutput, ProcessStreams},
         profile::{ProfileError, ProfileOwner, ProfilePaths},
         runtime::{EngineClient, EngineHost},
+        session::SourceSession,
+        snapshot::CollectionKind,
     },
     headless::{ReportProducer, ReportRequest},
     models::report::{OutputFormat, ReportType},
@@ -1205,6 +1212,611 @@ fn shell_failures(value: &Value, child_ms: f64) -> Vec<String> {
     failed
 }
 
+/// The catalog fixture with a second aws agent on two harnesses, so a
+/// provider and harness choice leave two agents and a CJK summary can match.
+fn catalog_checkout(temp: &Path) -> Result<PathBuf, String> {
+    let root = shell_checkout(temp, "catalog checkout Ω 東京")?;
+    edit_agents(&root, |agents| {
+        let mut extra = agents[1].clone();
+        extra["id"] = json!("gamma-agent");
+        extra["name"] = json!("Gamma Identity");
+        extra["summary"] = json!("東京 storage review");
+        extra["harnesses"] = json!(["codex", "cursor"]);
+        agents
+            .as_array_mut()
+            .ok_or("agents is not an array")?
+            .push(extra);
+        Ok(())
+    })?;
+    Ok(root)
+}
+
+fn edit_agents(
+    root: &Path,
+    edit: impl FnOnce(&mut Value) -> Result<(), String>,
+) -> Result<(), String> {
+    let path = root.join("catalog").join("agents.json");
+    let mut value: Value = serde_json::from_slice(&fs::read(&path).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    edit(&mut value)?;
+    fs::write(
+        path,
+        serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The engine's own answer from an independent session: the oracle.
+fn engine_ids(root: &Path, query: SearchQuery) -> Result<Vec<String>, String> {
+    let mut session = SourceSession::new();
+    session.select(root).map_err(|e| e.to_string())?;
+    let mut controller = CatalogController::new();
+    let response = controller
+        .request(&session, query)
+        .map_err(|e| e.to_string())?
+        .execute();
+    if !controller.accept(&session, response) {
+        return Err("the oracle's own result was not accepted".into());
+    }
+    Ok(controller
+        .visible(&session)
+        .map(|visible| visible.entities().iter().map(|e| e.id.clone()).collect())
+        .unwrap_or_default())
+}
+
+fn shown(app: &DesktopApp) -> Vec<String> {
+    app.browser()
+        .rows()
+        .iter()
+        .map(|row| row.id.clone())
+        .collect()
+}
+
+/// Wait, bounded, until no load, refresh or search is outstanding.
+async fn quiet(cx: &mut AsyncApp, view: &Entity<DesktopApp>) -> Result<f64, String> {
+    let started = Instant::now();
+    loop {
+        let busy = view.update(cx, |app, _| {
+            app.state().is_loading() || app.is_refreshing() || app.browser().is_pending()
+        });
+        if !busy {
+            return Ok(ms(started.elapsed()));
+        }
+        if started.elapsed() >= Duration::from_secs(5) {
+            return Err("The catalog did not settle within 5 s".into());
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
+    }
+}
+
+/// GPUI-level input dispatched into the real window's own dispatch tree: not
+/// OS input, which would need the foreground and an input-injection API.
+fn act(
+    handle: AnyWindowHandle,
+    cx: &mut AsyncApp,
+    f: impl FnOnce(&mut Window, &mut App),
+) -> Result<(), String> {
+    handle
+        .update(cx, |_, window, cx| f(window, cx))
+        .map_err(|error| error.to_string())
+}
+
+fn label_of(
+    handle: AnyWindowHandle,
+    cx: &mut AsyncApp,
+    id: &'static str,
+) -> Result<String, String> {
+    handle
+        .update(cx, |_, window, cx| {
+            window.render_frame(cx);
+            window
+                .try_find(id)
+                .and_then(|element| element.label().map(|text| text.to_string()))
+        })
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("no labelled {id}"))
+}
+
+/// The engine's result for the Desktop's current filters, and what is shown.
+fn consistent(
+    root: &Path,
+    cx: &mut AsyncApp,
+    view: &Entity<DesktopApp>,
+) -> Result<(bool, Vec<String>), String> {
+    // Built here from the filter values, not through `Filters::query`, so
+    // the oracle does not share the code it checks.
+    let (query, rows) = view.update(cx, |app, _| {
+        let filters = app.filters();
+        let query = SearchQuery {
+            collection: CollectionKind::Agents,
+            text: filters.text.clone(),
+            provider: filters.provider.clone(),
+            harness: filters.harness.clone(),
+        };
+        (query, shown(app))
+    });
+    Ok((engine_ids(root, query)? == rows, rows))
+}
+
+async fn catalog_steps(
+    cx: &mut AsyncApp,
+    handle: AnyWindowHandle,
+    view: Entity<DesktopApp>,
+    root: PathBuf,
+) -> Result<Value, String> {
+    let mut steps = serde_json::Map::new();
+    let (status, _, load_ms) = settled(cx, &view).await?;
+    quiet(cx, &view).await?;
+    steps.insert("load_status".into(), json!(status));
+    steps.insert("load_wait_ms".into(), json!(load_ms));
+    // The order of agents.json itself; the engine's store sorts on load.
+    let file_order: Vec<String> = serde_json::from_slice::<Value>(
+        &fs::read(root.join("catalog").join("agents.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?
+    .as_array()
+    .map(|agents| {
+        agents
+            .iter()
+            .filter_map(|agent| agent["id"].as_str().map(str::to_string))
+            .collect()
+    })
+    .unwrap_or_default();
+    let revision =
+        |cx: &mut AsyncApp| view.update(cx, |app, _| app.state().loaded().map(|s| s.revision()));
+
+    // Typed queries, Unicode included. The oracle is the engine's own result
+    // (it shares the engine's matcher and ranker); what it checks is the
+    // Desktop's path from the field to the list. "ga" matches every agent,
+    // so its order is the ranking itself, pinned below by the judge.
+    let by_id = |mut ids: Vec<String>| {
+        ids.sort_by_key(|id| id.to_lowercase());
+        ids
+    };
+    let mut queries = Vec::new();
+    for text in ["gamma", "ga", "東京"] {
+        act(handle, cx, |window, cx| {
+            window.click("clear-filters", cx);
+            window.click("catalog-search", cx);
+            window.input(text, cx);
+        })?;
+        let wait = quiet(cx, &view).await?;
+        let (matches, rows) = consistent(&root, cx, &view)?;
+        let typed = view.update(cx, |app, _| app.filters().text.clone());
+        queries.push(json!({
+            "text": text, "typed_kept": typed == text, "matches_engine": matches,
+            "differs_from_id_order": rows != by_id(rows.clone()),
+            "differs_from_file_order": rows != file_order,
+            "shown": rows, "wait_ms": wait,
+        }));
+    }
+    steps.insert("queries".into(), json!(queries));
+
+    // Text, provider and harness together, chosen with keys in the window.
+    let choose = |select: &'static str, steps: usize| {
+        move |window: &mut Window, cx: &mut App| {
+            window.within(select).click("input", cx);
+            for _ in 0..steps {
+                window.press("down", cx);
+            }
+            window.press("enter", cx);
+        }
+    };
+    act(handle, cx, |window, cx| {
+        window.click("clear-filters", cx);
+        window.click("catalog-search", cx);
+        window.input("ga", cx);
+    })?;
+    act(handle, cx, choose("filter-provider", 1))?;
+    act(handle, cx, choose("filter-harness", 2))?;
+    let started = Instant::now();
+    loop {
+        let (provider, harness) = view.update(cx, |app, _| {
+            (
+                app.filters().provider.clone(),
+                app.filters().harness.clone(),
+            )
+        });
+        if (provider.is_some() && harness.is_some()) || started.elapsed() >= Duration::from_secs(2)
+        {
+            steps.insert("provider_chosen".into(), json!(provider));
+            steps.insert("harness_chosen".into(), json!(harness));
+            break;
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
+    }
+    quiet(cx, &view).await?;
+    let (matches, rows) = consistent(&root, cx, &view)?;
+    let text = view.update(cx, |app, _| app.filters().text.clone());
+    steps.insert("intersect_text_kept".into(), json!(text == "ga"));
+    steps.insert("intersect_matches_engine".into(), json!(matches));
+    steps.insert("intersect_shown".into(), json!(rows));
+    act(handle, cx, |window, cx| window.click("clear-filters", cx))?;
+    quiet(cx, &view).await?;
+
+    // Keystrokes and refreshes in three schedules on the real executors.
+    // "g" matches every agent and "gamma" one or two, so a result for the
+    // prefix shown under the full text is caught. Every fifth round adds or
+    // removes a second gamma agent, so a refresh that kept old data is too.
+    let mut race = Vec::new();
+    for round in 0..21 {
+        let edited = round % 5 == 4;
+        if edited {
+            let add = round % 10 == 4;
+            edit_agents(&root, |agents| {
+                let list = agents.as_array_mut().ok_or("agents is not an array")?;
+                if add {
+                    let mut extra = list[0].clone();
+                    extra["id"] = json!("gamma-two-agent");
+                    extra["name"] = json!("Gamma Two");
+                    list.push(extra);
+                } else {
+                    list.retain(|agent| agent["id"] != "gamma-two-agent");
+                }
+                Ok(())
+            })?;
+        }
+        let before = revision(cx);
+        let prefix_differs =
+            engine_ids(&root, query_of("g"))? != engine_ids(&root, query_of("gamma"))?;
+        act(handle, cx, |window, cx| {
+            window.click("catalog-search", cx);
+            window.input("g", cx);
+        })?;
+        match round % 3 {
+            // Refresh while the "g" search runs; the rest types meanwhile.
+            0 => {
+                view.update(cx, |app, cx| app.refresh(cx));
+                act(handle, cx, |window, cx| window.input("amma", cx))?;
+            }
+            // The "g" result lands first, then refresh and typing.
+            1 => {
+                quiet(cx, &view).await?;
+                view.update(cx, |app, cx| app.refresh(cx));
+                act(handle, cx, |window, cx| window.input("amma", cx))?;
+            }
+            // Refresh with "g" pending, then type after the refresh ends.
+            _ => {
+                view.update(cx, |app, cx| app.refresh(cx));
+                quiet(cx, &view).await?;
+                act(handle, cx, |window, cx| window.input("amma", cx))?;
+            }
+        }
+        quiet(cx, &view).await?;
+        let typed = view.update(cx, |app, _| app.filters().text.clone());
+        let (settled_ok, rows) = consistent(&root, cx, &view)?;
+        let after = revision(cx);
+        act(handle, cx, |window, cx| {
+            for _ in 0.."gamma".len() {
+                window.press("backspace", cx);
+            }
+        })?;
+        quiet(cx, &view).await?;
+        let cleared_text = view.update(cx, |app, _| app.filters().text.clone());
+        let cleared_ok = consistent(&root, cx, &view)?.0;
+        race.push(json!({
+            "schedule": round % 3, "edited": edited,
+            "revision_advanced": before.is_some() && after != before,
+            "prefix_differs": prefix_differs, "typed": typed, "settled_ok": settled_ok,
+            "shown": rows, "cleared_text": cleared_text, "cleared_ok": cleared_ok,
+        }));
+    }
+    steps.insert("race_rounds".into(), json!(race));
+
+    // A changed refresh: new revision, the list and freshness line from it,
+    // selection kept.
+    act(handle, cx, |window, cx| {
+        window.click("row-agents-gamma-agent", cx)
+    })?;
+    let before = revision(cx);
+    edit_agents(&root, |agents| {
+        let mut extra = agents[0].clone();
+        extra["id"] = json!("delta-agent");
+        agents
+            .as_array_mut()
+            .ok_or("agents is not an array")?
+            .push(extra);
+        Ok(())
+    })?;
+    act(handle, cx, |window, cx| window.click("refresh-catalog", cx))?;
+    quiet(cx, &view).await?;
+    let after = revision(cx);
+    let (selected, summary) = view.update(cx, |app, _| {
+        (
+            app.browser().selected().map(|s| s.id.clone()),
+            app.state().loaded().map(|s| freshness::summary(s)),
+        )
+    });
+    let (matches, rows) = consistent(&root, cx, &view)?;
+    steps.insert(
+        "changed_revision".into(),
+        json!(before.is_some() && after != before),
+    );
+    steps.insert("changed_selection".into(), json!(selected));
+    steps.insert("changed_matches_engine".into(), json!(matches));
+    steps.insert(
+        "changed_shows_new_agent".into(),
+        json!(rows.contains(&"delta-agent".to_string())),
+    );
+    steps.insert(
+        "changed_freshness_shown".into(),
+        json!(summary.is_some() && label_of(handle, cx, "catalog-freshness").ok() == summary),
+    );
+    // Notes are recorded as matches, never verbatim: a failure note could
+    // carry the temporary checkout path.
+    steps.insert(
+        "changed_note_ok".into(),
+        json!(
+            label_of(handle, cx, "refresh-note").ok().as_deref()
+                == Some("Refreshed: the catalog changed.")
+        ),
+    );
+
+    // A file broken after a good load: STALE with its last records, named,
+    // and the agents list still the engine's.
+    fs::write(root.join("catalog").join("skills.json"), b"not json").map_err(|e| e.to_string())?;
+    act(handle, cx, |window, cx| window.click("refresh-catalog", cx))?;
+    quiet(cx, &view).await?;
+    steps.insert(
+        "stale_skills_ok".into(),
+        json!(
+            label_of(handle, cx, "collection-skills").ok().as_deref() == Some("Skills: 1, STALE")
+        ),
+    );
+    let problems = label_of(handle, cx, "catalog-problems").unwrap_or_default();
+    steps.insert(
+        "stale_problem_named".into(),
+        json!(problems.starts_with("Skills: STALE. ") && problems.contains("skills.json")),
+    );
+    steps.insert(
+        "stale_note_ok".into(),
+        json!(
+            label_of(handle, cx, "refresh-note").ok().as_deref()
+                == Some("Refreshed, but not all catalog data is current: see the problems listed.")
+        ),
+    );
+    steps.insert(
+        "stale_agents_match_engine".into(),
+        json!(consistent(&root, cx, &view)?.0),
+    );
+
+    // Layout and display facts of this native window.
+    let layout = handle
+        .update(cx, |_, window, cx| {
+            window.render_frame(cx);
+            let viewport = window.viewport_size();
+            let refresh = window.find("refresh-catalog");
+            let bounds = refresh.bounds();
+            json!({
+                "refresh_visible": refresh.visible(),
+                "refresh_inside_viewport": bounds.origin.x >= gpui_kit::px(0.)
+                    && bounds.origin.y >= gpui_kit::px(0.)
+                    && bounds.origin.x + bounds.size.width <= viewport.width
+                    && bounds.origin.y + bounds.size.height <= viewport.height,
+                "viewport": [f32::from(viewport.width), f32::from(viewport.height)],
+                "scale_factor": window.scale_factor(),
+                "appearance": format!("{:?}", window.appearance()),
+                // Real OS input reaches this window during the run; a FAIL
+                // with an inactive window may come from stray input.
+                "window_active_at_end": window.is_window_active(),
+            })
+        })
+        .map_err(|error| error.to_string())?;
+    steps.insert("layout".into(), layout);
+    Ok(json!({ "catalog_steps": steps }))
+}
+
+fn query_of(text: &str) -> SearchQuery {
+    SearchQuery {
+        collection: CollectionKind::Agents,
+        text: text.to_string(),
+        provider: None,
+        harness: None,
+    }
+}
+
+/// The catalog in a real window: typed queries, a key-driven provider select,
+/// keystrokes interleaved with refreshes on the real executors, a changed and
+/// a failed refresh. Input is GPUI-level dispatch into the native window, not
+/// OS input; AT, 200% scale and pixels are not observed.
+fn catalog_child(backend: String, output: PathBuf) -> Result<(), String> {
+    if !compatible_host(&backend) {
+        return Err("Requested backend does not match this native host".into());
+    }
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let saved = catalog_checkout(temp.path())?;
+    let root = fs::canonicalize(&saved).map_err(|e| e.to_string())?;
+    let observation: Observation = Rc::default();
+    let captured = observation.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let opened =
+                vfa_desktop::app::open_desktop(cx, WindowOptions::default(), Some(saved.clone()));
+            let (handle, view) = match opened {
+                Ok(opened) => opened,
+                Err(error) => {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
+                    return;
+                }
+            };
+            *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                let result = async {
+                    let value = catalog_steps(cx, handle, view, root).await?;
+                    close_after_frame(handle, cx, backend, value, captured.clone())
+                }
+                .await;
+                if let Err(error) = result {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.update(|cx| cx.quit());
+                }
+            }));
+        });
+    drop(temp);
+    write_observation(
+        observation,
+        &output,
+        "Event loop returned without a catalog record",
+    )
+}
+
+/// The parent alone judges the catalog from the child's recorded facts.
+fn catalog_failures(value: &Value, _child_ms: f64) -> Vec<String> {
+    let steps = &value["catalog_steps"];
+    let mut failed = Vec::new();
+    // Name the check only: recorded values never go into the verdict.
+    let mut expect = |what: &str, ok: bool| {
+        if !ok {
+            failed.push(what.to_string());
+        }
+    };
+    expect("load_status is CURRENT", steps["load_status"] == "CURRENT");
+    let queries = steps["queries"].as_array().cloned().unwrap_or_default();
+    expect("three queries recorded", queries.len() == 3);
+    for query in &queries {
+        expect("query text kept", query["typed_kept"] == true);
+        expect("query matches the engine", query["matches_engine"] == true);
+    }
+    expect(
+        "gamma shows gamma-agent",
+        queries
+            .first()
+            .is_some_and(|q| q["shown"] == json!(["gamma-agent"])),
+    );
+    // Every agent matches "ga"; the ranker puts the prefix match first, and
+    // the order is neither ID nor file order.
+    expect(
+        "ga is ranked",
+        queries.get(1).is_some_and(|q| {
+            q["shown"] == json!(["gamma-agent", "Beta-agent", "zeta-agent", "alpha-agent"])
+                && q["differs_from_id_order"] == true
+                && q["differs_from_file_order"] == true
+        }),
+    );
+    expect(
+        "東京 shows gamma-agent",
+        queries
+            .get(2)
+            .is_some_and(|q| q["shown"] == json!(["gamma-agent"])),
+    );
+    expect("provider aws chosen", steps["provider_chosen"] == "aws");
+    expect("harness cursor chosen", steps["harness_chosen"] == "cursor");
+    expect(
+        "text kept with filters",
+        steps["intersect_text_kept"] == true,
+    );
+    expect(
+        "intersection matches the engine",
+        steps["intersect_matches_engine"] == true,
+    );
+    expect(
+        "intersection is Beta-agent and gamma-agent",
+        steps["intersect_shown"].as_array().is_some_and(|rows| {
+            let mut ids: Vec<_> = rows.iter().filter_map(Value::as_str).collect();
+            ids.sort_unstable();
+            ids == ["Beta-agent", "gamma-agent"]
+        }),
+    );
+    let race = steps["race_rounds"].as_array().cloned().unwrap_or_default();
+    expect("21 race rounds recorded", race.len() == 21);
+    for schedule in 0..3 {
+        expect(
+            "every schedule ran",
+            race.iter().filter(|r| r["schedule"] == schedule).count() == 7,
+        );
+    }
+    expect(
+        "edited rounds recorded",
+        race.iter().filter(|r| r["edited"] == true).count() == 4,
+    );
+    for round in &race {
+        expect(
+            "race prefix result differs",
+            round["prefix_differs"] == true,
+        );
+        expect("race text is gamma", round["typed"] == "gamma");
+        expect("race list matches the engine", round["settled_ok"] == true);
+        expect("race text cleared", round["cleared_text"] == "");
+        expect(
+            "race cleared list matches the engine",
+            round["cleared_ok"] == true,
+        );
+        if round["edited"] == true {
+            expect(
+                "edited round advanced the revision",
+                round["revision_advanced"] == true,
+            );
+        }
+    }
+    expect(
+        "an edited round shows the added agent",
+        race.iter().any(|r| {
+            r["edited"] == true
+                && r["shown"]
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().any(|id| id == "gamma-two-agent"))
+        }),
+    );
+    expect(
+        "changed refresh advanced the revision",
+        steps["changed_revision"] == true,
+    );
+    expect(
+        "changed refresh kept the selection",
+        steps["changed_selection"] == "gamma-agent",
+    );
+    expect(
+        "changed list matches the engine",
+        steps["changed_matches_engine"] == true,
+    );
+    expect(
+        "changed list shows delta-agent",
+        steps["changed_shows_new_agent"] == true,
+    );
+    expect(
+        "changed freshness line shown",
+        steps["changed_freshness_shown"] == true,
+    );
+    expect("changed refresh note", steps["changed_note_ok"] == true);
+    expect(
+        "skills STALE with records",
+        steps["stale_skills_ok"] == true,
+    );
+    expect(
+        "stale problem names skills.json",
+        steps["stale_problem_named"] == true,
+    );
+    expect("partial refresh note", steps["stale_note_ok"] == true);
+    expect(
+        "stale agents match the engine",
+        steps["stale_agents_match_engine"] == true,
+    );
+    expect(
+        "Refresh visible",
+        steps["layout"]["refresh_visible"] == true,
+    );
+    expect(
+        "Refresh inside the viewport",
+        steps["layout"]["refresh_inside_viewport"] == true,
+    );
+    expect(
+        "scale factor recorded",
+        steps["layout"]["scale_factor"]
+            .as_f64()
+            .is_some_and(|f| f > 0.0),
+    );
+    failed
+}
+
 fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     if !compatible_host(&backend) {
         return Err("Requested backend does not match this native host".into());
@@ -1304,6 +1916,7 @@ fn run() -> Result<(), String> {
             "admission" => admission_child(backend, output),
             "worker_shutdown" => worker_shutdown_child(backend, output),
             "shell" => shell_child(backend, output),
+            "catalog" => catalog_child(backend, output),
             _ => Err("Unsupported native child scenario".into()),
         };
     }
@@ -1325,10 +1938,11 @@ fn run() -> Result<(), String> {
     let scenario = text(scenario.ok_or("Missing --scenario")?)?;
     if !matches!(
         scenario.as_str(),
-        "bootstrap" | "bridge" | "admission" | "worker_shutdown" | "shell"
+        "bootstrap" | "bridge" | "admission" | "worker_shutdown" | "shell" | "catalog"
     ) {
         return Err(
-            "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown or shell"
+            "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown, shell or \
+             catalog"
                 .into(),
         );
     }
@@ -1358,17 +1972,22 @@ fn run() -> Result<(), String> {
     }
     // Like the bridge, the shell writes its evidence after the event loop
     // returns, which macOS never does (its quit exits inside the loop).
-    if scenario == "shell" && !matches!(backend.as_str(), "x11" | "wayland" | "windows") {
-        return Err(
-            "The shell scenario supports x11/wayland on Linux and windows on Windows".into(),
-        );
+    if matches!(scenario.as_str(), "shell" | "catalog")
+        && !matches!(backend.as_str(), "x11" | "wayland" | "windows")
+    {
+        return Err(format!(
+            "The {scenario} scenario supports x11/wayland on Linux and windows on Windows"
+        ));
     }
     // Compile (or reuse) the helper before the child's own budget starts.
     let helper_binary = match scenario.as_str() {
         "admission" => Some(file_digest(&helper())?),
         _ => None,
     };
-    let budget = Duration::from_secs(if scenario == "admission" { 30 } else { 10 });
+    let budget = Duration::from_secs(match scenario.as_str() {
+        "admission" | "catalog" => 30,
+        _ => 10,
+    });
     let prefix = format!("{scenario}-{backend}-{}-{stamp}", std::process::id());
     let record = directory.join(format!("{prefix}-observation.json"));
     let log = OpenOptions::new()
@@ -1421,6 +2040,7 @@ fn run() -> Result<(), String> {
         "admission" => Some(admission_failures),
         "worker_shutdown" => Some(worker_shutdown_failures),
         "shell" => Some(shell_failures),
+        "catalog" => Some(catalog_failures),
         _ => None,
     };
     let failed_checks = judge.map(|judge| {
@@ -1473,6 +2093,16 @@ fn run() -> Result<(), String> {
              native folder dialog, AT, 200% scale and pixels/compositor display are not driven or \
              observed natively here"
         }
+        "catalog" => {
+            "The catalog in one real window: typed queries (Unicode included), text with a \
+             key-driven provider and harness choice, 21 rounds of keystrokes around a refresh \
+             in three fixed orders on the real executors (four after a catalog edit), a \
+             changed and a failed refresh; every shown list is judged against an independent \
+             engine session that shares the engine's matcher and ranker; self-reported by the \
+             child; input is GPUI-level dispatch into the native window, not OS input, and real \
+             OS input during the run can disturb it; AT, IME, 200% scale and pixels/compositor \
+             display are not observed; the scale factor and appearance are recorded, not judged"
+        }
         _ => {
             "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"
         }
@@ -1490,6 +2120,13 @@ fn run() -> Result<(), String> {
         "bootstrap_source_sha256": digest(include_bytes!("../src/lib.rs")),
         "bridge_source_sha256": digest(include_bytes!("../src/engine_bridge.rs")),
         "shell_source_sha256": digest(include_bytes!("../src/app.rs")),
+        "catalog_source_sha256": [
+            digest(include_bytes!("../src/catalog/mod.rs")),
+            digest(include_bytes!("../src/catalog/search.rs")),
+            digest(include_bytes!("../src/catalog/filters.rs")),
+            digest(include_bytes!("../src/catalog/freshness.rs")),
+            digest(include_bytes!("../src/catalog/details.rs")),
+        ],
         "picker_source_sha256": digest(include_bytes!("../src/checkout_picker.rs")),
         "toolkit_provenance_sha256": digest(include_bytes!("../provenance/toolkit.json")),
         "platform_os": std::env::consts::OS, "platform_arch": std::env::consts::ARCH,

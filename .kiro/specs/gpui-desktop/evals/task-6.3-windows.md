@@ -272,12 +272,80 @@ each verified) checked these fixes and this record. It confirmed:
   (three planned runs and one rerun to read the output) with the final
   6.3 `app.rs` (hash `0653d833...`). It draws the real
   window, which now includes the filter bar and freshness row, and asserts
-  the 6.1 shell states only. No native scenario types a query, chooses a
-  filter or refreshes. Evidence was written to
+  the 6.1 shell states only. The catalog scenario below is the native run
+  that types queries, chooses filters and refreshes. Evidence was written to
   `%TEMP%\vfa-win-shell63-<stamp>` and is not committed.
 - Gates: Desktop fmt, check, both clippy runs and tests pass. The engine
   change passes `cargo fmt --all --check`, clippy and `cargo test` in
   `tools/vfa-tui`.
+
+## Native catalog scenario (2026-12-20, after `71fbf298`)
+
+`native_smoke --scenario catalog` (x11, wayland or windows) runs the real
+shell in a real window on the Windows reference host, on a copy of the
+fixture with one more agent. Input is GPUI-level dispatch into the native
+window's own dispatch tree, through the same Kit calls the headless tests
+use. It is not OS input. Each shown list is compared with a second,
+independent engine session's result for the filters the Desktop shows. That
+oracle shares the engine's matcher and ranker, so it checks the Desktop's
+path from the field to the list. The parent process judges:
+
+- `gamma` and `東京` show only `gamma-agent`. `ga` matches every agent,
+  and its order is pinned (`gamma-agent`, `Beta-agent`, `zeta-agent`,
+  `alpha-agent`). That order is neither ID order nor the order of
+  `agents.json`.
+- With `ga` typed, choosing provider `aws` and harness `cursor` by keys
+  leaves `Beta-agent` and `gamma-agent`, as the engine does, and keeps the
+  text.
+- 21 rounds type `g`, then `amma`, around a refresh, in three fixed orders:
+  refresh while the `g` search runs; `g` settled first; typing after the
+  refresh ends. The `g` result differs from the `gamma` result, so showing
+  the prefix's list under the full text fails a round. Four rounds first
+  add or remove a second gamma agent. Each of those must advance the
+  revision, and an added agent must appear. After each round the text is
+  cleared and that list is judged too.
+- A changed refresh advances the revision, keeps the selection, shows the
+  new agent in the engine's list and freshness line, and gives the note
+  "Refreshed: the catalog changed."
+- After a file breaks, Skills are `STALE` with their record, the problem
+  names `skills.json`, the note says not all data is current, and the
+  agents list is still the engine's.
+- Refresh stays inside the viewport. The window's scale factor and
+  appearance are recorded, not judged. On this host they were 1.5 (150%)
+  and Dark, with a 1536 x 1067 logical viewport.
+
+Results with the final code: PASS 3 of 3, about 6 s each, written to
+`%TEMP%\vfa-win-catalog63-<stamp>` and not committed. Negative probes, each
+applied alone to the Desktop source and reverted, make the native run FAIL:
+
+- the provider dropped from the query (the intersection checks);
+- the harness dropped from the query (the intersection checks);
+- a per-file failure announced as a change (the partial-refresh note);
+- no search after a refresh (the run never settles and records no result).
+
+Two earlier probes passed the native run, as expected from the headless
+record: the `finish_search` refusal during a load or refresh, and its query
+check. Neither changes a settled list. Removing the main area's minimum width
+also passed natively. The 1536-pixel viewport fits the problem text that
+overflowed the 1280-pixel headless window.
+
+A review workflow (judge and harness lenses, each verified) checked the
+first version of this scenario. It confirmed, and the version above fixes:
+
+- the ranking check could pass with no ranking at all;
+- the refreshed lists were not compared with the engine, although the
+  README said they were;
+- the race rounds repeated one fixed order;
+- the catalog edits in the race changed nothing the judge compared;
+- clearing the text was never judged;
+- the harness filter was never driven;
+- refresh notes were recorded verbatim, and a failure note can carry the
+  temporary checkout path, which includes the user name. They are now
+  recorded as matches, and a failure names only the check.
+
+It also noted that real OS input reaches the window during the run. The
+README says not to use the keyboard or mouse then, and the record keeps
+whether the window was active at the end.
 
 ## Still unverified
 
@@ -287,10 +355,15 @@ each verified) checked these fixes and this record. It confirmed:
   that appears only on a skill, MCP reference or rule is not offered.
 - No Preview surface exists, so R4.6 is a unit-tested gate, not an
   observed refusal in the UI.
-- Native keyboard, pointer and screen-reader use of the search field, the
-  Kit selects and the freshness row; Kit `Select` behaviour on a native
-  window; 200% scale (R13.6). The headless tests read GPUI's accessibility
-  snapshot, which is not native AT evidence.
+- OS-level keyboard and pointer input (the native catalog scenario
+  dispatches inside GPUI, not through the OS). What a screen reader
+  announces for the search field, the selects, the list and the freshness
+  row. 200% scale (R13.6): the host runs at 150%, and changing the display
+  scale is a system setting this work may not change. The headless tests
+  read GPUI's accessibility snapshot, which is not native AT evidence.
+- The race rounds use three fixed foreground orders. Which worker takes the
+  engine lock first varies, but it is not controlled, so a passing run does
+  not prove every interleaving.
 - Branches with no test: the `finish_search` refusal during a load or
   refresh, and its check that the result's query still matches the
   filters (a mutant removing each survives; the headless executor runs on
