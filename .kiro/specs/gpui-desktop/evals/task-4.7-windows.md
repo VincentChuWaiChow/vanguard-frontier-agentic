@@ -1,0 +1,113 @@
+# Task 4.7 on Windows: worker cancellation and shutdown decisions (2026-12-20)
+
+This record follows the owner ruling of 2026-12-20 (Windows-first Desktop
+development) in `tasks.md`. It covers only the Windows-applicable
+prerequisites of task 4.7. Task 4.7 stays unchecked. Its acceptance criteria,
+dependencies and listed paths are unchanged. Native macOS verification is
+DEFERRED / UNVERIFIED. WSL is never native Linux acceptance.
+
+## Spec
+
+Task 4.7 Positive: actual scans cooperate with cancellation; controlled
+SQLite busy or interruption, writer drain and foreground shutdown
+acknowledgment finish with observed worker exit and preserved evidence.
+
+Task 4.7 Negative: dropping a future, returning from `shutdown_timeout` or
+passing subprocess-only admission cannot prove blocking workers stopped; no
+premature terminal or shutdown success under pressure.
+
+Design D3: blocking scans check cooperative cancellation between files and
+workspaces. SQLite work uses its owning worker with a bounded busy wait and
+explicit interruption where supported. Writer drain finishes before the
+service runtime is joined off the UI thread, and the window exits only after a
+shutdown acknowledgment.
+
+Dependencies:
+
+- 2.6 has its Windows prerequisites implemented: engine operations, the
+  Desktop bridge and native admission. See `task-2.6-windows.md`.
+- 3.4 and 4.3 have their installation-free preparation done:
+  `task-3.4.md` and `task-4.3.md`.
+- What those tasks still lack is native and full completion, and 4.3's real
+  helper wiring through 4.4, which stays unchecked. That is missing
+  verification or a later task. It is not missing implementation that 4.7
+  needs here.
+
+## Decisions
+
+- D-1 Scans cooperate through a caller-supplied cancellation check. A new
+  `ReportService::generate_cancellable` checks it between the catalog load,
+  the scan and each report-type section, and between workspaces where the scan
+  iterates them. A cancel returns a distinct cancelled result, never a partial
+  report presented as complete. The existing `generate` delegates with a check
+  that never cancels, so the TUI and the governance snapshot keep their
+  behavior.
+  - This touches `tools/vfa-engine/src/headless/reporter.rs`. That file is
+    not in 4.7's listed paths, but it is in 3.4's.
+  - 4.7's Positive ("actual scans cooperate with cancellation") and design D3
+    require it. The listed paths in `tasks.md` stay as written; this record
+    states the extension.
+- D-2 The host's check is the request cell's own phase: cancelled while
+  running. There is no second cancellation state.
+- D-3 A cancelled running scan publishes a new
+  `ReportCompletion::CancelledWhileRunning`, but only after the blocking
+  worker's `JoinHandle` completes. The worker's exit is observed, never
+  assumed. If the scan finished before it saw the cancel, the actual report
+  wins, as `Report { cancellation_requested: true }`. The contract comment
+  that started report work cannot be interrupted is updated.
+- D-4 The journal writer is drained at shutdown, never interrupted.
+  - Primary source (sqlite.org, `sqlite3_interrupt`): an interrupted
+    INSERT, UPDATE or DELETE inside an explicit transaction rolls the whole
+    transaction back. Interrupting an append would turn committable evidence
+    into a failure, against R10.9 and 4.7's "preserved evidence".
+  - A busy writer is bounded by the existing 250 ms busy timeout.
+  - The documentation retrieved does not say whether `sqlite3_interrupt` cuts
+    short a busy-handler wait, so this record claims neither.
+  - Scans open no SQLite connection (`ReportService` never opens the index),
+    so no scan query needs interrupting.
+  - D3's "explicit interruption where supported" therefore has no applicable
+    site now. Explicit interruption is not used.
+- D-5 The engine host may own the evidence controller, which owns the journal
+  and its profile lock. A new start variant hands the host an
+  `EvidenceController`. A Wait or Cancel shutdown runs in this order:
+  1. Stop admission.
+  2. Cancel or drain the active work and observe its worker's exit.
+  3. Close the controller with its explicit `close`, which drains admitted
+     appends, joins the writer and releases the profile lock.
+  4. Drop the runtime.
+  5. Acknowledge.
+
+  A close error is the shutdown result, never success. It is never discarded
+  by `Drop`. Hosts started without a controller behave as today.
+- D-6 Hosts started without a controller keep today's behavior: no profile or
+  journal is opened. Browsing never needs the journal.
+- D-7 The catalog watcher stays out of this worker set. Task 3.2 owns its
+  lifecycle, and it is not host work.
+- D-8 No authorization, helper launch or new evidence semantics. Probe
+  admission stays task 4.3's inert-probe controller.
+- D-9 Tests are deterministic. Ordering comes from cancellation checks that
+  count calls, from the existing gated-probe precedent in `runtime.rs` and
+  from real temporary profiles, never from sleeps.
+
+## Increments
+
+1. Engine: `reporter.rs` (D-1), `runtime.rs` and `contracts.rs` (D-2, D-3,
+   D-5), and `tests/worker_shutdown.rs`. The tests must show:
+   - the scan stops at the next check after a cancel;
+   - the cancelled outcome appears only after the worker exits;
+   - an uncancelled scan gives the full report;
+   - after the acknowledgment, the profile lock can be reacquired at once and
+     admitted evidence is present on reopen;
+   - a close error is the shutdown result;
+   - a Cancel shutdown with saturated retention never acknowledges before
+     the worker exits.
+2. Desktop headless (`tests/bridge.rs`): a foreground cancel of a real scan
+   delivers the cancelled-while-running outcome, then the acknowledgment.
+3. Native (`tests/native_smoke.rs`): `--scenario worker_shutdown --backend
+   windows`, in a real window with a temporary profile. Other backends fail
+   closed.
+
+## Evidence
+
+Each increment records its RED run, GREEN run and the mutations that tests
+kill in the sections below.
