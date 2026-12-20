@@ -2,6 +2,7 @@
 //! application/runtime lifecycle follows later.
 
 pub mod app;
+pub mod assets;
 pub mod catalog;
 pub mod checkout_picker;
 pub mod engine_bridge;
@@ -66,7 +67,7 @@ pub fn run() -> Result<(), String> {
     let error = Rc::new(RefCell::new(None));
     let observed = error.clone();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(assets::DesktopAssets)
         // GPUI's default is Explicit on macOS, where closing the window would leave the
         // process running with no window; every other platform already quits here.
         .with_quit_mode(QuitMode::LastWindowClosed)

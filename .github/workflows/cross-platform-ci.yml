@@ -22,6 +22,9 @@ on:
       - 'tools/vfa-engine/**'
       - 'tools/vfa-tui/**'
       - 'tools/vfa-desktop/**'
+      # The Desktop embeds these logos (src/assets.rs, tests/brand_icon.rs).
+      - 'static/img/favicon.svg'
+      - 'assets/logos/vanguard-frontier-agentic-logo.png'
       - '.github/workflows/cross-platform-ci.yml'
   push:
     branches: [master, develop]
@@ -29,6 +32,9 @@ on:
       - 'tools/vfa-engine/**'
       - 'tools/vfa-tui/**'
       - 'tools/vfa-desktop/**'
+      # The Desktop embeds these logos (src/assets.rs, tests/brand_icon.rs).
+      - 'static/img/favicon.svg'
+      - 'assets/logos/vanguard-frontier-agentic-logo.png'
       - '.github/workflows/cross-platform-ci.yml'
 
 permissions:

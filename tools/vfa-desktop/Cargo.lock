@@ -7680,7 +7680,9 @@ name = "vfa-desktop"
 version = "0.1.0-alpha.1"
 dependencies = [
  "gpui-kit",
+ "image",
  "raw-window-handle",
+ "resvg 0.46.0",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",

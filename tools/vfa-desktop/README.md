@@ -201,6 +201,18 @@ does not report it, and it is not fabricated there. `--scenario bridge` and
 information on every backend they run on (`x11`, `wayland` and `windows` for the
 bridge, `windows` for admission and worker shutdown) and record it.
 
+## Brand assets
+
+The sidebar shows the project's shield mark, embedded from the docs site's
+`static/img/favicon.svg` through `src/assets.rs`, so the site and the app show
+one logo. On Windows (MSVC), `build.rs` embeds `brand/vfa.ico` as icon
+resource 1, which GPUI loads for the window and the taskbar and Explorer
+shows for the executable. The icon holds the shield mark from 16 to 128 px
+and the full badge (`assets/logos/vanguard-frontier-agentic-logo.png`) at
+256 px. It is generated, never edited by hand: `tests/brand_icon.rs` fails
+when it drifts from either logo. After a logo changes, regenerate it with
+`VFA_WRITE_ICON=1` set for that test. Other targets get no executable icon.
+
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual
 results. Unexecuted host capabilities remain UNVERIFIED.

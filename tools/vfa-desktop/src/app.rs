@@ -25,13 +25,14 @@ use gpui_kit::{
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     PathPromptOptions, Render, Role, ScrollHandle, ScrollStrategy, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _,
-    UniformListScrollHandle, Window, WindowOptions, div, point, px, uniform_list,
+    UniformListScrollHandle, Window, WindowOptions, div, img, point, px, uniform_list,
 };
 use vfa_engine::engine::catalog::EntityId;
 use vfa_engine::engine::session::{OperationId, SessionError, SourceSession};
 use vfa_engine::engine::snapshot::CatalogSnapshot;
 use vfa_engine::persistence::operations::OperationStatus;
 
+use crate::assets::BRAND_MARK;
 use crate::catalog::details::{details, inert};
 use crate::catalog::filters::{Filters, Options, no_match};
 use crate::catalog::search::{self, Outcome, Refreshed, SharedEngine};
@@ -1333,9 +1334,29 @@ impl Render for DesktopApp {
                             .w(px(168.))
                             .flex()
                             .flex_col()
+                            .gap_2()
                             .p_2()
                             .border_r_1()
                             .border_color(border)
+                            // The project's mark and short name; the window
+                            // title already names the application to AT.
+                            .child(
+                                div()
+                                    .id("brand")
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .px_1()
+                                    .child(img(BRAND_MARK).size_5().flex_none())
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child("Vanguard Frontier"),
+                                    )
+                                    .test_support(),
+                            )
                             .child(
                                 div()
                                     .id("nav-catalog")

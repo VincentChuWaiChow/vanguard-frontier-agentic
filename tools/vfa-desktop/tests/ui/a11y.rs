@@ -203,3 +203,20 @@ fn focus_stays_on_load_path_through_a_pointer_load(cx: &mut TestAppContext) {
         assert_eq!(window.find("choose-checkout").focused(), Some(true));
     });
 }
+
+#[gpui_kit::test]
+fn the_sidebar_shows_the_project_mark(cx: &mut TestAppContext) {
+    let (handle, _) = open(cx, None);
+    look(cx, handle, |window, _| {
+        let brand = window.find("brand");
+        assert!(brand.visible());
+        // Decorative: the window title names the application to AT.
+        assert_eq!(brand.role(), None);
+        assert!(
+            window
+                .find("surface-nav")
+                .bounds()
+                .contains(&brand.bounds().origin)
+        );
+    });
+}

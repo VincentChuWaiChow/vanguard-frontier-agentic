@@ -293,7 +293,7 @@ fn bridge_child(backend: String, output: PathBuf) -> Result<(), String> {
     let task = Rc::new(RefCell::new(None));
     let retained_task = task.clone();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -663,7 +663,7 @@ fn admission_child(backend: String, output: PathBuf) -> Result<(), String> {
     let task = Rc::new(RefCell::new(None));
     let retained_task = task.clone();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -984,7 +984,7 @@ fn worker_shutdown_child(backend: String, output: PathBuf) -> Result<(), String>
     let task = Rc::new(RefCell::new(None));
     let retained_task = task.clone();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -1141,7 +1141,7 @@ fn shell_child(backend: String, output: PathBuf) -> Result<(), String> {
     let task = Rc::new(RefCell::new(None));
     let retained_task = task.clone();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -1635,7 +1635,7 @@ fn catalog_child(backend: String, output: PathBuf) -> Result<(), String> {
     let task = Rc::new(RefCell::new(None));
     let retained_task = task.clone();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -1858,7 +1858,7 @@ fn a11y_child(backend: String, output: PathBuf) -> Result<(), String> {
     // The ready and release files sit beside the record.
     let sync = output.clone();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -2245,7 +2245,7 @@ fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     let captured = observation.clone();
     let early = output.clone();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
