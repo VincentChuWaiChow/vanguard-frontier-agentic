@@ -178,3 +178,7 @@ target/
 /static/css/
 /static/js/
 /static/fonts/
+
+# Impeccable skill hook config: generated per machine and holds a local
+# absolute path, so it is never committed.
+.github/hooks/impeccable.json
