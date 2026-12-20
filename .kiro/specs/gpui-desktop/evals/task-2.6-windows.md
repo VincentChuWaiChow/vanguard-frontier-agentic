@@ -143,3 +143,37 @@ Verified on this host. Nothing here is native Linux or macOS evidence.
   file now loses its exec bit after resolution, and launch-time path
   validation refuses it. This is CI compile-and-test evidence, not native
   macOS acceptance.
+
+### Increment 2: Desktop headless bridge (Windows 11 host, 2026-12-20)
+
+- `EngineBridge::start_process` uses the same local retention check, then
+  `EngineClient::start_process` and the existing subscription. `phase` passes
+  straight through. The bridge has no new state or logic, and the engine host
+  still owns the processes.
+- RED: `tests/bridge.rs` failed to compile before the bridge methods existed
+  (6 errors, E0599, for `start_process` and `phase`).
+- GREEN with the Desktop README commands on 1.99.1: fmt, check, clippy over
+  all targets and the `native_smoke` clippy are clean. Headless tests pass:
+  bridge 7, engine_contracts 7, process_contracts 5, ui 1.
+  `validate:gpui-ci` passes.
+- New tests use real helper processes, built from the engine's
+  `process_helper.rs`, under GPUI's test executor:
+  - An `exit 7` outcome reaches the foreground as the engine's own `Arc`. Its
+    phase is `Terminal`, and release frees its slot.
+  - A held process is cancelled through the bridge after its streams prove
+    the launch. One `Stopped{Requested}` is delivered (`CleanupUnverified`
+    off Windows). A second cancel answers `AlreadyTerminal`.
+  - The bridge's own cap refuses `start_process` and `build_report` once its
+    delivered entries reach the limit, even after another holder released
+    them at the engine.
+- Mutations, each killed by a named test:
+  - no subscription;
+  - cancel that releases or does nothing;
+  - `phase` fixed to Running or Terminal;
+  - a re-built delivery `Arc`;
+  - the local cap removed from `start_process` or from `build_report`. Before
+    the cap test was added, an independent review found both caps survived.
+- GPUI's test scheduler panics after 15 s parked, so a hang in these tests
+  fails instead of stalling.
+- The non-Windows expectation is type-checked here, not run.
+

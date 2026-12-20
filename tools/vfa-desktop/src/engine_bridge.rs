@@ -1,20 +1,23 @@
-//! Foreground report subscriptions, not application/process lifecycle ownership.
+//! Foreground subscriptions to report and process outcomes, not application or
+//! process lifecycle ownership: the engine host owns the processes.
 //!
 //! The caller owns EngineHost off the UI thread. Dropping this entity cancels
 //! only delivery tasks: engine work/outcomes remain owned until explicit cleanup.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use gpui_kit::{Context, Task};
 use vfa_engine::{
     engine::{
         contracts::{
             Cancellation, EngineError, MAX_RETAINED_REQUESTS, ReportOutcome, RequestId,
-            ShutdownChoice,
+            RequestPhase, ShutdownChoice,
         },
+        operations::ProcessOutput,
         runtime::{EngineClient, ReportTicket, ShutdownTicket},
     },
     headless::ReportRequest,
+    subprocess::{bounded::OutputProtocol, program::ProgramSpec},
 };
 
 struct Subscription {
@@ -45,6 +48,22 @@ impl EngineBridge {
         }
         let ticket = self.client.build_report(request)?;
         Ok(self.subscribe(ticket, cx))
+    }
+
+    /// Submit a bounded process operation to the engine host, which launches,
+    /// supervises and reaps it; the bridge only subscribes to its outcome.
+    pub fn start_process(
+        &mut self,
+        spec: ProgramSpec,
+        timeout: Duration,
+        protocol: OutputProtocol,
+        cx: &mut Context<Self>,
+    ) -> Result<(RequestId, ProcessOutput), EngineError> {
+        if self.subscriptions.len() >= MAX_RETAINED_REQUESTS {
+            return Err(EngineError::Busy);
+        }
+        let (ticket, output) = self.client.start_process(spec, timeout, protocol)?;
+        Ok((self.subscribe(ticket, cx), output))
     }
 
     /// Reattach an engine-retained outcome after losing a view/subscription.
@@ -84,6 +103,11 @@ impl EngineBridge {
 
     pub fn outcome(&self, id: RequestId) -> Option<&Result<Arc<ReportOutcome>, EngineError>> {
         self.subscriptions.get(&id)?.outcome.as_ref()
+    }
+
+    /// The engine's phase for any request it still retains.
+    pub fn phase(&self, id: RequestId) -> Result<RequestPhase, EngineError> {
+        self.client.phase(id)
     }
 
     /// Independent control path; ordinary admission/retention cannot starve it.

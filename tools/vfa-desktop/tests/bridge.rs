@@ -1,17 +1,37 @@
 //! Real engine results through GPUI's test executor, not native-renderer proof.
 
-use std::{path::Path, sync::Arc, thread, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, OnceLock},
+    thread,
+    time::Duration,
+};
 
-use gpui_kit::{AppContext as _, TestAppContext};
+use gpui_kit::{App, AppContext as _, TestAppContext};
 use vfa_desktop::engine_bridge::EngineBridge;
 use vfa_engine::{
     engine::{
-        contracts::{EngineError, MAX_RETAINED_REQUESTS, ReportCompletion, ShutdownChoice},
+        contracts::{
+            Cancellation, EngineError, MAX_RETAINED_REQUESTS, ReportCompletion, ReportOutcome,
+            RequestPhase, ShutdownChoice,
+        },
+        operations::ProcessTerminal,
         runtime::EngineHost,
     },
     headless::{ReportProducer, ReportRequest},
     models::report::{OutputFormat, ReportType},
+    subprocess::{
+        bounded::{OutputProtocol, StopReason},
+        program::ProgramSpec,
+    },
 };
+
+// TUI owns this source's edition-2021 formatting; Desktop uses edition 2024.
+#[rustfmt::skip]
+#[path = "../../vfa-engine/tests/support/fixture_dir.rs"]
+mod fixture_dir;
+
+const LONG: Duration = Duration::from_secs(60);
 
 fn request() -> ReportRequest {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -32,6 +52,54 @@ fn request() -> ReportRequest {
             version: "fixture".into(),
         },
     }
+}
+
+/// The engine's own helper source, compiled once per digest like its lifecycle tests.
+fn helper() -> &'static Path {
+    static HELPER: OnceLock<PathBuf> = OnceLock::new();
+    HELPER.get_or_init(|| {
+        fixture_dir::compiled_helper(
+            "output-budget",
+            "output-helper",
+            "vfa_output_helper",
+            include_str!("../../vfa-engine/tests/support/process_helper.rs"),
+        )
+    })
+}
+
+/// The helper's fixture directory is the cwd: only modes that write nothing.
+fn spec(args: &[&str]) -> ProgramSpec {
+    let helper = helper();
+    ProgramSpec::resolve(
+        helper,
+        args.iter().map(Into::into).collect(),
+        helper.parent().unwrap(),
+        vec![],
+    )
+    .unwrap()
+}
+
+fn process(outcome: &ReportOutcome) -> (ProcessTerminal, bool) {
+    match &outcome.completion {
+        ReportCompletion::Process {
+            terminal,
+            cancellation_requested,
+            ..
+        } => (*terminal, *cancellation_requested),
+        other => panic!("expected a process outcome, got {other:?}"),
+    }
+}
+
+/// The engine thread wakes each subscriber in turn; bound the wait for foreground delivery.
+fn await_delivery(cx: &mut TestAppContext, delivered: impl Fn(&App) -> bool) {
+    for _ in 0..1000 {
+        cx.run_until_parked();
+        if cx.update(|cx| delivered(cx)) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the outcome must reach the foreground within the bound");
 }
 
 fn join_off_foreground(host: EngineHost) {
@@ -58,14 +126,7 @@ async fn owned_reports_reach_foreground_and_release_explicitly(cx: &mut TestAppC
             .update(cx, |bridge, cx| bridge.build_report(input.clone(), cx))
             .unwrap();
         let retained = client.observe(id).unwrap().wait().await.unwrap();
-        // The engine thread wakes each subscriber in turn; bound the wait for the bridge's.
-        for _ in 0..1000 {
-            cx.run_until_parked();
-            if cx.update(|cx| bridge.read(cx).outcome(id).is_some()) {
-                break;
-            }
-            thread::sleep(Duration::from_millis(5));
-        }
+        await_delivery(cx, |cx| bridge.read(cx).outcome(id).is_some());
         cx.update(|cx| {
             let delivered = bridge.read(cx).outcome(id).unwrap().as_ref().unwrap();
             assert!(Arc::ptr_eq(delivered, &retained));
@@ -149,17 +210,9 @@ async fn release_after_another_holder_released_frees_the_local_slot(cx: &mut Tes
         .update(cx, |bridge, cx| bridge.observe(id, cx))
         .unwrap();
     client.observe(id).unwrap().wait().await.unwrap();
-    // The engine thread wakes each subscriber in turn; bound the wait for both.
-    for _ in 0..1000 {
-        cx.run_until_parked();
-        let delivered = cx.update(|cx| {
-            first.read(cx).outcome(id).is_some() && second.read(cx).outcome(id).is_some()
-        });
-        if delivered {
-            break;
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
+    await_delivery(cx, |cx| {
+        first.read(cx).outcome(id).is_some() && second.read(cx).outcome(id).is_some()
+    });
     first.update(cx, |bridge, _| bridge.release(id)).unwrap();
     // The engine already forgot the id; the second holder's entry must not stay stuck.
     second.update(cx, |bridge, _| bridge.release(id)).unwrap();
@@ -206,6 +259,168 @@ async fn dropped_view_loses_only_subscription_not_engine_outcome(cx: &mut TestAp
     replacement
         .update(cx, |bridge, _| bridge.release(id))
         .unwrap();
+    client
+        .request_shutdown(ShutdownChoice::Wait)
+        .wait()
+        .await
+        .unwrap();
+    join_off_foreground(host);
+}
+
+#[gpui_kit::test]
+async fn process_outcome_reaches_foreground_and_releases_its_slot(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (host, client) = EngineHost::start().unwrap();
+    let bridge = cx.new(|_| EngineBridge::new(client.clone()));
+    let (id, output) = bridge
+        .update(cx, |bridge, cx| {
+            bridge.start_process(spec(&["exit", "7"]), LONG, OutputProtocol::Text, cx)
+        })
+        .unwrap();
+    assert!(output.streams().await.is_some(), "the helper launched");
+    let retained = client.observe(id).unwrap().wait().await.unwrap();
+    await_delivery(cx, |cx| bridge.read(cx).outcome(id).is_some());
+    cx.update(|cx| {
+        let delivered = bridge.read(cx).outcome(id).unwrap().as_ref().unwrap();
+        assert!(Arc::ptr_eq(delivered, &retained));
+        assert_eq!(
+            process(delivered),
+            (ProcessTerminal::Exited { code: Some(7) }, false)
+        );
+    });
+    assert_eq!(
+        cx.update(|cx| bridge.read(cx).phase(id)),
+        Ok(RequestPhase::Terminal)
+    );
+    bridge.update(cx, |bridge, _| bridge.release(id)).unwrap();
+    assert!(matches!(client.outcome(id), Err(EngineError::UnknownRequest(found)) if found == id));
+    assert!(cx.update(|cx| bridge.read(cx).outcome(id).is_none()));
+    assert_eq!(
+        cx.update(|cx| bridge.read(cx).phase(id)),
+        Err(EngineError::UnknownRequest(id))
+    );
+    assert!(matches!(
+        bridge.update(cx, |bridge, cx| bridge.observe(id, cx)),
+        Err(EngineError::UnknownRequest(found)) if found == id
+    ));
+    client
+        .request_shutdown(ShutdownChoice::Wait)
+        .wait()
+        .await
+        .unwrap();
+    join_off_foreground(host);
+}
+
+#[gpui_kit::test]
+async fn bridge_cancel_of_a_held_process_delivers_one_stop(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (host, client) = EngineHost::start().unwrap();
+    let bridge = cx.new(|_| EngineBridge::new(client.clone()));
+    let (id, output) = bridge
+        .update(cx, |bridge, cx| {
+            bridge.start_process(
+                spec(&["output-hold", "60000"]),
+                LONG,
+                OutputProtocol::Text,
+                cx,
+            )
+        })
+        .unwrap();
+    // The delivered streams prove the launch happened before the cancel.
+    assert!(output.streams().await.is_some(), "the held helper launched");
+    assert_eq!(
+        cx.update(|cx| bridge.read(cx).phase(id)),
+        Ok(RequestPhase::Running)
+    );
+    assert_eq!(
+        bridge.update(cx, |bridge, _| bridge.cancel(id)),
+        Ok(Cancellation::RequestedForStartedWork)
+    );
+    let retained = client.observe(id).unwrap().wait().await.unwrap();
+    await_delivery(cx, |cx| bridge.read(cx).outcome(id).is_some());
+    let stopped = if cfg!(windows) {
+        ProcessTerminal::Stopped {
+            reason: StopReason::Requested,
+        }
+    } else {
+        // Unix never verifies descendant cleanup before task 2.2 (D-4).
+        ProcessTerminal::CleanupUnverified {
+            reason: Some(StopReason::Requested),
+        }
+    };
+    cx.update(|cx| {
+        let delivered = bridge.read(cx).outcome(id).unwrap().as_ref().unwrap();
+        assert!(Arc::ptr_eq(delivered, &retained));
+        assert_eq!(process(delivered), (stopped, true));
+    });
+    assert_eq!(
+        cx.update(|cx| bridge.read(cx).phase(id)),
+        Ok(RequestPhase::Terminal)
+    );
+    assert_eq!(
+        bridge.update(cx, |bridge, _| bridge.cancel(id)),
+        Ok(Cancellation::AlreadyTerminal)
+    );
+    bridge.update(cx, |bridge, _| bridge.release(id)).unwrap();
+    client
+        .request_shutdown(ShutdownChoice::Wait)
+        .wait()
+        .await
+        .unwrap();
+    join_off_foreground(host);
+}
+
+/// The bridge's own cap bounds its delivered-but-unreleased entries even when
+/// another holder already released them at the engine, whose registry is then
+/// empty: only the local check can refuse the next admission.
+#[gpui_kit::test]
+async fn local_retention_cap_holds_after_engine_side_release(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (host, client) = EngineHost::start().unwrap();
+    let bridge = cx.new(|_| EngineBridge::new(client.clone()));
+    let mut ids = Vec::new();
+    for _ in 0..MAX_RETAINED_REQUESTS {
+        ids.push(
+            bridge
+                .update(cx, |bridge, cx| bridge.build_report(request(), cx))
+                .unwrap(),
+        );
+    }
+    for &id in &ids {
+        await_delivery(cx, |cx| bridge.read(cx).outcome(id).is_some());
+        client.release(id).unwrap();
+    }
+    assert!(matches!(
+        bridge.update(cx, |bridge, cx| bridge.start_process(
+            spec(&["exit", "0"]),
+            LONG,
+            OutputProtocol::Text,
+            cx
+        )),
+        Err(EngineError::Busy)
+    ));
+    assert!(matches!(
+        bridge.update(cx, |bridge, cx| bridge.build_report(request(), cx)),
+        Err(EngineError::Busy)
+    ));
+    // Releasing a delivered entry frees exactly its local slot.
+    bridge
+        .update(cx, |bridge, _| bridge.release(ids[0]))
+        .unwrap();
+    let (id, output) = bridge
+        .update(cx, |bridge, cx| {
+            bridge.start_process(spec(&["exit", "0"]), LONG, OutputProtocol::Text, cx)
+        })
+        .unwrap();
+    assert!(output.streams().await.is_some());
+    await_delivery(cx, |cx| bridge.read(cx).outcome(id).is_some());
+    cx.update(|cx| {
+        let delivered = bridge.read(cx).outcome(id).unwrap().as_ref().unwrap();
+        assert_eq!(
+            process(delivered),
+            (ProcessTerminal::Exited { code: Some(0) }, false)
+        );
+    });
     client
         .request_shutdown(ShutdownChoice::Wait)
         .wait()
