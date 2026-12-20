@@ -261,6 +261,53 @@ kill in the sections below.
 - GPUI's test executor is not native-renderer proof. The native scenario is
   increment 3.
 
+### Increment 3: native Windows worker shutdown (2026-12-20)
+
+- `native_smoke --scenario worker_shutdown --backend windows`, in
+  `tools/vfa-desktop/tests/native_smoke.rs`. Every other backend fails
+  closed with "not implemented on the `<backend>` target"; this was checked
+  for `x11` and `macos`.
+- Before the window opens, the child creates a temporary profile and runs
+  recovery. It commits one probe's start and terminal evidence through a
+  real `EvidenceController`, then hands the controller to a persistent host
+  through `start_with_evidence`. `own_host` gained a `start` parameter
+  (`own_host_from`) for this; there is no other new helper.
+- In one real bootstrap window, through `EngineBridge`:
+  - a real `All` scan is cancelled from the foreground once it has left
+    the queue;
+  - the profile lock is tried before a Wait shutdown;
+  - after the acknowledgment, the profile is reacquired and the journal is
+    reopened to compare both committed receipts;
+  - the host joins off the UI thread.
+- The parent judges from the child's record, using the same
+  `failed_checks` path as admission. The key `admission_failed_checks` is
+  now `failed_checks` for both scenarios. The scan step requires
+  `CancelledWhileRunning` with `RequestedForStartedWork`, running at the
+  cancel and terminal after delivery. The shutdown step requires a busy
+  profile before, an `Ok` acknowledgment, a released profile at the
+  acknowledgment and preserved evidence. It also requires the time order,
+  the parent's wall clock covering the child, and a reported GPU.
+- GREEN: 3 of 3 runs PASS on the RTX 5080, each between 0.6 and 0.8 s.
+  Native admission still PASSes after the parent change. Evidence was
+  written to `%TEMP%\vfa-win-worker-<stamp>` and not committed.
+- Mutation:
+  - A scan that ignores cancellation: FAIL, on the scan-cancel completion.
+  - A host that keeps its controller until thread exit, which acknowledges
+    before the close: the native scenario still PASSes (2 of 2). The host
+    thread drops the controller, releasing the profile, before the
+    foreground's reacquire. The engine integration test
+    `shutdown_ack_follows_writer_drain_and_owner_release` passes for the
+    same reason. Four engine unit tests fail on it, including
+    `a_failing_evidence_close_is_the_host_shutdown_result` and
+    `shutdown_ack_follows_the_evidence_close`. So this order is guarded in
+    the engine, not natively. The README states this.
+- Desktop gates: fmt, check, and clippy on all targets and on
+  `native_smoke` are clean. All Desktop tests pass.
+- Limits: the evidence is self-reported by the child. The public API cannot
+  hold a scan running, so a scan that finishes first fails the run instead
+  of passing. This is not pixel, AT or IME proof, nor full application
+  shutdown. Native macOS and Linux remain DEFERRED/UNVERIFIED.
+
 ## Handoff (2026-12-20, host shutdown)
 
 Owner decisions 2 and 4 and the panic-path close order are now done. Each
@@ -268,6 +315,8 @@ was reviewed, tested and committed; decision 2 is recorded in
 `task-2.6-windows.md`. The local stash from the stopped implementer is
 superseded and is not evidence.
 
-Still to come: 4.7 increment 3 (native Windows `worker_shutdown`), then the
-scoped preparation of 6.1, 6.2 and 6.3. Task 4.7 stays unchecked.
+The three Windows-applicable 4.7 increments are implemented and evidenced.
+Task 4.7 stays unchecked, because its macOS and Linux native parts remain
+DEFERRED/UNVERIFIED. Still to come: the scoped preparation of 6.1, 6.2 and
+6.3, in that order.
 

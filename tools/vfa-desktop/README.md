@@ -128,6 +128,26 @@ child: the parent rejects impossible values but cannot detect plausible fabricat
 ones. The flags are the engine's own cleanup verdicts, not an independent
 operating-system process census.
 
+For native worker shutdown (task 4.7), use `--scenario worker_shutdown --backend
+windows`. Every other backend fails closed in the same way: macOS and Linux native
+worker shutdown remain DEFERRED/UNVERIFIED. Before the window opens, the child
+creates a temporary profile and commits one probe's evidence through a real
+evidence controller. It then gives that controller to a persistent engine host.
+In one real bootstrap window, through `EngineBridge`, it checks:
+
+- a real report scan, cancelled from the foreground once its phase left the queue,
+  delivers `CancelledWhileRunning` as the engine's retained outcome;
+- the profile is busy before a Wait shutdown, the acknowledgment is success, and
+  at the acknowledgment the profile reacquires and the committed evidence reopens
+  unchanged;
+- the host joins off the UI thread before one native frame closes the window.
+
+The public API cannot hold a scan running, so a scan that finishes before the
+cancel lands fails the run rather than passing. A host that closed its evidence
+only after acknowledging can still pass here: its thread releases the profile
+before the foreground reacquires it. The engine's own unit tests catch that
+order. The evidence is self-reported by the child, as for admission.
+
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
 application shutdown proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through
@@ -135,9 +155,9 @@ an intervening native draw turn. With `--scenario bootstrap`, Linux requires
 reported renderer/GPU information; Windows reports it too (adapter name, driver
 and software flag), and that scenario records it without requiring it; macOS
 does not report it, and it is not fabricated there. `--scenario bridge` and
-`--scenario admission` instead require reported GPU information on every backend
-they run on (`x11`, `wayland` and `windows` for the bridge, `windows` for admission)
-and record it.
+`--scenario admission` and `--scenario worker_shutdown` instead require reported GPU
+information on every backend they run on (`x11`, `wayland` and `windows` for the
+bridge, `windows` for admission and worker shutdown) and record it.
 
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual

@@ -1,5 +1,6 @@
 //! Explicit real-window probes: the bootstrap, the foreground bridge and, on
-//! Windows only, native process admission. Every other admission target fails closed.
+//! Windows only, native process admission and worker shutdown. Every other
+//! admission or worker-shutdown target fails closed.
 
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, QuitMode, Window, WindowOptions,
@@ -24,12 +25,17 @@ use std::{
 use vfa_desktop::engine_bridge::EngineBridge;
 use vfa_engine::{
     engine::{
-        contracts::{ReportCompletion, ReportOutcome, RequestId, ShutdownChoice},
+        contracts::{
+            EngineError, ReportCompletion, ReportOutcome, RequestId, RequestPhase, ShutdownChoice,
+        },
+        evidence::{AuditStatus, EvidenceController, ProbeOutcome},
         operations::{ProcessOutput, ProcessStreams},
+        profile::{ProfileError, ProfileOwner, ProfilePaths},
         runtime::{EngineClient, EngineHost},
     },
     headless::{ReportProducer, ReportRequest},
     models::report::{OutputFormat, ReportType},
+    persistence::operations::{CommitReceipt, OperationJournal},
     subprocess::{bounded::OutputProtocol, program::ProgramSpec},
 };
 
@@ -211,10 +217,17 @@ struct OwnedHost {
 }
 
 fn own_host() -> Result<OwnedHost, String> {
+    own_host_from(EngineHost::start)
+}
+
+/// As [`own_host`], with the host started by `start` on the owner thread.
+fn own_host_from(
+    start: impl FnOnce() -> Result<(EngineHost, EngineClient), EngineError> + Send + 'static,
+) -> Result<OwnedHost, String> {
     let (ready, client) = mpsc::sync_channel(1);
     let (finish, finished) = mpsc::channel::<()>();
     let owner = thread::spawn(move || {
-        let (host, client) = EngineHost::start().map_err(|error| error.to_string())?;
+        let (host, client) = start().map_err(|error| error.to_string())?;
         ready.send(client).map_err(|error| error.to_string())?;
         if finished.recv().is_err() {
             host.request_shutdown(ShutdownChoice::Cancel);
@@ -793,6 +806,265 @@ fn admission_failures(value: &Value, child_ms: f64) -> Vec<String> {
     failures
 }
 
+fn worker_shutdown_unsupported(backend: &str) -> String {
+    format!(
+        "--scenario worker_shutdown is not implemented on the {backend} target: native worker \
+         shutdown runs only with --backend windows on Windows; macOS and Linux remain \
+         DEFERRED/UNVERIFIED"
+    )
+}
+
+const WORKER_OP: &str = "5b0f3f0e-58d4-4c5e-9a3f-2f6f1b7f9c41";
+const WORKER_SESSION: &str = "a3c1d8e2-6f4b-4a7e-8d2c-1e9f0b3a5c77";
+const WORKER_AT: &str = "2026-12-20T10:00:00Z";
+
+/// Task 4.7 increment 3: a foreground cancel of a real scan, then a Wait
+/// shutdown of a host that owns a real evidence controller on a temporary
+/// profile. Every fact is recorded for the parent to judge.
+async fn worker_shutdown_steps(
+    cx: &mut AsyncApp,
+    host: OwnedHost,
+    paths: ProfilePaths,
+    committed: (CommitReceipt, CommitReceipt),
+    foreground: ThreadId,
+) -> Result<Vec<Value>, String> {
+    let text = |error: EngineError| error.to_string();
+    let origin = Instant::now();
+    let OwnedHost {
+        client,
+        owner,
+        finish,
+    } = host;
+    let bridge = cx.new(|_| EngineBridge::new(client.clone()));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../vfa-engine/tests/fixtures")
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
+    let request = ReportRequest {
+        catalog_root: root.clone(),
+        registry_path: root.join("not-configured-registry.toml"),
+        policy_path: root.join("not-configured-policy.toml"),
+        index_path: root.join("never-created-index.sqlite"),
+        report_types: vec![ReportType::All],
+        format: OutputFormat::Json,
+        workspace_filter: None,
+        allow_empty_policy: false,
+        producer: ReportProducer {
+            name: "native-worker-shutdown-probe".into(),
+            version: "fixture".into(),
+        },
+    };
+
+    // a. A real scan, cancelled from the foreground once it left the queue.
+    let started = Instant::now();
+    let id = bridge
+        .update(cx, |bridge, cx| bridge.build_report(request, cx))
+        .map_err(text)?;
+    let deadline = Instant::now() + CANCEL_BOUND;
+    let (phase, answer) = loop {
+        let phase = cx.update(|cx| bridge.read(cx).phase(id)).map_err(text)?;
+        if phase != RequestPhase::Queued {
+            break (
+                phase,
+                cx.update(|cx| bridge.read(cx).cancel(id)).map_err(text)?,
+            );
+        }
+        if Instant::now() >= deadline {
+            return Err("The scan never left the queue".into());
+        }
+        thread::yield_now();
+    };
+    let cancel_requested_at = ms(origin.elapsed());
+    let outcome = delivered(&bridge, id, cx).await?;
+    let retained = client.outcome(id).map_err(text)?;
+    let completion = match &outcome.completion {
+        ReportCompletion::CancelledWhileRunning => "CancelledWhileRunning".to_string(),
+        ReportCompletion::Report {
+            cancellation_requested,
+            ..
+        } => format!("Report {{ cancellation_requested: {cancellation_requested} }}"),
+        other => format!("Unexpected {other:?}"),
+    };
+    let mut steps = vec![json!({
+        "step": "scan-cancel",
+        "phase_at_cancel": format!("{phase:?}"),
+        "cancellation": format!("{answer:?}"),
+        "completion": completion,
+        "delivered_is_retained": retained.as_ref().is_some_and(|retained| Arc::ptr_eq(retained, &outcome)),
+        "phase_after_delivery": format!("{:?}", client.phase(id).map_err(text)?),
+        "cancel_requested_at_ms": cancel_requested_at,
+        "elapsed_ms": ms(started.elapsed()),
+        "completed_at_ms": ms(origin.elapsed()),
+    })];
+    bridge
+        .update(cx, |bridge, _| bridge.release(id))
+        .map_err(text)?;
+
+    // b. The host owns the controller: the profile is busy until the
+    // acknowledgment, then free, and the committed evidence reopens intact.
+    let started = Instant::now();
+    let busy_before = matches!(
+        ProfileOwner::acquire(paths.clone()),
+        Err(ProfileError::Busy { .. })
+    );
+    let shutdown_requested_at = ms(origin.elapsed());
+    let acknowledged = cx
+        .update(|cx| bridge.read(cx).request_shutdown(ShutdownChoice::Wait))
+        .wait()
+        .await;
+    let acknowledged_at = ms(origin.elapsed());
+    let reacquired = ProfileOwner::acquire(paths).map_err(|error| error.to_string());
+    let released_at_ack = reacquired.is_ok();
+    let preserved = match reacquired {
+        Ok(owner) => {
+            let journal =
+                OperationJournal::open(Arc::new(owner)).map_err(|error| error.to_string())?;
+            let start = journal
+                .event(WORKER_OP, 1)
+                .map_err(|error| error.to_string())?;
+            let end = journal
+                .event(WORKER_OP, 2)
+                .map_err(|error| error.to_string())?;
+            journal.close().map_err(|error| error.to_string())?;
+            start.map(|event| event.receipt) == Some(committed.0)
+                && end.map(|event| event.receipt) == Some(committed.1)
+        }
+        Err(_) => false,
+    };
+    let joined = join_off_foreground(owner, finish, foreground, cx).await?;
+    steps.push(json!({
+        "step": "evidence-shutdown",
+        "profile_busy_before_ack": busy_before,
+        "acknowledged": acknowledged.map(|()| "Ok".to_string()).unwrap_or_else(|error| error.to_string()),
+        "profile_released_at_ack": released_at_ack,
+        "committed_evidence_preserved": preserved,
+        "shutdown_requested_at_ms": shutdown_requested_at,
+        "acknowledged_at_ms": acknowledged_at,
+        "elapsed_ms": ms(started.elapsed()),
+        "completed_at_ms": ms(origin.elapsed()),
+        // By construction: join_off_foreground already fails a foreground join.
+        "engine_host_joined_off_foreground": joined != foreground,
+    }));
+    Ok(steps)
+}
+
+fn worker_shutdown_child(backend: String, output: PathBuf) -> Result<(), String> {
+    if backend != "windows" || !compatible_host(&backend) {
+        return Err(worker_shutdown_unsupported(&backend));
+    }
+    let foreground = thread::current().id();
+    let error = |error: &dyn std::fmt::Display| error.to_string();
+    let profile = tempfile::tempdir().map_err(|e| error(&e))?;
+    let paths =
+        ProfilePaths::resolve(Some(&profile.path().join("profile"))).map_err(|e| error(&e))?;
+    let owner = Arc::new(ProfileOwner::acquire(paths.clone()).map_err(|e| error(&e))?);
+    let journal = OperationJournal::open(owner).map_err(|e| error(&e))?;
+    let mut controller = EvidenceController::new(journal, WORKER_SESSION).map_err(|e| error(&e))?;
+    while !controller.recover_step(WORKER_AT).map_err(|e| error(&e))? {}
+    let probe = controller
+        .run_probe(WORKER_OP, WORKER_AT, || ProbeOutcome {
+            succeeded: true,
+            observed_at: WORKER_AT.into(),
+        })
+        .map_err(|e| error(&e))?;
+    let AuditStatus::Committed(terminal) = &probe.audit else {
+        return Err(format!("Probe evidence was not committed: {probe:?}"));
+    };
+    let committed = (probe.start.clone(), terminal.clone());
+    let host = own_host_from(move || EngineHost::start_with_evidence(controller))?;
+    let observation: Observation = Rc::default();
+    let captured = observation.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let handle = match vfa_desktop::open_bootstrap(cx, WindowOptions::default()) {
+                Ok((handle, _)) => handle,
+                Err(error) => {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
+                    return;
+                }
+            };
+            *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                let result = async {
+                    let steps =
+                        worker_shutdown_steps(cx, host, paths, committed, foreground).await?;
+                    let value = json!({
+                        "worker_shutdown_steps": steps,
+                        "foreground_thread": format!("{foreground:?}"),
+                    });
+                    close_after_frame(handle, cx, backend, value, captured.clone())
+                }
+                .await;
+                if let Err(error) = result {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.update(|cx| cx.quit());
+                }
+            }));
+        });
+    drop(profile);
+    write_observation(
+        observation,
+        &output,
+        "Event loop returned without a worker shutdown record",
+    )
+}
+
+/// The parent alone judges worker shutdown from the child's recorded facts.
+/// The scan step must be the cancelled-while-running branch: the public API
+/// cannot hold a scan, so a scan that finished first fails this run visibly.
+fn worker_shutdown_failures(value: &Value, child_ms: f64) -> Vec<String> {
+    let expected = [
+        json!({
+            "step": "scan-cancel", "phase_at_cancel": "Running",
+            "cancellation": "RequestedForStartedWork", "completion": "CancelledWhileRunning",
+            "delivered_is_retained": true, "phase_after_delivery": "Terminal",
+        }),
+        json!({
+            "step": "evidence-shutdown", "profile_busy_before_ack": true, "acknowledged": "Ok",
+            "profile_released_at_ack": true, "committed_evidence_preserved": true,
+        }),
+    ];
+    let Some(steps) = value["worker_shutdown_steps"]
+        .as_array()
+        .filter(|steps| steps.len() == expected.len())
+    else {
+        return vec!["exactly two worker shutdown steps".into()];
+    };
+    let at = |step: &Value, key: &str| step[key].as_f64().unwrap_or(f64::NAN);
+    let mut failures = Vec::new();
+    let mut check = |passed: bool, name: String| {
+        if !passed {
+            failures.push(name);
+        }
+    };
+    for (step, flags) in steps.iter().zip(&expected) {
+        for (key, flag) in flags.as_object().into_iter().flatten() {
+            check(
+                step.get(key) == Some(flag),
+                format!("{}: {key}", flags["step"]),
+            );
+        }
+    }
+    let [scan, shutdown] = [&steps[0], &steps[1]];
+    check(
+        at(scan, "cancel_requested_at_ms") <= at(scan, "completed_at_ms")
+            && at(scan, "completed_at_ms") <= at(shutdown, "shutdown_requested_at_ms")
+            && at(shutdown, "shutdown_requested_at_ms") <= at(shutdown, "acknowledged_at_ms"),
+        "cancel <= delivery <= shutdown request <= acknowledgment".into(),
+    );
+    check(
+        child_ms >= at(shutdown, "completed_at_ms"),
+        "parent-measured child duration covers the last completion".into(),
+    );
+    check(value["gpu"]["device"].is_string(), "reported GPU".into());
+    failures
+}
+
 fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     if !compatible_host(&backend) {
         return Err("Requested backend does not match this native host".into());
@@ -890,6 +1162,7 @@ fn run() -> Result<(), String> {
             "bootstrap" => native_child(backend, output),
             "bridge" => bridge_child(backend, output),
             "admission" => admission_child(backend, output),
+            "worker_shutdown" => worker_shutdown_child(backend, output),
             _ => Err("Unsupported native child scenario".into()),
         };
     }
@@ -909,13 +1182,21 @@ fn run() -> Result<(), String> {
         *destination = Some(args.next().ok_or("Missing option value")?);
     }
     let scenario = text(scenario.ok_or("Missing --scenario")?)?;
-    if !matches!(scenario.as_str(), "bootstrap" | "bridge" | "admission") {
-        return Err("Unknown --scenario; choose bootstrap, bridge or admission".into());
+    if !matches!(
+        scenario.as_str(),
+        "bootstrap" | "bridge" | "admission" | "worker_shutdown"
+    ) {
+        return Err(
+            "Unknown --scenario; choose bootstrap, bridge, admission or worker_shutdown".into(),
+        );
     }
     let backend = text(backend.ok_or("Missing --backend")?)?;
     // Before the host check, so every other backend names admission's own limit.
     if scenario == "admission" && backend != "windows" {
         return Err(admission_unsupported(&backend));
+    }
+    if scenario == "worker_shutdown" && backend != "windows" {
+        return Err(worker_shutdown_unsupported(&backend));
     }
     if !compatible_host(&backend) {
         return Err(
@@ -987,10 +1268,15 @@ fn run() -> Result<(), String> {
     let observation = fs::read(&record)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    let admission_failed_checks = (scenario == "admission").then(|| {
+    let judge: Option<fn(&Value, f64) -> Vec<String>> = match scenario.as_str() {
+        "admission" => Some(admission_failures),
+        "worker_shutdown" => Some(worker_shutdown_failures),
+        _ => None,
+    };
+    let failed_checks = judge.map(|judge| {
         observation.as_ref().map_or_else(
-            || vec!["no admission record".to_string()],
-            |value| admission_failures(value, child_ms),
+            || vec![format!("no {scenario} record")],
+            |value| judge(value, child_ms),
         )
     });
     let passed = !timed_out
@@ -1009,7 +1295,7 @@ fn run() -> Result<(), String> {
                         && value["runtime_stopped"] == true
                         && value["engine_host_joined_off_foreground"] == true))
         })
-        && admission_failed_checks.as_ref().is_none_or(Vec::is_empty);
+        && failed_checks.as_ref().is_none_or(Vec::is_empty);
     let limits = match scenario.as_str() {
         "admission" => {
             "Windows-only native admission in one real bootstrap window: EngineBridge on persistent \
@@ -1020,6 +1306,16 @@ fn run() -> Result<(), String> {
              display, AT, IME, clipboard or full application shutdown; macOS and Linux native \
              admission remain DEFERRED/UNVERIFIED"
         }
+        "worker_shutdown" => {
+            "Windows-only native worker shutdown in one real bootstrap window: a foreground cancel \
+             of a real scan through EngineBridge, then a Wait shutdown of a host that owns a real \
+             evidence controller on a temporary profile, judged from the delivered outcome, the \
+             profile lock before and after the acknowledgment and the reopened evidence; the \
+             evidence is self-reported by the child; the public API cannot hold a scan running, so \
+             a scan that finishes first fails the run rather than passing; not pixels/compositor \
+             display, AT, IME or full application shutdown; macOS and Linux native worker \
+             shutdown remain DEFERRED/UNVERIFIED"
+        }
         _ => {
             "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"
         }
@@ -1028,7 +1324,7 @@ fn run() -> Result<(), String> {
         "scenario": scenario, "outcome": if passed { "PASS" } else { "FAIL" },
         "requested_backend": backend, "observation": observation,
         "timed_out": timed_out, "child_exit_code": status.code(),
-        "admission_failed_checks": admission_failed_checks,
+        "failed_checks": failed_checks,
         "elapsed_ms": started.elapsed().as_millis(), "budget_ms": budget.as_millis(),
         "binary_sha256": file_digest(&executable)?,
         "helper_binary_sha256": helper_binary,
