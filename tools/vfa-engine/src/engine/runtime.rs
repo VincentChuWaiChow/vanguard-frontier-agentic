@@ -464,31 +464,7 @@ pub struct EngineHost {
 }
 
 /// Held so a failed thread spawn still leaves the controller to the caller.
-type EvidenceSlot = Arc<Mutex<Option<HostEvidence>>>;
-
-/// What a host closes at shutdown (record D-5). Production holds only a real
-/// controller; the test double fails its close with a given journal error, so
-/// a host test drives the same close call site the production path uses.
-// The size difference exists only in test builds, where the small double is
-// the second variant; production has one variant, so nothing is wasted.
-#[cfg_attr(test, allow(clippy::large_enum_variant))]
-enum HostEvidence {
-    Controller(EvidenceController),
-    #[cfg(test)]
-    FailingClose(JournalError),
-}
-
-impl HostEvidence {
-    /// The controller's explicit close, never its Drop, so a close error is
-    /// observed.
-    fn close(self) -> Result<(), JournalError> {
-        match self {
-            Self::Controller(controller) => controller.close(),
-            #[cfg(test)]
-            Self::FailingClose(error) => Err(error),
-        }
-    }
-}
+type EvidenceSlot = Arc<Mutex<Option<EvidenceController>>>;
 
 impl EngineHost {
     /// Start once, outside render/input callbacks. Startup waits for runtime creation.
@@ -508,10 +484,10 @@ impl EngineHost {
     pub fn start_with_evidence(
         controller: EvidenceController,
     ) -> Result<(Self, EngineClient), EngineError> {
-        Self::launch(Some(HostEvidence::Controller(controller)))
+        Self::launch(Some(controller))
     }
 
-    fn launch(evidence: Option<HostEvidence>) -> Result<(Self, EngineClient), EngineError> {
+    fn launch(evidence: Option<EvidenceController>) -> Result<(Self, EngineClient), EngineError> {
         let evidence: EvidenceSlot = Arc::new(Mutex::new(evidence));
         let worker_evidence = evidence.clone();
         let (sender, receiver) = mpsc::channel(MAX_RETAINED_REQUESTS);
@@ -646,9 +622,9 @@ impl Drop for EngineHost {
 
 /// D-5: the slot's explicit close, never a Drop, so a close error is
 /// observed. Poison is tolerated: the slot is only taken, never left partial.
-fn close_evidence(slot: &Mutex<Option<HostEvidence>>) -> Result<(), JournalError> {
+fn close_evidence(slot: &Mutex<Option<EvidenceController>>) -> Result<(), JournalError> {
     let evidence = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
-    evidence.map_or(Ok(()), HostEvidence::close)
+    evidence.map_or(Ok(()), EvidenceController::close)
 }
 
 /// D-5: a close error is the shutdown result, never success. An earlier host
@@ -1962,24 +1938,32 @@ mod tests {
         assert!(text.contains(&EngineError::HostPanicked.to_string()));
     }
 
-    /// D-5 through the production close call site: the double fails its
-    /// close with a real journal error, which is the acknowledged shutdown
-    /// result, and the join agrees. A real journal does not fail its close on
-    /// demand (only a writer panic or a failed SQLite close does).
+    /// D-5 and owner decision 4: a real controller whose journal writer
+    /// really closes and releases the profile, with only the close result
+    /// replaced by the test-only fault. That error is the acknowledged
+    /// shutdown result and the join agrees, so a close that discards its
+    /// error (for example by Drop) fails here.
     #[test]
     fn a_failing_evidence_close_is_the_host_shutdown_result() {
-        let (host, client) = EngineHost::launch(Some(HostEvidence::FailingClose(
-            JournalError::WorkerPanicked,
-        )))
-        .unwrap();
+        use crate::engine::profile::{ProfileOwner, ProfilePaths};
+        use crate::persistence::operations::{close_fault, OperationJournal};
+        let (_temp, root) = crate::engine::profile::private_temp_dir();
+        let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+        let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        let journal = close_fault::with_failing_close(|| OperationJournal::open(owner)).unwrap();
+        let controller =
+            EvidenceController::new(journal, "7b4e1c9a-2d6f-4a8e-9c3b-5f0d2e8a1b64").unwrap();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
         let expected = Err(EngineError::EvidenceClose(
-            JournalError::WorkerPanicked.to_string(),
+            JournalError::Io(std::io::Error::other(close_fault::INJECTED)).to_string(),
         ));
         assert_eq!(
             block_on(client.request_shutdown(ShutdownChoice::Wait).wait()),
             expected
         );
         assert_eq!(host.join(), expected);
+        // Only the result was faulted: the real close released the profile.
+        ProfileOwner::acquire(paths).expect("profile released by the real close");
     }
 
     /// D-6: a host started without a controller holds none, so it has no

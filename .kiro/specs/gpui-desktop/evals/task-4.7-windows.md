@@ -213,14 +213,30 @@ kill in the sections below.
   "the controller closed before the blocking work exited". The workspace
   tests pass 1538 with 0 failures. fmt, clippy and the non-test build are
   clean.
+- Follow-up (same day), owner decision 4: the host now holds the real
+  `EvidenceController` directly. The `HostEvidence` enum and its test double
+  are gone. `OperationJournal` gains a test-only fault in
+  `persistence/operations.rs`, `close_fault::with_failing_close`. It marks a
+  journal at `open` on the opening thread. That journal's writer still
+  closes its real SQLite connection and releases the profile, then reports
+  a fixed I/O error as its close result. There is no configuration switch,
+  no environment variable, no new dependency and no trait. The test
+  `a_failing_evidence_close_is_the_host_shutdown_result` runs the real
+  shutdown with such a controller. It expects that error as both the
+  acknowledgment and the join result, then reacquires the profile.
+  Mutation results:
+  - Closing by Drop (the earlier surviving mutant): the test fails.
+  - Discarding the close error in `closed_result`: the test fails.
+- Non-test builds exclude the seam: the fault's error text occurs 0 times
+  in the non-test `vfa_engine` rlib and 2 times in the test binary, the
+  positive control. The workspace tests pass 1538 with 0 failures. fmt,
+  clippy and the Desktop `cargo check` are clean.
 
 ## Handoff (2026-12-20, host shutdown)
 
 Not done; the next session starts here:
 
 - Owner decision 2, the supervisor-panic rule (see `task-2.6-windows.md`).
-- Owner decision 4: inject only the close failure into a real controller,
-  which kills the surviving close-by-Drop mutant.
 
 An implementer workflow for these was stopped before the shutdown, after it
 had begun editing. Its partial, unreviewed edits are in the local stash
