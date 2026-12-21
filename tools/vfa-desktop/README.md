@@ -276,6 +276,12 @@ The filter note under the controls shows only on Providers or with no agents
 loaded, so the filtered view shows the search text, the chosen provider and
 the enabled Clear filters instead.
 
+To regenerate them, run the command in the `screenshots` scenario above
+(`VFA_SCREENSHOT_DIR=static/img/desktop cargo "+$compiler" test --manifest-path
+"$manifest" --locked --test native_smoke -- --scenario screenshots --backend
+windows --evidence-dir "$evidence_dir"`). The images are captured in process
+with GPUI `render_to_image`; nothing reads the screen.
+
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual
 results. Unexecuted host capabilities remain UNVERIFIED.
