@@ -39072,7 +39072,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "dbc8b4cb20ca5320a824878ea1e109f240e7e1e2ed0a20d7c7bd3ede13d1ccec",
+      "aggregate_sha256": "b8f79437348306f071e15d9bd967763d256db7ee99738fd76b8171de70879521",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54426,13 +54426,13 @@
         },
         {
           "path": "tests/fuzz-properties.test.mjs",
-          "sha256": "6e82620edbac7cc4ab4f6f48aa55ee8f95a2799f4a215d6909ea8af4e556906d",
-          "bytes": 20364
+          "sha256": "8546c7d985ef3a834d0c94b39334eee33c035bccaa4133b3171596103fcee99e",
+          "bytes": 20369
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "a651d411f7c0b86cd4270af55b9cc8b7ad6b5ae89f1aec40c153f5e0c1d00f5f",
-          "bytes": 97653
+          "sha256": "1a2418ae231a74380e41720aab7124edf7dd514dba24a1e8bfea2813a0b1a77a",
+          "bytes": 98085
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -54516,7 +54516,7 @@
         },
         {
           "path": "tests/requirements-ci.txt",
-          "sha256": "3decb5d16661cd9ea4308ca1cee753d95c120ca2c2af9e653396028e77f2f801",
+          "sha256": "e4c980d0bbcdaa8025fb497082e6923b0bab848c5694112f5e689da7c9481a03",
           "bytes": 414
         },
         {
@@ -54790,8 +54790,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "7ac695fa0c2ee1097145d5af2947d5876514c6d73877c9543a901c616b8741b3",
-      "bytes": 10465
+      "sha256": "e769692ab9a35fd07f68d459bbd02c483f8fe127f6074c99bec1047cd9bb8f46",
+      "bytes": 10464
     },
     {
       "path": ".releaserc.js",
@@ -54799,5 +54799,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "143e147a6443ec29cedac1cd990b19b3830f26680b368d1ac9a3fde2472f095f"
+  "aggregate_sha256": "c62288c8b532289930b65551e5c1c91f3ebc0b05272996d51d962537968e259b"
 }

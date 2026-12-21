@@ -1536,7 +1536,13 @@ class RuleSync(unittest.TestCase):
         self.assertEqual(rel.parts[:2], (".agents", "rules"))
         packed = subprocess.run(["npm", "pack", "--dry-run", "--json", "--ignore-scripts"],
                                 cwd=ROOT, capture_output=True, text=True, check=True)
-        files = {f["path"] for f in json.loads(packed.stdout)[0]["files"]}
+        # npm 11 prints a list of tarballs; npm 12 keys them by package name (npm 12.0.0
+        # breaking change). `npm run` puts node_modules/.bin first on PATH, so the npm that
+        # semantic-release brings in may answer here instead of the system npm.
+        report = json.loads(packed.stdout)
+        tarballs = report if isinstance(report, list) else list(report.values())
+        self.assertEqual(len(tarballs), 1, packed.stdout[:200])
+        files = {f["path"] for f in tarballs[0]["files"]}
         self.assertTrue(files, "npm pack listed no files")
         self.assertEqual(sorted(f for f in files
                                 if f.startswith((".agents/rules/", ".claude/", ".codex/"))), [])
