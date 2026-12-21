@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use vfa_engine::engine::catalog::{CatalogController, EntityId, SearchQuery, SearchRequest};
-use vfa_engine::engine::session::{RefreshTrigger, SourceSession};
+use vfa_engine::engine::session::{ContextTag, RefreshTrigger, SourceSession};
 use vfa_engine::engine::snapshot::CatalogSnapshot;
 
 /// The source session and the search controller, always used together and
@@ -103,6 +103,17 @@ pub fn select(engine: &mut Engine, id: EntityId) -> Option<EntityId> {
     controller.selection(session).cloned()
 }
 
+/// What asked for a refresh. Both go through the one reload path; only the
+/// engine call and the Desktop's note differ.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reload {
+    /// The operator's Refresh (R4.5).
+    Manual,
+    /// The engine host's source watch saw a change for this context. The
+    /// session re-observes only if the tag is still its current context.
+    External(ContextTag),
+}
+
 #[derive(Debug)]
 pub struct Refreshed {
     /// The published snapshot after the attempt. After a source-level
@@ -112,10 +123,14 @@ pub struct Refreshed {
     /// False when the engine kept the published snapshot (unchanged content).
     pub changed: bool,
     pub selection: Option<EntityId>,
+    pub reload: Reload,
+    /// An external change for a context the session no longer holds: the
+    /// engine re-observed nothing and nothing shown may change.
+    pub skipped: bool,
 }
 
 /// Re-observe the selected checkout through the engine's shared reload path.
-pub fn refresh(engine: &Mutex<Engine>) -> Refreshed {
+pub fn refresh(engine: &Mutex<Engine>, reload: Reload) -> Refreshed {
     let mut guard = match lock(engine) {
         Ok(guard) => guard,
         Err(error) => {
@@ -124,6 +139,8 @@ pub fn refresh(engine: &Mutex<Engine>) -> Refreshed {
                 error: Some(error),
                 changed: false,
                 selection: None,
+                reload,
+                skipped: false,
             };
         }
     };
@@ -132,10 +149,16 @@ pub fn refresh(engine: &Mutex<Engine>) -> Refreshed {
         controller,
     } = &mut *guard;
     let before = session.snapshot();
-    let error = session
-        .refresh(RefreshTrigger::Manual)
-        .err()
-        .map(|error| error.to_string());
+    let (error, skipped) = match &reload {
+        Reload::Manual => (session.refresh(RefreshTrigger::Manual).err(), false),
+        Reload::External(context) => match session.refresh_external(context) {
+            Ok(Some(_)) => (None, false),
+            // An older generation: never re-observe or invalidate (R1.5).
+            Ok(None) => (None, true),
+            Err(error) => (Some(error), false),
+        },
+    };
+    let error = error.map(|error| error.to_string());
     controller.synchronize(session);
     let snapshot = session.snapshot();
     let changed = match (&before, &snapshot) {
@@ -148,5 +171,7 @@ pub fn refresh(engine: &Mutex<Engine>) -> Refreshed {
         error,
         changed,
         selection: controller.selection(session).cloned(),
+        reload,
+        skipped,
     }
 }

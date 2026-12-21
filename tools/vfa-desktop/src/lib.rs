@@ -1,5 +1,7 @@
 //! Native shell, checkout picker, bootstrap probe and report bridge; the full
-//! application/runtime lifecycle follows later.
+//! application/runtime lifecycle follows later. The engine host that drives
+//! automatic refresh is owned by its own OS thread from before the event loop
+//! until after it returns, never by a GPUI callback.
 
 pub mod app;
 pub mod assets;
@@ -7,11 +9,16 @@ pub mod catalog;
 pub mod checkout_picker;
 pub mod engine_bridge;
 
+use std::sync::mpsc;
+use std::thread::{self, JoinHandle};
+
 use gpui_kit::component::button::Button;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _,
     QuitMode, Render, Styled as _, Window, WindowOptions, div,
 };
+use vfa_engine::engine::contracts::ShutdownChoice;
+use vfa_engine::engine::runtime::{EngineClient, EngineHost};
 
 /// A small observable control shared by real native and in-process bootstrap tests.
 #[derive(Default)]
@@ -49,6 +56,61 @@ pub fn open_bootstrap(
         .map_err(|error| format!("Cannot open the native desktop window: {error:#}"))
 }
 
+/// The engine host, started and joined on its own OS thread: `EngineHost`
+/// starts outside every GPUI callback and its blocking join never runs on
+/// the UI thread.
+struct OwnedHost {
+    finish: mpsc::Sender<()>,
+    owner: JoinHandle<Result<(), String>>,
+}
+
+impl OwnedHost {
+    fn start() -> Result<(Self, EngineClient), String> {
+        let (ready, started) = mpsc::sync_channel(1);
+        let (finish, finished) = mpsc::channel::<()>();
+        let owner = thread::Builder::new()
+            .name("vfa-engine-host".into())
+            .spawn(move || {
+                let (host, client) = match EngineHost::start() {
+                    Ok(started) => started,
+                    Err(error) => {
+                        let _ = ready.send(Err(error.to_string()));
+                        return Ok(());
+                    }
+                };
+                // A lost foreground (no client taken, or no finish signal)
+                // cancels; the normal path waits, as the quit hook asked.
+                if ready.send(Ok(client)).is_err() || finished.recv().is_err() {
+                    host.request_shutdown(ShutdownChoice::Cancel);
+                }
+                host.join().map_err(|error| error.to_string())
+            })
+            .map_err(|error| format!("cannot start the engine host thread: {error}"))?;
+        match started.recv() {
+            Ok(Ok(client)) => Ok((Self { finish, owner }, client)),
+            Ok(Err(error)) => {
+                let _ = owner.join();
+                Err(error)
+            }
+            Err(_) => Err(match owner.join() {
+                Ok(Err(error)) => error,
+                _ => "the engine host thread stopped during startup".to_string(),
+            }),
+        }
+    }
+
+    /// After the event loop returned: the host stops (Wait) and its thread
+    /// is joined here, off every GPUI callback. A host that did not stop
+    /// cleanly (a source-watch or evidence cleanup failure) is an error.
+    fn finish(self) -> Result<(), String> {
+        let _ = self.finish.send(());
+        self.owner
+            .join()
+            .map_err(|_| "the engine host thread panicked".to_string())?
+            .map_err(|error| format!("The engine did not stop cleanly: {error}"))
+    }
+}
+
 pub fn run() -> Result<(), String> {
     use std::{cell::RefCell, rc::Rc};
     // GPUI starts headless, drawing nothing and never exiting, when neither variable names a
@@ -64,6 +126,12 @@ pub fn run() -> Result<(), String> {
                 .into(),
         );
     }
+    // Before the event loop, outside every callback. A failed start leaves
+    // the Desktop usable with Refresh only, and says why.
+    let (host, engine) = match OwnedHost::start() {
+        Ok((host, client)) => (Some(host), Ok(client)),
+        Err(error) => (None, Err(error)),
+    };
     let error = Rc::new(RefCell::new(None));
     let observed = error.clone();
     gpui_kit::application()
@@ -83,7 +151,22 @@ pub fn run() -> Result<(), String> {
                 }),
                 ..Default::default()
             };
-            if let Err(failure) = app::open_desktop(cx, options, None) {
+            // The host's owner asks it to stop (Wait) when the application
+            // quits. Under LastWindowClosed the view is released before the
+            // quit observers run, so the view's own quit hook does not fire.
+            // GPUI polls this for at most 200 ms; on Windows and Linux the
+            // owner's join after run() returns is what proves the stop.
+            if let Ok(client) = &engine {
+                let client = client.clone();
+                cx.on_app_quit(move |_| {
+                    let ticket = client.request_shutdown(ShutdownChoice::Wait);
+                    async move {
+                        let _ = ticket.wait().await;
+                    }
+                })
+                .detach();
+            }
+            if let Err(failure) = app::open_desktop_with_engine(cx, options, None, engine) {
                 // On macOS cx.quit() ends in -[NSApplication terminate:], which exits inside
                 // the event loop, so run() never returns the error: report it here as main does.
                 if cfg!(target_os = "macos") {
@@ -95,8 +178,11 @@ pub fn run() -> Result<(), String> {
                 cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
             }
         });
+    // macOS never gets here (run() does not return after quit): there only
+    // the quit hook's bounded wait observes the host's shutdown.
+    let stopped = host.map_or(Ok(()), OwnedHost::finish);
     match error.take() {
         Some(failure) => Err(failure),
-        None => Ok(()),
+        None => stopped,
     }
 }

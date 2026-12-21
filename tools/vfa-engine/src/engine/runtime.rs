@@ -18,6 +18,14 @@
 //! futures. The native adapter must own subscription handles and foreground
 //! delivery. Own `EngineHost` off the UI thread: explicit `join` and its Drop
 //! fallback block until the host exits, and never detach started work.
+//!
+//! The host also owns at most one latest-wins source watch, outside the
+//! request queue and the single active slot: `EngineClient::watch_source`
+//! replaces the wanted context, a supervisor task on the host runtime arms or
+//! tears down the one watcher, and `SourceFeed` publishes change signals.
+//! Nothing here reloads a catalog. Every watcher teardown is observed through
+//! `WatcherHandle::shutdown_async`, and the host thread joins the supervisor
+//! before it drops the runtime, on the clean, fail-closed and panic paths.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
@@ -33,12 +41,15 @@ use crate::persistence::operations::JournalError;
 use crate::subprocess::bounded::OutputProtocol;
 use crate::subprocess::program::ProgramSpec;
 
+use crate::catalog::watcher::{WatcherEvent, WatcherHandle};
+
 use super::contracts::{
     Cancellation, EngineError, ReportCompletion, ReportOutcome, RequestId, RequestPhase,
-    ShutdownChoice, MAX_RETAINED_REQUESTS,
+    ShutdownChoice, SourceWatchState, SourceWatchStatus, MAX_RETAINED_REQUESTS,
 };
 use super::evidence::EvidenceController;
 use super::operations::{ProcessFacts, ProcessOutput, ProcessTerminal, ProcessWork};
+use super::session::{arm_source_watch, watcher_detail, ContextTag};
 
 const QUEUED: u8 = 0;
 const RUNNING: u8 = 1;
@@ -182,6 +193,13 @@ struct Shared {
     control: Notify,
     status: AtomicU8,
     stopped: watch::Receiver<StoppedResult>,
+    /// The single latest-wins wanted source watch. Admission and shutdown
+    /// both write it under its lock, which linearizes them.
+    watch_request: watch::Sender<Option<ContextTag>>,
+    /// Published by the watch supervisor; closed once it has returned.
+    watch_state: watch::Receiver<SourceWatchState>,
+    #[cfg(test)]
+    watch_test: WatchTest,
 }
 
 impl Shared {
@@ -191,6 +209,10 @@ impl Shared {
             ShutdownChoice::Cancel => 2,
         };
         self.shutdown.fetch_max(requested, Ordering::AcqRel);
+        // After the flag: a watch_source that takes this lock later sees the
+        // shutdown, and one that took it earlier is cleared here. Either
+        // choice tears the source watch down while queued work drains.
+        self.watch_request.send_modify(|wanted| *wanted = None);
         if choice == ShutdownChoice::Cancel {
             let registry = match self.registry.lock() {
                 Ok(registry) => registry,
@@ -403,6 +425,73 @@ impl EngineClient {
     pub fn request_shutdown(&self, choice: ShutdownChoice) -> ShutdownTicket {
         self.shared.shutdown(choice)
     }
+
+    /// Ask the host to watch `context`'s checkout, replacing any other wanted
+    /// context (latest wins). Never waits, never answers Busy, and uses no
+    /// request slot, queue space or retention budget. The supervisor tears
+    /// the previous watch down (observed) before it arms this one. Repeating
+    /// the same context while it is armed keeps that watch; repeating it
+    /// after `Failed` makes exactly one new attempt.
+    pub fn watch_source(&self, context: ContextTag) -> Result<(), EngineError> {
+        if self.shared.status.load(Ordering::Acquire) != HOST_RUNNING {
+            return Err(EngineError::Stopped);
+        }
+        if self.shared.shutdown.load(Ordering::Acquire) != 0 {
+            return Err(EngineError::ShuttingDown);
+        }
+        let mut refused = None;
+        // Re-checked under the request's lock, which Shared::shutdown also
+        // takes after storing its flag, so no request survives a shutdown.
+        self.shared.watch_request.send_if_modified(|wanted| {
+            if self.shared.status.load(Ordering::Acquire) != HOST_RUNNING {
+                refused = Some(EngineError::Stopped);
+                return false;
+            }
+            if self.shared.shutdown.load(Ordering::Acquire) != 0 {
+                refused = Some(EngineError::ShuttingDown);
+                return false;
+            }
+            *wanted = Some(context);
+            true
+        });
+        refused.map_or(Ok(()), Err)
+    }
+
+    /// Clear the wanted source watch. Idempotent and non-blocking; the
+    /// supervisor observes the teardown and then publishes `Idle`.
+    pub fn unwatch_source(&self) {
+        self.shared
+            .watch_request
+            .send_modify(|wanted| *wanted = None);
+    }
+
+    /// A feed of the source watch's state, starting with the current value.
+    pub fn source_changes(&self) -> SourceFeed {
+        SourceFeed {
+            state: self.shared.watch_state.clone(),
+            first: true,
+        }
+    }
+}
+
+/// Runtime-neutral observations of the host's source watch, the same
+/// contract as `ReportTicket::wait`: no Tokio executor is required to await
+/// it. Values coalesce to the latest, so a slow consumer never queues them.
+pub struct SourceFeed {
+    state: watch::Receiver<SourceWatchState>,
+    first: bool,
+}
+
+impl SourceFeed {
+    /// The first call yields the current value; later calls wait for a newer
+    /// one. `None` once the supervisor has returned and its last value was
+    /// seen.
+    pub async fn next(&mut self) -> Option<SourceWatchState> {
+        if !std::mem::take(&mut self.first) {
+            self.state.changed().await.ok()?;
+        }
+        Some(self.state.borrow_and_update().clone())
+    }
 }
 
 pub struct ReportTicket {
@@ -499,6 +588,12 @@ impl EngineHost {
         let worker_evidence = evidence.clone();
         let (sender, receiver) = mpsc::channel(MAX_RETAINED_REQUESTS);
         let (stopped_sender, stopped) = watch::channel(None);
+        let (watch_request, wanted) = watch::channel(None);
+        let (watch_publisher, watch_state) = watch::channel(SourceWatchState {
+            context: None,
+            sequence: 0,
+            status: SourceWatchStatus::Idle,
+        });
         let shared = Arc::new(Shared {
             registry: Mutex::new(Registry {
                 requests: BTreeMap::new(),
@@ -507,6 +602,10 @@ impl EngineHost {
             control: Notify::new(),
             status: AtomicU8::new(HOST_RUNNING),
             stopped,
+            watch_request,
+            watch_state,
+            #[cfg(test)]
+            watch_test: WatchTest::new(),
         });
         let worker_shared = shared.clone();
         let (ready_sender, ready_receiver) = std_mpsc::sync_channel(1);
@@ -528,12 +627,33 @@ impl EngineHost {
                         return failed;
                     }
                 };
+                // Spawned on the runtime, never inside the block_on below, so
+                // a host panic cannot drop it unobserved.
+                let (stop_watch, watch_stop) = watch::channel(false);
+                let supervisor = runtime.spawn(watch_supervisor(
+                    worker_shared.clone(),
+                    wanted,
+                    watch_publisher,
+                    watch_stop,
+                ));
                 let _ = ready_sender.send(Ok(()));
                 // A panic on this thread (for example spawn_blocking refused a
                 // thread) must fail closed like a work panic, not strand cells.
                 let hosted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     runtime.block_on(run_host(worker_shared.clone(), receiver))
                 }));
+                // The runtime is still alive on every path here, clean,
+                // fail-closed or panicked: stop the source watch and join its
+                // supervisor, so its watcher teardown is observed, never left
+                // to a runtime drop that only cancels it.
+                stop_watch.send_replace(true);
+                let watched = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    runtime.block_on(supervisor)
+                })) {
+                    Ok(Ok(result)) => result,
+                    Ok(Err(error)) => Err(format!("watch supervisor did not complete: {error}")),
+                    Err(_) => Err("watch supervisor join panicked".into()),
+                };
                 // Runtime drop blocks until started blocking work returns, even
                 // after a host panic. D-5: only then close the controller
                 // explicitly, so the close follows every worker's observed exit
@@ -550,7 +670,7 @@ impl EngineHost {
                 {
                     result = Err(EngineError::StatePoisoned);
                 }
-                let result = closed_result(result, closed);
+                let result = closed_result(watched_result(result, watched), closed);
                 worker_shared.status.store(
                     if result.is_ok() {
                         HOST_STOPPED
@@ -647,6 +767,254 @@ fn closed_result(
         Ok(()) => error.to_string(),
         Err(failure) => format!("{error}; after host failure: {failure}"),
     }))
+}
+
+/// A failed source-watch cleanup is the shutdown result, never success, as a
+/// close error is (D-5). An earlier host failure is kept in its text.
+fn watched_result(
+    hosted: Result<(), EngineError>,
+    watched: Result<(), String>,
+) -> Result<(), EngineError> {
+    let Err(error) = watched else {
+        return hosted;
+    };
+    Err(EngineError::WatchCleanup(match hosted {
+        Ok(()) => error,
+        Err(failure) => format!("{error}; after host failure: {failure}"),
+    }))
+}
+
+/// The one armed source watch, owned only by the supervisor.
+struct ArmedWatch {
+    context: ContextTag,
+    watcher: WatcherHandle,
+    events: mpsc::Receiver<WatcherEvent>,
+}
+
+type ArmResult = Result<(WatcherHandle, mpsc::Receiver<WatcherEvent>), String>;
+
+/// Owns at most one watcher. On every request or stop edge it tears down a
+/// watch that is no longer wanted (awaiting `shutdown_async`), then arms the
+/// wanted one, exactly once per edge. A drained burst of events is one
+/// sequence step. Returns the first observed cleanup failure once stopped
+/// with nothing armed; dropping `state` then closes every `SourceFeed`.
+async fn watch_supervisor(
+    shared: Arc<Shared>,
+    mut request: watch::Receiver<Option<ContextTag>>,
+    state: watch::Sender<SourceWatchState>,
+    mut stop: watch::Receiver<bool>,
+) -> Result<(), String> {
+    // Captured once: arming runs on a blocking thread that enters it
+    // explicitly, never relying on an implicit runtime context.
+    let handle = tokio::runtime::Handle::current();
+    let mut armed: Option<ArmedWatch> = None;
+    let mut sequence: u64 = 0;
+    let mut cleanup: Result<(), String> = Ok(());
+    let mut stopping = false;
+    let mut edge = true;
+    loop {
+        if std::mem::take(&mut edge) {
+            let requested = request.borrow_and_update().clone();
+            stopping |= *stop.borrow_and_update();
+            let wanted =
+                requested.filter(|_| !stopping && shared.shutdown.load(Ordering::Acquire) == 0);
+            if armed
+                .as_ref()
+                .is_some_and(|watch| Some(&watch.context) != wanted.as_ref())
+            {
+                if let Some(old) = armed.take() {
+                    record_cleanup(&mut cleanup, teardown(&shared, old).await);
+                }
+            }
+            match wanted {
+                None => publish(&state, None, sequence, SourceWatchStatus::Idle),
+                Some(context) if armed.is_none() => {
+                    publish(
+                        &state,
+                        Some(context.clone()),
+                        sequence,
+                        SourceWatchStatus::Arming,
+                    );
+                    match arm(&handle, &shared, &context).await {
+                        Ok((watcher, events)) => {
+                            // The arm step closes the load-to-arm gap: the
+                            // consumer re-observes once after it.
+                            sequence += 1;
+                            armed = Some(ArmedWatch {
+                                context: context.clone(),
+                                watcher,
+                                events,
+                            });
+                            publish(&state, Some(context), sequence, SourceWatchStatus::Armed);
+                        }
+                        Err(detail) => publish(
+                            &state,
+                            Some(context),
+                            sequence,
+                            SourceWatchStatus::Failed(detail),
+                        ),
+                    }
+                }
+                Some(_) => {}
+            }
+            if stopping && armed.is_none() {
+                return cleanup;
+            }
+            continue;
+        }
+        let watching = armed.is_some();
+        tokio::select! {
+            biased;
+            changed = stop.changed(), if !stopping => {
+                stopping |= changed.is_err();
+                edge = true;
+            }
+            changed = request.changed(), if !stopping => {
+                stopping |= changed.is_err();
+                edge = true;
+            }
+            event = async {
+                next_event(&shared, armed.as_mut().expect("watching branch is enabled")).await
+            }, if watching => {
+                match event {
+                    Some(_) => {
+                        if let Some(watch) = armed.as_mut() {
+                            // Every event means "re-observe the source": one
+                            // burst, one sequence step.
+                            while watch.events.try_recv().is_ok() {}
+                            sequence += 1;
+                            publish(
+                                &state,
+                                Some(watch.context.clone()),
+                                sequence,
+                                SourceWatchStatus::Armed,
+                            );
+                        }
+                    }
+                    None => {
+                        if let Some(old) = armed.take() {
+                            let context = old.context.clone();
+                            record_cleanup(&mut cleanup, teardown(&shared, old).await);
+                            publish(
+                                &state,
+                                Some(context),
+                                sequence,
+                                SourceWatchStatus::Failed("notifications stopped".into()),
+                            );
+                        }
+                    }
+                }
+            }
+            else => {
+                stopping = true;
+                edge = true;
+            }
+        }
+    }
+}
+
+/// Publish only an actual change, so repeated edges add no wakeups.
+fn publish(
+    state: &watch::Sender<SourceWatchState>,
+    context: Option<ContextTag>,
+    sequence: u64,
+    status: SourceWatchStatus,
+) {
+    let next = SourceWatchState {
+        context,
+        sequence,
+        status,
+    };
+    state.send_if_modified(|current| {
+        if *current == next {
+            return false;
+        }
+        *current = next;
+        true
+    });
+}
+
+fn record_cleanup(cleanup: &mut Result<(), String>, result: Result<(), String>) {
+    if cleanup.is_ok() {
+        *cleanup = result;
+    }
+}
+
+/// One arm attempt. The blocking thread enters the captured runtime handle
+/// explicitly, because the watcher spawns its worker there. The JoinHandle is
+/// always awaited: an unobserved `WatcherHandle` drop is not cleanup.
+async fn arm(handle: &tokio::runtime::Handle, shared: &Shared, context: &ContextTag) -> ArmResult {
+    #[cfg(test)]
+    {
+        shared.watch_test.arms.fetch_add(1, Ordering::SeqCst);
+        if let Some(detail) = shared.watch_test.fail_arm.lock().unwrap().take() {
+            return Err(detail);
+        }
+    }
+    #[cfg(not(test))]
+    let _ = shared;
+    let root = context.source().root().to_path_buf();
+    let entered = handle.clone();
+    let joined = handle
+        .spawn_blocking(move || {
+            let _runtime = entered.enter();
+            arm_source_watch(&root)
+        })
+        .await;
+    #[cfg_attr(not(test), allow(unused_mut))]
+    let (watcher, mut events) = match joined {
+        Ok(Ok(armed)) => armed,
+        Ok(Err(error)) => {
+            return Err(format!(
+                "catalog watcher unavailable: {}",
+                watcher_detail(&error)
+            ))
+        }
+        Err(error) => return Err(format!("watch arming did not complete: {error}")),
+    };
+    #[cfg(test)]
+    {
+        *shared.watch_test.ingress.lock().unwrap() = Some(watcher.test_ingress());
+        if shared.watch_test.close_events.swap(false, Ordering::SeqCst) {
+            // The watcher's own receiver is dropped, so its worker stops too.
+            let (closed, receiver) = mpsc::channel(1);
+            drop(closed);
+            events = receiver;
+        }
+    }
+    Ok((watcher, events))
+}
+
+/// Observed teardown: the watcher's own `shutdown_async`, then the receiver
+/// and the tag (releasing its directory handle) before any next arm.
+async fn teardown(shared: &Shared, mut watch: ArmedWatch) -> Result<(), String> {
+    let result = watch.watcher.shutdown_async().await;
+    #[cfg(test)]
+    let result = {
+        *shared.watch_test.ingress.lock().unwrap() = None;
+        match shared.watch_test.fail_cleanup.lock().unwrap().take() {
+            Some(detail) => result.and(Err(detail)),
+            None => result,
+        }
+    };
+    #[cfg(not(test))]
+    let _ = shared;
+    drop(watch);
+    result
+}
+
+/// The next notification. Under test a gate can hold it after receipt, so a
+/// staged burst is fully queued before the drain runs.
+async fn next_event(shared: &Shared, watch: &mut ArmedWatch) -> Option<WatcherEvent> {
+    let event = watch.events.recv().await;
+    #[cfg(test)]
+    {
+        let mut gate = shared.watch_test.event_gate.subscribe();
+        let _ = gate.wait_for(|open| *open).await;
+    }
+    #[cfg(not(test))]
+    let _ = shared;
+    event
 }
 
 /// After the host loop is gone: close admission and give every retained
@@ -844,6 +1212,37 @@ enum Probe {
             Arc<std::sync::atomic::AtomicBool>,
         )>,
     },
+}
+
+/// Test-only handles on the source watch supervisor.
+#[cfg(test)]
+struct WatchTest {
+    /// The armed watch's own event sender, cleared at teardown.
+    ingress: Mutex<Option<mpsc::Sender<WatcherEvent>>>,
+    /// Fails the next arm attempt with this detail, without arming.
+    fail_arm: Mutex<Option<String>>,
+    /// Replaces the next armed watch's receiver with a closed one.
+    close_events: std::sync::atomic::AtomicBool,
+    /// Fails the next teardown, after its real shutdown_async, with this.
+    fail_cleanup: Mutex<Option<String>>,
+    /// Arm attempts, failed ones included.
+    arms: std::sync::atomic::AtomicUsize,
+    /// While false, a received event waits before its drain.
+    event_gate: watch::Sender<bool>,
+}
+
+#[cfg(test)]
+impl WatchTest {
+    fn new() -> Self {
+        Self {
+            ingress: Mutex::new(None),
+            fail_arm: Mutex::new(None),
+            close_events: std::sync::atomic::AtomicBool::new(false),
+            fail_cleanup: Mutex::new(None),
+            arms: std::sync::atomic::AtomicUsize::new(0),
+            event_gate: watch::channel(true).0,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2300,6 +2699,373 @@ mod tests {
                 "decision 2 observation: descendant exited by the host join: {at_once}; \
                  within {bound:?}: {within_bound}"
             );
+        }
+    }
+
+    // ── Source watch supervisor ──────────────────────────────────────────
+
+    /// A minimal selectable checkout (package marker plus catalog/) and the
+    /// context a session selected for it. The tag is only an engine key here.
+    fn watch_checkout() -> (tempfile::TempDir, ContextTag) {
+        let temp = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(temp.path())
+            .unwrap()
+            .join("watched checkout");
+        std::fs::create_dir_all(root.join("catalog")).unwrap();
+        std::fs::write(
+            root.join("package.json"),
+            r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
+        )
+        .unwrap();
+        let snapshot = crate::engine::session::SourceSession::new()
+            .select(&root)
+            .unwrap();
+        (temp, snapshot.context().clone())
+    }
+
+    /// A bounded wait on a test-owned executor; the host never runs it.
+    fn within<T>(future: impl Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(async {
+                tokio::time::timeout(Duration::from_secs(10), future)
+                    .await
+                    .expect("a bounded source watch observation")
+            })
+    }
+
+    fn until(
+        feed: &mut SourceFeed,
+        wanted: impl Fn(&SourceWatchState) -> bool,
+    ) -> SourceWatchState {
+        within(async {
+            loop {
+                let state = feed.next().await.expect("the feed is open");
+                if wanted(&state) {
+                    return state;
+                }
+            }
+        })
+    }
+
+    fn armed_for(context: &ContextTag) -> impl Fn(&SourceWatchState) -> bool + '_ {
+        move |state| {
+            state.status == SourceWatchStatus::Armed && state.context.as_ref() == Some(context)
+        }
+    }
+
+    fn ingress(client: &EngineClient) -> mpsc::Sender<WatcherEvent> {
+        client
+            .shared
+            .watch_test
+            .ingress
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("an armed watch publishes its ingress")
+    }
+
+    fn change() -> WatcherEvent {
+        WatcherEvent::Catalog(std::path::PathBuf::from("catalog/agents.json"))
+    }
+
+    fn arms(client: &EngineClient) -> usize {
+        client.shared.watch_test.arms.load(Ordering::SeqCst)
+    }
+
+    /// Drain a feed to its end and return the last value it showed.
+    fn last_value(mut feed: SourceFeed) -> SourceWatchState {
+        within(async {
+            let mut last = None;
+            while let Some(state) = feed.next().await {
+                last = Some(state);
+            }
+            last.expect("the feed showed a value before it closed")
+        })
+    }
+
+    #[test]
+    fn a_source_change_bumps_the_sequence_and_a_burst_is_one_step() {
+        let (host, client) = EngineHost::start().unwrap();
+        let (_temp, a) = watch_checkout();
+        let mut feed = client.source_changes();
+        let first = within(feed.next()).unwrap();
+        assert_eq!(first.status, SourceWatchStatus::Idle);
+        assert_eq!(first.sequence, 0);
+        client.watch_source(a.clone()).unwrap();
+        let armed = until(&mut feed, armed_for(&a));
+        let s0 = armed.sequence;
+        assert!(s0 >= 1, "arming is itself one step (load-to-arm gap)");
+        let ingress = ingress(&client);
+
+        ingress.try_send(change()).unwrap();
+        let changed = until(&mut feed, |state| state.sequence > s0);
+        assert_eq!(changed.sequence, s0 + 1);
+        assert_eq!(changed.status, SourceWatchStatus::Armed);
+
+        // 100 events fully queued before the supervisor may drain them.
+        client.shared.watch_test.event_gate.send_replace(false);
+        for _ in 0..100 {
+            ingress.try_send(change()).unwrap();
+        }
+        client.shared.watch_test.event_gate.send_replace(true);
+        let burst = until(&mut feed, |state| state.sequence > s0 + 1);
+        assert_eq!(burst.sequence, s0 + 2, "one burst is one step");
+        assert_eq!(
+            ingress.capacity(),
+            ingress.max_capacity(),
+            "the step was published only after the whole burst was drained"
+        );
+        assert_eq!(client.shared.watch_state.borrow().sequence, s0 + 2);
+
+        client.unwatch_source();
+        let idle = until(&mut feed, |state| state.status == SourceWatchStatus::Idle);
+        assert_eq!(idle.context, None);
+        assert!(ingress.is_closed(), "unwatch tore the watch down");
+        assert!(ingress.try_send(change()).is_err());
+        assert_eq!(client.shared.watch_state.borrow().sequence, s0 + 2);
+        assert_eq!(arms(&client), 1);
+
+        block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        host.join().unwrap();
+        // Idle was already seen, so the closed feed has nothing newer.
+        assert!(within(feed.next()).is_none(), "the feed closed");
+        assert_eq!(
+            client.shared.watch_state.borrow().status,
+            SourceWatchStatus::Idle
+        );
+    }
+
+    #[test]
+    fn re_requesting_another_context_tears_the_old_watch_down_first() {
+        let (host, client) = EngineHost::start().unwrap();
+        let (_temp_a, a) = watch_checkout();
+        let (_temp_b, b) = watch_checkout();
+        let mut feed = client.source_changes();
+        client.watch_source(a.clone()).unwrap();
+        let sa = until(&mut feed, armed_for(&a)).sequence;
+        let ingress_a = ingress(&client);
+
+        // The same context while armed keeps that watch. Request edges win
+        // the supervisor's biased select, so the event below fences it.
+        client.watch_source(a.clone()).unwrap();
+        ingress_a.try_send(change()).unwrap();
+        let fenced = until(&mut feed, |state| state.sequence > sa);
+        assert_eq!(fenced.sequence, sa + 1);
+        assert_eq!(arms(&client), 1, "an armed context is not re-armed");
+        assert!(!ingress_a.is_closed());
+
+        // A's observed teardown fails; that must reach the shutdown result.
+        *client.shared.watch_test.fail_cleanup.lock().unwrap() =
+            Some("injected watch cleanup failure".into());
+        client.watch_source(b.clone()).unwrap();
+        let armed_b = until(&mut feed, armed_for(&b));
+        assert!(armed_b.sequence > sa + 1);
+        assert!(
+            ingress_a.is_closed(),
+            "A was torn down before B was published armed"
+        );
+        assert_eq!(arms(&client), 2);
+        let ingress_b = ingress(&client);
+        ingress_b.try_send(change()).unwrap();
+        let changed = until(&mut feed, |state| state.sequence > armed_b.sequence);
+        assert_eq!(changed.context.as_ref(), Some(&b));
+
+        let stopped = block_on(client.request_shutdown(ShutdownChoice::Wait).wait());
+        assert!(
+            matches!(&stopped, Err(EngineError::WatchCleanup(text)) if text.contains("injected watch cleanup failure")),
+            "acknowledged {stopped:?}"
+        );
+        assert_eq!(host.join(), stopped);
+        assert!(ingress_b.is_closed());
+        assert_eq!(last_value(feed).status, SourceWatchStatus::Idle);
+    }
+
+    #[test]
+    fn shutdown_clears_the_watch_refuses_requests_and_closes_every_feed() {
+        let (host, client) = EngineHost::start().unwrap();
+        let (_temp, a) = watch_checkout();
+        let mut feed = client.source_changes();
+        let late_feed = client.source_changes();
+        client.watch_source(a.clone()).unwrap();
+        until(&mut feed, armed_for(&a));
+        let ingress = ingress(&client);
+        // Held work keeps the host loop running: only the cleared request,
+        // not the host stop, can tear the watch down before the release.
+        let (ticket, gate) = held(&client);
+        let stopped = client.request_shutdown(ShutdownChoice::Wait);
+        let idle = until(&mut feed, |state| state.status == SourceWatchStatus::Idle);
+        assert_eq!(idle.context, None);
+        assert!(ingress.is_closed());
+        assert!(stopped.wait().now_or_never().is_none());
+        assert_eq!(
+            client.watch_source(a.clone()),
+            Err(EngineError::ShuttingDown)
+        );
+        assert!(client.shared.watch_request.borrow().is_none());
+        gate.0.release();
+        block_on(ticket.wait()).unwrap();
+        block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        assert_eq!(client.watch_source(a), Err(EngineError::Stopped));
+        host.join().unwrap();
+        assert!(within(feed.next()).is_none(), "the feed closed");
+        assert_eq!(last_value(late_feed).status, SourceWatchStatus::Idle);
+    }
+
+    #[test]
+    fn a_failed_arm_is_reported_once_and_a_new_request_re_arms() {
+        let (host, client) = EngineHost::start().unwrap();
+        let (_temp_a, a) = watch_checkout();
+        let (_temp_b, b) = watch_checkout();
+        let mut feed = client.source_changes();
+        *client.shared.watch_test.fail_arm.lock().unwrap() = Some("injected arm failure".into());
+        client.watch_source(a.clone()).unwrap();
+        let failed = until(&mut feed, |state| {
+            matches!(state.status, SourceWatchStatus::Failed(_))
+        });
+        assert_eq!(
+            failed.status,
+            SourceWatchStatus::Failed("injected arm failure".into())
+        );
+        assert_eq!(failed.context.as_ref(), Some(&a));
+        assert_eq!(failed.sequence, 0, "a failed arm is not a change");
+        // The host still serves requests, and nothing retries on its own.
+        let temp = tempfile::tempdir().unwrap();
+        let report = client.build_report(fixture_request(temp.path())).unwrap();
+        assert!(matches!(
+            &block_on(report.wait()).unwrap().completion,
+            ReportCompletion::Report { .. }
+        ));
+        assert_eq!(arms(&client), 1, "exactly one attempt per request");
+
+        client.watch_source(a.clone()).unwrap();
+        let armed = until(&mut feed, armed_for(&a));
+        assert_eq!(armed.sequence, 1);
+        assert_eq!(arms(&client), 2);
+
+        // A notification stream that ends without a stop is a failure too.
+        client
+            .shared
+            .watch_test
+            .close_events
+            .store(true, Ordering::SeqCst);
+        client.watch_source(b.clone()).unwrap();
+        let stopped = until(&mut feed, |state| {
+            state.context.as_ref() == Some(&b)
+                && matches!(state.status, SourceWatchStatus::Failed(_))
+        });
+        assert_eq!(
+            stopped.status,
+            SourceWatchStatus::Failed("notifications stopped".into())
+        );
+        assert!(client.shared.watch_test.ingress.lock().unwrap().is_none());
+        assert_eq!(arms(&client), 3);
+
+        block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        host.join().unwrap();
+    }
+
+    #[test]
+    fn reports_and_processes_are_unaffected_while_a_watch_is_armed() {
+        let helper = fixture_dir::compiled_helper(
+            "output-budget",
+            "output-helper",
+            "vfa_output_helper",
+            include_str!("../../tests/support/process_helper.rs"),
+        );
+        let (host, client) = EngineHost::start().unwrap();
+        let (_temp_a, a) = watch_checkout();
+        let (_temp_b, b) = watch_checkout();
+        let mut feed = client.source_changes();
+        client.watch_source(a.clone()).unwrap();
+        until(&mut feed, armed_for(&a));
+
+        let temp = tempfile::tempdir().unwrap();
+        let report = client.build_report(fixture_request(temp.path())).unwrap();
+        let report_id = report.id();
+        assert!(matches!(
+            &block_on(report.wait()).unwrap().completion,
+            ReportCompletion::Report { .. }
+        ));
+        let spec = ProgramSpec::resolve(
+            &helper,
+            vec!["exit".into(), "0".into()],
+            helper.parent().unwrap(),
+            vec![],
+        )
+        .unwrap();
+        let (process, _output) = client
+            .start_process(spec, Duration::from_secs(60), OutputProtocol::Text)
+            .unwrap();
+        let process_id = process.id();
+        assert!(matches!(
+            &block_on(process.wait()).unwrap().completion,
+            ReportCompletion::Process {
+                terminal: ProcessTerminal::Exited { code: Some(0) },
+                ..
+            }
+        ));
+
+        // A full retention budget refuses requests, never the watch.
+        let mut retained = vec![report_id, process_id];
+        while retained.len() < MAX_RETAINED_REQUESTS {
+            let ticket = client.submit(Work::Probe(Probe::Timer)).unwrap();
+            retained.push(ticket.id());
+            block_on(ticket.wait()).unwrap();
+        }
+        assert!(matches!(
+            client.submit(Work::Probe(Probe::Timer)),
+            Err(EngineError::Busy)
+        ));
+        client.watch_source(b.clone()).unwrap();
+        until(&mut feed, armed_for(&b));
+        assert_eq!(
+            client.shared.registry.lock().unwrap().requests.len(),
+            MAX_RETAINED_REQUESTS,
+            "the watch took no request slot"
+        );
+        for id in retained {
+            client.release(id).unwrap();
+        }
+        block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+        host.join().unwrap();
+    }
+
+    /// The supervisor is joined on the host thread even after a host panic.
+    #[test]
+    fn a_host_panic_still_joins_the_watch_supervisor() {
+        for injected_cleanup_failure in [false, true] {
+            let (host, client) = EngineHost::start().unwrap();
+            let (_temp, a) = watch_checkout();
+            let mut feed = client.source_changes();
+            client.watch_source(a.clone()).unwrap();
+            until(&mut feed, armed_for(&a));
+            let ingress = ingress(&client);
+            if injected_cleanup_failure {
+                *client.shared.watch_test.fail_cleanup.lock().unwrap() =
+                    Some("injected watch cleanup failure".into());
+            }
+            let panicking = client.submit(Work::Probe(Probe::HostPanic)).unwrap();
+            assert!(matches!(
+                &block_on(panicking.wait()).unwrap().completion,
+                ReportCompletion::Failed(EngineError::HostPanicked)
+            ));
+            let stopped = block_on(client.request_shutdown(ShutdownChoice::Wait).wait());
+            if injected_cleanup_failure {
+                assert!(
+                    matches!(&stopped, Err(EngineError::WatchCleanup(text))
+                        if text.contains("injected watch cleanup failure")
+                            && text.contains(&EngineError::HostPanicked.to_string())),
+                    "acknowledged {stopped:?}"
+                );
+            } else {
+                assert_eq!(stopped, Err(EngineError::HostPanicked));
+            }
+            assert!(ingress.is_closed(), "the watch was torn down");
+            assert_eq!(last_value(feed).status, SourceWatchStatus::Idle);
+            assert_eq!(host.join(), stopped);
         }
     }
 }

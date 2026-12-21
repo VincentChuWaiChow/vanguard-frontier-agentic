@@ -7,13 +7,18 @@ use std::{
     time::Duration,
 };
 
-use gpui_kit::{App, AppContext as _, TestAppContext};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    AnyWindowHandle, App, AppContext as _, Bounds, TestAppContext, WindowBounds, WindowOptions, px,
+    size,
+};
+use vfa_desktop::app::open_desktop_with_engine;
 use vfa_desktop::engine_bridge::EngineBridge;
 use vfa_engine::{
     engine::{
         contracts::{
             Cancellation, EngineError, MAX_RETAINED_REQUESTS, ReportCompletion, ReportOutcome,
-            RequestPhase, ShutdownChoice,
+            RequestPhase, ShutdownChoice, SourceWatchStatus,
         },
         operations::ProcessTerminal,
         runtime::EngineHost,
@@ -507,5 +512,126 @@ async fn foreground_cancel_of_a_running_scan_delivers_then_acknowledges(cx: &mut
         .wait()
         .await
         .unwrap();
+    join_off_foreground(host);
+}
+
+/// A valid checkout: the engine's compatibility fixture under a temporary path.
+fn watched_checkout(temp: &Path) -> PathBuf {
+    fn copy(source: &Path, target: &Path) {
+        std::fs::create_dir_all(target).unwrap();
+        for entry in std::fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let to = target.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &to);
+            } else {
+                std::fs::copy(entry.path(), to).unwrap();
+            }
+        }
+    }
+    let root = temp.join("watched checkout");
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../vfa-engine/tests/fixtures/compatibility/core/catalog"),
+        &root.join("catalog"),
+    );
+    std::fs::write(
+        root.join("package.json"),
+        r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
+    )
+    .unwrap();
+    root
+}
+
+fn label(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> Option<String> {
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window
+            .try_find(id)
+            .and_then(|element| element.label().map(str::to_string))
+    })
+    .unwrap()
+}
+
+/// End to end on a real host and real file notifications: an edit of the
+/// watched checkout reaches the Desktop with no click, and a Wait shutdown
+/// ends the source feed before it is acknowledged.
+#[gpui_kit::test]
+async fn a_catalog_edit_refreshes_the_desktop_with_no_click(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(gpui_kit::init);
+    let temp = tempfile::tempdir().unwrap();
+    let root = watched_checkout(temp.path());
+    let (host, client) = EngineHost::start().unwrap();
+    let (handle, view) = cx.update(|cx| {
+        let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+        open_desktop_with_engine(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            Some(root.clone()),
+            Ok(client.clone()),
+        )
+        .unwrap()
+    });
+    let mut armed = false;
+    for _ in 0..2000 {
+        cx.run_until_parked();
+        armed = label(cx, handle, "auto-refresh").as_deref() == Some("Automatic refresh: on")
+            && !cx.read(|cx| view.read(cx).is_refreshing());
+        if armed {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(armed, "the loaded checkout is watched within 10 s");
+    let before = cx.read(|cx| view.read(cx).state().loaded().unwrap().revision());
+
+    let agents = root.join("catalog").join("agents.json");
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&agents).unwrap()).unwrap();
+    let mut extra = value[0].clone();
+    extra["id"] = "delta-agent".into();
+    value.as_array_mut().unwrap().push(extra);
+    std::fs::write(&agents, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+    // No click: only the host's notification can refresh it.
+    await_delivery(cx, |cx| {
+        let app = view.read(cx);
+        !app.is_refreshing() && app.state().loaded().unwrap().revision() != before
+    });
+    assert!(cx.read(|cx| {
+        view.read(cx)
+            .browser()
+            .rows()
+            .iter()
+            .any(|row| row.id == "delta-agent")
+    }));
+    assert_eq!(
+        label(cx, handle, "refresh-note").as_deref(),
+        Some("Refreshed automatically: the catalog changed.")
+    );
+
+    let mut feed = client.source_changes();
+    let last = feed.next().await.unwrap();
+    assert_eq!(last.status, SourceWatchStatus::Armed);
+    client
+        .request_shutdown(ShutdownChoice::Wait)
+        .wait()
+        .await
+        .unwrap();
+    // The supervisor returned before the acknowledgement: the feed ends.
+    while let Some(state) = feed.next().await {
+        assert_eq!(
+            state.status,
+            SourceWatchStatus::Idle,
+            "only Idle after stop"
+        );
+    }
+    assert_eq!(
+        client.watch_source(last.context.unwrap()),
+        Err(EngineError::Stopped)
+    );
     join_off_foreground(host);
 }

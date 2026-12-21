@@ -28,22 +28,27 @@ use gpui_kit::{
     UniformListScrollHandle, Window, WindowOptions, div, img, point, px, rems, uniform_list,
 };
 use vfa_engine::engine::catalog::EntityId;
-use vfa_engine::engine::session::{OperationId, SessionError, SourceSession};
+use vfa_engine::engine::contracts::{ShutdownChoice, SourceWatchState, SourceWatchStatus};
+use vfa_engine::engine::runtime::EngineClient;
+use vfa_engine::engine::session::{ContextTag, OperationId, SessionError, SourceSession};
 use vfa_engine::engine::snapshot::CatalogSnapshot;
 use vfa_engine::persistence::operations::OperationStatus;
 
 use crate::assets::BRAND_MARK;
 use crate::catalog::details::{details, inert};
 use crate::catalog::filters::{Filters, Options, no_match};
-use crate::catalog::search::{self, Outcome, Refreshed, SharedEngine};
+use crate::catalog::search::{self, Outcome, Refreshed, Reload, SharedEngine};
 use crate::catalog::{CatalogBrowser, Collection, freshness, status as collection_status};
 use crate::checkout_picker::{
     DataStatus, PickerState, context_status, failure_text, is_nonterminal,
 };
+use crate::engine_bridge;
 
 const LOCKED_TEXT: &str = "Source changes are locked until every running operation finishes.";
 const BUSY_LOADING: &str = "A checkout is still loading. Wait for it to finish, then choose again.";
 const BUSY_REFRESHING: &str = "The checkout is refreshing. Wait for it to finish, then try again.";
+/// Why automatic refresh is off once the host's source feed has ended.
+const WATCH_ENDED: &str = "the engine stopped watching the checkout";
 
 type Choices = SelectState<SearchableVec<String>>;
 
@@ -122,17 +127,51 @@ pub struct DesktopApp {
     refreshing: bool,
     /// The last refresh outcome and its role: an alert when it failed.
     refresh_note: Option<(String, Role)>,
+    /// The engine host whose source watch drives automatic refresh; `None`
+    /// when no host was given or it failed to start.
+    client: Option<EngineClient>,
+    /// Why the host is unavailable, when its start failed.
+    watch_unavailable: Option<String>,
+    /// The context the Desktop asked the host to watch: the last loaded one.
+    watch_requested: Option<ContextTag>,
+    /// The highest watch sequence acted on for `watch_requested`.
+    watch_seen: u64,
+    /// The host's last reported status for `watch_requested`.
+    watch_status: Option<SourceWatchStatus>,
+    /// Set once an automatic refresh found the engine lock poisoned: no
+    /// further automatic refresh is started or requested.
+    watch_disabled: bool,
+    /// A change arrived while a load or refresh held the engine; one
+    /// automatic refresh follows it.
+    pending_change: bool,
     _load: Option<Task<()>>,
     _prompt: Option<Task<()>>,
     _search: Option<Task<()>>,
     _refresh: Option<Task<()>>,
+    _source_feed: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl DesktopApp {
     /// `saved` is validated exactly as a fresh selection is; an invalid one
     /// shows UNAVAILABLE with the picker, never a fallback to the launch folder.
+    /// No engine host: automatic refresh is unavailable and Refresh is the
+    /// only way to re-read the checkout.
     pub fn new(saved: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_engine(saved, None, window, cx)
+    }
+
+    /// As [`Self::new`], with the engine host whose source watch refreshes
+    /// the loaded checkout automatically when its catalog changes. The host
+    /// is owned off the UI thread by the caller; this view only asks it to
+    /// watch, stops asking when released, and asks it to shut down (Wait)
+    /// when the application quits.
+    pub fn with_engine(
+        saved: Option<PathBuf>,
+        client: Option<EngineClient>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let path_input = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Full path of a Vanguard Frontier Agentic checkout")
@@ -198,12 +237,48 @@ impl DesktopApp {
             harness_select,
             refreshing: false,
             refresh_note: None,
+            client: None,
+            watch_unavailable: None,
+            watch_requested: None,
+            watch_seen: 0,
+            watch_status: None,
+            watch_disabled: false,
+            pending_change: false,
             _load: None,
             _prompt: None,
             _search: None,
             _refresh: None,
+            _source_feed: None,
             _subscriptions: vec![input_events, search_events, provider_events, harness_events],
         };
+        if let Some(client) = client {
+            app._source_feed = Some(engine_bridge::deliver_source_changes(
+                client.source_changes(),
+                cx,
+                Self::source_changed,
+                Self::source_feed_ended,
+            ));
+            // A released view stops asking; the host tears the watch down.
+            app._subscriptions.push(cx.on_release(|app, _| {
+                if let Some(client) = &app.client {
+                    client.unwatch_source();
+                }
+            }));
+            // GPUI clears the windows, then polls this for at most its
+            // shutdown timeout (200 ms); the future owns the ticket.
+            app._subscriptions.push(cx.on_app_quit(|app, _| {
+                let ticket = app
+                    .client
+                    .as_ref()
+                    .map(|client| client.request_shutdown(ShutdownChoice::Wait));
+                async move {
+                    if let Some(ticket) = ticket {
+                        let _ = ticket.wait().await;
+                    }
+                }
+            }));
+            app.client = Some(client);
+        }
         if let Some(path) = saved {
             app.load(path, cx);
         }
@@ -228,6 +303,12 @@ impl DesktopApp {
 
     pub fn is_refreshing(&self) -> bool {
         self.refreshing
+    }
+
+    /// A source change arrived while a load or refresh held the engine; one
+    /// automatic refresh follows when it finishes.
+    pub fn is_change_pending(&self) -> bool {
+        self.pending_change
     }
 
     /// The engine controller's selection, which a Preview's confirmation
@@ -371,14 +452,29 @@ impl DesktopApp {
         if self.refreshing || self.state.loaded().is_none() {
             return;
         }
+        // Refresh is also how the operator re-arms a watch that stopped.
+        if matches!(self.watch_status, Some(SourceWatchStatus::Failed(_)))
+            && let Some(context) = self.watch_requested.clone()
+        {
+            self.request_watch(context);
+        }
+        self.start_refresh(Reload::Manual, cx);
+    }
+
+    /// The one reload path, for the operator's Refresh and for a source
+    /// change alike. Only a manual refresh clears the note and the notice:
+    /// an automatic one must not erase what the operator was told.
+    fn start_refresh(&mut self, reload: Reload, cx: &mut Context<Self>) {
         self.refreshing = true;
-        self.refresh_note = None;
-        // A notice about the previous data no longer applies.
-        self.notice = None;
+        if reload == Reload::Manual {
+            self.refresh_note = None;
+            // A notice about the previous data no longer applies.
+            self.notice = None;
+        }
         let engine = Arc::clone(&self.engine);
         let work = cx
             .background_executor()
-            .spawn(async move { search::refresh(&engine) });
+            .spawn(async move { search::refresh(&engine, reload) });
         self._refresh = Some(cx.spawn(async move |this, cx| {
             let refreshed = work.await;
             let _ = this.update(cx, |app, cx| app.finish_refresh(refreshed, cx));
@@ -386,12 +482,108 @@ impl DesktopApp {
         cx.notify();
     }
 
+    /// One observation of the engine host's source watch. A change for the
+    /// loaded context starts one automatic refresh, or marks one pending
+    /// while a load or refresh holds the engine. A change for any other
+    /// context, or one already acted on, changes nothing.
+    pub fn source_changed(&mut self, state: SourceWatchState, cx: &mut Context<Self>) {
+        if self.watch_disabled {
+            return;
+        }
+        if state.context == self.watch_requested {
+            self.watch_status = Some(state.status.clone());
+            cx.notify();
+        }
+        let Some(context) = state.context else {
+            return;
+        };
+        if self.state.loaded().map(|snapshot| snapshot.context()) != Some(&context) {
+            return;
+        }
+        if state.sequence <= self.watch_seen {
+            return;
+        }
+        self.watch_seen = state.sequence;
+        if state.status != SourceWatchStatus::Armed {
+            return;
+        }
+        if self.state.is_loading() || self.refreshing {
+            self.pending_change = true;
+            cx.notify();
+            return;
+        }
+        self.start_refresh(Reload::External(context), cx);
+    }
+
+    /// The host's source feed ended: its watch supervisor has stopped, so no
+    /// change will be reported again. The line must say so rather than keep
+    /// the last status; manual Refresh still works through the Desktop's
+    /// own session.
+    pub fn source_feed_ended(&mut self, cx: &mut Context<Self>) {
+        if self.watch_unavailable.is_none() {
+            self.watch_unavailable = Some(WATCH_ENDED.into());
+        }
+        self.watch_status = None;
+        self.pending_change = false;
+        cx.notify();
+    }
+
+    /// Ask the host to watch `context`, replacing any earlier request.
+    fn request_watch(&mut self, context: ContextTag) {
+        self.watch_requested = Some(context.clone());
+        self.watch_seen = 0;
+        self.pending_change = false;
+        if self.watch_disabled || self.watch_unavailable.is_some() {
+            return;
+        }
+        if let Some(client) = &self.client {
+            self.watch_status = Some(match client.watch_source(context) {
+                Ok(()) => SourceWatchStatus::Arming,
+                Err(error) => SourceWatchStatus::Failed(error.to_string()),
+            });
+        }
+    }
+
     fn finish_refresh(&mut self, refreshed: Refreshed, cx: &mut Context<Self>) {
         self.refreshing = false;
+        let external = refreshed.reload != Reload::Manual;
+        // A change for a context the engine no longer holds: nothing shown
+        // changes, and no note is added.
+        if refreshed.skipped {
+            self.after_refresh(cx);
+            return;
+        }
+        if external && refreshed.error.as_deref() == Some(search::POISONED) {
+            // The engine is unusable: stop watching, say so once, keep what
+            // is shown (no snapshot, so nothing changed).
+            self.watch_disabled = true;
+            self.pending_change = false;
+            if let Some(client) = &self.client {
+                client.unwatch_source();
+            }
+            self.refresh_note = Some((
+                format!(
+                    "Automatic refresh failed: {}.",
+                    inert(search::POISONED.trim_end_matches('.'))
+                ),
+                Role::Alert,
+            ));
+            self.after_refresh(cx);
+            return;
+        }
         let usable = refreshed.snapshot.is_some();
         if let Some(snapshot) = refreshed.snapshot {
             self.adopt(&snapshot);
-            self.state = PickerState::Loaded(snapshot);
+            match &mut self.state {
+                // An automatic refresh of the kept context after a failed
+                // switch: the UNAVAILABLE reason and path stay, the kept
+                // data is the new one.
+                PickerState::Unavailable {
+                    previous: Some(previous),
+                    ..
+                } if external => *previous = snapshot,
+                state => *state = PickerState::Loaded(snapshot),
+            }
         }
         // The engine already dropped a selection whose entity is gone. With
         // no snapshot (the engine is unusable) nothing changed: keep it.
@@ -407,23 +599,60 @@ impl DesktopApp {
         } else {
             Role::Status
         };
-        let note = match (&refreshed.error, refreshed.changed) {
-            // A source-level failure: the engine kept the last data, stale.
-            (Some(error), true) => format!(
-                "Refresh failed: {}. The last loaded data is kept and marked STALE.",
-                inert(error.trim_end_matches('.'))
-            ),
-            (Some(error), false) => {
-                format!("Refresh failed: {}.", inert(error.trim_end_matches('.')))
+        let note = if external {
+            match (&refreshed.error, refreshed.changed) {
+                (Some(error), true) => Some(format!(
+                    "Automatic refresh failed: {}. The last loaded data is kept and marked STALE.",
+                    inert(error.trim_end_matches('.'))
+                )),
+                (Some(error), false) => Some(format!(
+                    "Automatic refresh failed: {}.",
+                    inert(error.trim_end_matches('.'))
+                )),
+                (None, true) if !current => Some(
+                    "Refreshed automatically, but not all catalog data is current: see the \
+                     problems listed."
+                        .to_string(),
+                ),
+                (None, true) => Some("Refreshed automatically: the catalog changed.".to_string()),
+                // Nothing changed: the earlier note stays (R4.4).
+                (None, false) => None,
             }
-            (None, _) if !current => {
-                "Refreshed, but not all catalog data is current: see the problems listed."
-                    .to_string()
-            }
-            (None, true) => "Refreshed: the catalog changed.".to_string(),
-            (None, false) => "Refreshed: no changes.".to_string(),
+        } else {
+            Some(match (&refreshed.error, refreshed.changed) {
+                // A source-level failure: the engine kept the last data, stale.
+                (Some(error), true) => format!(
+                    "Refresh failed: {}. The last loaded data is kept and marked STALE.",
+                    inert(error.trim_end_matches('.'))
+                ),
+                (Some(error), false) => {
+                    format!("Refresh failed: {}.", inert(error.trim_end_matches('.')))
+                }
+                (None, _) if !current => {
+                    "Refreshed, but not all catalog data is current: see the problems listed."
+                        .to_string()
+                }
+                (None, true) => "Refreshed: the catalog changed.".to_string(),
+                (None, false) => "Refreshed: no changes.".to_string(),
+            })
         };
-        self.refresh_note = Some((note, role));
+        if let Some(note) = note {
+            self.refresh_note = Some((note, role));
+        }
+        self.after_refresh(cx);
+    }
+
+    /// After any refresh: one automatic refresh for a change that arrived
+    /// meanwhile, then the search the refresh held.
+    fn after_refresh(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.pending_change) && !self.watch_disabled {
+            let loaded = self.state.loaded().map(|snapshot| snapshot.context());
+            if let Some(context) = self.watch_requested.clone()
+                && loaded == Some(&context)
+            {
+                self.start_refresh(Reload::External(context), cx);
+            }
+        }
         self.start_search(cx);
         cx.notify();
     }
@@ -541,27 +770,46 @@ impl DesktopApp {
         cx: &mut Context<Self>,
     ) {
         let previous = self.state.loaded().cloned();
+        // A change for the kept context that arrived during the load. It
+        // is replayed once unless the load replaced that context: a new
+        // context's watch re-observes it once armed.
+        let pending = std::mem::take(&mut self.pending_change);
+        let kept = previous.as_ref().map(|snapshot| snapshot.context().clone());
+        let mut replay = None;
         self.state = match result {
             Ok(snapshot) => {
                 self.refresh_note = None;
                 self.adopt(&snapshot);
+                if self.watch_requested.as_ref() == Some(snapshot.context()) {
+                    // The same context (an alias): its watch stays.
+                    replay = kept.filter(|_| pending);
+                } else {
+                    self.request_watch(snapshot.context().clone());
+                }
                 PickerState::Loaded(snapshot)
             }
             Err(SessionError::Busy) => {
                 self.notice = Some(LOCKED_TEXT.into());
+                replay = kept.filter(|_| pending);
                 match previous {
                     Some(snapshot) => PickerState::Loaded(snapshot),
                     None => PickerState::NotConfigured,
                 }
             }
-            Err(error) => PickerState::Unavailable {
-                reason: failure_text(&path, &error),
-                path,
-                previous,
-            },
+            Err(error) => {
+                replay = kept.filter(|_| pending);
+                PickerState::Unavailable {
+                    reason: failure_text(&path, &error),
+                    path,
+                    previous,
+                }
+            }
         };
+        if let Some(context) = replay.filter(|_| !self.watch_disabled) {
+            self.start_refresh(Reload::External(context), cx);
+        }
         // A failed load keeps the previous context; searches held during
-        // the load run against it.
+        // the load run against it (after the replayed refresh, if any).
         if self.state.loaded().is_some() {
             self.start_search(cx);
         }
@@ -916,6 +1164,47 @@ impl DesktopApp {
                         .test_support(),
                 )
             })
+            .child({
+                let text = self.auto_refresh_text();
+                div()
+                    .id("auto-refresh")
+                    .role(Role::Status)
+                    .aria_label(text.clone())
+                    .w_full()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(text)
+                    .test_support()
+            })
+    }
+
+    /// Whether the host's source watch is refreshing this checkout
+    /// automatically, and what to do when it is not. Inert text.
+    fn auto_refresh_text(&self) -> String {
+        if self.watch_disabled {
+            return format!(
+                "Automatic refresh: off. {}.",
+                inert(search::POISONED.trim_end_matches('.'))
+            );
+        }
+        if self.client.is_none() || self.watch_unavailable.is_some() {
+            return match &self.watch_unavailable {
+                Some(reason) => format!(
+                    "Automatic refresh: unavailable: {}. Use Refresh.",
+                    inert(reason.trim_end_matches('.'))
+                ),
+                None => "Automatic refresh: unavailable. Use Refresh.".to_string(),
+            };
+        }
+        match &self.watch_status {
+            Some(SourceWatchStatus::Armed) => "Automatic refresh: on".to_string(),
+            Some(SourceWatchStatus::Failed(reason)) => format!(
+                "Automatic refresh: off: {}. Use Refresh.",
+                inert(reason.trim_end_matches('.'))
+            ),
+            Some(SourceWatchStatus::Idle) => "Automatic refresh: off. Use Refresh.".to_string(),
+            Some(SourceWatchStatus::Arming) | None => "Automatic refresh: starting".to_string(),
+        }
     }
 
     /// Listbox keys: the list is one Tab stop and the arrows move the
@@ -1477,6 +1766,29 @@ pub fn open_desktop(
     .map_err(|error| format!("Cannot open the native desktop window: {error:#}"))
 }
 
+/// As [`open_desktop`], with the engine host that refreshes the loaded
+/// checkout automatically. `Err` carries why the host is unavailable; the
+/// window then says so and Refresh stays the only way to re-read.
+pub fn open_desktop_with_engine(
+    cx: &mut App,
+    options: WindowOptions,
+    saved: Option<PathBuf>,
+    engine: Result<EngineClient, String>,
+) -> Result<(AnyWindowHandle, Entity<DesktopApp>), String> {
+    gpui_kit::open_window(options, cx, move |window, cx| {
+        cx.new(|cx| {
+            let (client, unavailable) = match engine {
+                Ok(client) => (Some(client), None),
+                Err(reason) => (None, Some(reason)),
+            };
+            let mut app = DesktopApp::with_engine(saved, client, window, cx);
+            app.watch_unavailable = unavailable;
+            app
+        })
+    })
+    .map_err(|error| format!("Cannot open the native desktop window: {error:#}"))
+}
+
 /// In-crate tests for branches the integration tests cannot reach: the engine
 /// lock and the list's scroll handle are private. Test-only; no production
 /// seam. Headless, not native rendering or AT evidence.
@@ -1607,6 +1919,70 @@ mod tests {
             })
             .unwrap();
         assert_eq!(shown.as_deref(), Some(expected.as_str()));
+    }
+
+    /// A change observed after the engine lock was poisoned: one alert, the
+    /// selection kept, and automatic refresh off for good. No engine host:
+    /// the observations are handed to `source_changed` directly.
+    #[gpui_kit::test]
+    fn a_poisoned_engine_stops_automatic_refresh_with_one_alert(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (handle, view) = open(cx, checkout(temp.path(), "poisoned watch"));
+        view.update(cx, |app, cx| app.select_entity("Beta-agent", cx));
+        let context = cx.read(|cx| view.read(cx).state.loaded().unwrap().context().clone());
+        let armed = |sequence| SourceWatchState {
+            context: Some(context.clone()),
+            sequence,
+            status: SourceWatchStatus::Armed,
+        };
+        let engine = cx.read(|cx| Arc::clone(&view.read(cx).engine));
+        let holder = Arc::clone(&engine);
+        let joined = std::thread::spawn(move || {
+            let _guard = holder.lock().unwrap();
+            panic!("test: poison the engine lock");
+        })
+        .join();
+        assert!(joined.is_err());
+
+        view.update(cx, |app, cx| app.source_changed(armed(1), cx));
+        assert!(cx.read(|cx| view.read(cx).is_refreshing()));
+        cx.run_until_parked();
+        let alert = "Automatic refresh failed: The engine stopped after an earlier failure. \
+                     Restart the Desktop.";
+        cx.read(|cx| {
+            let app = view.read(cx);
+            assert_eq!(app.refresh_note, Some((alert.to_string(), Role::Alert)));
+            assert!(app.watch_disabled);
+            assert!(!app.is_refreshing());
+            assert!(app.state.loaded().is_some(), "the last data stays loaded");
+            assert_eq!(
+                app.browser.selected().map(|s| s.id.as_str()),
+                Some("Beta-agent")
+            );
+        });
+        let line = cx
+            .update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.find("auto-refresh").label().map(str::to_string)
+            })
+            .unwrap();
+        assert_eq!(
+            line.as_deref(),
+            Some(
+                "Automatic refresh: off. The engine stopped after an earlier failure. \
+                 Restart the Desktop."
+            )
+        );
+
+        // Later changes start nothing and repeat nothing.
+        view.update(cx, |app, cx| {
+            app.refresh_note = None;
+            app.source_changed(armed(2), cx);
+            assert!(!app.is_refreshing());
+            assert!(!app.is_change_pending());
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.read(|cx| view.read(cx).refresh_note.clone()), None);
     }
 
     #[gpui_kit::test]

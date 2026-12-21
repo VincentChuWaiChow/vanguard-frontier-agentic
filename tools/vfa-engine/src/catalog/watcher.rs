@@ -116,6 +116,13 @@ impl WatcherHandle {
         self.wait_stopped().await
     }
 
+    /// A sender into this watcher's own event channel, so in-crate tests can
+    /// stage notifications deterministically. No behaviour change.
+    #[cfg(test)]
+    pub(crate) fn test_ingress(&self) -> mpsc::Sender<WatcherEvent> {
+        self.ingress.clone()
+    }
+
     /// Observe completion after receiver closure or a shutdown request.
     pub async fn wait_stopped(&mut self) -> Result<(), String> {
         let Some(worker) = self.worker.as_mut() else {

@@ -16,6 +16,8 @@ mod context;
 mod scale;
 #[path = "ui/search.rs"]
 mod search;
+#[path = "ui/watch.rs"]
+mod watch;
 
 #[gpui_kit::test]
 fn bootstrap_click_changes_application_state(cx: &mut TestAppContext) {

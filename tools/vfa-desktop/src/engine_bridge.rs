@@ -11,10 +11,10 @@ use vfa_engine::{
     engine::{
         contracts::{
             Cancellation, EngineError, MAX_RETAINED_REQUESTS, ReportOutcome, RequestId,
-            RequestPhase, ShutdownChoice,
+            RequestPhase, ShutdownChoice, SourceWatchState,
         },
         operations::ProcessOutput,
-        runtime::{EngineClient, ReportTicket, ShutdownTicket},
+        runtime::{EngineClient, ReportTicket, ShutdownTicket, SourceFeed},
     },
     headless::ReportRequest,
     subprocess::{bounded::OutputProtocol, program::ProgramSpec},
@@ -137,4 +137,29 @@ impl EngineBridge {
     pub fn request_shutdown(&self, choice: ShutdownChoice) -> ShutdownTicket {
         self.client.request_shutdown(choice)
     }
+}
+
+/// Deliver the engine host's source-watch observations to `T` on the
+/// foreground, each newest value once (the feed coalesces). Weak delivery as
+/// in [`EngineBridge`]: a released target ends the loop, and dropping the
+/// returned task cancels delivery only, never the host's watch. The loop ends
+/// when the host's supervisor has stopped and its last value was delivered;
+/// then `ended` runs once, so the target can stop claiming a live watch.
+pub fn deliver_source_changes<T: 'static>(
+    mut feed: SourceFeed,
+    cx: &mut Context<T>,
+    apply: impl Fn(&mut T, SourceWatchState, &mut Context<T>) + 'static,
+    ended: impl FnOnce(&mut T, &mut Context<T>) + 'static,
+) -> Task<()> {
+    cx.spawn(async move |weak, cx| {
+        while let Some(state) = feed.next().await {
+            if weak
+                .update(cx, |target, cx| apply(target, state, cx))
+                .is_err()
+            {
+                return;
+            }
+        }
+        let _ = weak.update(cx, ended);
+    })
 }

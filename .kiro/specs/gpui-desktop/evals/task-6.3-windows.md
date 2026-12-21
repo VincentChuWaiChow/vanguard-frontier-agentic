@@ -601,10 +601,94 @@ This is headless evidence. It does not cover DirectX rasterization, a real
 DPI change, the Windows text-size setting, or assistive technology, so R13.6
 stays UNVERIFIED natively.
 
+## Automatic refresh (2026-12-21, owner decision)
+
+Correction to "Decision" above: the watcher is now wired. That section
+recorded it as not wired in that increment; this one supersedes it.
+
+Owner decision (2026-12-21): wire automatic refresh through the engine host.
+The owner accepts that, on Windows, the checkout root cannot be renamed while
+it is watched.
+
+What changed:
+
+- Engine. The `EngineHost` runs a watch supervisor on its Tokio runtime. A
+  client asks it to watch one context (`watch_source`), to stop
+  (`unwatch_source`), and reads the latest status through a coalescing feed
+  (`source_changes`). The status is `Idle`, `Arming`, `Armed` or
+  `Failed(reason)`, tagged with the context and a sequence number. Shutdown
+  clears the request, and the host joins the supervisor before it drops the
+  runtime. A teardown failure makes the stop unclean
+  (`EngineError::WatchCleanup`).
+- Desktop. `main` starts the host on its own thread before the GPUI
+  application and joins it after `run()` returns. The window asks the host
+  to watch the loaded checkout. A reported change refreshes that checkout
+  through the same reload path as Refresh. A change that arrives during a
+  load, refresh or search is kept and replayed once, or dropped when another
+  checkout replaced it. A status line (`auto-refresh`, role Status) says
+  whether automatic refresh is on, starting, off with the reason, or
+  unavailable.
+
+Deviations from the design, recorded rather than hidden:
+
+1. Design D3 sketches a queued `Refresh(ContextId)` command. The host keeps a
+   latest-wins watch slot instead: one requested context, replaced by each
+   new request. Only the newest checkout matters, so queueing older requests
+   would refresh checkouts that are no longer shown.
+2. The application asks the host to stop (`Wait`) from an App-level quit
+   hook. Under LastWindowClosed GPUI releases the view before quit observers
+   run, so a hook on the view does not fire. GPUI polls quit hooks for at
+   most 200 ms; on Windows the owner thread's join after `run()` is what
+   proves the stop.
+3. `Idle` names no context. Once the host or its supervisor stops, the feed
+   ends, and the line now says "unavailable: the engine stopped watching the
+   checkout. Use Refresh." Before this fix it kept saying "on". Refresh keeps
+   working through the Desktop's own session and asks the stopped host
+   nothing.
+
+Tests:
+
+- Engine: 6 runtime tests and one real-filesystem test in
+  `tools/vfa-engine/tests/runtime_bridge.rs`. A reviewer's 8 mutants were
+  all killed; dropping the teardown is caught only because the test hangs.
+- Desktop: `tests/ui/watch.rs` (14 tests, real and staged hosts), a
+  real-notify test in `tests/bridge.rs`, and an in-crate test in which a
+  poisoned engine lock stops automatic refresh with one alert. Of the
+  reviewer's 10 Desktop mutants, 9 were killed; the one left (skipping the
+  `skipped` branch) changes no behaviour. Two later reviewer mutants
+  survive: a poisoned lock that keeps the watch, and a status accepted for
+  any context. The stopped-host fix was checked by removing the change that
+  marks the watch ended: the stopped-host test then fails.
+- Native: `native_smoke --scenario catalog_watch` PASS on the reference
+  host. In a real window, a real file write was seen and refreshed in
+  526 ms (armed in 56 ms). The refreshed catalog matched the engine and
+  selected the new agent. A broken file showed stale data. Renaming the
+  watched root was refused, as the owner accepted. After a Wait shutdown the
+  feed ended with `Idle`. `shell`, `catalog` and `a11y` also PASS. Evidence:
+  `%TEMP%\vfa-win-watch-<stamp>`, not committed.
+
+Follow-ups, not done:
+
+- A queue of terminal transitions. The feed coalesces, so a short `Failed`
+  followed by `Armed` can reach the window as `Armed` alone.
+- R14 timing under automatic refresh is not measured (task 7.3).
+- The notify burst bound: the engine test
+  `a_burst_of_catalog_writes_is_a_bounded_number_of_reloads` failed once
+  with 6 reloads (bound 5) and passed 12 of 12 on rerun. The test file was
+  not changed by this work. It is a timing flake on real notifications, and
+  it is not fixed.
+- Engine N1: if the supervisor has already gone after a panic,
+  `watch_source` can return `Ok` although nothing will watch. The window
+  then waits on "starting" until the feed ends, which now turns the line to
+  "unavailable".
+- macOS: application shutdown with the host was not run.
+
 ## Still unverified
 
-- Automatic refresh from file notifications: the watcher is not wired
-  (needs the D3 service host and its Tokio runtime).
+- Automatic refresh under the R14 bounds: wired since 2026-12-21 (see
+  "Automatic refresh"), but its timing is recorded once, not measured
+  against R14. A burst of notifications on Windows is not bounded by a
+  passing test: one engine run saw 6 reloads where the test allows 5.
 - Provider and harness choices read agents only, so a value that appears
   only on a skill, MCP reference or rule is not offered. The choices are
   the catalog `provider` field, not the folder an item sits in; the two

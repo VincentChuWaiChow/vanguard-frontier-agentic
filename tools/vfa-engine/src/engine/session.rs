@@ -335,14 +335,7 @@ impl WatchedSourceSession {
             return Ok(snapshot);
         }
         self.shutdown().await?;
-        // Watch catalog/ recursively and the root only for its package marker
-        // (non-recursive), never the whole checkout (.git, node_modules, target).
-        let root = snapshot.context().source().root();
-        let (watcher, events) = crate::catalog::watcher::spawn_watcher(
-            &root.join("catalog"),
-            Some(&root.join("package.json")),
-            &[],
-        )?;
+        let (watcher, events) = arm_source_watch(snapshot.context().source().root())?;
         self.watcher = Some(watcher);
         self.events = Some(events);
         self.watch_context = Some(snapshot.context().clone());
@@ -394,9 +387,30 @@ impl WatchedSourceSession {
     }
 }
 
+/// The one watch-root policy for a selected checkout, shared by
+/// `WatchedSourceSession` and the engine host's source watch: catalog/
+/// recursively and the root only for its package marker (non-recursive),
+/// never the whole checkout (.git, node_modules, target). Must run inside a
+/// Tokio runtime context: the watcher spawns its retry worker there.
+pub(crate) fn arm_source_watch(
+    root: &Path,
+) -> Result<
+    (
+        crate::catalog::watcher::WatcherHandle,
+        tokio::sync::mpsc::Receiver<crate::catalog::watcher::WatcherEvent>,
+    ),
+    crate::error::TuiError,
+> {
+    crate::catalog::watcher::spawn_watcher(
+        &root.join("catalog"),
+        Some(&root.join("package.json")),
+        &[],
+    )
+}
+
 // The shared watcher labels every notify failure `LogDestination`; name the
 // watched path and the OS reason without that misleading prefix.
-fn watcher_detail(error: &crate::error::TuiError) -> String {
+pub(crate) fn watcher_detail(error: &crate::error::TuiError) -> String {
     match error {
         crate::error::TuiError::LogDestination { path, reason } => format!("{path}: {reason}"),
         other => other.to_string(),

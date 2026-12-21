@@ -32,6 +32,7 @@ use vfa_engine::{
         catalog::{CatalogController, SearchQuery},
         contracts::{
             EngineError, ReportCompletion, ReportOutcome, RequestId, RequestPhase, ShutdownChoice,
+            SourceWatchStatus,
         },
         evidence::{AuditStatus, EvidenceController, ProbeOutcome},
         operations::{ProcessOutput, ProcessStreams},
@@ -1817,6 +1818,271 @@ fn catalog_failures(value: &Value, _child_ms: f64) -> Vec<String> {
     failed
 }
 
+fn catalog_watch_unsupported(backend: &str) -> String {
+    format!(
+        "--scenario catalog_watch is not implemented on the {backend} target: it runs only with \
+         --backend windows on Windows; macOS and Linux native file notification remain \
+         DEFERRED/UNVERIFIED"
+    )
+}
+
+/// Wait, bounded, until `done` holds; the time it took, in milliseconds.
+async fn until(
+    cx: &mut AsyncApp,
+    bound: Duration,
+    what: &str,
+    mut done: impl FnMut(&mut AsyncApp) -> Result<bool, String>,
+) -> Result<f64, String> {
+    let started = Instant::now();
+    loop {
+        if done(cx)? {
+            return Ok(ms(started.elapsed()));
+        }
+        if started.elapsed() >= bound {
+            return Err(format!("{what} did not happen within {bound:?}"));
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
+    }
+}
+
+/// Automatic refresh in one real window over a persistent host: the
+/// checkout is watched, an edit and a broken file are applied with no
+/// click, then a Wait shutdown ends the source feed before its
+/// acknowledgement and the host is joined off the foreground.
+async fn catalog_watch_steps(
+    cx: &mut AsyncApp,
+    handle: AnyWindowHandle,
+    view: Entity<DesktopApp>,
+    root: PathBuf,
+    client: EngineClient,
+) -> Result<Value, String> {
+    let mut steps = serde_json::Map::new();
+    let (status, _, load_ms) = settled(cx, &view).await?;
+    steps.insert("load_status".into(), json!(status));
+    steps.insert("load_wait_ms".into(), json!(load_ms));
+    let armed_ms = until(cx, Duration::from_secs(10), "Automatic refresh: on", |cx| {
+        Ok(label_of(handle, cx, "auto-refresh").ok().as_deref() == Some("Automatic refresh: on"))
+    })
+    .await?;
+    quiet(cx, &view).await?;
+    steps.insert("armed_wait_ms".into(), json!(armed_ms));
+    let revision =
+        |cx: &mut AsyncApp| view.update(cx, |app, _| app.state().loaded().map(|s| s.revision()));
+
+    // An edit with no click: a new revision, the engine's rows, the
+    // automatic note and the selection kept.
+    act(handle, cx, |window, cx| {
+        window.click("row-agents-gamma-agent", cx)
+    })?;
+    let before = revision(cx);
+    edit_agents(&root, |agents| {
+        let mut extra = agents[0].clone();
+        extra["id"] = json!("delta-agent");
+        agents
+            .as_array_mut()
+            .ok_or("agents is not an array")?
+            .push(extra);
+        Ok(())
+    })?;
+    let edited = Instant::now();
+    until(cx, Duration::from_secs(10), "an automatic refresh", |cx| {
+        let busy = view.update(cx, |app, _| app.is_refreshing());
+        Ok(!busy && revision(cx) != before)
+    })
+    .await?;
+    steps.insert("changed_wait_ms".into(), json!(ms(edited.elapsed())));
+    quiet(cx, &view).await?;
+    let (matches, rows) = consistent(&root, cx, &view)?;
+    let selected = view.update(cx, |app, _| app.browser().selected().map(|s| s.id.clone()));
+    steps.insert(
+        "changed_revision".into(),
+        json!(before.is_some() && revision(cx) != before),
+    );
+    steps.insert("changed_matches_engine".into(), json!(matches));
+    steps.insert(
+        "changed_shows_new_agent".into(),
+        json!(rows.contains(&"delta-agent".to_string())),
+    );
+    steps.insert("changed_selection".into(), json!(selected));
+    steps.insert(
+        "changed_note_ok".into(),
+        json!(
+            label_of(handle, cx, "refresh-note").ok().as_deref()
+                == Some("Refreshed automatically: the catalog changed.")
+        ),
+    );
+
+    // A file broken after a good load, with no click: STALE with its last
+    // records.
+    fs::write(root.join("catalog").join("skills.json"), b"not json").map_err(|e| e.to_string())?;
+    let stale = until(cx, Duration::from_secs(10), "Skills STALE", |cx| {
+        Ok(label_of(handle, cx, "collection-skills").ok().as_deref() == Some("Skills: 1, STALE"))
+    })
+    .await;
+    steps.insert("stale_skills_ok".into(), json!(stale.is_ok()));
+    quiet(cx, &view).await?;
+
+    // Observed, not judged: renaming the watched checkout root while it is
+    // watched. Windows refuses it; the owner accepted that (decision 7).
+    let moved = root.with_file_name("catalog checkout renamed");
+    let renamed = fs::rename(&root, &moved);
+    steps.insert("root_rename_refused".into(), json!(renamed.is_err()));
+    if renamed.is_ok() {
+        fs::rename(&moved, &root).map_err(|e| format!("rename back: {e}"))?;
+    }
+
+    // Wait shutdown: the feed ends before the acknowledgement.
+    let mut feed = client.source_changes();
+    let last = feed.next().await;
+    steps.insert(
+        "armed_before_stop".into(),
+        json!(last.is_some_and(|state| state.status == SourceWatchStatus::Armed)),
+    );
+    let stopped = client.request_shutdown(ShutdownChoice::Wait).wait().await;
+    steps.insert("shutdown_ok".into(), json!(stopped.is_ok()));
+    let mut after = Vec::new();
+    while let Some(state) = feed.next().await {
+        after.push(format!("{:?}", state.status));
+        if after.len() > 8 {
+            break;
+        }
+    }
+    steps.insert(
+        "feed_ended_idle".into(),
+        // At least one value: the stop publishes Idle, which differs from
+        // Armed, so an empty tail means the feed ended without it.
+        json!(!after.is_empty() && after.len() <= 8 && after.iter().all(|status| status == "Idle")),
+    );
+    Ok(json!({ "catalog_watch_steps": steps }))
+}
+
+/// The catalog in a real window with a persistent host's source watch:
+/// automatic refresh after real file writes, Windows only. GPUI-level
+/// dispatch for the one selection click, never OS input.
+fn catalog_watch_child(backend: String, output: PathBuf) -> Result<(), String> {
+    if backend != "windows" || !compatible_host(&backend) {
+        return Err(catalog_watch_unsupported(&backend));
+    }
+    let foreground = thread::current().id();
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let saved = catalog_checkout(temp.path())?;
+    let root = fs::canonicalize(&saved).map_err(|e| e.to_string())?;
+    let OwnedHost {
+        client,
+        owner,
+        finish,
+    } = own_host()?;
+    let observation: Observation = Rc::default();
+    let captured = observation.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    // The owner and its finish signal move into the run once; a failure
+    // before the join leaves them to the owner's own Cancel on drop.
+    let joining = Rc::new(RefCell::new(Some((owner, finish))));
+    gpui_kit::application()
+        .with_assets(vfa_desktop::assets::DesktopAssets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let opened = vfa_desktop::app::open_desktop_with_engine(
+                cx,
+                WindowOptions::default(),
+                Some(saved.clone()),
+                Ok(client.clone()),
+            );
+            let (handle, view) = match opened {
+                Ok(opened) => opened,
+                Err(error) => {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
+                    return;
+                }
+            };
+            let client = client.clone();
+            let joining = joining.clone();
+            *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                let result = async {
+                    let mut value =
+                        catalog_watch_steps(cx, handle, view, root, client.clone()).await?;
+                    let (owner, finish) = joining.borrow_mut().take().ok_or("single host join")?;
+                    let joined = join_off_foreground(owner, finish, foreground, cx).await?;
+                    value["engine_host_joined_off_foreground"] = json!(true);
+                    value["join_owner_thread"] = json!(format!("{joined:?}"));
+                    close_after_frame(handle, cx, backend, value, captured.clone())
+                }
+                .await;
+                if let Err(error) = result {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.update(|cx| cx.quit());
+                }
+            }));
+        });
+    drop(temp);
+    write_observation(
+        observation,
+        &output,
+        "Event loop returned without a catalog_watch record",
+    )
+}
+
+/// The parent alone judges automatic refresh from the child's facts.
+fn catalog_watch_failures(value: &Value, _child_ms: f64) -> Vec<String> {
+    let steps = &value["catalog_watch_steps"];
+    let mut failed = Vec::new();
+    let mut expect = |what: &str, ok: bool| {
+        if !ok {
+            failed.push(what.to_string());
+        }
+    };
+    expect("load_status is CURRENT", steps["load_status"] == "CURRENT");
+    expect(
+        "armed within 10 s",
+        steps["armed_wait_ms"]
+            .as_f64()
+            .is_some_and(|ms| ms <= 10_000.),
+    );
+    expect(
+        "an edit refreshed within 10 s",
+        steps["changed_wait_ms"]
+            .as_f64()
+            .is_some_and(|ms| ms <= 10_000.),
+    );
+    expect(
+        "the edit advanced the revision",
+        steps["changed_revision"] == true,
+    );
+    expect(
+        "the edited list matches the engine",
+        steps["changed_matches_engine"] == true,
+    );
+    expect(
+        "the edited list shows delta-agent",
+        steps["changed_shows_new_agent"] == true,
+    );
+    expect(
+        "the selection was kept",
+        steps["changed_selection"] == "gamma-agent",
+    );
+    expect("the automatic note", steps["changed_note_ok"] == true);
+    expect(
+        "skills STALE with no click",
+        steps["stale_skills_ok"] == true,
+    );
+    expect("armed before the stop", steps["armed_before_stop"] == true);
+    expect("Wait shutdown acknowledged", steps["shutdown_ok"] == true);
+    expect(
+        "the feed ended, Idle last",
+        steps["feed_ended_idle"] == true,
+    );
+    expect(
+        "host joined off the foreground",
+        value["engine_host_joined_off_foreground"] == true,
+    );
+    failed
+}
+
 const A11Y_TITLE: &str = "Vanguard Frontier Agentic";
 /// How long the child holds its window open for the external reader.
 const A11Y_HOLD: Duration = Duration::from_secs(25);
@@ -2357,6 +2623,7 @@ fn run() -> Result<(), String> {
             "worker_shutdown" => worker_shutdown_child(backend, output),
             "shell" => shell_child(backend, output),
             "catalog" => catalog_child(backend, output),
+            "catalog_watch" => catalog_watch_child(backend, output),
             "a11y" => a11y_child(backend, output),
             _ => Err("Unsupported native child scenario".into()),
         };
@@ -2379,11 +2646,18 @@ fn run() -> Result<(), String> {
     let scenario = text(scenario.ok_or("Missing --scenario")?)?;
     if !matches!(
         scenario.as_str(),
-        "bootstrap" | "bridge" | "admission" | "worker_shutdown" | "shell" | "catalog" | "a11y"
+        "bootstrap"
+            | "bridge"
+            | "admission"
+            | "worker_shutdown"
+            | "shell"
+            | "catalog"
+            | "catalog_watch"
+            | "a11y"
     ) {
         return Err(
             "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown, shell, \
-             catalog or a11y"
+             catalog, catalog_watch or a11y"
                 .into(),
         );
     }
@@ -2397,6 +2671,9 @@ fn run() -> Result<(), String> {
     }
     if scenario == "a11y" && backend != "windows" {
         return Err(a11y_unsupported(&backend));
+    }
+    if scenario == "catalog_watch" && backend != "windows" {
+        return Err(catalog_watch_unsupported(&backend));
     }
     if !compatible_host(&backend) {
         return Err(
@@ -2429,7 +2706,7 @@ fn run() -> Result<(), String> {
         _ => None,
     };
     let budget = Duration::from_secs(match scenario.as_str() {
-        "admission" | "catalog" => 30,
+        "admission" | "catalog" | "catalog_watch" => 30,
         "a11y" => 40,
         _ => 10,
     });
@@ -2518,6 +2795,7 @@ fn run() -> Result<(), String> {
         "worker_shutdown" => Some(worker_shutdown_failures),
         "shell" => Some(shell_failures),
         "catalog" => Some(catalog_failures),
+        "catalog_watch" => Some(catalog_watch_failures),
         "a11y" => Some(a11y_failures),
         _ => None,
     };
@@ -2580,6 +2858,18 @@ fn run() -> Result<(), String> {
              child; input is GPUI-level dispatch into the native window, not OS input, and real \
              OS input during the run can disturb it; AT, IME, 200% scale and pixels/compositor \
              display are not observed; the scale factor and appearance are recorded, not judged"
+        }
+        "catalog_watch" => {
+            "Windows only: the catalog in one real window over a persistent engine host owned \
+             by its own thread; real file writes to the watched checkout (an added agent, then \
+             a broken skills.json) are applied with no click, judged against an independent \
+             engine session; then a Wait shutdown whose source feed ends with Idle before the \
+             acknowledgement and a host join off the foreground; self-reported by the child; \
+             one GPUI-level selection click, never OS input; whether renaming the watched root \
+             is refused is recorded, not judged; the rate of automatic refreshes under \
+             continuous writes (R14.3, R14.5) is not measured; AT, 200% scale and \
+             pixels/compositor display are not observed; macOS and Linux file notification \
+             remain DEFERRED/UNVERIFIED"
         }
         "a11y" => {
             "Windows only: the shell in one real window, loaded from a path typed with Enter \
