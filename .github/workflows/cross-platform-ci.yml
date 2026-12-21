@@ -16,6 +16,15 @@ name: macOS and Windows compile + headless evidence—not native acceptance
 # evidence only. Linux x64 is covered by vfa-tui-ci.yml and gpui-desktop-ci.yml.
 # native-runner-probe.yml runs native_smoke on macOS and Windows runners as a
 # non-blocking probe, not acceptance.
+# Cost: the `changes` job runs each crate's jobs only when that crate's inputs
+# changed (the whole pull request against its base, or the pushed range), so a
+# Desktop-only change skips Engine + TUI and a TUI-only change skips Desktop.
+# If the comparison cannot be made, both run. None of these checks is required
+# by the master ruleset (.github/rulesets/master.json), so a skipped job blocks
+# nothing. The trigger paths below do not include the root catalog, schemas or
+# scripts that engine tests also read, so a change to those alone is gated on
+# Linux by vfa-tui-ci.yml only (as before this job existed); with a tools/
+# change in the same push or PR, Engine + TUI runs here too.
 on:
   pull_request:
     paths:
@@ -26,6 +35,8 @@ on:
       - 'static/img/favicon.svg'
       - 'assets/logos/vanguard-frontier-agentic-logo.png'
       - '.github/workflows/cross-platform-ci.yml'
+      # No build or test reads a committed Markdown file under tools/.
+      - '!tools/**/*.md'
   push:
     branches: [master, develop]
     paths:
@@ -36,6 +47,8 @@ on:
       - 'static/img/favicon.svg'
       - 'assets/logos/vanguard-frontier-agentic-logo.png'
       - '.github/workflows/cross-platform-ci.yml'
+      # No build or test reads a committed Markdown file under tools/.
+      - '!tools/**/*.md'
 
 permissions:
   contents: read
@@ -48,14 +61,70 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Changed inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      engine_tui: ${{ steps.diff.outputs.engine_tui }}
+      desktop: ${{ steps.diff.outputs.desktop }}
+    steps:
+      # Commits and trees only (no file contents): enough for a name diff.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      # --no-renames lists both paths of a move and needs no file contents.
+      # A pull request is compared from its merge base (three dots), as GitHub's
+      # own paths filter does; a push from the previous tip. Any base that is
+      # missing, all zeros or not a commit here runs both jobs (fail open).
+      - name: Compare with the base
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          RANGE: ${{ github.event_name == 'pull_request' && '...' || '..' }}
+        run: |
+          set -euo pipefail
+          engine_tui=true
+          desktop=true
+          if [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$BASE" != 0000000000000000000000000000000000000000 ]] \
+            && git cat-file -e "$BASE^{commit}" 2>/dev/null && git cat-file -e "$HEAD^{commit}" 2>/dev/null; then
+            # On its own line, so a failing diff fails the step (both jobs then run).
+            names=$(git diff --name-only --no-renames "$BASE$RANGE$HEAD")
+            changed=$(grep -v -E '^tools/.*\.md$' <<<"$names" || true)
+            echo "$changed"
+            # Engine tests also read the root catalog, schemas, the exporter
+            # script and its fixtures (the inputs vfa-tui-ci.yml lists).
+            grep -q -E '^(tools/vfa-engine/|tools/vfa-tui/|catalog/|schemas/|scripts/|package\.json$|tests/fixtures/export-plan/|\.github/workflows/cross-platform-ci\.yml$)' <<<"$changed" || engine_tui=false
+            grep -q -E '^(tools/vfa-engine/|tools/vfa-desktop/|static/img/favicon\.svg$|assets/logos/vanguard-frontier-agentic-logo\.png$|\.github/workflows/cross-platform-ci\.yml$)' <<<"$changed" || desktop=false
+          else
+            echo "No comparable base ($BASE); running both"
+          fi
+          echo "engine_tui=$engine_tui desktop=$desktop"
+          echo "engine_tui=$engine_tui" >> "$GITHUB_OUTPUT"
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
+
   engine-tui:
     name: Engine + TUI ${{ matrix.os }} clippy and tests—not native acceptance
+    needs: changes
+    # Runs unless the comparison succeeded and found no engine or TUI input.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.engine_tui == 'true') }}
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # Line tables keep file and line in backtraces and drop the rest of the
+      # debug info: a smaller target and cache, and faster links (the Windows
+      # cache was about 1 GB). No engine or TUI test reads debug info. The
+      # Desktop crate already sets debug = 0 in its own Cargo.toml.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     defaults:
       run:
         shell: bash
@@ -83,6 +152,9 @@ jobs:
 
   desktop:
     name: Desktop ${{ matrix.os }} clippy and headless tests—not native acceptance
+    needs: changes
+    # Runs unless the comparison succeeded and found no engine, Desktop or logo input.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -104,9 +176,12 @@ jobs:
       - name: Pinned Rust toolchain
         run: compiler=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' tools/vfa-desktop/rust-toolchain.toml) && test -n "$compiler" && rustup toolchain install "$compiler" --profile minimal --component clippy && echo "compiler=$compiler" >> "$GITHUB_ENV"
 
+      # The key stays "desktop" (the job id); native-runner-probe.yml's Windows
+      # leg restores this cache read-only through the same shared key.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/vfa-desktop
+          shared-key: desktop
 
       - name: Clippy (all targets, committed lockfile)
         run: cargo "+$compiler" clippy --manifest-path tools/vfa-desktop/Cargo.toml --all-targets --locked -- -D warnings

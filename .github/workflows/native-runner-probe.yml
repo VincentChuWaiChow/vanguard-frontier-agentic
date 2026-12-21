@@ -37,12 +37,16 @@ on:
       - 'tools/vfa-engine/**'
       - 'tools/vfa-desktop/**'
       - '.github/workflows/native-runner-probe.yml'
+      # No build or test reads a committed Markdown file under tools/.
+      - '!tools/**/*.md'
   push:
     branches: [master, develop]
     paths:
       - 'tools/vfa-engine/**'
       - 'tools/vfa-desktop/**'
       - '.github/workflows/native-runner-probe.yml'
+      # No build or test reads a committed Markdown file under tools/.
+      - '!tools/**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -62,12 +66,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # cache-key: windows-2025 is the image windows-latest resolves to, so
+          # the Windows leg restores cross-platform-ci.yml's Desktop cache
+          # (shared key "desktop") and never saves it. macos-15 is not the
+          # macos-latest image (macOS 26), so the macOS leg keeps its own cache;
+          # "native-probe" is the key its job id gave it before.
           - os: macos-15
             backend: macos
             manifest: https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md
+            cache-key: native-probe
+            cache-save: true
           - os: windows-2025
             backend: windows
             manifest: https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md
+            cache-key: desktop
+            cache-save: false
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     timeout-minutes: 90
@@ -104,6 +117,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/vfa-desktop
+          shared-key: ${{ matrix.cache-key }}
+          save-if: ${{ matrix.cache-save }}
 
       # Cargo runs the test binary from tools/vfa-desktop, so the evidence
       # directory is absolute.

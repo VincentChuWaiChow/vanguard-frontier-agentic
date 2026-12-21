@@ -73,7 +73,7 @@ acceptance.
 | --- | --- |
 | Linux x86_64 | CI builds, lints and tests (`vfa-tui-ci.yml`). |
 | macOS (`macos-latest` runner) | CI builds, lints and tests (`cross-platform-ci.yml`): compile and headless-test evidence only. |
-| Windows (`windows-latest` runner) | CI builds and lints, and compiles the tests without running them (`cross-platform-ci.yml`). The tests run only on a local Windows host. |
+| Windows (`windows-latest` runner) | CI builds, lints and tests (`cross-platform-ci.yml`, since `a3579495`): compile and headless-test evidence only. The gaps below were found on a local Windows host. |
 
 ## Known Windows limitations
 
