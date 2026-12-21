@@ -194,6 +194,38 @@ mapped as a data file; the small class icon is checked to exist only. Checkout p
 are redacted. This is UIA tree evidence, not keyboard or screen-reader
 acceptance (R13.7).
 
+For screenshots on Windows, use `--scenario screenshots --backend windows`;
+every other backend fails closed, which is not a PASS. The child opens the
+real shell in windows shown without activation and draws four views: an
+empty start, the catalog's Agents with one agent selected, a search text with
+a provider chosen, and a 640x400 window whose list and details stack. The
+others are 1280x800 logical. Each frame is captured in process by GPUI's
+`Window::render_to_image`, which draws the scene to the window's own D3D11
+target and reads it back without presenting it. Nothing reads the screen, and
+the run sends no OS input and uses neither the clipboard nor the foreground.
+Before an image is written, every element whose label, value or painted text
+holds the checkout, temporary or home directory or the user name is covered
+with a dark fill in an orange border. `checkout-path` and `context-identity`
+must be among them whenever a checkout is loaded, or that image is not
+written. The scenario then checks that every pixel inside each box belongs to
+the mask, and that the PNG bytes hold none of those strings. Images wider than
+1600 px are downscaled to 1600 px. The sidebar mark is cropped at device scale
+and compared with `static/img/favicon.svg` drawn by resvg at the same size.
+The comparison allows a mean RGB difference of 12 and 5% of pixels off by
+more than 64, within 2 px of the computed position. An empty stretch of the
+sidebar must not match. The parent re-reads each image and checks its digest
+and bytes, and only after a PASS copies the images to `VFA_SCREENSHOT_DIR`,
+resolved against the repository root:
+
+```bash
+VFA_SCREENSHOT_DIR=static/img/desktop cargo "+$compiler" test \
+  --manifest-path "$manifest" --locked --test native_smoke -- \
+  --scenario screenshots --backend windows --evidence-dir "$evidence_dir"
+```
+
+The images show GPUI's drawn frame, not what the compositor displayed, the
+window frame or the taskbar.
+
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
 application shutdown proof. The pinned implementation executes frame callbacks
 before drawing despite its API comment, so the probe deliberately waits through
@@ -213,13 +245,36 @@ one logo. On Windows (MSVC), `build.rs` embeds `brand/vfa.ico` as icon
 resource 1, which GPUI loads for the window and the taskbar and Explorer
 shows for the executable. Test binaries carry it too, because GPUI loads
 resource 1 of the running executable: the `a11y` scenario above checks that
-the window's class icon is the application binary's icon. The rendered
-taskbar button and the sidebar mark have not been looked at: the taskbar
-belongs to another process, and Windows has no offscreen pixels here. The icon holds the shield mark from 16 to 128 px
+the window's class icon is the application binary's icon. The `screenshots`
+scenario checks the sidebar mark in GPUI's own drawn frame. The rendered
+taskbar button has not been looked at: the taskbar belongs to another
+process. The icon holds the shield mark from 16 to 128 px
 and the full badge (`assets/logos/vanguard-frontier-agentic-logo.png`) at
 256 px. It is generated, never edited by hand: `tests/brand_icon.rs` fails
 when it drifts from either logo. After a logo changes, regenerate it with
 `VFA_WRITE_ICON=1` set for that test. Other targets get no executable icon.
+
+## Screenshots
+
+Drawn by the `screenshots` scenario above on Windows 11 at 150% scale, from the
+engine's compatibility fixture plus one agent. The checkout path is masked:
+the dark boxes with an orange border are redactions, not part of the
+application. The 1280x800 views are downscaled from 1920x1200 to 1600x1000;
+the narrow view is 960x600. The images are kept once, in `static/img/desktop/`,
+so the docs site shows the same files. The evidence of the run that drew them
+is under `%TEMP%\vfa-win-screens-<stamp>`, outside the repository.
+
+![Empty start: no checkout selected](../../static/img/desktop/empty-start.png)
+
+![The catalog's Agents with one agent's details](../../static/img/desktop/catalog-agents.png)
+
+![A search text and a provider chosen](../../static/img/desktop/filters-in-use.png)
+
+![A 640x400 window: the list and details stack](../../static/img/desktop/narrow.png)
+
+The filter note under the controls shows only on Providers or with no agents
+loaded, so the filtered view shows the search text, the chosen provider and
+the enabled Clear filters instead.
 
 See `provenance/toolkit.json` for exact crate/source identities and facility limits,
 and the active task eval under the repository's GPUI spec directory for actual

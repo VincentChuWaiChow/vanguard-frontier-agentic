@@ -2523,6 +2523,734 @@ fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
     failed
 }
 
+/// The views the screenshots scenario captures, in order, with the logical
+/// size of the window each is captured in.
+const SCREEN_VIEWS: [(&str, f32, f32); 4] = [
+    ("empty-start", 1280., 800.),
+    ("catalog-agents", 1280., 800.),
+    ("filters-in-use", 1280., 800.),
+    ("narrow", 640., 400.),
+];
+/// Images wider than this are downscaled before they are written.
+const SCREEN_MAX_WIDTH: u32 = 1600;
+/// A redaction is a solid fill inside a distinct border, so it reads as one.
+const MASK_FILL: image::Rgba<u8> = image::Rgba([17, 24, 39, 255]);
+const MASK_BORDER: image::Rgba<u8> = image::Rgba([249, 115, 22, 255]);
+const MASK_BORDER_PX: u32 = 3;
+/// Device pixels added on every side of a masked element, for glyph
+/// overhang and rounding.
+const MASK_MARGIN_PX: f32 = 2.;
+/// Elements that show the checkout path whenever a checkout is loaded. The
+/// scan below finds any other; these must be found, or the view fails.
+const PATH_SHOWN_WHEN_LOADED: [&str; 2] = ["checkout-path", "context-identity"];
+/// The sidebar mark is compared with the SVG the application embeds.
+const LOGO_REFERENCE: &[u8] = vfa_desktop::assets::BRAND_MARK_SVG;
+/// GPUI draws the mark from a 2x raster of the SVG that the GPU samples down
+/// to device size; resvg draws the reference at device size. Their edges
+/// differ, so the match allows a mean RGB difference and a few outliers.
+const LOGO_MEAN_TOLERANCE: f64 = 12.;
+const LOGO_PIXEL_TOLERANCE: u8 = 64;
+const LOGO_OUTLIER_FRACTION: f64 = 0.05;
+/// Device pixels searched around the computed position of the mark.
+const LOGO_SEARCH_PX: i64 = 2;
+
+fn screenshots_unsupported(backend: &str) -> String {
+    format!(
+        "--scenario screenshots is not implemented on the {backend} target: it captures with \
+         GPUI's in-process render_to_image, which this snapshot implements for Windows; it \
+         runs only with --backend windows on Windows and is not a PASS anywhere else"
+    )
+}
+
+/// Text that must never reach a committed image or record: the checkout,
+/// the temporary directory, the home directory and the user name, each also
+/// with forward slashes. Read at run time, never written anywhere.
+fn screenshot_secrets(paths: &[&Path]) -> Vec<String> {
+    let mut found: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+    found.push(std::env::temp_dir().display().to_string());
+    for name in ["USERPROFILE", "HOME", "USERNAME", "USER"] {
+        if let Some(value) = std::env::var_os(name) {
+            found.push(value.to_string_lossy().into_owned());
+        }
+    }
+    let mut secrets: Vec<String> = Vec::new();
+    for text in found {
+        let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+        let text = text.trim_end_matches(['\\', '/']);
+        for variant in [text.to_string(), text.replace('\\', "/")] {
+            if !variant.is_empty() && !secrets.contains(&variant) {
+                secrets.push(variant);
+            }
+        }
+    }
+    secrets
+}
+
+fn shows_secret(text: Option<&str>, secrets: &[String]) -> bool {
+    text.is_some_and(|text| {
+        let text = text.to_lowercase();
+        secrets
+            .iter()
+            .any(|secret| text.contains(&secret.to_lowercase()))
+    })
+}
+
+/// Whether `bytes` hold any secret as UTF-8 or UTF-16LE text.
+fn bytes_hold_secret(bytes: &[u8], secrets: &[String]) -> bool {
+    secrets.iter().any(|secret| {
+        let utf16: Vec<u8> = secret.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        [secret.as_bytes().to_vec(), utf16]
+            .iter()
+            .any(|needle| bytes.windows(needle.len()).any(|window| window == needle))
+    })
+}
+
+/// Every observed element and painted text whose label, value, description,
+/// placeholder or text holds a secret, with its window bounds.
+fn path_regions(
+    window: &Window,
+    secrets: &[String],
+) -> Vec<(String, gpui_kit::Bounds<gpui_kit::Pixels>)> {
+    use gpui_kit::test::TestQueryExt as _;
+    let name =
+        |path: &[gpui_kit::ElementId]| path.last().map(ToString::to_string).unwrap_or_default();
+    let mut found = Vec::new();
+    for element in window.elements() {
+        let texts = [
+            element.label(),
+            element.value(),
+            element.description(),
+            element.placeholder(),
+        ];
+        if texts.into_iter().any(|text| shows_secret(text, secrets)) {
+            found.push((name(element.path()), element.bounds()));
+        }
+    }
+    for text in gpui_kit::base::test_support::texts(window) {
+        if shows_secret(Some(text.text()), secrets) {
+            found.push((format!("text in {}", name(text.path())), text.bounds()));
+        }
+    }
+    found
+}
+
+/// Window bounds as a device-pixel rectangle `[x0, y0, x1, y1)`, widened by
+/// the mask margin and clipped to the image; `None` when nothing is inside.
+fn device_rect(
+    bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+    scale: f32,
+    width: u32,
+    height: u32,
+) -> Option<[u32; 4]> {
+    let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let x0 = (x * scale - MASK_MARGIN_PX).floor().max(0.);
+    let y0 = (y * scale - MASK_MARGIN_PX).floor().max(0.);
+    let x1 = ((x + w) * scale + MASK_MARGIN_PX).ceil().min(width as f32);
+    let y1 = ((y + h) * scale + MASK_MARGIN_PX).ceil().min(height as f32);
+    (x1 > x0 && y1 > y0).then_some([x0 as u32, y0 as u32, x1 as u32, y1 as u32])
+}
+
+fn redact_regions(image: &mut image::RgbaImage, rects: &[[u32; 4]]) {
+    for &[x0, y0, x1, y1] in rects {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let edge = x < x0 + MASK_BORDER_PX
+                    || x + MASK_BORDER_PX >= x1
+                    || y < y0 + MASK_BORDER_PX
+                    || y + MASK_BORDER_PX >= y1;
+                image.put_pixel(x, y, if edge { MASK_BORDER } else { MASK_FILL });
+            }
+        }
+    }
+}
+
+/// Checked apart from the drawing: every pixel of every rectangle is the
+/// redaction's fill or border, so no original pixel is left inside one.
+fn redaction_holds(image: &image::RgbaImage, rects: &[[u32; 4]]) -> bool {
+    rects.iter().all(|&[x0, y0, x1, y1]| {
+        (y0..y1).all(|y| {
+            (x0..x1).all(|x| {
+                let pixel = image.get_pixel(x, y);
+                *pixel == MASK_FILL || *pixel == MASK_BORDER
+            })
+        })
+    })
+}
+
+fn encode_png(image: &image::RgbaImage) -> Result<Vec<u8>, String> {
+    use image::ImageEncoder as _;
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(
+        &mut bytes,
+        image::codecs::png::CompressionType::Best,
+        image::codecs::png::FilterType::Adaptive,
+    )
+    .write_image(
+        image.as_raw(),
+        image.width(),
+        image.height(),
+        image::ExtendedColorType::Rgba8,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+/// The reference mark at `size` device pixels, drawn by resvg as
+/// tests/brand_icon.rs draws it, then laid over `background`.
+fn logo_reference(size: u32, background: image::Rgba<u8>) -> Result<image::RgbaImage, String> {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_data(LOGO_REFERENCE, &usvg::Options::default())
+        .map_err(|e| e.to_string())?;
+    let mut pixmap = tiny_skia::Pixmap::new(size, size).ok_or("zero-sized mark")?;
+    let scale = size as f32 / tree.size().width().max(tree.size().height());
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    // Premultiplied source over an opaque background.
+    let over = |premultiplied: u8, alpha: u8, under: u8| {
+        ((u32::from(premultiplied) * 255 + u32::from(under) * (255 - u32::from(alpha)) + 127) / 255)
+            as u8
+    };
+    let rgba = pixmap
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let a = p.alpha();
+            [
+                over(p.red(), a, background[0]),
+                over(p.green(), a, background[1]),
+                over(p.blue(), a, background[2]),
+                255,
+            ]
+        })
+        .collect();
+    image::RgbaImage::from_raw(size, size, rgba).ok_or_else(|| "reference size".into())
+}
+
+/// The best placement of `reference` within the search window around
+/// `(x, y)`: offset, mean RGB difference and the fraction of outliers.
+fn best_match(
+    capture: &image::RgbaImage,
+    reference: &image::RgbaImage,
+    x: i64,
+    y: i64,
+) -> Option<(i64, i64, f64, f64)> {
+    let mut best: Option<(i64, i64, f64, f64)> = None;
+    for dy in -LOGO_SEARCH_PX..=LOGO_SEARCH_PX {
+        for dx in -LOGO_SEARCH_PX..=LOGO_SEARCH_PX {
+            let (left, top) = (x + dx, y + dy);
+            if left < 0
+                || top < 0
+                || left + i64::from(reference.width()) > i64::from(capture.width())
+                || top + i64::from(reference.height()) > i64::from(capture.height())
+            {
+                continue;
+            }
+            let (mut total, mut outliers) = (0u64, 0u64);
+            for (rx, ry, want) in reference.enumerate_pixels() {
+                let got = capture.get_pixel(left as u32 + rx, top as u32 + ry);
+                let diffs = [0, 1, 2].map(|c| got[c].abs_diff(want[c]));
+                total += diffs.iter().map(|&d| u64::from(d)).sum::<u64>();
+                outliers += u64::from(diffs.iter().any(|&d| d > LOGO_PIXEL_TOLERANCE));
+            }
+            let pixels = u64::from(reference.width() * reference.height());
+            let mean = total as f64 / (pixels * 3) as f64;
+            let fraction = outliers as f64 / pixels as f64;
+            if best.is_none_or(|(_, _, m, _)| mean < m) {
+                best = Some((dx, dy, mean, fraction));
+            }
+        }
+    }
+    best
+}
+
+fn logo_matches(mean: f64, fraction: f64) -> bool {
+    mean <= LOGO_MEAN_TOLERANCE && fraction <= LOGO_OUTLIER_FRACTION
+}
+
+/// The sidebar mark in the captured frame against the SVG drawn at the same
+/// device size, and, so the comparison is not vacuous, an empty stretch of
+/// the sidebar below the navigation against the same reference.
+fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, String> {
+    let scale = window.scale_factor();
+    let rem = f32::from(window.rem_size());
+    let brand = window.try_find("brand").ok_or("no brand element")?.bounds();
+    let nav = window
+        .try_find("surface-nav")
+        .ok_or("no surface-nav")?
+        .bounds();
+    let current = window
+        .try_find("nav-catalog")
+        .ok_or("no nav-catalog")?
+        .bounds();
+    // The brand row: px_1 padding, then img(..).size_5(), centred vertically.
+    let logical = rem * 1.25;
+    let left = f32::from(brand.origin.x) + rem * 0.25;
+    let top = f32::from(brand.origin.y) + (f32::from(brand.size.height) - logical) / 2.;
+    let size = (logical * scale).round() as u32;
+    let (x, y) = ((left * scale).round() as i64, (top * scale).round() as i64);
+    // The sidebar's own background, in the padding left of the mark.
+    let background = *capture
+        .get_pixel_checked((x - 3).max(0) as u32, (y + i64::from(size) / 2) as u32)
+        .ok_or("mark outside the capture")?;
+    let reference = logo_reference(size, background)?;
+    let (dx, dy, mean, fraction) =
+        best_match(capture, &reference, x, y).ok_or("mark outside the capture")?;
+    // Empty sidebar two rems below the current-surface marker.
+    let empty_top = f32::from(current.origin.y + current.size.height) + rem * 2.;
+    let nav_bottom = f32::from(nav.origin.y + nav.size.height);
+    if empty_top + logical > nav_bottom {
+        return Err("no empty sidebar stretch for the negative check".into());
+    }
+    let ny = (empty_top * scale).round() as i64;
+    let (ndx, ndy, nmean, nfraction) =
+        best_match(capture, &reference, x, ny).ok_or("negative region outside the capture")?;
+    Ok(json!({
+        "scale_factor": scale, "rem": rem, "logical_size": logical, "device_size": size,
+        "device_origin": [x, y], "background": background.0,
+        "reference_sha256": digest(LOGO_REFERENCE),
+        "best_offset": [dx, dy], "mean_abs_diff": mean, "outlier_fraction": fraction,
+        "matched": logo_matches(mean, fraction),
+        "negative": {
+            "device_origin": [x, ny], "best_offset": [ndx, ndy],
+            "mean_abs_diff": nmean, "outlier_fraction": nfraction,
+            "matched": logo_matches(nmean, nfraction),
+        },
+        "tolerance": {
+            "mean_abs_diff": LOGO_MEAN_TOLERANCE, "pixel": LOGO_PIXEL_TOLERANCE,
+            "outlier_fraction": LOGO_OUTLIER_FRACTION, "search_px": LOGO_SEARCH_PX,
+        },
+    }))
+}
+
+/// Resolves once GPUI's asset cache holds the brand mark, so the frame
+/// captured next draws it rather than an empty image box.
+async fn brand_mark_loaded(cx: &mut AsyncApp) -> Result<(), String> {
+    let source = gpui_kit::Resource::Embedded(vfa_desktop::assets::BRAND_MARK.into());
+    let started = Instant::now();
+    loop {
+        match cx.update(|cx| cx.fetch_asset::<gpui_kit::ImgResourceLoader>(&source)) {
+            Some(Ok(_)) => return Ok(()),
+            Some(Err(error)) => return Err(format!("The brand mark did not load: {error}")),
+            None if started.elapsed() >= Duration::from_secs(5) => {
+                return Err("The brand mark did not load within 5 s".into());
+            }
+            None => {
+                cx.background_executor()
+                    .timer(Duration::from_millis(20))
+                    .await
+            }
+        }
+    }
+}
+
+/// A window of the real shell at `logical` size, shown without activation:
+/// the scenario never takes the foreground.
+fn open_screen(
+    cx: &mut AsyncApp,
+    logical: (f32, f32),
+    saved: Option<PathBuf>,
+) -> Result<(AnyWindowHandle, Entity<DesktopApp>), String> {
+    cx.update(|cx| {
+        let bounds = gpui_kit::Bounds::centered(
+            None,
+            gpui_kit::size(gpui_kit::px(logical.0), gpui_kit::px(logical.1)),
+            cx,
+        );
+        let options = WindowOptions {
+            window_bounds: Some(gpui_kit::WindowBounds::Windowed(bounds)),
+            titlebar: Some(gpui_kit::TitlebarOptions {
+                title: Some(A11Y_TITLE.into()),
+                ..Default::default()
+            }),
+            focus: false,
+            ..Default::default()
+        };
+        vfa_desktop::app::open_desktop(cx, options, saved)
+    })
+}
+
+/// Capture one view in process, mask every element that shows a secret,
+/// check the mark, and write the PNG only when every guard holds.
+fn capture_view(
+    cx: &mut AsyncApp,
+    handle: AnyWindowHandle,
+    view: &Entity<DesktopApp>,
+    (name, width, height): (&str, f32, f32),
+    secrets: &[String],
+    output: &Path,
+) -> Result<Value, String> {
+    let state = view.update(cx, |app, _| {
+        json!({
+            "status": app.state().status().word(),
+            "loaded": app.state().loaded().is_some(),
+            "collection": app.browser().collection().name(),
+            "rows": app.browser().rows().len(),
+            "selected": app.browser().selected().map(|s| s.id.clone()),
+            "filter_text": app.filters().text.clone(),
+            "provider": app.filters().provider.clone(),
+        })
+    });
+    let loaded = state["loaded"] == true;
+    let captured = handle
+        .update(cx, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            let raw = window
+                .render_to_image()
+                .map_err(|e| format!("render_to_image: {e}"))?;
+            let scale = window.scale_factor();
+            let viewport = window.viewport_size();
+            let regions = path_regions(window, secrets);
+            // Fail closed: an element known to show the path must be found,
+            // visible and among the regions to mask.
+            let mut missing = Vec::new();
+            if loaded {
+                for id in PATH_SHOWN_WHEN_LOADED {
+                    let shown = window.try_find(id).is_some_and(|element| {
+                        element.visible()
+                            && [element.label(), element.value()]
+                                .into_iter()
+                                .any(|text| shows_secret(text, secrets))
+                    });
+                    if !shown || !regions.iter().any(|(found, _)| found == id) {
+                        missing.push(id);
+                    }
+                }
+            }
+            let logo = logo_check(&raw, window)?;
+            let pane = |id: &'static str| window.try_find(id).map(|element| element.bounds());
+            let stacked = match (pane("entity-list-region"), pane("entity-details")) {
+                (Some(list), Some(details)) => {
+                    Some(details.origin.y >= list.origin.y + list.size.height - gpui_kit::px(1.))
+                }
+                _ => None,
+            };
+            let note = window.try_find("filter-note").is_some_and(|e| e.visible());
+            let facts = json!({
+                "viewport": [f32::from(viewport.width), f32::from(viewport.height)],
+                "scale_factor": scale,
+                "appearance": format!("{:?}", window.appearance()),
+                "window_active": window.is_window_active(),
+                "stacked": stacked,
+                "filter_note_shown": note,
+            });
+            Ok::<_, String>((raw, scale, regions, missing, logo, facts))
+        })
+        .map_err(|error| error.to_string())?;
+    let (mut image, scale, regions, missing, logo, facts) = captured?;
+    let mut record = json!({
+        "view": name, "requested_logical": [width, height], "state": state,
+        "facts": facts, "capture": [image.width(), image.height()], "logo": logo,
+        "required_missing": missing, "written": false,
+    });
+    let mut masked = Vec::new();
+    let mut rects = Vec::new();
+    for (id, bounds) in &regions {
+        if let Some(rect) = device_rect(*bounds, scale, image.width(), image.height()) {
+            masked.push(json!({ "id": id, "device": rect }));
+            rects.push(rect);
+        }
+    }
+    record["masked"] = json!(masked);
+    if !missing.is_empty() {
+        return Ok(record);
+    }
+    redact_regions(&mut image, &rects);
+    let verified = redaction_holds(&image, &rects);
+    record["masks_verified"] = json!(verified);
+    if !verified {
+        return Ok(record);
+    }
+    let image = if image.width() > SCREEN_MAX_WIDTH {
+        let height = (u64::from(image.height()) * u64::from(SCREEN_MAX_WIDTH)
+            / u64::from(image.width())) as u32;
+        image::imageops::resize(
+            &image,
+            SCREEN_MAX_WIDTH,
+            height,
+            image::imageops::FilterType::Lanczos3,
+        )
+    } else {
+        image
+    };
+    let bytes = encode_png(&image)?;
+    let secret_free = !bytes_hold_secret(&bytes, secrets);
+    record["png"] = json!([image.width(), image.height()]);
+    record["png_secret_free"] = json!(secret_free);
+    if !secret_free {
+        return Ok(record);
+    }
+    let file = output.with_extension(format!("{name}.png"));
+    let mut out = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&file)
+        .map_err(|error| format!("Cannot create a screenshot: {error}"))?;
+    out.write_all(&bytes).map_err(|e| e.to_string())?;
+    out.sync_all().map_err(|e| e.to_string())?;
+    record["png_file"] = json!(file.file_name().map(|f| f.to_string_lossy().into_owned()));
+    record["png_sha256"] = json!(digest(&bytes));
+    record["written"] = json!(true);
+    Ok(record)
+}
+
+fn close_screen(handle: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(), String> {
+    handle
+        .update(cx, |_, window, _| window.remove_window())
+        .map_err(|error| error.to_string())
+}
+
+async fn screenshot_steps(
+    cx: &mut AsyncApp,
+    saved: &Path,
+    secrets: &[String],
+    output: &Path,
+) -> Result<(AnyWindowHandle, Value), String> {
+    let [empty, agents, filtered, narrow] = SCREEN_VIEWS;
+    let mut views = Vec::new();
+    brand_mark_loaded(cx).await?;
+
+    // a. Empty start: no checkout.
+    let (handle, view) = open_screen(cx, (empty.1, empty.2), None)?;
+    views.push(capture_view(cx, handle, &view, empty, secrets, output)?);
+    close_screen(handle, cx)?;
+
+    // b. The catalog loaded, Agents shown, one agent selected.
+    let (handle, view) = open_screen(cx, (agents.1, agents.2), Some(saved.to_path_buf()))?;
+    settled(cx, &view).await?;
+    quiet(cx, &view).await?;
+    view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
+    quiet(cx, &view).await?;
+    views.push(capture_view(cx, handle, &view, agents, secrets, output)?);
+
+    // c. A search text and a provider chosen with the select's keys.
+    act(handle, cx, |window, cx| {
+        window.click("catalog-search", cx);
+        window.input("review", cx);
+        window.within("filter-provider").click("input", cx);
+        window.press("down", cx);
+        window.press("enter", cx);
+    })?;
+    let started = Instant::now();
+    while view.update(cx, |app, _| app.filters().provider.is_none()) {
+        if started.elapsed() >= Duration::from_secs(2) {
+            return Err("No provider was chosen within 2 s".into());
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
+    }
+    quiet(cx, &view).await?;
+    views.push(capture_view(cx, handle, &view, filtered, secrets, output)?);
+    close_screen(handle, cx)?;
+
+    // d. A narrow window: the list and details stack.
+    let (handle, view) = open_screen(cx, (narrow.1, narrow.2), Some(saved.to_path_buf()))?;
+    settled(cx, &view).await?;
+    quiet(cx, &view).await?;
+    view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
+    quiet(cx, &view).await?;
+    views.push(capture_view(cx, handle, &view, narrow, secrets, output)?);
+    Ok((handle, json!({ "screenshot_views": views })))
+}
+
+/// Screenshots of the real shell, drawn in process by GPUI's own renderer
+/// (`Window::render_to_image`: the scene drawn to the window's own D3D11
+/// target and read back, never presented, never read from the screen).
+/// Every element that shows the checkout path is masked before anything is
+/// written. No OS input, foreground change, clipboard or screen read.
+fn screenshots_child(backend: String, output: PathBuf) -> Result<(), String> {
+    if backend != "windows" || !compatible_host(&backend) {
+        return Err(screenshots_unsupported(&backend));
+    }
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let saved = catalog_checkout(temp.path())?;
+    let root = fs::canonicalize(&saved).map_err(|e| e.to_string())?;
+    let secrets = screenshot_secrets(&[&saved, &root]);
+    let observation: Observation = Rc::default();
+    let captured = observation.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    let sink = output.clone();
+    gpui_kit::application()
+        .with_assets(vfa_desktop::assets::DesktopAssets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                let result = async {
+                    let (handle, value) = screenshot_steps(cx, &saved, &secrets, &sink).await?;
+                    close_after_frame(handle, cx, backend, value, captured.clone())
+                }
+                .await;
+                if let Err(error) = result {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.update(|cx| cx.quit());
+                }
+            }));
+        });
+    drop(temp);
+    write_observation(
+        observation,
+        &output,
+        "Event loop returned without a screenshots record",
+    )
+}
+
+/// The parent alone judges the screenshots: every view captured, masked,
+/// verified and written, its mark matched and its negative rejected.
+fn screenshots_failures(value: &Value, _child_ms: f64) -> Vec<String> {
+    let mut failed = Vec::new();
+    let mut expect = |what: String, ok: bool| {
+        if !ok {
+            failed.push(what);
+        }
+    };
+    let views = value["screenshot_views"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    expect(
+        "four views in order".into(),
+        views.iter().map(|v| v["view"].as_str()).collect::<Vec<_>>()
+            == SCREEN_VIEWS.map(|(name, ..)| Some(name)),
+    );
+    for view in &views {
+        let name = view["view"].as_str().unwrap_or("?");
+        let check = |what: &str| format!("{name}: {what}");
+        expect(check("written"), view["written"] == true);
+        expect(check("masks verified"), view["masks_verified"] == true);
+        expect(
+            check("PNG free of secrets"),
+            view["png_secret_free"] == true,
+        );
+        expect(
+            check("no required path element missing"),
+            view["required_missing"]
+                .as_array()
+                .is_some_and(Vec::is_empty),
+        );
+        expect(check("mark matched"), view["logo"]["matched"] == true);
+        expect(
+            check("empty region rejected"),
+            view["logo"]["negative"]["matched"] == false,
+        );
+        let scale = view["facts"]["scale_factor"].as_f64().unwrap_or(0.);
+        let device = |i: usize| view["facts"]["viewport"][i].as_f64().unwrap_or(0.) * scale;
+        expect(
+            check("capture is the window at device scale"),
+            (0..2).all(|i| (view["capture"][i].as_f64().unwrap_or(-9.) - device(i)).abs() <= 1.),
+        );
+        expect(
+            check("PNG at most the maximum width"),
+            view["png"][0]
+                .as_u64()
+                .is_some_and(|w| w <= u64::from(SCREEN_MAX_WIDTH)),
+        );
+        let masked: Vec<&str> = view["masked"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m["id"].as_str())
+            .collect();
+        let state = &view["state"];
+        match name {
+            "empty-start" => {
+                expect(check("no checkout loaded"), state["loaded"] == false);
+                expect(check("nothing to mask"), masked.is_empty());
+            }
+            _ => {
+                expect(check("checkout loaded"), state["loaded"] == true);
+                expect(
+                    check("path elements masked"),
+                    PATH_SHOWN_WHEN_LOADED.iter().all(|id| masked.contains(id)),
+                );
+                expect(check("Agents shown"), state["collection"] == "Agents");
+            }
+        }
+        match name {
+            "catalog-agents" | "narrow" => {
+                expect(
+                    check("alpha-agent selected"),
+                    state["selected"] == "alpha-agent",
+                );
+            }
+            "filters-in-use" => {
+                expect(check("search text kept"), state["filter_text"] == "review");
+                expect(check("a provider chosen"), state["provider"].is_string());
+            }
+            _ => {}
+        }
+        if name == "narrow" {
+            expect(
+                check("list and details stacked"),
+                view["facts"]["stacked"] == true,
+            );
+        } else if name != "empty-start" {
+            expect(
+                check("list and details side by side"),
+                view["facts"]["stacked"] == false,
+            );
+        }
+    }
+    failed
+}
+
+/// After a PASS, the parent re-reads every written image, checks its digest
+/// and its bytes against the secrets it knows, and only then copies them to
+/// `VFA_SCREENSHOT_DIR` (relative to the repository root), replacing older
+/// copies. Returns the published names and the directory, repository-relative.
+fn publish_screenshots(
+    observation: &Value,
+    record: &Path,
+    secrets: &[String],
+) -> Result<Value, String> {
+    let views = observation["screenshot_views"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let mut images = Vec::new();
+    for view in &views {
+        let (Some(file), Some(sha)) = (view["png_file"].as_str(), view["png_sha256"].as_str())
+        else {
+            return Err("a view has no written image".into());
+        };
+        let bytes = fs::read(record.with_file_name(file)).map_err(|e| e.to_string())?;
+        if digest(&bytes) != sha {
+            return Err(format!("{file} does not match its recorded digest"));
+        }
+        if bytes_hold_secret(&bytes, secrets) {
+            return Err(format!("{file} holds a secret"));
+        }
+        images.push((view["view"].as_str().unwrap_or("?").to_string(), bytes));
+    }
+    let Some(target) = std::env::var_os("VFA_SCREENSHOT_DIR") else {
+        return Ok(json!({ "published": false, "checked": images.len() }));
+    };
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    let target = repo.join(PathBuf::from(target));
+    fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+    let target = target.canonicalize().map_err(|e| e.to_string())?;
+    let mut names = Vec::new();
+    for (view, bytes) in &images {
+        let name = format!("{view}.png");
+        fs::write(target.join(&name), bytes).map_err(|e| e.to_string())?;
+        names.push(name);
+    }
+    let shown = target.strip_prefix(&repo).map_or_else(
+        |_| "<outside repository>".to_string(),
+        |relative| relative.display().to_string().replace('\\', "/"),
+    );
+    Ok(json!({ "published": true, "checked": images.len(), "directory": shown, "files": names }))
+}
+
 fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     if !compatible_host(&backend) {
         return Err("Requested backend does not match this native host".into());
@@ -2625,6 +3353,7 @@ fn run() -> Result<(), String> {
             "catalog" => catalog_child(backend, output),
             "catalog_watch" => catalog_watch_child(backend, output),
             "a11y" => a11y_child(backend, output),
+            "screenshots" => screenshots_child(backend, output),
             _ => Err("Unsupported native child scenario".into()),
         };
     }
@@ -2654,10 +3383,11 @@ fn run() -> Result<(), String> {
             | "catalog"
             | "catalog_watch"
             | "a11y"
+            | "screenshots"
     ) {
         return Err(
             "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown, shell, \
-             catalog, catalog_watch or a11y"
+             catalog, catalog_watch, a11y or screenshots"
                 .into(),
         );
     }
@@ -2674,6 +3404,9 @@ fn run() -> Result<(), String> {
     }
     if scenario == "catalog_watch" && backend != "windows" {
         return Err(catalog_watch_unsupported(&backend));
+    }
+    if scenario == "screenshots" && backend != "windows" {
+        return Err(screenshots_unsupported(&backend));
     }
     if !compatible_host(&backend) {
         return Err(
@@ -2708,6 +3441,7 @@ fn run() -> Result<(), String> {
     let budget = Duration::from_secs(match scenario.as_str() {
         "admission" | "catalog" | "catalog_watch" => 30,
         "a11y" => 40,
+        "screenshots" => 60,
         _ => 10,
     });
     let prefix = format!("{scenario}-{backend}-{}-{stamp}", std::process::id());
@@ -2790,6 +3524,20 @@ fn run() -> Result<(), String> {
             redact(observation, &redactions);
         }
     }
+    // screenshots only: the images are checked again here, then published.
+    let screen_secrets = screenshot_secrets(&[]);
+    let mut published = None;
+    if scenario == "screenshots"
+        && let Some(observation) = observation.as_mut()
+    {
+        redact(
+            observation,
+            &screen_secrets
+                .iter()
+                .map(|secret| (secret.clone(), "<redacted>"))
+                .collect::<Vec<_>>(),
+        );
+    }
     let judge: Option<fn(&Value, f64) -> Vec<String>> = match scenario.as_str() {
         "admission" => Some(admission_failures),
         "worker_shutdown" => Some(worker_shutdown_failures),
@@ -2797,6 +3545,7 @@ fn run() -> Result<(), String> {
         "catalog" => Some(catalog_failures),
         "catalog_watch" => Some(catalog_watch_failures),
         "a11y" => Some(a11y_failures),
+        "screenshots" => Some(screenshots_failures),
         _ => None,
     };
     let failed_checks = judge.map(|judge| {
@@ -2822,6 +3571,15 @@ fn run() -> Result<(), String> {
                         && value["engine_host_joined_off_foreground"] == true))
         })
         && failed_checks.as_ref().is_none_or(Vec::is_empty);
+    let mut passed = passed;
+    if passed && scenario == "screenshots" {
+        let checked = observation
+            .as_ref()
+            .ok_or_else(|| "no screenshots record".to_string())
+            .and_then(|value| publish_screenshots(value, &record, &screen_secrets));
+        passed = checked.is_ok();
+        published = Some(checked.unwrap_or_else(|error| json!({ "error": error })));
+    }
     let limits = match scenario.as_str() {
         "admission" => {
             "Windows-only native admission in one real bootstrap window: EngineBridge on persistent \
@@ -2882,6 +3640,18 @@ fn run() -> Result<(), String> {
              UIA tree inspection is not native keyboard or screen-reader acceptance (R13.7), \
              no live-region announcement is observed, and checkout paths are redacted"
         }
+        "screenshots" => {
+            "Windows only: the shell in real windows shown without activation, captured in \
+             process with GPUI's render_to_image (the scene drawn to the window's own D3D11 \
+             target and read back, never presented and never read from the screen); no OS \
+             input, foreground change, clipboard, PrintWindow, Graphics Capture or desktop \
+             duplication; every element whose text, label or value holds the checkout, temporary \
+             or home directory or the user name is masked with a bordered fill before any image \
+             is written, and the image is refused when a known path element is not found; the \
+             sidebar mark is compared with the embedded SVG drawn by resvg at device size, and \
+             an empty sidebar stretch must not match; the images show GPUI's drawn frame, not \
+             what the compositor displays, the window frame or the taskbar"
+        }
         _ => {
             "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"
         }
@@ -2891,6 +3661,7 @@ fn run() -> Result<(), String> {
         "requested_backend": backend, "observation": observation,
         "timed_out": timed_out, "child_exit_code": status.code(),
         "failed_checks": failed_checks,
+        "published": published,
         "elapsed_ms": started.elapsed().as_millis(), "budget_ms": budget.as_millis(),
         "binary_sha256": file_digest(&executable)?,
         "helper_binary_sha256": helper_binary,
