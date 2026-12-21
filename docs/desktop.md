@@ -51,5 +51,5 @@ At 640x400 the list and details stack in one column.
 They show GPUI's drawn frame: what the application painted. They do not
 show the window frame, the taskbar or what the compositor displayed. The
 same run checks that the sidebar's shield mark matches the site's
-`favicon.svg` drawn at the same size, and that an empty part of the sidebar
-does not match it.
+`favicon.svg` drawn at the same size, and that neither an empty part of the
+sidebar nor the mark drawn without its chevron matches it.

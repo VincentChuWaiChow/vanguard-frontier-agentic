@@ -2548,9 +2548,12 @@ const LOGO_REFERENCE: &[u8] = vfa_desktop::assets::BRAND_MARK_SVG;
 /// GPUI draws the mark from a 2x raster of the SVG that the GPU samples down
 /// to device size; resvg draws the reference at device size. Their edges
 /// differ, so the match allows a mean RGB difference and a few outliers.
-const LOGO_MEAN_TOLERANCE: f64 = 12.;
+/// Measured at 150% (30 device px): the mark 6.2 and 1.6%; the mark without
+/// its chevron 11.5 and 5.8%; with a solid stroke for the gradient 10.6 and
+/// 7.7%. The bounds sit between them, so a near miss fails both.
+const LOGO_MEAN_TOLERANCE: f64 = 9.;
 const LOGO_PIXEL_TOLERANCE: u8 = 64;
-const LOGO_OUTLIER_FRACTION: f64 = 0.05;
+const LOGO_OUTLIER_FRACTION: f64 = 0.03;
 /// Device pixels searched around the computed position of the mark.
 const LOGO_SEARCH_PX: i64 = 2;
 
@@ -2696,12 +2699,28 @@ fn encode_png(image: &image::RgbaImage) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// The reference mark at `size` device pixels, drawn by resvg as
+/// The mark without its last path (the chevron): a near miss the comparison
+/// must reject, so the bounds are shown to tell the mark from a mark that is
+/// almost right. Fails when the SVG has no path to remove.
+fn logo_near_miss() -> Result<Vec<u8>, String> {
+    let svg = std::str::from_utf8(LOGO_REFERENCE).map_err(|e| e.to_string())?;
+    let start = svg.rfind("<path").ok_or("the mark has no path to remove")?;
+    let end = svg[start..]
+        .find("/>")
+        .map(|at| start + at + 2)
+        .ok_or("the mark's last path is not self-closing")?;
+    Ok(format!("{}{}", &svg[..start], &svg[end..]).into_bytes())
+}
+
+/// The reference mark `svg` at `size` device pixels, drawn by resvg as
 /// tests/brand_icon.rs draws it, then laid over `background`.
-fn logo_reference(size: u32, background: image::Rgba<u8>) -> Result<image::RgbaImage, String> {
+fn logo_reference(
+    svg: &[u8],
+    size: u32,
+    background: image::Rgba<u8>,
+) -> Result<image::RgbaImage, String> {
     use resvg::{tiny_skia, usvg};
-    let tree = usvg::Tree::from_data(LOGO_REFERENCE, &usvg::Options::default())
-        .map_err(|e| e.to_string())?;
+    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).map_err(|e| e.to_string())?;
     let mut pixmap = tiny_skia::Pixmap::new(size, size).ok_or("zero-sized mark")?;
     let scale = size as f32 / tree.size().width().max(tree.size().height());
     resvg::render(
@@ -2773,7 +2792,8 @@ fn logo_matches(mean: f64, fraction: f64) -> bool {
 
 /// The sidebar mark in the captured frame against the SVG drawn at the same
 /// device size, and, so the comparison is not vacuous, an empty stretch of
-/// the sidebar below the navigation against the same reference.
+/// the sidebar below the navigation against the same reference and the mark
+/// without its chevron at the mark's own position.
 fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, String> {
     let scale = window.scale_factor();
     let rem = f32::from(window.rem_size());
@@ -2796,9 +2816,12 @@ fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, Stri
     let background = *capture
         .get_pixel_checked((x - 3).max(0) as u32, (y + i64::from(size) / 2) as u32)
         .ok_or("mark outside the capture")?;
-    let reference = logo_reference(size, background)?;
+    let reference = logo_reference(LOGO_REFERENCE, size, background)?;
     let (dx, dy, mean, fraction) =
         best_match(capture, &reference, x, y).ok_or("mark outside the capture")?;
+    let near = logo_reference(&logo_near_miss()?, size, background)?;
+    let (mdx, mdy, mmean, mfraction) =
+        best_match(capture, &near, x, y).ok_or("mark outside the capture")?;
     // Empty sidebar two rems below the current-surface marker.
     let empty_top = f32::from(current.origin.y + current.size.height) + rem * 2.;
     let nav_bottom = f32::from(nav.origin.y + nav.size.height);
@@ -2818,6 +2841,11 @@ fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, Stri
             "device_origin": [x, ny], "best_offset": [ndx, ndy],
             "mean_abs_diff": nmean, "outlier_fraction": nfraction,
             "matched": logo_matches(nmean, nfraction),
+        },
+        "near_miss": {
+            "what": "the mark without its chevron", "best_offset": [mdx, mdy],
+            "mean_abs_diff": mmean, "outlier_fraction": mfraction,
+            "matched": logo_matches(mmean, mfraction),
         },
         "tolerance": {
             "mean_abs_diff": LOGO_MEAN_TOLERANCE, "pixel": LOGO_PIXEL_TOLERANCE,
@@ -3138,6 +3166,10 @@ fn screenshots_failures(value: &Value, _child_ms: f64) -> Vec<String> {
         expect(
             check("empty region rejected"),
             view["logo"]["negative"]["matched"] == false,
+        );
+        expect(
+            check("mark without its chevron rejected"),
+            view["logo"]["near_miss"]["matched"] == false,
         );
         let scale = view["facts"]["scale_factor"].as_f64().unwrap_or(0.);
         let device = |i: usize| view["facts"]["viewport"][i].as_f64().unwrap_or(0.) * scale;
@@ -3649,7 +3681,8 @@ fn run() -> Result<(), String> {
              or home directory or the user name is masked with a bordered fill before any image \
              is written, and the image is refused when a known path element is not found; the \
              sidebar mark is compared with the embedded SVG drawn by resvg at device size, and \
-             an empty sidebar stretch must not match; the images show GPUI's drawn frame, not \
+             neither an empty sidebar stretch nor the mark without its chevron may match; the \
+             images show GPUI's drawn frame, not \
              what the compositor displays, the window frame or the taskbar"
         }
         _ => {

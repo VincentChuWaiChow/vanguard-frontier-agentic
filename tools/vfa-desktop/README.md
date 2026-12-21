@@ -211,9 +211,9 @@ written. The scenario then checks that every pixel inside each box belongs to
 the mask, and that the PNG bytes hold none of those strings. Images wider than
 1600 px are downscaled to 1600 px. The sidebar mark is cropped at device scale
 and compared with `static/img/favicon.svg` drawn by resvg at the same size.
-The comparison allows a mean RGB difference of 12 and 5% of pixels off by
-more than 64, within 2 px of the computed position. An empty stretch of the
-sidebar must not match. The parent re-reads each image and checks its digest
+The comparison allows a mean RGB difference of 9 and 3% of pixels off by
+more than 64, within 2 px of the computed position. Neither an empty stretch
+of the sidebar nor the mark drawn without its chevron may match. The parent re-reads each image and checks its digest
 and bytes, and only after a PASS copies the images to `VFA_SCREENSHOT_DIR`,
 resolved against the repository root:
 
