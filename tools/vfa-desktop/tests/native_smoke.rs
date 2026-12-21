@@ -2881,6 +2881,7 @@ fn open_screen(
     cx: &mut AsyncApp,
     logical: (f32, f32),
     saved: Option<PathBuf>,
+    client: &EngineClient,
 ) -> Result<(AnyWindowHandle, Entity<DesktopApp>), String> {
     cx.update(|cx| {
         let bounds = gpui_kit::Bounds::centered(
@@ -2897,8 +2898,19 @@ fn open_screen(
             focus: false,
             ..Default::default()
         };
-        vfa_desktop::app::open_desktop(cx, options, saved)
+        // As the shipped binary does: with a running engine host, so the
+        // automatic-refresh line shows what a user sees.
+        vfa_desktop::app::open_desktop_with_engine(cx, options, saved, Ok(client.clone()))
     })
+}
+
+/// Wait until the window's checkout is watched, so the image shows the
+/// line a user sees once the catalog is loaded.
+async fn armed(cx: &mut AsyncApp, handle: AnyWindowHandle) -> Result<f64, String> {
+    until(cx, Duration::from_secs(10), "Automatic refresh: on", |cx| {
+        Ok(label_of(handle, cx, "auto-refresh").ok().as_deref() == Some("Automatic refresh: on"))
+    })
+    .await
 }
 
 /// Capture one view in process, mask every element that shows a secret,
@@ -2923,6 +2935,7 @@ fn capture_view(
         })
     });
     let loaded = state["loaded"] == true;
+    let auto_refresh = label_of(handle, cx, "auto-refresh").ok();
     let captured = handle
         .update(cx, |_, window, cx| {
             window.render_frame(cx);
@@ -2973,7 +2986,7 @@ fn capture_view(
     let mut record = json!({
         "view": name, "requested_logical": [width, height], "state": state,
         "facts": facts, "capture": [image.width(), image.height()], "logo": logo,
-        "required_missing": missing, "written": false,
+        "required_missing": missing, "written": false, "auto_refresh": auto_refresh,
     });
     let mut masked = Vec::new();
     let mut rects = Vec::new();
@@ -3037,19 +3050,21 @@ async fn screenshot_steps(
     saved: &Path,
     secrets: &[String],
     output: &Path,
+    client: &EngineClient,
 ) -> Result<(AnyWindowHandle, Value), String> {
     let [empty, agents, filtered, narrow] = SCREEN_VIEWS;
     let mut views = Vec::new();
     brand_mark_loaded(cx).await?;
 
     // a. Empty start: no checkout.
-    let (handle, view) = open_screen(cx, (empty.1, empty.2), None)?;
+    let (handle, view) = open_screen(cx, (empty.1, empty.2), None, client)?;
     views.push(capture_view(cx, handle, &view, empty, secrets, output)?);
     close_screen(handle, cx)?;
 
     // b. The catalog loaded, Agents shown, one agent selected.
-    let (handle, view) = open_screen(cx, (agents.1, agents.2), Some(saved.to_path_buf()))?;
+    let (handle, view) = open_screen(cx, (agents.1, agents.2), Some(saved.to_path_buf()), client)?;
     settled(cx, &view).await?;
+    armed(cx, handle).await?;
     quiet(cx, &view).await?;
     view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
     quiet(cx, &view).await?;
@@ -3077,8 +3092,9 @@ async fn screenshot_steps(
     close_screen(handle, cx)?;
 
     // d. A narrow window: the list and details stack.
-    let (handle, view) = open_screen(cx, (narrow.1, narrow.2), Some(saved.to_path_buf()))?;
+    let (handle, view) = open_screen(cx, (narrow.1, narrow.2), Some(saved.to_path_buf()), client)?;
     settled(cx, &view).await?;
+    armed(cx, handle).await?;
     quiet(cx, &view).await?;
     view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
     quiet(cx, &view).await?;
@@ -3099,11 +3115,20 @@ fn screenshots_child(backend: String, output: PathBuf) -> Result<(), String> {
     let saved = catalog_checkout(temp.path())?;
     let root = fs::canonicalize(&saved).map_err(|e| e.to_string())?;
     let secrets = screenshot_secrets(&[&saved, &root]);
+    let foreground = thread::current().id();
+    let OwnedHost {
+        client,
+        owner,
+        finish,
+    } = own_host()?;
     let observation: Observation = Rc::default();
     let captured = observation.clone();
     let task = Rc::new(RefCell::new(None));
     let retained_task = task.clone();
     let sink = output.clone();
+    // As in catalog_watch: the owner moves into the run once; a failure
+    // before the join leaves the host to the owner's Cancel on drop.
+    let joining = Rc::new(RefCell::new(Some((owner, finish))));
     gpui_kit::application()
         .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
@@ -3111,7 +3136,14 @@ fn screenshots_child(backend: String, output: PathBuf) -> Result<(), String> {
             gpui_kit::init(cx);
             *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
                 let result = async {
-                    let (handle, value) = screenshot_steps(cx, &saved, &secrets, &sink).await?;
+                    let (handle, mut value) =
+                        screenshot_steps(cx, &saved, &secrets, &sink, &client).await?;
+                    let stopped = client.request_shutdown(ShutdownChoice::Wait).wait().await;
+                    value["shutdown_ok"] = json!(stopped.is_ok());
+                    let (owner, finish) = joining.borrow_mut().take().ok_or("single host join")?;
+                    let joined = join_off_foreground(owner, finish, foreground, cx).await?;
+                    value["engine_host_joined_off_foreground"] = json!(true);
+                    value["join_owner_thread"] = json!(format!("{joined:?}"));
                     close_after_frame(handle, cx, backend, value, captured.clone())
                 }
                 .await;
@@ -3202,6 +3234,10 @@ fn screenshots_failures(value: &Value, _child_ms: f64) -> Vec<String> {
                     PATH_SHOWN_WHEN_LOADED.iter().all(|id| masked.contains(id)),
                 );
                 expect(check("Agents shown"), state["collection"] == "Agents");
+                expect(
+                    check("automatic refresh on"),
+                    view["auto_refresh"] == "Automatic refresh: on",
+                );
             }
         }
         match name {
@@ -3229,6 +3265,14 @@ fn screenshots_failures(value: &Value, _child_ms: f64) -> Vec<String> {
             );
         }
     }
+    expect(
+        "Wait shutdown acknowledged".into(),
+        value["shutdown_ok"] == true,
+    );
+    expect(
+        "engine host joined off the foreground".into(),
+        value["engine_host_joined_off_foreground"] == true,
+    );
     failed
 }
 

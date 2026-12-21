@@ -648,8 +648,8 @@ Deviations from the design, recorded rather than hidden:
 
 Tests:
 
-- Engine: 6 runtime tests and one real-filesystem test in
-  `tools/vfa-engine/tests/runtime_bridge.rs`. A reviewer's 8 mutants were
+- Engine: 6 in-crate tests in `tools/vfa-engine/src/engine/runtime.rs` and
+  one real-filesystem test in `tools/vfa-engine/tests/runtime_bridge.rs`. A reviewer's 8 mutants were
   all killed; dropping the teardown is caught only because the test hangs.
 - Desktop: `tests/ui/watch.rs` (14 tests, real and staged hosts), a
   real-notify test in `tests/bridge.rs`, and an in-crate test in which a
@@ -661,8 +661,11 @@ Tests:
   marks the watch ended: the stopped-host test then fails.
 - Native: `native_smoke --scenario catalog_watch` PASS on the reference
   host. In a real window, a real file write was seen and refreshed in
-  526 ms (armed in 56 ms). The refreshed catalog matched the engine and
-  selected the new agent. A broken file showed stale data. Renaming the
+  526 ms (armed in 56 ms). The refreshed catalog matched the engine, listed
+  the new agent (`delta-agent`) and kept the selected agent (`gamma-agent`).
+  Correction: the first version of this record (`e9eefd45`) said the new
+  agent was selected; the scenario requires the opposite. A broken file
+  showed stale data. Renaming the
   watched root was refused, as the owner accepted. After a Wait shutdown the
   feed ended with `Idle`. `shell`, `catalog` and `a11y` also PASS. Evidence:
   `%TEMP%\vfa-win-watch-<stamp>`, not committed.
@@ -682,6 +685,48 @@ Follow-ups, not done:
   then waits on "starting" until the feed ends, which now turns the line to
   "unavailable".
 - macOS: application shutdown with the host was not run.
+
+## Screenshots and the drawn sidebar mark (2026-12-21)
+
+Correction to the "Window icon" paragraph of "Accessibility remediation"
+above, which says Windows has no offscreen pixels here and that the sidebar
+mark was not looked at. The headless
+offscreen renderer is still unavailable on Windows. However, GPUI's
+`Window::render_to_image` draws a real window's scene into that window's own
+D3D11 target and reads it back in the same process, without presenting it.
+The owner allowed this in-process route on 2026-12-21 and refused every
+out-of-process pixel read.
+
+`native_smoke --scenario screenshots` uses it, on Windows only:
+
+- It draws four views of the real shell in windows shown without activation:
+  an empty start, Agents with one agent selected, a search with a provider
+  chosen, and a 640x400 window whose panes stack. Since this change the
+  windows run with a real engine host, as the shipped binary does, and the
+  scenario waits until the line says "Automatic refresh: on". It then
+  stops the host (Wait) and joins it off the foreground. With the host
+  removed, the run fails: the line never says "on" (negative probe,
+  2026-12-21).
+- Before anything is written, it masks every element whose label, value or
+  painted text holds the checkout, temporary or home directory or the user
+  name. `checkout-path` and `context-identity` must be among the masks
+  whenever a checkout is loaded. Every masked pixel is checked, and the PNG
+  bytes are checked to be free of those strings. A separate scan of every
+  changed file and image, in UTF-8 and UTF-16LE, found no user name or home
+  path.
+- It compares the sidebar mark in the drawn frame with the embedded
+  `favicon.svg` drawn at the same device size: a mean difference of 6.16
+  and 1.6% outlier pixels, against bounds of 9 and 3%. An empty region
+  (211.7, 96.4%) and the mark without its chevron (11.5, 5.8%) are both
+  rejected. The bounds were measured on the RTX 5080 path only.
+
+Result: PASS on the reference host at 150%. The images are published in
+`static/img/desktop/` for the README and the docs site. Evidence:
+`%TEMP%\vfa-win-shots-<stamp>`, not committed.
+
+This is GPUI's drawn frame, not what the compositor displayed: not the
+window frame, the taskbar button, DirectComposition output or a screen read.
+It is not the native visual audit of tasks 7.4 and 7.5.
 
 ## Still unverified
 

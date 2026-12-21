@@ -195,14 +195,17 @@ are redacted. This is UIA tree evidence, not keyboard or screen-reader
 acceptance (R13.7).
 
 For screenshots on Windows, use `--scenario screenshots --backend windows`;
-every other backend fails closed, which is not a PASS. The child opens the
-real shell in windows shown without activation and draws four views: an
+every other backend fails closed, which is not a PASS. The child starts an
+engine host, as the application does, and opens the real shell in windows
+shown without activation. A view with a checkout is drawn only once its line
+says "Automatic refresh: on". It draws four views: an
 empty start, the catalog's Agents with one agent selected, a search text with
 a provider chosen, and a 640x400 window whose list and details stack. The
 others are 1280x800 logical. Each frame is captured in process by GPUI's
 `Window::render_to_image`, which draws the scene to the window's own D3D11
 target and reads it back without presenting it. Nothing reads the screen, and
 the run sends no OS input and uses neither the clipboard nor the foreground.
+After the last view the host is stopped (Wait) and joined off the UI thread.
 Before an image is written, every element whose label, value or painted text
 holds the checkout, temporary or home directory or the user name is covered
 with a dark fill in an orange border. `checkout-path` and `context-identity`
@@ -262,7 +265,7 @@ the dark boxes with an orange border are redactions, not part of the
 application. The 1280x800 views are downscaled from 1920x1200 to 1600x1000;
 the narrow view is 960x600. The images are kept once, in `static/img/desktop/`,
 so the docs site shows the same files. The evidence of the run that drew them
-is under `%TEMP%\vfa-win-screens-<stamp>`, outside the repository.
+is under `%TEMP%\vfa-win-shots-<stamp>`, outside the repository.
 
 ![Empty start: no checkout selected](../../static/img/desktop/empty-start.png)
 
