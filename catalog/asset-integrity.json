@@ -37564,7 +37564,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "ccfeb983936330c4a4cbe633b27b82578f8f76ed97a7b24c5f6d09bb145f8f20",
+      "aggregate_sha256": "0e79cd6cb9dada050469fc59de01de27e180e352a9837e80758eb4dd024f688d",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37623,7 +37623,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "b81237c73c59c0d8299c7de96e6e091fe9fce9301389e79e9f72872322ee152b",
+          "sha256": "f17460808d2951bb4cbd1b420563e0a6515e202fb2b00768f73811b13c15f9e4",
           "bytes": 1447187
         },
         {
@@ -39062,7 +39062,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "d9844f1012b120d42f3b269856cc920a022a6b4604725007a7eb244b4563354d",
+      "aggregate_sha256": "dbc8b4cb20ca5320a824878ea1e109f240e7e1e2ed0a20d7c7bd3ede13d1ccec",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54511,8 +54511,8 @@
         },
         {
           "path": "tests/rust-board-suite/test_board.py",
-          "sha256": "5b40846888f4ed53d5d519cd18439bc8b94db49c68d9adc5ffcc1bf5f16303e4",
-          "bytes": 48679
+          "sha256": "409a9411024a1de7c5f0e84b42eed2fbb43eecaf84acba42f4bb545973a53975",
+          "bytes": 49592
         },
         {
           "path": "tests/rust-board-suite/test_retry_protocol_model.py",
@@ -54721,8 +54721,8 @@
         },
         {
           "path": "tests/validate-skill-references.py",
-          "sha256": "8908db1d134d462298e7405a40c6d518481f90fa39abca6c9a3897fa0c4d6b40",
-          "bytes": 16070
+          "sha256": "747076c2b3933725ae2399e4b6113bfe92ee8585731118e590ee103b78fac1c4",
+          "bytes": 16417
         },
         {
           "path": "tests/validate-skill-yaml-strict.py",
@@ -54789,5 +54789,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "31350db36cfd409a7dc4ea8fc2cbc132b7d0d74b91eba4a04de34d1a377bd6e7"
+  "aggregate_sha256": "42a63bf3d9820b15ec8de41a28e81154fd4223aa165328981ba960da906c3438"
 }

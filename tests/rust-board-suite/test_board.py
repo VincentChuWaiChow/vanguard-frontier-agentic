@@ -863,5 +863,18 @@ class SourceAllowlist(unittest.TestCase):
             self.assertFalse(VSR.official(u), u)
 
 
+    def test_atlassian_support_pinned_to_access_policy_docs(self):
+        self.assertTrue(VSR.official(
+            "https://support.atlassian.com/security-and-access-policies/docs/configure-atlassian-mcp-server-permissions/"))
+        for u in [
+            "https://support.atlassian.com/jira-software-cloud/docs/x/",            # other product docs
+            "https://support.atlassian.com/security-and-access-policies/../x/",     # traversal
+            "https://support.atlassian.com/security-and-access-policies/%2e%2e/x",  # encoded traversal
+            "https://support.atlassian.com.attacker.example/security-and-access-policies/docs/x",
+            "https://community.atlassian.com/security-and-access-policies/docs/x",  # user-written forum
+            "http://support.atlassian.com/security-and-access-policies/docs/x",     # not https
+        ]:
+            self.assertFalse(VSR.official(u), u)
+
 if __name__ == "__main__":
     unittest.main()
