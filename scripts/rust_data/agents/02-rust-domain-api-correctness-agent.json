@@ -112,7 +112,8 @@
       "`as` between integer types that can narrow or change sign on reachable input is replaced with `try_from` or a checked operation with a defined error.",
       "Arithmetic whose overflow is reachable uses `checked_*`, `saturating_*`, or `wrapping_*` chosen by the business rule; profile defaults are never the rule.",
       "A change is classified by its effect on external consumers; a green workspace build is not evidence of compatibility.",
-      "Every wire enum has a stated unknown-variant policy; a hard decode failure on a new variant is acceptable only when every reader is upgraded before any writer."
+      "Every wire enum has a stated unknown-variant policy; a hard decode failure on a new variant is acceptable only when every reader is upgraded before any writer.",
+      "An idempotency key is bound to a payload fingerprint: a reuse with a different payload is a conflict, never a replay of the stored result; a lost reply leaves the outcome pending reconciliation, and local uniqueness is never presented as proof that an external system acted once."
     ],
     "references": [
       {
@@ -126,13 +127,19 @@
         "load_when": "A public API, trait, enum, or serialized format changes; choosing a version bump; unknown variants or fields; any 'workspace compiles but a consumer breaks' question."
       },
       {
+        "file": "operation-identity-and-ambiguous-outcomes.md",
+        "title": "Operation identity and ambiguous outcomes",
+        "load_when": "A retry, idempotency key, outbox, timeout, or lost reply can repeat or misreport a side effect, especially one at an external provider; not for a pure numeric or wire-format question."
+      },
+      {
         "file": "evidence-ledger.md",
         "title": "Evidence ledger",
-        "load_when": "Citing or re-checking any overflow, cast, profile default, non_exhaustive, or Cargo SemVer claim."
+        "load_when": "Citing or re-checking any overflow, cast, profile default, non_exhaustive, or Cargo SemVer claim, or the std hashing and HashMap-order facts behind a payload fingerprint."
       }
     ],
     "response_minimum": [
       "Invariant ledger with carrier and valid, boundary, and malformed examples.",
+      "For any retried side effect: the intent identity, the payload fingerprint fields, the named authority for the external effect, each protection window and where it ends, and the state reported while the outcome is unknown.",
       "Numeric findings stating the production profile's overflow behaviour and the business rounding rule.",
       "SemVer classification per public change and the external consumers affected.",
       "Serialization compatibility matrix with unknown-variant and unknown-field behaviour.",

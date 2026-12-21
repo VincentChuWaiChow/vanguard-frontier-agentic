@@ -1,3 +1,291 @@
+## 🛡️ v3.30.0 — *Provenance · Policy · Portability*
+_Released 2026-12-21_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **mcp:** add Health Vietnam community MCP reference ([`ae1346c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ae1346c48b25c4ba702081202ffc87a73d193d78))
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.30.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.29.0...v3.30.0
+
+## 🛡️ v3.29.0 — *Provenance · Policy · Portability*
+_Released 2026-12-20_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **harness-rules:** pay down HR-GRANT-RUNTIME debt with explicit runtime grants ([`d359256`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/d359256ef83a4bd883764677ce78f57e24b02a3f))
+  Runtime-tier agents that omitted their tool list inherited every tool on Claude
+  Code and Gemini, Edit and Write included. 57 of the 61 baselined agents now name
+  an explicit list; implicit_grants drops from 234 adapter entries to 12.
+
+  - Profiles: web-fetch (Claude Code WebFetch, Gemini web_fetch, Kiro web) and
+    local-shell (Gemini run_shell_command, Kiro shell) capabilities, each with a
+    documented fact. Kiro's web tag also grants web search (recorded).
+  - Base: only the writer-marking capability (Claude Code workspace-edit) is
+    writer-only; a runtime agent may name local-shell, a static agent still
+    cannot. New tool_list_harnesses helper.
+  - python-live: read-only agents get web fetch, mutating agents web fetch and the
+    shell, on every tool-list harness. Snowflake guards get the read-only grant.
+  - Hand-written agents: scripts/apply_runtime_grants.py writes each grant from
+    scripts/runtime_grants/hand-written.json through the base, changing nothing
+    but the grant field; a harness-rules test fails on drift.
+  - The four Atlassian agents stay baselined: they work through MCP tools that no
+    profile capability names on Gemini or Kiro.
+
+  Regenerating both boards and reapplying model policy is a no-op on the tree;
+  codex, cursor and copilot adapters are unchanged.
+* **harness-rules:** require explicit tool lists on runtime agents (HR-GRANT-RUNTIME) ([`8f73b1d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/8f73b1de864f270876d3990cd96e52f480adef79))
+  An agent with a declared runtime tier (read-only-runtime or mutating-runtime)
+  must now name an explicit, non-empty tool list in every shipped adapter whose
+  harness grant is a tool list: Claude Code, Gemini CLI, Kiro IDE and CLI, and
+  Copilot. An omitted list inherits every tool on Claude Code, Gemini CLI and
+  Copilot (documented), and what it grants on Kiro is unverified, so a
+  read-only-runtime agent without a list could edit files there.
+
+  - Gate: new problem codes tools:omitted, tools:malformed and tools:wildcard,
+    baselined under implicit_grants like static_grants. Cursor's readonly and
+    Codex's shell_tool are single switches and stay review items; untiered
+    agents remain HR-TIER debt. Retiering cannot launder the debt.
+  - Profiles: each tool-list grant records its all-tools selectors in
+    grant.wildcards (schema-required): Gemini `*`/`mcp_*`, Kiro
+    `*`/`@builtin`/`@mcp`, Copilot `*` (documented); Claude Code `*`/`mcp__*`
+    as a fail-closed house rule, since neither is documented for tools. The
+    base rejects a wildcard inside the read-only allowlist or a capability.
+  - Baseline: the legacy debt is seeded once, in this commit, as the rule
+    allows: 61 agents, 234 adapter entries, all tools:omitted. It may only
+    shrink. No adapter output changes.
+  - Docs: HR-GRANT-RUNTIME defined in docs/harness-authoring-rules.md, mirrored
+    in .agents/rules/harness-authoring.md and CLAUDE.md; stale "review item"
+    comments in harness_base.py and gen_python_live_agents.py updated.
+  - Tests: RuntimeGrants (13 tests) plus profile-shape cases; mutation probes
+    confirm the wildcard and base checks are each caught.
+
+### 🐛 Bug Fixes
+
+* **harness-rules:** close glob and widening-key gaps in HR-GRANT-RUNTIME ([`a51c71f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a51c71f0efc1d5134138bc9db5fc29412e4f015d))
+  Two ways a runtime agent could still hold every tool while passing:
+
+  - Glob selectors. The wildcard check matched exact names only, so
+    `mcp__*__*`, `mcp_*_*`, `**`, `@builtin/*` or `execute/*` counted as an
+    explicit list. Now any name holding `*` is a wildcard unless it fully
+    matches one documented server's group, recorded as templates in a new
+    optional grant.server_groups (Claude Code `mcp__{server}__*`, Gemini
+    `mcp_{server}_*`). Kiro and Copilot record none, so any `*` fails closed.
+  - Widening keys. Claude Code's `memory` adds Read, Write and Edit past an
+    explicit list (documented fact memory-adds-tools), and Kiro's
+    includeMcpJson adds MCP tools. A runtime agent now carries none of its
+    profile's forbidden keys, nor an unless-false key set to anything but
+    false, in any adapter: the keys HR-GRANT already forbids static agents.
+
+  No runtime adapter carries either today, so the baseline is unchanged.
+  Also corrects the rule's docs, which called Gemini's `*` an undocumented
+  house rule; Gemini documents `*` and `mcp_*`.
+* **harness-rules:** keep grant.wildcards optional so earlier profiles stay valid ([`9b25db8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9b25db8fc4e7b509860f2245ccfcd0b850f6785b))
+  Making grant.wildcards schema-required broke profile data accepted by the
+  previous release (loading master's profiles with the new base raised
+  "grant (tool_list) is missing wildcards"), and docs/release-versioning.md
+  treats a required schema field as a major release. The field is now
+
+### 📚 Documentation
+
+* **harness-rules:** publish the rules page on the Jekyll site and document HR-GRANT-RUNTIME ([`d8c6b6a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/d8c6b6a90c1c0803d2bfd09d4bbec6041e166010))
+  docs/harness-authoring-rules.md had no front matter and was not in the
+  exclude list, so Jekyll copied it to the site as a raw .md file. Give it
+  front matter (permalink /docs/harness-authoring-rules/) and a navigation
+  entry under Architecture so it renders as a page.
+
+  Add a validate:harness-rules section to the Testing page covering the
+  ratchet, HR-GRANT and HR-GRANT-RUNTIME, add a note to the execution-tiers
+  grant section that the other tool-list harnesses are gated by
+  HR-GRANT-RUNTIME, and list the implicit_grants debt under known gaps.
+* **site:** rewrite relative .md links and publish the execution tiers page ([`f5ed207`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f5ed207da7fcaa38e2954c23a56c0d65a85bd900))
+  Adds jekyll-relative-links (0.9.2, MIT; source read before adding: no network
+  or process calls) so a relative link to a .md page resolves on the site as it
+  does on GitHub. Four links on the rules page led nowhere before; none do now.
+  docs/execution-tiers.md gains front matter, leaves the exclude list and gets a
+  navigation entry.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.29.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.28.0...v3.29.0
+
+## 🛡️ v3.28.0 — *Provenance · Policy · Portability*
+_Released 2026-12-19_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **rust:** add local workspace writer agents with host-enforced limits ([`07d636f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/07d636f87a7bbb27b1f0387c3936afeb6d13d942))
+  Add five Rust local workspace writers (domain, async, persistence, test,
+  build) with companion skills, implementation contracts, topic guides and
+  evidence ledgers. Writers declare mutating-runtime, ship only on harnesses
+  whose profile supports a workspace writer (Claude Code today), and leave
+  command and path limits to a host policy in the skill.
+
+  - harness profiles: workspace_writer fact per harness; HR-WRITE gate
+  - exporter: refuses writers on unsupported platforms, bulk export skips
+    writers, a declared companion missing on disk fails closed
+  - routing: writers are gate-only live guards the maestro names but never
+    dispatches; 12 new intent cases
+  - acceptance: std-only fixtures, calibration, and a host-driven runner that
+    exports, installs, invokes, audits scope and replays the patch
+  - record today's Claude Code 2.1.352 host observations
+
+  Installed-host results (3 of 5 writers passed through replay; test and
+  build left out-of-scope files; reviewers reject the persistence patch) and
+  a disclosed evaluator correction are in
+  .workflow/ultracode/rust-write-agents/results/acceptance.md.
+
+### 🐛 Bug Fixes
+
+* **harness-profiles:** use one literal for the profile table header ([`2e543f4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2e543f443f55dd53265799844b165fc1ea27b084))
+  CodeQL flagged implicit string concatenation in a list. The split was
+  intentional and the generated table is byte-identical; a single literal
+  removes the ambiguity.
+* **rust-board:** bind idempotency keys to payloads and own build cost ([`4b6ad97`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4b6ad973eb4ba1c1a8eb1f8a6c27162ea4f1752e))
+  The async skill's corrected design deduplicated on the key alone, so a
+  changed payload under a reused key got the first payload's receipt, and
+  local key uniqueness stood in for proof of one external charge. The
+  domain agent claimed idempotency ownership with no reference behind it.
+
+  - async reference: fingerprint bound to the key; changed payload is a
+    conflict; retry rows marked local scope
+  - domain skill: new operation-identity and ambiguous-outcome reference,
+    ledger rows RS-DOM-E16/E17 (std DefaultHasher, HashMap order)
+  - executable retry protocol model: crash points, races, two provider
+    modes, nine mutants each killed by its intended invariant
+  - performance agent owns build and CI cost handed over by build-release;
+    routing cases 022-025
+  - eval cases DOM-VAL-02, DOM-DEF-03, OPS-DEF-03, MAE-RTE-05, MAE-OOS-02;
+    scenarios S21-S23 (not run; same-session authorship disclosed)
+  - asset-integrity refresh also fixes stale hashes for package.json and
+    tests/requirements-ci.txt that failed the gate at the base commit
+  - ultracode run records
+* **rust:** bind in-flight persistence submissions to their payload ([`510a4dc`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/510a4dcbef97a72e48d486a779d5fbb5cb72cab0))
+  While one submission was held inside the provider, the persistence
+  fixture's reference answered the same operation id with another payload
+  Pending instead of a conflict, and no evaluator test covered it. The
+  in-flight claim now carries the holder's fingerprint, and the durable
+  record, once written, decides the bound payload. The three mutants that
+  keep the claim carry the same fix. The evaluator gains
+  concurrent_changed_payload_is_conflict; calibration passes, the previous
+  reference fails only that test, and the recorded passing writer patch
+  passes it.
+* **rust:** close writer-acceptance grading gaps and strand-free refusal from code review ([`c2291bd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c2291bd93c3c04bf4e7bc902e43b41b79c753776))
+  - TESTED counts only a passing cargo test run after the writer's last successful edit.
+  - The scope audit fails on added symlinks and on new files an ignore rule hides.
+  - The environment strip removes Cargo registry tokens and secret-like names; the host
+    keeps only its own CLAUDE_/ANTHROPIC_ variables.
+  - Persistence fixture: Cargo.toml is frozen so the evaluator target cannot be redirected;
+    the reference (and its mutants) remove the Pending record when the provider refuses a
+    submit with Unavailable, graded by refused_submit_can_be_retried.
+  - Routing: "make sure" and "change nothing" no longer open the writer gate (w13, w14).
+  - Host policy denies cargo --target-dir and git diff --output/--no-index.
+
+  Recorded runs rescored with no status change; persistence calibration passes.
+* **rust:** grade TESTED only on cargo test runs that executed tests ([`0382fe0`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0382fe03778c1920bfcb13ea0c3072d08fe2176c))
+  A successful `cargo test --no-run`, `--help` or `-- --list`, or a filter that
+  matched nothing, earned TESTED: PASS without running a test. TESTED now also
+  needs an executing mode and at least one passed test in cargo's summary.
+  Rescoring the seven recorded writer runs changed no status.
+* **rust:** grade writer runs on real outcomes and align guides with host policy ([`120cd20`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/120cd2026bbe1b88618f1186e31e6f099478f699))
+  Address the Codex review of the local workspace writers.
+
+  Acceptance runner:
+  - TESTED needs a cargo test the host ran and that succeeded; a denied or
+    failing call no longer counts.
+  - Negative controls and reviews are BLOCKED unless the host run started and
+    finished without error, so an unstarted run cannot pass by changing nothing.
+  - The scope audit disables rename detection, so moving a frozen file into an
+    authorized path is caught.
+  - New `rescore` subcommand regrades a recorded run from its transcript.
+    Rescoring every recorded run left all writer statuses and control
+    verdicts unchanged.
+  - Regression tests in tests/rust-board-suite/test_writer_acceptance_runner.py.
+
+  Writer guides and rules:
+  - Shared writer rule: a check the host policy does not allow (another
+    toolchain, packaging, a crate outside the workspace, an env-var prefix)
+    goes to the owner as an exact command marked NOT RUN, never as a scratch
+    crate inside the workspace. The build and test guides told writers to do
+    exactly those things, which caused both recorded scope failures; the
+    host policy is unchanged.
+  - Async read loop ends on Ok(0) and on errors (ledger RS-AIMP-E19, docs.rs
+    tokio 1.54.2).
+  - Serialization guide keeps the untagged legacy form decodable and the
+    writer on it until readers move; the sketch was compiled and tested.
+  - Shutdown-drain test parks the worker on a gate so a non-joining shutdown
+    fails on every run.
+* **rust:** hold timed-out persistence submissions pending instead of resending ([`710d17f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/710d17f7e85ac1e8f1a6197f0f389a022fdd2f76))
+  The persistence fixture's reference resent a Pending record when lookup
+  answered NotFound, but the provider contract does not deduplicate a
+  submit that overlaps an unrecorded one, so a request still processing
+  after a timeout could be debited twice. The reference now holds such a
+  record Pending, and the evaluator gains
+  timed_out_submit_still_processing_is_not_resent.
+
+  The persistence writer's run 2 patch fails the new case (the gap both
+  reviewers named), so its REPLAYED status is regraded FAIL and the
+  headline drops from 5 to 4 of 5 writers.
+
+  With the PR owner's approval, the no-exclusive-create mutant is retired:
+  without a resend its only remaining defect is the window between the
+  existence check and the write, which no test can reach through the
+  public API. That window is recorded as ungraded.
+* **rust:** track blocking jobs in the async guide and keep real review edits on rescore ([`b1cefb7`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/b1cefb79ad719041579f2dc4a8dcec14b9b5a6f2))
+  The async guide's corrected loop dropped each spawn_blocking handle, so a
+  tracker counting only workers could read empty while a write still ran;
+  blocking jobs now go through tracker.spawn_blocking (ledger RS-AIMP-E20).
+  rescore excused the runner's review inputs even where the baseline
+  tracked them, erasing a real reviewer edit; it now excuses only inputs an
+  older baseline missed.
+
+  Records the test and build writer reruns on the corrected guides: both
+  kept every change in scope and passed every run status through REPLAYED.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.28.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.27.1...v3.28.0
+
 ## 🛡️ v4.0.0-alpha.2 — *Provenance · Policy · Portability*
 _Released 2026-12-13_
 

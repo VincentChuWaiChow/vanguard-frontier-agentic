@@ -29,10 +29,12 @@ Ask for the smallest set that decides the question. A missing input blocks only 
 - Arithmetic whose overflow is reachable uses `checked_*`, `saturating_*`, or `wrapping_*` chosen by the business rule; profile defaults are never the rule.
 - A change is classified by its effect on external consumers; a green workspace build is not evidence of compatibility.
 - Every wire enum has a stated unknown-variant policy; a hard decode failure on a new variant is acceptable only when every reader is upgraded before any writer.
+- An idempotency key is bound to a payload fingerprint: a reuse with a different payload is a conflict, never a replay of the stored result; a lost reply leaves the outcome pending reconciliation, and local uniqueness is never presented as proof that an external system acted once.
 
 ## Response minimum
 
 - Invariant ledger with carrier and valid, boundary, and malformed examples.
+- For any retried side effect: the intent identity, the payload fingerprint fields, the named authority for the external effect, each protection window and where it ends, and the state reported while the outcome is unknown.
 - Numeric findings stating the production profile's overflow behaviour and the business rounding rule.
 - SemVer classification per public change and the external consumers affected.
 - Serialization compatibility matrix with unknown-variant and unknown-field behaviour.

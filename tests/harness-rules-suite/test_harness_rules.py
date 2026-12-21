@@ -54,7 +54,7 @@ def with_plan(files: dict, plan: str = PLAN) -> dict:
 
 
 EMPTY = {"skill_size": {}, "untiered": [], "static_grants": {}, "maestro_dispatch": {},
-         "missing_skill_fail_closed": {}}
+         "missing_skill_fail_closed": {}, "implicit_grants": {}}
 PROFILE_FILES = ("catalog/harness-profiles.json", "schemas/harness-profiles.schema.json")
 
 
@@ -258,6 +258,319 @@ class Grants(Synthetic):
         self.assertFails("tool:Write: violation not in baseline", base)
 
 
+class Writers(Synthetic):
+    """HR-WRITE: an edit tool in a shipped grant makes the agent a local workspace writer."""
+
+    WRITER = FM.format('tools: "Read, Grep, Glob, Edit, Write, Bash"\n', SENTENCE)
+
+    def writer(self, agent_id="w-agent", tier="mutating-runtime", only=True, **files):
+        adir = self.agent(agent_id, tier=tier, **{"claude-code.agent.md": self.WRITER, **files})
+        if only:
+            keep = {"claude-code.agent.md", *files}
+            meta = json.loads((adir / "metadata.json").read_text())
+            meta["harness_variants"] = {k: v for k, v in meta["harness_variants"].items()
+                                        if v.rsplit("/", 1)[-1] in keep}
+            (adir / "metadata.json").write_text(json.dumps(meta))
+            for f in (adir / "harnesses").iterdir():
+                if f.name not in keep:
+                    f.unlink()
+        return adir
+
+    def test_a_writer_on_its_supported_harness_only_passes(self):
+        self.writer()
+        self.assertEqual(self.errors(), [])
+
+    def test_a_write_tool_needs_the_writer_tier(self):
+        for tier in ("read-only-runtime", "static-review"):
+            with self.subTest(tier=tier):
+                self.writer(tier=tier)
+                self.assertFails("HR-WRITE agents/p/w-agent: a write grant in "
+                                 "claude-code.agent.md needs execution_tier 'mutating-runtime'")
+
+    def test_a_writer_ships_nowhere_its_profile_marks_unsupported(self):
+        self.writer(only=False)
+        self.assertFails("copilot.agent.md: a writer ships no adapter for a harness whose "
+                         "profile marks workspace writers unsupported")
+
+    def test_a_writer_holds_every_writer_tool_and_no_forbidden_key(self):
+        self.writer(**{"claude-code.agent.md": FM.format('tools: "Read, Edit, Write"\n', "")})
+        self.assertFails("a writer names every writer capability; missing Bash")
+        self.writer(**{"claude-code.agent.md": FM.format(
+            'tools: "Read, Grep, Glob, Edit, Write, Bash"\npermissionMode: "bypassPermissions"\n', "")})
+        self.assertFails("claude-code.agent.md: key:permissionMode")
+
+    def test_a_maestro_never_writes(self):
+        self.writer("p-maestro-agent", tier="static-review")
+        self.assertFails("a maestro never holds a write grant")
+
+    def test_a_shell_without_an_edit_tool_is_not_a_writer(self):
+        self.agent("live-agent", tier="read-only-runtime",
+                   **{"claude-code.agent.md": FM.format('tools: "Read, Bash"\n', SENTENCE)})
+        self.assertFalse([e for e in self.errors() if e.startswith("HR-WRITE")])
+
+
+class RuntimeGrants(Synthetic):
+    """HR-GRANT-RUNTIME: a runtime agent names its tool list wherever the grant is one."""
+
+    OMITTED = {"claude-code.agent.md": FM.format("", SENTENCE),
+               "gemini.agent.md": FM.format("", ""),
+               "kiro-ide.agent.md": FM.format("", SENTENCE),
+               "kiro-cli.agent.json": json.dumps({"name": "x", "prompt": SENTENCE}),
+               "copilot.agent.md": FM.format("", "")}
+    # Cursor and Codex grant by one switch; both left out here.
+    SWITCHLESS = {"cursor.agent.md": FM.format("", SENTENCE), "codex.toml": 'name = "x"\n'}
+    DEBT = {"r-agent": {"claude-code.agent.md": ["tools:omitted"]}}
+
+    def implicit(self):
+        return VHR.collect(self.repo)["implicit_grants"]
+
+    def runtime_errors(self, base=EMPTY):
+        return [e for e in self.errors(base) if e.startswith("HR-GRANT-RUNTIME")]
+
+    def test_the_tool_list_files_are_the_profiles_tool_list_harnesses(self):
+        self.assertEqual(sorted(VHR.TOOL_LIST_FILES),
+                         sorted(set(self.OMITTED)))
+
+    def test_an_omitted_tool_list_fails_on_every_tool_list_harness(self):
+        for tier in ("mutating-runtime", "read-only-runtime"):
+            for fname, text in self.OMITTED.items():
+                field = VHR.PROFILE_BY_FILE[fname]["grant"]["field"]
+                with self.subTest(tier=tier, fname=fname):
+                    self.agent("r-agent", tier=tier, **{fname: text})
+                    self.assertEqual(self.implicit(), {"r-agent": {fname: [f"{field}:omitted"]}})
+                    self.assertIn(f"HR-GRANT-RUNTIME r-agent/{fname}: {field}:omitted: "
+                                  "violation not in baseline", self.errors())
+            with self.subTest(tier=tier, every_file=True):
+                self.agent("r-agent", tier=tier, **self.OMITTED)
+                self.assertEqual(sorted(self.implicit()["r-agent"]), sorted(self.OMITTED))
+
+    def test_an_explicit_tool_list_passes(self):
+        for tier in ("mutating-runtime", "read-only-runtime"):
+            with self.subTest(tier=tier):
+                # GOOD names an explicit list on every tool-list harness, in both spellings
+                # (a comma string on Claude Code, a YAML or JSON list elsewhere).
+                self.agent("r-agent", tier=tier)
+                self.assertEqual(self.implicit(), {})
+                self.assertEqual(self.errors(), [])
+                # What the list holds is a review item: a wide runtime list still passes.
+                self.agent("r-agent", tier=tier, **{"claude-code.agent.md": FM.format(
+                    'tools: "Read, Grep, Glob, Bash, WebFetch"\n', SENTENCE)})
+                self.assertEqual(self.implicit(), {})
+
+    def test_a_malformed_tool_list_fails(self):
+        cases = [
+            ("claude-code.agent.md", FM.format('tools: "Read,"\n', SENTENCE)),
+            ("claude-code.agent.md", FM.format("tools: []\n", SENTENCE)),
+            ("claude-code.agent.md", FM.format("tools: 5\n", SENTENCE)),
+            ("claude-code.agent.md", FM.format("tools:\n", SENTENCE)),
+            ("gemini.agent.md", FM.format("tools:\n  - 1\n", "")),
+            ("kiro-ide.agent.md", FM.format('tools:\n  - ""\n', SENTENCE)),
+            ("kiro-cli.agent.json", json.dumps({"tools": [""], "prompt": SENTENCE})),
+            ("kiro-cli.agent.json", json.dumps({"tools": {"read": True}, "prompt": SENTENCE})),
+            ("copilot.agent.md", FM.format("tools: {}\n", "")),
+        ]
+        for fname, text in cases:
+            with self.subTest(fname=fname, text=text):
+                self.agent("r-agent", tier="read-only-runtime", **{fname: text})
+                self.assertEqual(self.implicit(), {"r-agent": {fname: ["tools:malformed"]}})
+                self.assertIn(f"HR-GRANT-RUNTIME r-agent/{fname}: tools:malformed: violation "
+                              "not in baseline", self.errors())
+
+    def test_a_wildcard_selector_is_not_an_explicit_list(self):
+        cases = [
+            ("claude-code.agent.md", FM.format('tools: "*"\n', SENTENCE)),
+            ("claude-code.agent.md", FM.format('tools: "Read, mcp__*"\n', SENTENCE)),
+            ("gemini.agent.md", FM.format('tools:\n  - read_file\n  - "*"\n', "")),
+            ("gemini.agent.md", FM.format('tools:\n  - "mcp_*"\n', "")),
+            ("kiro-ide.agent.md", FM.format('tools:\n  - "@builtin"\n', SENTENCE)),
+            ("kiro-ide.agent.md", FM.format('tools:\n  - read\n  - "@mcp"\n', SENTENCE)),
+            ("kiro-cli.agent.json", json.dumps({"tools": ["*"], "prompt": SENTENCE})),
+            ("copilot.agent.md", FM.format('tools:\n  - "*"\n', "")),
+        ]
+        for tier in ("mutating-runtime", "read-only-runtime"):
+            for fname, text in cases:
+                with self.subTest(tier=tier, fname=fname, text=text):
+                    self.agent("r-agent", tier=tier, **{fname: text})
+                    self.assertEqual(self.implicit(), {"r-agent": {fname: ["tools:wildcard"]}})
+                    self.assertIn(f"HR-GRANT-RUNTIME r-agent/{fname}: tools:wildcard: "
+                                  "violation not in baseline", self.errors())
+        # Negative control: a one-server group names its server, and a selector counts only
+        # on the harness whose profile records it (Kiro's @builtin is just a name elsewhere).
+        for fname, text in [
+                ("claude-code.agent.md", FM.format('tools: "Read, mcp__github__*"\n', SENTENCE)),
+                ("gemini.agent.md", FM.format('tools:\n  - "mcp_github_*"\n', "")),
+                ("kiro-ide.agent.md", FM.format('tools:\n  - read\n  - "@git"\n', SENTENCE)),
+                ("copilot.agent.md", FM.format('tools:\n  - read\n  - "@builtin"\n', ""))]:
+            with self.subTest(allowed=fname, text=text):
+                self.agent("r-agent", tier="read-only-runtime", **{fname: text})
+                self.assertEqual(self.implicit(), {})
+
+    def test_any_other_glob_fails_closed_as_a_wildcard(self):
+        # An exact deny-list cannot see glob variants; any `*` outside one documented
+        # server's group is a wildcard.
+        for fname, text in [
+                ("claude-code.agent.md", FM.format('tools: "Read, mcp__*__*"\n', SENTENCE)),
+                ("claude-code.agent.md", FM.format('tools: "**"\n', SENTENCE)),
+                ("gemini.agent.md", FM.format('tools:\n  - "mcp_*_*"\n', "")),
+                ("kiro-ide.agent.md", FM.format('tools:\n  - "@builtin/*"\n', SENTENCE)),
+                ("kiro-cli.agent.json", json.dumps({"tools": ["@git/read_*"],
+                                                    "prompt": SENTENCE})),
+                ("copilot.agent.md", FM.format('tools:\n  - read\n  - "execute/*"\n', ""))]:
+            with self.subTest(fname=fname, text=text):
+                self.agent("r-agent", tier="read-only-runtime", **{fname: text})
+                self.assertEqual(self.implicit(), {"r-agent": {fname: ["tools:wildcard"]}})
+
+    def test_a_widening_key_fails_beside_an_explicit_list(self):
+        # memory adds Read, Write and Edit past an explicit list (memory-adds-tools); MCP
+        # includes add servers' tools. The same keys HR-GRANT forbids a static agent.
+        cases = [
+            ("claude-code.agent.md",
+             FM.format('tools: "Read, Grep"\nmemory: project\n', SENTENCE), "key:memory"),
+            ("claude-code.agent.md",
+             FM.format('tools: "Read"\npermissionMode: acceptEdits\n', SENTENCE),
+             "key:permissionMode"),
+            ("kiro-cli.agent.json", json.dumps({"tools": ["read"], "includeMcpJson": True,
+                                                "prompt": SENTENCE}), "key:includeMcpJson"),
+            ("gemini.agent.md", FM.format("tools:\n  - read_file\nmcpServers: {}\n", ""),
+             "key:mcpServers"),
+            ("cursor.agent.md", FM.format("mcpServers: {}\n", SENTENCE), "key:mcpServers"),
+        ]
+        for tier in ("mutating-runtime", "read-only-runtime"):
+            for fname, text, code in cases:
+                with self.subTest(tier=tier, fname=fname, code=code):
+                    self.agent("r-agent", tier=tier, **{fname: text})
+                    self.assertEqual(self.implicit(), {"r-agent": {fname: [code]}})
+                    self.assertIn(f"HR-GRANT-RUNTIME r-agent/{fname}: {code}: violation not "
+                                  "in baseline", self.errors())
+        # Negative control: an unless-false key set to false widens nothing.
+        self.agent("r-agent", tier="read-only-runtime", **{"kiro-cli.agent.json": json.dumps(
+            {"tools": ["read"], "includeMcpJson": False, "prompt": SENTENCE})})
+        self.assertEqual(self.implicit(), {})
+
+    def test_every_tool_list_profile_records_its_wildcards(self):
+        for fname in VHR.TOOL_LIST_FILES:
+            with self.subTest(fname=fname):
+                self.assertIn("*", VHR.PROFILE_BY_FILE[fname]["grant"]["wildcards"])
+
+    def test_static_review_and_untiered_agents_are_not_runtime_checked(self):
+        # Positive control: the same omissions on a runtime agent are reported.
+        self.agent("r-agent", tier="read-only-runtime", **self.OMITTED)
+        self.assertIn("r-agent", self.implicit())
+        shutil.rmtree(self.repo / "agents" / "p" / "r-agent")
+        # static-review: HR-GRANT's job, so it fires and HR-GRANT-RUNTIME does not.
+        self.agent("s-agent", tier="static-review", **self.OMITTED)
+        self.assertEqual(self.implicit(), {})
+        self.assertEqual(self.runtime_errors(), [])
+        self.assertIn("HR-GRANT s-agent/claude-code.agent.md: tools:omitted: violation not in "
+                      "baseline", self.errors())
+        shutil.rmtree(self.repo / "agents" / "p" / "s-agent")
+        # Untiered: HR-TIER debt only.
+        self.agent("u-agent", tier=None, **self.OMITTED)
+        self.assertEqual(self.implicit(), {})
+        self.assertEqual(self.errors(), ["HR-TIER u-agent: metadata.json declares no "
+                                         "execution_tier"])
+
+    def test_cursor_and_codex_switches_are_not_runtime_checked(self):
+        for tier in ("mutating-runtime", "read-only-runtime"):
+            with self.subTest(tier=tier):
+                self.agent("r-agent", tier=tier, **self.SWITCHLESS)
+                self.assertEqual(self.implicit(), {})
+                self.assertEqual(self.errors(), [])
+                # Positive control: the same agent is checked on a tool-list harness.
+                self.agent("r-agent", tier=tier, **self.SWITCHLESS,
+                           **{"claude-code.agent.md": self.OMITTED["claude-code.agent.md"]})
+                self.assertEqual(self.implicit(),
+                                 {"r-agent": {"claude-code.agent.md": ["tools:omitted"]}})
+
+    def test_baselined_debt_passes_and_new_or_stale_debt_fails(self):
+        base = {**EMPTY, "implicit_grants": self.DEBT}
+        self.agent("r-agent", tier="read-only-runtime",
+                   **{"claude-code.agent.md": self.OMITTED["claude-code.agent.md"]})
+        self.assertIn("HR-GRANT-RUNTIME r-agent/claude-code.agent.md: tools:omitted: "
+                      "violation not in baseline", self.errors())
+        self.assertEqual(self.errors(base), [])
+        # A new omission in another file of a baselined agent is new debt.
+        self.agent("r-agent", tier="read-only-runtime",
+                   **{"claude-code.agent.md": self.OMITTED["claude-code.agent.md"],
+                      "gemini.agent.md": self.OMITTED["gemini.agent.md"]})
+        self.assertEqual(self.errors(base), ["HR-GRANT-RUNTIME r-agent/gemini.agent.md: "
+                                             "tools:omitted: violation not in baseline"])
+        # Omitted -> malformed is a different problem: new debt plus a stale entry.
+        self.agent("r-agent", tier="read-only-runtime",
+                   **{"claude-code.agent.md": FM.format('tools: "Read,"\n', SENTENCE)})
+        self.assertFails("HR-GRANT-RUNTIME r-agent/claude-code.agent.md: tools:malformed: "
+                         "violation not in baseline", base)
+        # Fixed: the entry is stale and prune drops it.
+        self.agent("r-agent", tier="read-only-runtime")
+        self.assertEqual(self.errors(base), ["HR-GRANT-RUNTIME r-agent/claude-code.agent.md: "
+                                             "tools:omitted: stale baseline entry; run --prune"])
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["implicit_grants"], {})
+
+    def test_prune_keeps_live_debt_and_drops_only_what_is_fixed_or_gone(self):
+        base = {**EMPTY, "implicit_grants": {"r-agent": {
+            "claude-code.agent.md": ["tools:omitted"], "gemini.agent.md": ["tools:omitted"]}}}
+        self.agent("r-agent", tier="mutating-runtime",
+                   **{"claude-code.agent.md": self.OMITTED["claude-code.agent.md"],
+                      "gemini.agent.md": self.OMITTED["gemini.agent.md"]})
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["implicit_grants"],
+                         base["implicit_grants"])
+        # Gemini fixed: only its entry goes.
+        self.agent("r-agent", tier="mutating-runtime",
+                   **{"claude-code.agent.md": self.OMITTED["claude-code.agent.md"]})
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["implicit_grants"], self.DEBT)
+        # Agent gone: stale, and prune drops it.
+        shutil.rmtree(self.repo / "agents" / "p" / "r-agent")
+        self.assertFails("HR-GRANT-RUNTIME r-agent/claude-code.agent.md: tools:omitted: stale "
+                         "baseline entry", {**EMPTY, "implicit_grants": self.DEBT})
+        self.assertEqual(VHR.prune(VHR.collect(self.repo), base)["implicit_grants"], {})
+
+    def test_retiering_cannot_launder_runtime_debt(self):
+        # _applies() is false for static-review and untiered agents, so prune KEEPS their
+        # baselined entry and compare reports that the rule no longer applies.
+        base = {**EMPTY, "implicit_grants": self.DEBT,
+                "static_grants": {"r-agent": {"claude-code.agent.md": ["tools:omitted"]}},
+                "untiered": []}
+        for tier in ("static-review", None):
+            with self.subTest(tier=tier):
+                self.agent("r-agent", tier=tier,
+                           **{"claude-code.agent.md": self.OMITTED["claude-code.agent.md"]})
+                found = VHR.collect(self.repo)
+                self.assertFalse(VHR._applies("implicit_grants", found["agents"]["r-agent"]))
+                self.assertEqual(found["implicit_grants"], {})
+                self.assertEqual(VHR.prune(found, base)["implicit_grants"], self.DEBT)
+                self.assertFails("HR-GRANT-RUNTIME r-agent/claude-code.agent.md: "
+                                 "tools:omitted: the rule no longer applies to this agent", base)
+        self.agent("r-agent", tier="read-only-runtime",
+                   **{"claude-code.agent.md": self.OMITTED["claude-code.agent.md"]})
+        self.assertTrue(VHR._applies("implicit_grants",
+                                     VHR.collect(self.repo)["agents"]["r-agent"]))
+
+    def test_a_baseline_file_carries_runtime_debt(self):
+        # implicit_grants is a baselined rule: load_baseline reads it, and does not reject
+        # it as unknown the way it rejects HR-BASE or a retired rule.
+        path = self.repo / "baseline.json"
+        path.write_text(VHR.dump({**EMPTY, "implicit_grants": self.DEBT}))
+        base = VHR.load_baseline(path)
+        self.assertEqual(base["unknown"], [])
+        self.assertEqual(base["implicit_grants"], self.DEBT)
+        self.agent("r-agent", tier="read-only-runtime",
+                   **{"claude-code.agent.md": self.OMITTED["claude-code.agent.md"]})
+        self.assertEqual(self.errors(base), [])
+        path.write_text(VHR.dump(EMPTY))
+        self.assertEqual(VHR.load_baseline(path)["implicit_grants"], {})
+        self.assertFails("HR-GRANT-RUNTIME r-agent/claude-code.agent.md: tools:omitted: "
+                         "violation not in baseline", VHR.load_baseline(path))
+
+    def test_dump_writes_runtime_debt_in_canonical_form(self):
+        data = {**EMPTY, "implicit_grants": {"z-agent": {"gemini.agent.md": ["tools:omitted"]},
+                                             "a-agent": {"kiro-cli.agent.json": ["tools:omitted"],
+                                                         "claude-code.agent.md": ["b", "a"]}}}
+        out = json.loads(VHR.dump(data))["implicit_grants"]
+        self.assertEqual(list(out), ["a-agent", "z-agent"])
+        self.assertEqual(out["a-agent"], {"claude-code.agent.md": ["a", "b"],
+                                          "kiro-cli.agent.json": ["tools:omitted"]})
+
+
 class Resolution(Synthetic):
     def test_adapters_are_read_through_harness_variants_and_a_decoy_fails(self):
         adir = self.agent("a-agent")
@@ -406,7 +719,7 @@ class Ratchet(Synthetic):
                 "static_grants": {"b-agent": {"codex.toml": ["shell_tool:not-false"],
                                               "cursor.agent.md": ["readonly:not-true"]}},
                 "maestro_dispatch": {"fixed-maestro-agent": ["tools:omitted"]},
-                "missing_skill_fail_closed": {}}
+                "missing_skill_fail_closed": {}, "implicit_grants": {}}
         found = VHR.collect(self.repo)
         found["static_grants"]["new-agent"] = {"codex.toml": ["shell_tool:not-false"]}
         found["untiered"].append("new-agent")
@@ -713,6 +1026,22 @@ class BaseShape(unittest.TestCase):
         path.write_text(json.dumps(data))
         return HB.load_profiles(path)
 
+    def test_profiles_without_wildcards_still_load_and_fail_closed_on_star(self):
+        # Profiles written before grant.wildcards existed stay valid (a required schema field
+        # would be a major release); a tool_list grant without it treats only `*` as one.
+        def strip(d):
+            for h in d["harnesses"].values():
+                if isinstance(h.get("grant"), dict):
+                    h["grant"].pop("wildcards", None)
+        _, profiles = self.load(strip)
+        self.assertTrue(profiles)
+        for name, profile in profiles.items():
+            grant = profile["grant"]
+            if grant["check"] == "tool_list":
+                with self.subTest(name):
+                    self.assertNotIn("wildcards", grant)
+                    self.assertEqual(HB.wildcards(grant), ("*",))
+
     def test_shape_errors_are_profile_errors(self):
         cases = {
             "base is missing forbidden_keys": lambda d: d["base"].pop("forbidden_keys"),
@@ -738,6 +1067,20 @@ class BaseShape(unittest.TestCase):
             "missing harness kiro-cli": lambda d: d["harnesses"].pop("kiro-cli"),
             "forbidden_keys_exempt needs a documented 'parent-settings' fact":
                 lambda d: d["harnesses"]["gemini"].update(forbidden_keys_exempt=True),
+            "grant (tool_list).wildcards must be a list of names": lambda d: d["harnesses"]
+            ["gemini"]["grant"].update(wildcards="*"),
+            "wildcards ['Read'] are in the read-only allowlist": lambda d: d["harnesses"]
+            ["claude-code"]["grant"]["wildcards"].append("Read"),
+            "capability 'web-fetch' names a wildcard": lambda d: d["harnesses"]["copilot"]
+            ["grant"]["capabilities"]["web-fetch"].append("*"),
+            "only a tool_list grant can name wildcards": lambda d: d["harnesses"]["cursor"]
+            ["grant"].update(wildcards=["*"]),
+            "only a tool_list grant can name server_groups": lambda d: d["harnesses"]["cursor"]
+            ["grant"].update(server_groups=["{server}/*"]),
+            "server_groups template 'mcp__*__{server}' names": lambda d: d["harnesses"]
+            ["claude-code"]["grant"].update(server_groups=["mcp__*__{server}"]),
+            "server_groups template 'mcp__x__*' names": lambda d: d["harnesses"]
+            ["claude-code"]["grant"].update(server_groups=["mcp__x__*"]),
         }
         for needle, edit in cases.items():
             with self.subTest(needle):
@@ -857,6 +1200,155 @@ class BaseRender(unittest.TestCase):
             with self.subTest(text=text):
                 out = HB.adapter("codex").render(spec, instructions=text)
                 self.assertEqual(tomllib.loads(out)["developer_instructions"], text + "\n")
+
+
+class BaseWriter(unittest.TestCase):
+    """A writer renders only where its profile supports writers, with every writer tool."""
+
+    def spec(self, **kw):
+        args = dict(id="w-agent", name="W", summary="s", body="# W", tier="mutating-runtime",
+                    writer=True, grants={h: tuple(HB.PROFILES[h]["workspace_writer"]["capabilities"])
+                                         for h in HB.writer_harnesses()})
+        args.update(kw)
+        return HB.AgentSpec(**args)
+
+    def test_only_claude_code_supports_a_writer_today(self):
+        self.assertEqual(HB.writer_harnesses(), ["claude-code"])
+
+    def test_a_writer_adapter_passes_hr_write_and_unsupported_harnesses_refuse(self):
+        spec = self.spec()
+        for harness in HB.PROFILES:
+            with self.subTest(harness=harness):
+                if harness in HB.writer_harnesses():
+                    fname = HB.PROFILES[harness]["adapter"]["file"]
+                    data, _ = VHR.parse_adapter(fname, HB.adapter(harness).render(spec))
+                    self.assertEqual(VHR.writer_problems("mutating-runtime", False,
+                                                         {fname: (data, "")}), [])
+                else:
+                    with self.assertRaisesRegex(HB.ProfileError, "writer adapter"):
+                        HB.adapter(harness).render(spec, instructions="x")
+
+    def test_writer_specs_fail_closed(self):
+        cc = tuple(HB.PROFILES["claude-code"]["workspace_writer"]["capabilities"])
+        cases = {
+            "only a writer may ask": dict(writer=False),
+            "a writer declares 'mutating-runtime'": dict(tier="read-only-runtime"),
+            "names every claude-code workspace_writer capability": dict(
+                grants={"claude-code": cc[:1]}),
+            "does not support a workspace writer": dict(
+                grants={"claude-code": cc, "copilot": ("terminal",)}),
+            "names its grant on every harness": dict(grants={}),
+        }
+        for needle, kw in cases.items():
+            with self.subTest(needle), self.assertRaisesRegex(HB.ProfileError, needle):
+                self.spec(**kw)
+
+    def test_an_inconsistent_writer_profile_is_refused(self):
+        raw = json.loads((ROOT / PROFILE_FILES[0]).read_text())
+        for edit, needle in (
+                (lambda h: h["claude-code"]["workspace_writer"].update(marks="nope"), "marks"),
+                (lambda h: h["copilot"]["workspace_writer"].update(capabilities=["terminal"]),
+                 "names no capabilities"),
+                (lambda h: h["claude-code"]["workspace_writer"].update(status="maybe"),
+                 "unknown workspace_writer status"),
+                (lambda h: h["gemini"].pop("workspace_writer"), "workspace_writer")):
+            bad = json.loads(json.dumps(raw["harnesses"]))
+            edit(bad)
+            with self.subTest(needle), self.assertRaisesRegex(HB.ProfileError, needle):
+                HB._resolve(raw["base"], bad)
+
+
+class BaseRuntimeShell(unittest.TestCase):
+    """Only the writer mark is writer-only: a runtime agent may name the shell, never edit."""
+
+    def spec(self, tier, caps):
+        return HB.AgentSpec(id="r-agent", name="R", summary="s", body="# R", tier=tier,
+                            grants={"claude-code": caps})
+
+    def test_a_runtime_agent_may_name_the_shell_but_not_the_edit_tools(self):
+        cc = HB.PROFILES["claude-code"]
+        mark = cc["workspace_writer"]["marks"]
+        shell = set(cc["workspace_writer"]["capabilities"]) - {mark}
+        self.assertTrue(shell, "claude-code has a writer capability besides the mark")
+        for tier in ("read-only-runtime", "mutating-runtime"):
+            with self.subTest(tier=tier):
+                tools = HB.adapter("claude-code").tools(self.spec(tier, tuple(shell)))
+                self.assertFalse(set(tools) & set(cc["grant"]["capabilities"][mark]))
+                for cap in shell:
+                    self.assertLessEqual(set(cc["grant"]["capabilities"][cap]), set(tools))
+                with self.assertRaisesRegex(HB.ProfileError, "only a writer may ask"):
+                    self.spec(tier, (mark,))
+
+    def test_a_static_review_agent_still_cannot_name_the_shell(self):
+        with self.assertRaisesRegex(HB.ProfileError, "not read-only"):
+            self.spec("static-review", ("local-shell",))
+
+    def test_tool_list_harnesses_keeps_order_and_drops_switch_grants(self):
+        got = HB.tool_list_harnesses(["codex", "copilot", "claude-code", "cursor", "gemini"])
+        self.assertEqual(got, ["copilot", "claude-code", "gemini"])
+
+
+_grants_spec = importlib.util.spec_from_file_location(
+    "apply_runtime_grants", ROOT / "scripts" / "apply_runtime_grants.py")
+ARG = importlib.util.module_from_spec(_grants_spec)
+_grants_spec.loader.exec_module(ARG)
+
+
+class HandWrittenGrants(unittest.TestCase):
+    """scripts/apply_runtime_grants.py: hand-written runtime agents match their map."""
+
+    def spec(self, harness="gemini", caps=("web-fetch",)):
+        return ARG.spec_for("h-agent", "read-only-runtime", harness, list(caps))
+
+    def test_every_mapped_adapter_matches_the_map(self):
+        drift = [str(p.relative_to(ROOT)) for p, text in ARG.planned().items()
+                 if p.read_text(encoding="utf-8") != text]
+        self.assertEqual(drift, [], "run python3 scripts/apply_runtime_grants.py")
+
+    def test_mapped_agents_are_paid_down(self):
+        mapped = json.loads(ARG.MAP.read_text(encoding="utf-8"))["agents"]
+        debt = VHR.load_baseline()["implicit_grants"]
+        self.assertEqual(sorted(set(mapped) & set(debt)), [])
+
+    def test_markdown_grant_replaces_an_old_list_after_a_folded_description(self):
+        text = ('---\nname: "x"\ndescription: >-\n  long\n  text\ntools:\n  - "*"\n'
+                'kind: "local"\n---\n\n# X\n')
+        out = ARG.with_markdown_grant(text, "gemini", self.spec())
+        tools = HB.adapter("gemini").tools(self.spec())
+        want = ('---\nname: "x"\ndescription: >-\n  long\n  text\ntools:\n'
+                + "".join(f'  - "{t}"\n' for t in tools) + 'kind: "local"\n---\n\n# X\n')
+        self.assertEqual(out, want)
+        self.assertEqual(ARG.with_markdown_grant(out, "gemini", self.spec()), out)
+        # A quoted key, or a block sequence at the key's own indentation, is replaced too.
+        for old in ('"tools":\n- "*"\n', "'tools' : [\"*\"]\n", 'tools:\n- "*"\n- "x"\n'):
+            with self.subTest(old=old):
+                text = f'---\nname: "x"\ndescription: "d"\n{old}kind: "local"\n---\n\n# X\n'
+                data, _ = VHR.parse_adapter(
+                    "gemini.agent.md", ARG.with_markdown_grant(text, "gemini", self.spec()))
+                self.assertEqual(data["tools"], tools)
+                self.assertEqual(data["kind"], "local")
+
+    def test_json_grant_keeps_the_layout_and_refuses_an_unknown_one(self):
+        spec = self.spec("kiro-cli")
+        for kw in ({}, {"ensure_ascii": False}, {"indent": 2},
+                   {"indent": 2, "ensure_ascii": False}):
+            with self.subTest(layout=kw):
+                text = json.dumps({"name": "x", "prompt": "é"}, **kw) + "\n"
+                out = ARG.with_json_grant(text, "kiro-cli", spec)
+                self.assertEqual(json.loads(out)["tools"], HB.adapter("kiro-cli").tools(spec))
+                self.assertEqual(out, json.dumps(json.loads(out), **kw) + "\n")
+        with self.assertRaisesRegex(HB.ProfileError, "layout"):
+            ARG.with_json_grant('{"name":"x"}\n', "kiro-cli", spec)
+
+    def test_refuses_static_tier_switch_grants_and_the_writer_mark(self):
+        for args, needle in (
+                (("h-agent", "static-review", "gemini", ["web-fetch"]), "runtime agent"),
+                (("h-agent", None, "gemini", ["web-fetch"]), "runtime agent"),
+                (("h-agent", "read-only-runtime", "codex", []), "not a tool list"),
+                (("h-agent", "mutating-runtime", "claude-code", ["workspace-edit"]),
+                 "only a writer may ask")):
+            with self.subTest(needle), self.assertRaisesRegex(HB.ProfileError, needle):
+                ARG.spec_for(*args)
 
 
 class ExporterLoader(unittest.TestCase):

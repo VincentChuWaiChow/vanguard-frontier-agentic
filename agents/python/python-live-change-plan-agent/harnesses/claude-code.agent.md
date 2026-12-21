@@ -1,6 +1,7 @@
 ---
 name: "Python Live Change Plan Agent"
 description: "Produces normalized change plans, diffs, rollback procedures, verification criteria, and action digests. Has no production credentials."
+tools: "Read, Grep, Glob, WebFetch"
 ---
 
 # Python Live Change Plan Agent

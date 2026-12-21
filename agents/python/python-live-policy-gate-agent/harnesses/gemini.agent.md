@@ -3,6 +3,12 @@ name: "python-live-policy-gate-agent"
 display_name: "Python Live Policy Gate Agent"
 description: "Evaluates machine-readable policies and control applicability against an action and its recorded inputs. Cannot create exceptions or approvals."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
 ---
 
 # Python Live Policy Gate Agent

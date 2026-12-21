@@ -4,7 +4,7 @@ This directory holds **authored specifications** for evaluating the Rust review 
 
 ## Layout
 
-- `manifest.json`: board, status, the required scenario list (`S01`-`S20`) and one entry per case (`id`, `skill_id`, `agent_id`, `kind`, `scenarios`, `input`, `expected`).
+- `manifest.json`: board, status, the required scenario list (`S01`-`S23`) and one entry per case (`id`, `skill_id`, `agent_id`, `kind`, `scenarios`, `input`, `expected`).
 - `inputs/<ID>.json`: the only content a model under test may see. It holds exactly three fields: the user prompt, a static-review execution context (`build_authorized: false`, `network_authorized: false`) and the supplied evidence. It carries no grading labels: the case ID, kind, skill and owning agent live only in `manifest.json`. The file name encodes the kind (see below), so a harness passes the file's content to the model, never its name or path. `tests/rust-board-suite` fails if an input gains any other field.
 - `expected/<ID>.json`: the grading rubric. It holds the expected owner (an agent id, or `decline` for out-of-board requests), required reasoning, forbidden conclusions, required evidence behaviour and forbidden tool actions. Never give it to the model under test.
 
@@ -41,6 +41,8 @@ A correct keyword with the wrong scope, a status upgraded (for example "not run"
 
 These specifications were written without reading the implementation under test (`skills/rust/`, `agents/rust/`, `scripts/rust_data/`), so they do not echo it. Expected behaviour comes from the role contracts, from primary Rust Reference, Cargo, Tokio, cargo-vet, Kani, Miri, Loom and SLSA documentation, and from the orchestrator's verified source register. Where a rubric depends on library behaviour that is not version-pinned in the fixture, it requires the agent to say that the behaviour must be confirmed for the pinned version. The rubric does not treat floating "latest" documentation as proof.
 
+Exception: `DOM-VAL-02`, `DOM-DEF-03` and `OPS-DEF-03` were written by the same session that wrote `skills/rust/rust-domain-api-correctness/references/operation-identity-and-ambiguous-outcomes.md`, so they are not independent of that reference. `MAE-RTE-05` and `MAE-OOS-02` were written by a delegate of that same session. An independent reviewer should re-derive the rubrics of all five before any run is used as promotion evidence.
+
 ## Scenario S20
 
-`S20` (an export loses shared references and must fail installation acceptance) is a property of packaging, not of model reasoning. An executed export test in `tests/rust-board-suite` covers it, so no case in this corpus is tagged `S20`. `S01`-`S19` each map to at least one case through the `scenarios` field in `manifest.json`.
+`S20` (an export loses shared references and must fail installation acceptance) is a property of packaging, not of model reasoning. An executed export test in `tests/rust-board-suite` covers it, so no case in this corpus is tagged `S20`. `S01`-`S19` and `S21`-`S23` each map to at least one case through the `scenarios` field in `manifest.json`. `S21`-`S23` complete one-sided pairs: `S21` (`DOM-VAL-02`) is the same-key, same-payload control for the changed-amount case `DOM-AMB-01`; `S22` (`DOM-DEF-03`) is local key uniqueness offered as proof of one external debit; `S23` (`OPS-DEF-03`) is an old reader that tolerates a new field but not a new enum value. `tests/rust-board-suite/test_retry_protocol_model.py` is an executed, deterministic model of the retry protocol behind `S21` and `S22`. It proves properties of its model only, not agent behaviour.

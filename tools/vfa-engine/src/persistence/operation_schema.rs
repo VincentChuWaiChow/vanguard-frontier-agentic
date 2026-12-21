@@ -489,7 +489,7 @@ fn needs_rollback(error: &rusqlite::Error) -> bool {
     matches!(
         error,
         rusqlite::Error::SqliteFailure(failure, _)
-            if failure.extended_code == rusqlite::ffi::SQLITE_READONLY_ROLLBACK
+            if failure.extended_code.get() == rusqlite::ffi::SQLITE_READONLY_ROLLBACK
     )
 }
 

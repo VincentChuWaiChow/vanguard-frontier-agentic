@@ -1,3 +1,9 @@
+---
+layout: default
+title: "Execution Tiers"
+permalink: /docs/execution-tiers/
+---
+
 # Execution Tiers — Least-Privilege Contract for Skills and Agents
 
 > Status: stable contract from Wave 4 onward.
@@ -195,6 +201,44 @@ secret values**. Each guard ships `PERMISSIONS.md`, `PREFLIGHT.md`, and
 > Phase B (`mutating-runtime`) live-guards execute one approved,
 > reversible change. Both are gate-only.
 
+### Local workspace writers
+
+A local workspace writer also declares `mutating-runtime`. No write tier exists, and none
+is added, so writers share this tier with the live guards above. It is a different actor
+with a narrower target: it edits files and runs a restricted set of test and build
+commands in a disposable workspace an authorized host names, and never touches a live
+system. What carries over from the live-guard contract is gate-only routing. The maestro
+may name a writer as the candidate implementation owner of an edit request, never
+dispatches one, and never puts one in a review route. What does not carry over is the
+approval-token, attestation and rollback-to-prior-state machinery for live mutations. A
+writer's change is a local diff that its owner reviews, keeps or reverts with their own
+version-control tools.
+
+- **Where a writer ships.** It ships only to harnesses whose profile in
+  `catalog/harness-profiles.json` marks `workspace_writer` as supported. Today that is
+  Claude Code alone, where the host enforces command and path rules. Every other harness
+  records why it is unsupported. The generator writes no adapter for it, and the exporter
+  refuses the writer for that platform. The exporter never adds a writer to a bulk
+  install (`--all`, `--provider`); it installs one only when it is named with `--agents`
+  or listed by a role. It also never bundles a writer's skill without its writer.
+- **What the host enforces.** The companion skill ships `references/host-policy.md`, a
+  settings file for the authorized host. It sets `dontAsk` mode, allows only named cargo
+  and read-only git commands, and denies network fetches, publication, version-control
+  writes, credential paths and CI or settings edits. It also turns on
+  `blockWritesOutsideWorkingDirectories`. The export never writes a consumer's settings,
+  so a host that does not load the policy gets none of these limits. Command patterns
+  that constrain arguments are fragile, and a test runner executes the code it tests. The
+  host therefore runs a writer only in a disposable, credential-free and
+  network-restricted copy.
+- **What gates it.** HR-WRITE in [harness authoring rules](harness-authoring-rules.md).
+  Any shipped grant that holds an edit tool makes the agent a writer, and a writer must
+  declare this tier, must not be a maestro, and must ship only where writers are
+  supported. Its skill keeps `allowed-tools: Read Grep Glob`, so the skill pre-approves
+  nothing the host has not.
+- **Who decides.** A writer never commits, pushes, publishes, deploys, runs a live
+  migration or approves its own diff. Its diff goes to a separate static reviewer, and
+  the owner who named the workspace accepts or rejects it.
+
 ## Declaration Contract
 
 Every skill in this marketplace SHOULD declare its tier explicitly:
@@ -262,6 +306,19 @@ it agrees with the agent's declared tier:
    *require* them — an operator that mutates through an API rather than a shell should not
    be handed a terminal just to satisfy a rule. Widening a grant needs a per-agent
    justification, the same as narrowing one.
+
+> [!NOTE]
+> **The other tool-list harnesses are gated by HR-GRANT-RUNTIME.** The gate above covers
+> Copilot only. `validate:harness-rules` adds
+> [HR-GRANT-RUNTIME](harness-authoring-rules.md#agents-tool-grants-per-harness). It requires
+> a runtime-tier agent to name an explicit, wildcard-free, non-empty tool list in its
+> Claude Code, Gemini CLI, Kiro IDE and Kiro CLI adapters as well as Copilot. It also
+> requires the agent to carry no key that widens a grant past that list. It checks that the
+> list exists, not what it holds. What the list holds stays a review item, as rule 4 above
+> says for `mutating-runtime`. The omissions that remain are baselined under
+> `implicit_grants`. The table rows above that say most adapters omit `tools` describe
+> legacy debt: those runtime agents, and agents that declare no tier yet (HR-TIER debt),
+> which fall under the rule once they declare one.
 
 The gate also **fails closed on a grant it cannot fully parse.** Every entry must be the
 canonical `  - "tool"` form; a block mixing in an unquoted scalar, a single-quoted entry,

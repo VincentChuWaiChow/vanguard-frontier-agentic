@@ -3,6 +3,13 @@ name: "python-live-release-control-agent"
 display_name: "Python Live Release Control Agent"
 description: "Executes one bounded release, canary increment, rollback, or single-instance restart. Requires independent approval and just-in-time credentials."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
+  - "run_shell_command"
 ---
 
 # Python Live Release Control Agent

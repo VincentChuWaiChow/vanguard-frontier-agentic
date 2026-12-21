@@ -1,0 +1,7 @@
+{
+  "name": "025-perf-compile-time-cost",
+  "task": "Is the compile-time cost of this generic-heavy API acceptable?",
+  "tags": [
+    "happy-path"
+  ]
+}

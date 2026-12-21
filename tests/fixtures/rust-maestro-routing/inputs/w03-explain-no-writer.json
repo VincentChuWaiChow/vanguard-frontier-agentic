@@ -1,0 +1,8 @@
+{
+  "name": "w03-explain-no-writer",
+  "task": "Explain how we should fix the unbounded_channel backpressure in this crate before anyone edits it.",
+  "tags": [
+    "writer-boundary",
+    "negative"
+  ]
+}

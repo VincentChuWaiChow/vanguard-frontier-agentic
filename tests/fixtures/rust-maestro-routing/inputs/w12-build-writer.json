@@ -1,0 +1,7 @@
+{
+  "name": "w12-build-writer",
+  "task": "Fix the feature leak in this Cargo workspace so the report crate builds alone, and explain every Cargo.lock change.",
+  "tags": [
+    "writer-boundary"
+  ]
+}

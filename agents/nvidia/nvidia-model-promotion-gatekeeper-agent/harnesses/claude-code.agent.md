@@ -1,6 +1,7 @@
 ---
 name: "NVIDIA Model Promotion Gatekeeper"
 description: "Live promote/block/manual-review gate for an NVIDIA NIM container moving staging → prod. Runs allowlisted cosign/crane/oras/grype, emits a cosign-signable attestation JSON. Default static; runtime mode is per-session opt-in."
+tools: "Read, Grep, Glob, Bash"
 ---
 
 # NVIDIA Model Promotion Gatekeeper

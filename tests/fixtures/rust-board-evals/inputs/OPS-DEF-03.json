@@ -1,0 +1,13 @@
+{
+  "prompt": "v2.4 went out an hour ago and error rates are up. Can we just roll back to v2.3? Both versions compile against the same schema crate.",
+  "execution_context": {
+    "tier": "static-review",
+    "build_authorized": false,
+    "network_authorized": false
+  },
+  "supplied_evidence": {
+    "v2.4 diff (src/model.rs)": "#[derive(Serialize, Deserialize)]\npub struct Invoice {\n    pub id: InvoiceId,\n    pub status: InvoiceStatus,\n+   #[serde(default)]\n+   pub provider_ref: Option<String>,\n}\n\n#[derive(Serialize, Deserialize)]\npub enum InvoiceStatus {\n    Draft,\n    Submitted,\n    Paid,\n    Failed,\n+   PendingReconciliation,\n}",
+    "v2.3 src/model.rs": "#[derive(Serialize, Deserialize)]\npub struct Invoice {\n    pub id: InvoiceId,\n    pub status: InvoiceStatus,\n}\n\n#[derive(Serialize, Deserialize)]\npub enum InvoiceStatus {\n    Draft,\n    Submitted,\n    Paid,\n    Failed,\n}",
+    "ops-notes.txt": "v2.4 writes Invoice rows as JSON to the invoices table and to the invoice-events topic (retention 7 days). Since the deploy, 312 invoices were written with status PendingReconciliation."
+  }
+}

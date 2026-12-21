@@ -2,6 +2,13 @@
 name: "sap-guarded-transport-import-operator-agent"
 display_name: "SAP Guarded Transport Import Operator"
 description: "Imports SAP transports into a target system only after a mandatory 9-step gate sequence: named approver, target-system confirmation, change ticket, preflight, dry-run diff, blast-radius, rollback plan, SoD check, and post-change verification. Refuses if any gate step is missing."
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
+  - "run_shell_command"
 ---
 
 # SAP Guarded Transport Import Operator

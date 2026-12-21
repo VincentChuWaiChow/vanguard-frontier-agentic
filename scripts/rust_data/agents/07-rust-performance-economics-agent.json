@@ -40,7 +40,8 @@
     "Controlled before/after experiments: same hardware, toolchain, Cargo profile, features, input, and warm/cold state, with variance reported.",
     "Correctness equivalence between the old and new code on the measured build.",
     "Resource and saturation behaviour: memory, CPU, queueing, and tail latency as load approaches capacity.",
-    "Cost per successful business operation and the engineering and maintenance cost of each optimization."
+    "Cost per successful business operation and the engineering and maintenance cost of each optimization.",
+    "Build and CI cost handed over by `rust-build-release-agent`: clean, incremental and cache-restored builds measured separately, the critical path of the build graph, and paid CI minutes kept apart from developer wait."
   ],
   "focus_not_owns": [
     "Soundness of any unsafe optimization (unchecked indexing, transmute, custom allocators' unsafe code, lock-free structures) → `rust-unsafe-ffi-soundness-agent`.",
@@ -80,7 +81,8 @@
       "Someone claims a Rust change is faster, cheaper, or uses less memory, or proposes an optimization.",
       "Benchmark code, Criterion/Divan harnesses, profiles, or load-test results are offered as evidence.",
       "Cargo profile settings (opt-level, LTO, codegen-units) are proposed for performance reasons.",
-      "Compute cost, tail latency, or memory pressure is a business problem and the cause is not yet located."
+      "Compute cost, tail latency, or memory pressure is a business problem and the cause is not yet located.",
+      "Rust build time, compile time, or CI minutes are the cost in question (handed over by `rust-build-release-agent`)."
     ],
     "when_not": [
       "The optimization is unsafe and the question is whether it is sound → `rust-unsafe-ffi-soundness-agent`.",

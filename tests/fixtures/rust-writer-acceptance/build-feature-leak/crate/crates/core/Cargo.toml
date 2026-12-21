@@ -1,0 +1,11 @@
+[package]
+name = "ledger-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+default = []
+checksum = []
+
+[dependencies]

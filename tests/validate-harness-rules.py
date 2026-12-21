@@ -18,6 +18,18 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                permission modes, Claude Code agent memory, tool aliases) are violations
                too, and so are Kiro's MCP and Powers inclusion switches unless false.
                Copilot ``tools`` are checked against its exact allowlist the same way.
+  HR-GRANT-RUNTIME  An agent with a declared runtime tier (any tier but static-review)
+               names an explicit, well-formed tool list in every shipped adapter whose
+               harness grant is a tool list (Claude Code, Gemini, Kiro IDE and CLI,
+               Copilot), because an omitted list inherits every tool there. A list that
+               names a selector from the profile's ``grant.wildcards``, or any other ``*``
+               name outside one server's ``grant.server_groups``, is no explicit list. No
+               adapter of a runtime agent carries a grant-widening forbidden key. What the list
+               holds is a review item, except that HR-WRITE rejects an edit tool outside a
+               writer. Cursor's ``readonly`` and Codex's ``shell_tool`` are single switches
+               that an explicit value would not narrow for a runtime agent, so they stay
+               review items. An untiered agent is HR-TIER debt and gains this rule when it
+               declares a tier.
   HR-DISPATCH  A maestro (``*-maestro-agent``) holds no dispatch tool, whatever its tier:
                it returns a dispatch plan and the caller dispatches (ADR 0006, D-2). On
                Claude Code that means an explicit ``tools`` without ``Agent``/``Task``.
@@ -40,6 +52,11 @@ docs/harness-authoring-rules.md. This gate enforces the mechanically checkable o
                baselined: every legacy generator has moved onto the base.
   HR-PROFILE   catalog/harness-profiles.json matches its schema and the base's checks,
                and the generated block in the rules page is current. Never baselined.
+  HR-WRITE     A tool of a supported harness's ``workspace_writer.marks`` capability (an
+               edit tool) in a shipped grant marks a local workspace writer. The agent then declares
+               ``mutating-runtime``, is no maestro, names every writer capability of that
+               harness, carries none of its forbidden keys, and ships no adapter for a
+               harness whose profile marks writers unsupported. Never baselined.
   HR-RULE      .agents/rules/harness-authoring.md cites exactly the rule ids the rules
                page defines, its ``paths`` globs each match a file, and it is a regular
                file; .claude/rules/ and .codex/rules/ hold committed symlinks to it, never
@@ -113,7 +130,7 @@ if __name__ == "__main__" and (_SCHEMA_ERRORS := profile_schema_errors()):
 sys.path.insert(0, str(REPO / "scripts" / "lib"))
 try:
     from harness_base import (BASE, PROFILES, by_file, doc_block_problem,  # noqa: E402
-                              toml_feature)
+                              is_wildcard, toml_feature)
 except ValueError as exc:  # ProfileError, raised while the profiles load at import
     sys.exit(f"FAIL: HR-PROFILE catalog/harness-profiles.json: {exc}")
 
@@ -149,6 +166,15 @@ CLAUDE_DISPATCH = set(PROFILES["claude-code"]["dispatch_tools"])
 
 # Every harness's static-review grant is checked here, against its own profile.
 GRANT_HARNESSES = tuple(PROFILE_BY_FILE)
+
+# HR-WRITE: adapter file -> (the tools that mark a writer: its workspace_writer ``marks``
+# capability, every tool a writer must hold there). Only a supported harness has an entry.
+WRITER_TIER = "mutating-runtime"
+WRITE_TOOLS = {f: (set(p["grant"]["capabilities"][p["workspace_writer"]["marks"]]),
+                   {t for c in p["workspace_writer"]["capabilities"]
+                    for t in p["grant"]["capabilities"][c]})
+               for f, p in PROFILE_BY_FILE.items()
+               if p["workspace_writer"]["status"] == "supported"}
 
 # HR-RULE: the rule our own agents load must cite exactly the rule ids the rules page
 # defines (HR-GRANT-* count as one family), so neither can drift from the other. It lives
@@ -335,14 +361,17 @@ def rule_sync_problems(rule_file: Path = RULE_FILE, doc: Path = RULES_DOC,
 
 
 RULES = ("skill_size", "untiered", "static_grants", "maestro_dispatch",
-         "missing_skill_fail_closed")
+         "missing_skill_fail_closed", "implicit_grants")
+# Rules whose baseline maps agent id -> adapter file -> problem codes.
+FILE_PROBLEM_RULES = ("static_grants", "implicit_grants")
 
 # HR-BASE. A board generator is any script under scripts/ (outside scripts/lib/) that
 # spells an adapter file name from the profiles. It must import harness_base, render
 # through adapter(...), and spell no grant of its own. This is a source scan, so it is a
 # drift check, not a security boundary: a determined author can always hide a grant from
 # it. The boundary is HR-GRANT, which checks every shipped static-review adapter whatever
-# wrote it; a runtime agent's grant is a review item.
+# wrote it. HR-GRANT-RUNTIME requires a runtime agent to name its tool list where the
+# harness grant is one; what that list holds is a review item.
 ADAPTER_FILES = tuple(PROFILE_BY_FILE)
 
 
@@ -641,12 +670,17 @@ def generators_off_base(repo: Path = REPO, errors: list | None = None) -> dict[s
     return out
 
 
+def widening_keys(fname: str, data: dict) -> list[str]:
+    """Keys the profile forbids because they widen a grant past its list (memory, MCP...)."""
+    problems = [f"key:{k}" for k in FORBIDDEN_KEYS[fname] if k in data]
+    return problems + [f"key:{k}" for k in FORBIDDEN_UNLESS_FALSE[fname]
+                       if k in data and data[k] is not False]
+
+
 def grant_problems(fname: str, data: dict) -> list[str]:
     """Problem codes for a static-review adapter's grant; empty when it is read-only."""
     grant = PROFILE_BY_FILE[fname]["grant"]
-    problems = [f"key:{k}" for k in FORBIDDEN_KEYS[fname] if k in data]
-    problems += [f"key:{k}" for k in FORBIDDEN_UNLESS_FALSE[fname]
-                 if k in data and data[k] is not False]
+    problems = widening_keys(fname, data)
     if grant["check"] == "toml_feature_false":
         table, key = toml_feature(grant["field"])
         section = data.get(table)
@@ -666,6 +700,64 @@ def grant_problems(fname: str, data: dict) -> list[str]:
     if tools is None:
         return problems + [f"{field}:malformed"]
     return problems + [f"tool:{t}" for t in sorted(set(tools) - allowed)]
+
+
+# HR-GRANT-RUNTIME: adapter files whose grant is a tool list, where omission inherits every
+# tool (or, on Kiro, grants what no source states). Cursor and Codex grant by one switch.
+TOOL_LIST_FILES = tuple(f for f, p in PROFILE_BY_FILE.items()
+                        if p["grant"]["check"] == "tool_list")
+
+
+def implicit_grant_problems(fname: str, data: dict) -> list[str]:
+    """HR-GRANT-RUNTIME codes for a runtime agent's adapter; empty when its grant is explicit
+    and nothing in the adapter widens it. Every adapter is checked for widening keys; a
+    tool-list adapter must also name a list without a wildcard."""
+    problems = widening_keys(fname, data)
+    if fname not in TOOL_LIST_FILES:
+        return problems
+    grant = PROFILE_BY_FILE[fname]["grant"]
+    field = grant["field"]
+    if field not in data:
+        return problems + [f"{field}:omitted"]
+    names = tool_list(data[field])
+    if names is None:
+        return problems + [f"{field}:malformed"]
+    # A recorded wildcard, or any other glob that is not one server's group, is no explicit list.
+    return problems + ([f"{field}:wildcard"] if any(is_wildcard(grant, n) for n in names)
+                       else [])
+
+
+def writer_problems(tier, maestro: bool, adapters: dict) -> list[str]:
+    """HR-WRITE problems for one agent's parsed adapters; empty unless it holds a write tool."""
+    held = {}
+    for fname, (data, _body) in adapters.items():
+        if fname in WRITE_TOOLS:
+            field = PROFILE_BY_FILE[fname]["grant"]["field"]
+            tools = tool_list(data[field]) if field in data else None
+            if tools is not None and set(tools) & WRITE_TOOLS[fname][0]:
+                held[fname] = set(tools)
+    if not held:
+        return []
+    out = []
+    if tier != WRITER_TIER:
+        out.append(f"a write grant in {', '.join(sorted(held))} needs execution_tier "
+                   f"{WRITER_TIER!r}, not {tier!r}")
+    if maestro:
+        out.append("a maestro never holds a write grant")
+    for fname in sorted(adapters):
+        if fname not in WRITE_TOOLS:
+            out.append(f"{fname}: a writer ships no adapter for a harness whose profile "
+                       "marks workspace writers unsupported")
+        elif fname not in held:
+            out.append(f"{fname}: a writer names its write grant explicitly here")
+        else:
+            missing = sorted(WRITE_TOOLS[fname][1] - held[fname])
+            if missing:
+                out.append(f"{fname}: a writer names every writer capability; missing "
+                           f"{', '.join(missing)}")
+            data = adapters[fname][0]
+            out += [f"{fname}: key:{k}" for k in FORBIDDEN_KEYS[fname] if k in data]
+    return out
 
 
 def dispatch_problems(data: dict) -> list[str]:
@@ -720,7 +812,7 @@ def collect(repo: Path = REPO) -> dict:
     """
     found: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
                    "maestro_dispatch": {}, "missing_skill_fail_closed": {},
-                   "generator_base": {}, "errors": [], "agents": {}}
+                   "implicit_grants": {}, "generator_base": {}, "errors": [], "agents": {}}
     errors = found["errors"]
     errors += profile_schema_errors(repo)
     found["generator_base"] = generators_off_base(repo, errors)
@@ -794,11 +886,17 @@ def collect(repo: Path = REPO) -> dict:
                 errors.append(f"HR-PARSE {rel_dir}/harnesses/{extra}: not named by "
                               "harness_variants, so no rule checks it; map it or delete it")
 
+        errors += [f"HR-WRITE {rel_dir}: {p}" for p in writer_problems(tier, maestro, adapters)]
         if tier == STATIC:
             bad = {f: probs for f in GRANT_HARNESSES if f in adapters
                    and (probs := grant_problems(f, adapters[f][0]))}
             if bad:
                 found["static_grants"][agent_id] = bad
+        elif tier is not None:
+            bad = {f: probs for f in sorted(adapters)
+                   if (probs := implicit_grant_problems(f, adapters[f][0]))}
+            if bad:
+                found["implicit_grants"][agent_id] = bad
         if maestro and "claude-code.agent.md" in adapters:
             probs = dispatch_problems(adapters["claude-code.agent.md"][0])
             if probs:
@@ -846,6 +944,7 @@ def _applies(rule: str, info: dict | None) -> bool:
     if info is None:
         return False
     return {"static_grants": info["tier"] == STATIC,
+            "implicit_grants": info["tier"] not in (None, STATIC),
             "maestro_dispatch": info["maestro"],
             "missing_skill_fail_closed": info["companion"]}[rule]
 
@@ -853,7 +952,7 @@ def _applies(rule: str, info: dict | None) -> bool:
 def _flat(rule: str, data: dict) -> set[tuple[str, str, str]]:
     out: set[tuple[str, str, str]] = set()
     for agent_id, value in data.items():
-        if rule == "static_grants":
+        if rule in FILE_PROBLEM_RULES:
             out |= {(agent_id, f, p) for f, probs in value.items() for p in probs}
         elif rule == "maestro_dispatch":
             out |= {(agent_id, "claude-code.agent.md", p) for p in value}
@@ -890,8 +989,8 @@ def compare(found: dict, base: dict) -> list[str]:
         for problem in probs:
             errors.append(f"HR-BASE {rel}: {problem}; {fix}")
 
-    labels = {"static_grants": "HR-GRANT", "maestro_dispatch": "HR-DISPATCH",
-              "missing_skill_fail_closed": "HR-SKILL"}
+    labels = {"static_grants": "HR-GRANT", "implicit_grants": "HR-GRANT-RUNTIME",
+              "maestro_dispatch": "HR-DISPATCH", "missing_skill_fail_closed": "HR-SKILL"}
     for rule, label in labels.items():
         now, then = _flat(rule, found[rule]), _flat(rule, base[rule])
         for agent_id, f, p in sorted(now - then):
@@ -917,12 +1016,14 @@ def prune(found: dict, base: dict) -> dict:
     stopped applying to a live agent is kept, so relabelling cannot launder debt.
     """
     out: dict = {"skill_size": {}, "untiered": [], "static_grants": {},
-                 "maestro_dispatch": {}, "missing_skill_fail_closed": {}}
+                 "maestro_dispatch": {}, "missing_skill_fail_closed": {},
+                 "implicit_grants": {}}
     for path, lines in base["skill_size"].items():
         if path in found["skill_size"]:
             out["skill_size"][path] = min(lines, found["skill_size"][path])
     out["untiered"] = sorted(set(base["untiered"]) & set(found["untiered"]))
-    for rule in ("static_grants", "maestro_dispatch", "missing_skill_fail_closed"):
+    for rule in ("static_grants", "maestro_dispatch", "missing_skill_fail_closed",
+                 "implicit_grants"):
         for agent_id, value in sorted(base[rule].items()):
             info = found["agents"].get(agent_id)
             if info is not None and not _applies(rule, info):
@@ -931,7 +1032,7 @@ def prune(found: dict, base: dict) -> dict:
             now = found[rule].get(agent_id)
             if not now:
                 continue
-            if rule == "static_grants":
+            if rule in FILE_PROBLEM_RULES:
                 kept = {f: sorted(set(probs) & set(now.get(f, [])))
                         for f, probs in sorted(value.items())}
                 kept = {f: p for f, p in kept.items() if p}
@@ -958,6 +1059,9 @@ def dump(data: dict) -> str:
                                    sorted(data["maestro_dispatch"].items())}
     ordered["missing_skill_fail_closed"] = {
         a: sorted(f) for a, f in sorted(data["missing_skill_fail_closed"].items())}
+    ordered["implicit_grants"] = {
+        a: {f: sorted(p) for f, p in sorted(files.items())}
+        for a, files in sorted(data["implicit_grants"].items())}
     return json.dumps(ordered, indent=2) + "\n"
 
 

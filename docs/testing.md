@@ -184,6 +184,14 @@ node tests/eval-qa-cluster.mjs
 
 QA cluster evaluation passes.
 
+### 21. validate:harness-rules
+
+```bash
+npm run validate:harness-rules
+```
+
+Enforces the mechanically checkable rules in [Harness Authoring Rules](../harness-authoring-rules/). The gate is a ratchet over `tests/fixtures/harness-rules-baseline.json`. The baseline may only shrink; never add an entry to go green. The one exception is a new rule, whose legacy debt is seeded once in the same reviewed commit that adds the rule. Run `python3 tests/validate-harness-rules.py --report` to print current and baselined counts per rule. HR-GRANT requires every `static-review` agent to carry the read-only grant on every harness. HR-GRANT-RUNTIME requires every agent with a runtime tier to name an explicit, wildcard-free, non-empty tool list in each adapter whose grant is a tool list, with no key that widens the grant past it. It checks that the list exists, not what it holds; the omissions that remain are baselined under `implicit_grants`. Hand-written runtime agents take their grants from `scripts/runtime_grants/hand-written.json`; run `python3 scripts/apply_runtime_grants.py --check` to confirm their adapters match it.
+
 ---
 
 ## 🧪 Fuzz Testing
