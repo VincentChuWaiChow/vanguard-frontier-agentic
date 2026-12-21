@@ -1389,3 +1389,186 @@ pub fn open_desktop(
     })
     .map_err(|error| format!("Cannot open the native desktop window: {error:#}"))
 }
+
+/// In-crate tests for branches the integration tests cannot reach: the engine
+/// lock and the list's scroll handle are private. Test-only; no production
+/// seam. Headless, not native rendering or AT evidence.
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{Bounds, TestAppContext, WindowBounds, size};
+
+    use super::*;
+
+    /// Bound for every loop that ticks the scheduler.
+    const STEP_BOUND: usize = 200;
+
+    // Copied from tests/ui/context.rs: a valid checkout of the engine's
+    // compatibility fixture under a path with spaces and non-ASCII text.
+    fn copy_tree(source: &Path, target: &Path) {
+        std::fs::create_dir_all(target).unwrap();
+        for entry in std::fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let to = target.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &to);
+            } else {
+                std::fs::copy(entry.path(), to).unwrap();
+            }
+        }
+    }
+
+    fn checkout(temp: &Path, name: &str) -> PathBuf {
+        let root = temp.join(name);
+        copy_tree(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../vfa-engine/tests/fixtures/compatibility/core/catalog"),
+            &root.join("catalog"),
+        );
+        std::fs::write(
+            root.join("package.json"),
+            r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
+        )
+        .unwrap();
+        root
+    }
+
+    fn open(cx: &mut TestAppContext, root: PathBuf) -> (AnyWindowHandle, Entity<DesktopApp>) {
+        cx.update(gpui_kit::init);
+        let opened = cx.update(|cx| {
+            let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+            open_desktop(
+                cx,
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                Some(root),
+            )
+            .expect("the shell opens on the test platform")
+        });
+        cx.run_until_parked();
+        assert!(cx.read(|cx| opened.1.read(cx).state.loaded().is_some()));
+        opened
+    }
+
+    fn selected(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> Option<String> {
+        cx.read(|cx| view.read(cx).browser.selected().map(|s| s.id.clone()))
+    }
+
+    fn row_ids(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> Vec<String> {
+        cx.read(|cx| {
+            view.read(cx)
+                .browser
+                .rows()
+                .iter()
+                .map(|row| row.id.clone())
+                .collect()
+        })
+    }
+
+    #[gpui_kit::test]
+    fn a_refresh_on_a_poisoned_engine_keeps_the_selection_and_says_why(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (handle, view) = open(cx, checkout(temp.path(), "poisoned"));
+        view.update(cx, |app, cx| app.select_entity("Beta-agent", cx));
+        assert_eq!(selected(cx, &view).as_deref(), Some("Beta-agent"));
+
+        // Poison the app's own engine lock: a joined thread panics while
+        // holding it. No panic hook: hooks are global to the test process.
+        let engine = cx.read(|cx| Arc::clone(&view.read(cx).engine));
+        let holder = Arc::clone(&engine);
+        let joined = std::thread::spawn(move || {
+            let _guard = holder.lock().unwrap();
+            panic!("test: poison the engine lock");
+        })
+        .join();
+        assert!(joined.is_err());
+        assert!(engine.is_poisoned());
+
+        view.update(cx, |app, cx| app.refresh(cx));
+        cx.run_until_parked();
+        let expected = format!(
+            "Refresh failed: {}.",
+            search::POISONED.trim_end_matches('.')
+        );
+        assert_eq!(
+            expected,
+            "Refresh failed: The engine stopped after an earlier failure. Restart the Desktop."
+        );
+        cx.read(|cx| {
+            let app = view.read(cx);
+            assert_eq!(app.refresh_note, Some((expected.clone(), Role::Alert)));
+            assert!(!app.is_refreshing());
+            assert!(app.state.loaded().is_some(), "the last data stays loaded");
+            // No usable snapshot: nothing changed, so the selection is kept.
+            assert_eq!(
+                app.browser.selected().map(|s| s.id.as_str()),
+                Some("Beta-agent")
+            );
+            // The search the refresh starts cannot lock the engine either.
+            assert!(app.browser.is_pending());
+            assert_eq!(app.notice.as_deref(), Some(search::POISONED));
+            assert_eq!(app.engine_selection(), None);
+        });
+        let shown = cx
+            .update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.find("refresh-note").label().map(str::to_string)
+            })
+            .unwrap();
+        assert_eq!(shown.as_deref(), Some(expected.as_str()));
+    }
+
+    #[gpui_kit::test]
+    fn arrow_keys_do_not_scroll_while_the_engine_refuses_the_move(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (handle, view) = open(cx, checkout(temp.path(), "arrows"));
+        let all = row_ids(cx, &view);
+        assert_eq!(all, ["alpha-agent", "Beta-agent", "zeta-agent"]);
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("catalog-search", cx);
+            window.input("zeta", cx);
+        })
+        .unwrap();
+        // Doc-hidden gpui test API (TestAppContext::dispatcher,
+        // TestDispatcher::tick): run only the search workers. The engine now
+        // shows ["zeta-agent"] while the list still shows every agent.
+        for step in 0..=STEP_BOUND {
+            assert!(step < STEP_BOUND, "background work did not drain");
+            if !cx.dispatcher.tick(true) {
+                break;
+            }
+        }
+        assert!(cx.read(|cx| view.read(cx).browser.is_pending()));
+        assert_eq!(row_ids(cx, &view), all);
+
+        // "down" from no selection moves to alpha-agent, which the engine's
+        // result does not hold: it refuses, and the list must not scroll.
+        let deferred = view.update(cx, |app, cx| {
+            app.list_key("down", cx);
+            app.list_scroll.0.borrow().deferred_scroll_to_item
+        });
+        assert!(deferred.is_none(), "scrolled to {deferred:?}");
+        assert_eq!(selected(cx, &view), None);
+
+        // Positive control: once settled, the same keys select and scroll.
+        cx.run_until_parked();
+        assert_eq!(row_ids(cx, &view), ["zeta-agent"]);
+        view.update(cx, |app, cx| {
+            app.filters.text.clear();
+            app.start_search(cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(row_ids(cx, &view), all);
+        let deferred = view.update(cx, |app, cx| {
+            app.list_key("end", cx);
+            app.list_scroll.0.borrow().deferred_scroll_to_item
+        });
+        assert_eq!(deferred.map(|d| d.item_index), Some(all.len() - 1));
+        assert_eq!(selected(cx, &view).as_deref(), Some("zeta-agent"));
+    }
+}

@@ -478,12 +478,71 @@ Still open from this remediation:
 - The tabs are six Tab stops, as before, and the arrow keys do not move
   between them.
 
+## Staged search interleavings (2026-12-21, test code only)
+
+Correction to the record: the earlier text here said the interleavings that
+reach the `finish_search` refusal and its query check cannot be staged
+because the headless executor runs on one thread, and that the arrow-key
+guard and the poisoned-lock note had no test. Both claims were wrong. The
+gpui test scheduler can run background work alone
+(`TestAppContext::dispatcher`, `TestDispatcher::tick(true)`, doc-hidden
+gpui-pre 0.3.12 API), so a search worker can finish while the UI task that
+applies its result stays queued. The private engine lock and list scroll
+handle are reachable from an in-crate `#[cfg(test)]` module. No production
+code changed: `src/app.rs` above the new test module is byte-identical to
+`e277f9b7`.
+
+Tests added:
+
+- `tests/ui/search.rs`:
+  - a positive control: a staged result is applied when nothing holds the
+    engine;
+  - a result finishing during a refresh, and during a load, is not shown;
+  - a result for filters typed since ("g", then "amma") is not shown;
+  - typing during a refresh never shows the earlier query;
+  - a search racing a refresh that changes the data never shows stale rows,
+    run with `#[gpui_kit::test(iterations = 16)]`.
+- `src/app.rs`, test module:
+  - a refresh on a poisoned engine lock (poisoned by a joined panicking
+    thread, no panic hook) keeps the selection and shows "Refresh failed:
+    The engine stopped after an earlier failure. Restart the Desktop." as
+    an alert;
+  - arrow keys do not scroll while the engine refuses the move during a
+    pending search, with `End` after settling as the positive control.
+
+Mutants, each applied by an implementer, again by an independent refuter,
+and again by the orchestrator:
+
+| Mutant | Result |
+|---|---|
+| Refusal during a load or refresh removed (`if false`) | Killed: the refresh, load and race tests fail; the positive control passes |
+| Same, race test per seed (`SEED=s ITERATIONS=1`, 16 seeds) | Fails on 8 seeds and passes on 8, so both lock orders are sampled |
+| Kept selection on a poisoned refresh (`if usable` to `if true`) | Killed |
+| Poisoned note text changed, or its role changed to status | Killed |
+| Arrow-key scroll guard removed | Killed |
+| Query check removed from `finish_search` | Survives: equivalent on its own |
+
+Why the query-check mutant is equivalent: `start_search` replaces
+`_search`, which drops and cancels the older task, so a result for an older
+query never reaches `finish_search`. The only filter change that starts no
+new search is inside a load or refresh, where the refusal already drops the
+result. With the refusal also removed, the typing-during-a-refresh test
+fails, so the check is a tested backstop, not a decider. Removing it would
+be a production change and was not made.
+
+The ui tests (53) and lib tests (3) passed three times in a row with no
+flaky result. This is headless evidence only: the native race still runs on
+real executors with no control over which worker takes the lock first.
+
 ## Still unverified
 
 - Automatic refresh from file notifications: the watcher is not wired
   (needs the D3 service host and its Tokio runtime).
-- Provider and harness choices read agents only (an engine gap), so a value
-  that appears only on a skill, MCP reference or rule is not offered.
+- Provider and harness choices read agents only, so a value that appears
+  only on a skill, MCP reference or rule is not offered. The choices are
+  the catalog `provider` field, not the folder an item sits in; the two
+  differ for 17 agents and 49 skills (2026-12-21). Owner decision
+  (2026-12-21): keep the provider field of agents, unchanged.
 - No Preview surface exists, so R4.6 is a unit-tested gate, not an
   observed refusal in the UI.
 - OS-level keyboard and pointer input (the native scenarios dispatch
@@ -493,13 +552,11 @@ Still open from this remediation:
   changes are not announced (no live regions). 200% scale (R13.6): the host
   runs at 150%, and changing the display scale is a system setting this
   work may not change.
-- The race rounds use three fixed foreground orders. Which worker takes the
-  engine lock first varies, but it is not controlled, so a passing run does
-  not prove every interleaving.
-- Branches with no test: the `finish_search` refusal during a load or
-  refresh, and its check that the result's query still matches the
-  filters (a mutant removing each survives; the headless executor runs on
-  one thread, so the interleavings that reach them cannot be staged); the
-  poisoned-lock refresh note and its kept selection; arrow keys not
-  scrolling while a search is pending.
+- The native race rounds use three fixed foreground orders. Which worker
+  takes the engine lock first varies, but it is not controlled. The headless
+  race test samples both lock orders over 16 seeds. Both are sampled, not
+  exhaustive, so a passing run does not prove every interleaving.
+- The `finish_search` query check has no test that fails without it alone;
+  it is equivalent unless the load and refresh refusal is also removed (see
+  "Staged search interleavings").
 - macOS and native Linux: not run. WSL is not native Linux.

@@ -799,3 +799,230 @@ fn rows_from_the_previous_search_are_marked_while_updating(cx: &mut TestAppConte
         assert!(window.try_find("list-updating").is_none())
     });
 }
+
+// Staged interleavings. `TestAppContext::dispatcher`, `TestDispatcher::tick`
+// and `BackgroundExecutor::tick` are doc-hidden or test-only gpui (gpui-pre
+// 0.3.12) API, used on purpose: `tick(true)` runs one queued background task
+// and never a foreground one, so a search worker can finish while the UI task
+// that applies its result stays queued. Foreground tasks of one executor run
+// in the order they were queued (gpui-pre-scheduler test_scheduler.rs
+// step_filtered and schedule_local), so a result queued before a refresh is
+// applied before the refresh finishes, whatever the seed. Every loop that
+// ticks the scheduler is bounded.
+const STEP_BOUND: usize = 200;
+
+/// Run queued background work only, until none is left.
+fn drain_background(cx: &mut TestAppContext) {
+    for _ in 0..STEP_BOUND {
+        if !cx.dispatcher.tick(true) {
+            let (_, background) = cx.dispatcher.scheduler().pending_task_counts();
+            assert_eq!(background, 0, "no background work is left");
+            return;
+        }
+    }
+    panic!("background work did not drain within {STEP_BOUND} steps");
+}
+
+fn pending(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> bool {
+    cx.read(|cx| view.read(cx).browser().is_pending())
+}
+
+/// Show Skills and let only its search worker run: the engine has accepted
+/// the result, and the UI task that would show it is still queued.
+fn stage_skills_result(cx: &mut TestAppContext, view: &Entity<DesktopApp>) {
+    view.update(cx, |app, cx| app.show_collection(Collection::Skills, cx));
+    drain_background(cx);
+    assert!(pending(cx, view), "the result is held, not yet applied");
+    assert!(shown_ids(cx, view).is_empty(), "switching cleared the rows");
+}
+
+/// Step the scheduler one task at a time while `busy` holds, asserting that
+/// the held search result is not shown meanwhile. Returns the steps taken.
+fn step_while_busy(
+    cx: &mut TestAppContext,
+    view: &Entity<DesktopApp>,
+    busy: impl Fn(&DesktopApp) -> bool,
+) -> usize {
+    let held = shown_ids(cx, view);
+    for step in 0..STEP_BOUND {
+        if !cx.read(|cx| busy(view.read(cx))) {
+            return step;
+        }
+        assert!(
+            pending(cx, view),
+            "step {step}: a result was applied while the engine was busy"
+        );
+        assert_eq!(shown_ids(cx, view), held, "step {step}");
+        assert!(cx.executor().tick(), "step {step}: the work stopped early");
+    }
+    panic!("the engine stayed busy for {STEP_BOUND} steps");
+}
+
+#[gpui_kit::test]
+fn a_staged_search_result_is_shown_when_nothing_holds_the_engine(cx: &mut TestAppContext) {
+    // Positive control for the two tests below: the staged result is a
+    // published one, and stepping applies it.
+    let temp = tempfile::tempdir().unwrap();
+    let root = rich_checkout(temp.path());
+    let (_, view) = loaded(cx, root.clone());
+    stage_skills_result(cx, &view);
+    let skills = engine_ids(&root, query(CollectionKind::Skills, "", None));
+    assert_eq!(skills, ["identity-skill"]);
+    for step in 0..STEP_BOUND {
+        if !pending(cx, &view) {
+            break;
+        }
+        assert!(cx.executor().tick(), "step {step}: nothing applied it");
+    }
+    assert!(!pending(cx, &view));
+    assert_eq!(shown_ids(cx, &view), skills);
+}
+
+#[gpui_kit::test]
+fn a_search_result_finishing_during_a_refresh_is_not_shown(cx: &mut TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = rich_checkout(temp.path());
+    let (handle, view) = loaded(cx, root.clone());
+    stage_skills_result(cx, &view);
+    view.update(cx, |app, cx| app.refresh(cx));
+    let steps = step_while_busy(cx, &view, DesktopApp::is_refreshing);
+    assert!(
+        steps > 0,
+        "the refresh was still running when stepping began"
+    );
+    // The refresh searches again when it finishes; that result is shown.
+    cx.run_until_parked();
+    assert!(!pending(cx, &view));
+    assert_eq!(
+        shown_ids(cx, &view),
+        engine_ids(&root, query(CollectionKind::Skills, "", None))
+    );
+    assert_eq!(
+        text_of(cx, handle, "refresh-note"),
+        "Refreshed: no changes."
+    );
+}
+
+#[gpui_kit::test]
+fn a_search_result_finishing_during_a_load_is_not_shown(cx: &mut TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = rich_checkout(temp.path());
+    let (_, view) = loaded(cx, root.clone());
+    stage_skills_result(cx, &view);
+    view.update(cx, |app, cx| app.load(root.clone(), cx));
+    let steps = step_while_busy(cx, &view, |app| app.state().is_loading());
+    assert!(steps > 0, "the load was still running when stepping began");
+    cx.run_until_parked();
+    assert!(!pending(cx, &view));
+    // A new context starts over in its first view; it shows that view's
+    // engine result.
+    let kind = cx
+        .read(|cx| view.read(cx).browser().collection().kind())
+        .expect("a searched view");
+    assert_eq!(
+        shown_ids(cx, &view),
+        engine_ids(&root, query(kind, "", None))
+    );
+}
+
+#[gpui_kit::test]
+fn a_search_result_for_changed_filters_is_not_shown(cx: &mut TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = rich_checkout(temp.path());
+    let (handle, view) = loaded(cx, root.clone());
+    assert_eq!(shown_ids(cx, &view).len(), 4);
+    let first = engine_ids(&root, query(CollectionKind::Agents, "g", None));
+    let last = engine_ids(&root, query(CollectionKind::Agents, "gamma", None));
+    assert_ne!(first, last, "the two queries give different rows");
+    look(cx, handle, |window, cx| {
+        window.click("catalog-search", cx);
+        window.input("g", cx);
+    });
+    // The engine accepts "g"; the UI task that would show it is queued.
+    drain_background(cx);
+    assert!(pending(cx, &view));
+    look(cx, handle, |window, cx| window.input("amma", cx));
+    assert_eq!(cx.read(|cx| view.read(cx).filters().text.clone()), "gamma");
+    // Pending clears only with the final query's rows; "g" never shows.
+    for step in 0..STEP_BOUND {
+        if !pending(cx, &view) {
+            assert_eq!(shown_ids(cx, &view), last, "step {step}");
+        }
+        if !cx.executor().tick() {
+            break;
+        }
+    }
+    assert!(!pending(cx, &view));
+    assert_eq!(shown_ids(cx, &view), last);
+}
+
+#[gpui_kit::test]
+fn typing_during_a_refresh_never_shows_the_earlier_query(cx: &mut TestAppContext) {
+    // A result applied during a refresh must also match the filters typed
+    // since: with the refresh refusal gone, the query check still stops it.
+    let temp = tempfile::tempdir().unwrap();
+    let root = rich_checkout(temp.path());
+    let (handle, view) = loaded(cx, root.clone());
+    let last = engine_ids(&root, query(CollectionKind::Agents, "gamma", None));
+    assert_ne!(
+        engine_ids(&root, query(CollectionKind::Agents, "g", None)),
+        last
+    );
+    look(cx, handle, |window, cx| {
+        window.click("catalog-search", cx);
+        window.input("g", cx);
+    });
+    drain_background(cx);
+    view.update(cx, |app, cx| app.refresh(cx));
+    // Typed while refreshing: the search waits for the refresh.
+    look(cx, handle, |window, cx| window.input("amma", cx));
+    step_while_busy(cx, &view, DesktopApp::is_refreshing);
+    cx.run_until_parked();
+    assert!(!pending(cx, &view));
+    assert_eq!(shown_ids(cx, &view), last);
+}
+
+/// A search queued, then a refresh that changes the data queued, with no
+/// drain between: which worker takes the engine lock first comes from the
+/// scheduler's seeded RNG, so the iterations sample both orders. Seeds are
+/// reproducible (`SEED`, `ITERATIONS`); this samples, it does not prove
+/// every native interleaving.
+#[gpui_kit::test(iterations = 16)]
+fn a_search_racing_a_refresh_never_shows_stale_rows(cx: &mut TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = rich_checkout(temp.path());
+    let (handle, view) = loaded(cx, root.clone());
+    let before = engine_ids(&root, query(CollectionKind::Agents, "gamma", None));
+    edit_json(&root, "agents.json", |agents| {
+        let mut extra = agents[0].clone();
+        extra["id"] = "gamma-two".into();
+        extra["name"] = "Gamma Two".into();
+        agents.as_array_mut().unwrap().push(extra);
+    });
+    let after = engine_ids(&root, query(CollectionKind::Agents, "gamma", None));
+    assert_ne!(before, after, "the refresh changes the result");
+    look(cx, handle, |window, cx| {
+        window.click("catalog-search", cx);
+        window.input("gamma", cx);
+    });
+    view.update(cx, |app, cx| app.refresh(cx));
+    for step in 0..STEP_BOUND {
+        if !pending(cx, &view) {
+            assert!(
+                !cx.read(|cx| view.read(cx).is_refreshing()),
+                "step {step}: applied during the refresh"
+            );
+            assert_eq!(shown_ids(cx, &view), after, "step {step}: stale rows");
+        }
+        if !cx.executor().tick() {
+            break;
+        }
+    }
+    cx.run_until_parked();
+    assert!(!pending(cx, &view));
+    assert_eq!(shown_ids(cx, &view), after);
+    assert_eq!(
+        text_of(cx, handle, "refresh-note"),
+        "Refreshed: the catalog changed."
+    );
+}
