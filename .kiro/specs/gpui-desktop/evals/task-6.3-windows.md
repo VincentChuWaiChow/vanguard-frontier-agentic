@@ -534,6 +534,73 @@ The ui tests (53) and lib tests (3) passed three times in a row with no
 flaky result. This is headless evidence only: the native race still runs on
 real executors with no control over which worker takes the lock first.
 
+## 200% reflow (2026-12-21, R13.6 headless proxy)
+
+A headless test found a real defect. R13.6 asks that critical controls stay
+reachable at 200% text or UI scale in a 1280×800 window. GPUI lays out in
+logical pixels, so the scale factor alone moves nothing; the test reads the
+requirement two ways instead: a 640×400 logical window at scale 2.0 (a
+1280×800 window at 200%), and 1280×800 with the theme text size doubled
+(rem 32). With a catalog loaded, both failed on `e277f9b7`'s layout:
+
+- the freshness text pushed `refresh-catalog` off the right edge;
+- the filter bar's fixed widths overflowed, so `clear-filters` was cut off;
+- the details pane overflowed while the list shrank to 2 px, so rows could
+  not be clicked;
+- `catalog-search` was squeezed to 18 px and could not take focus;
+- the main area never scrolled: the catalog surface was `flex_1().min_h_0()`
+  and clipped its content instead.
+
+It also found, at the default 1280×800, a search field 86 px wide (18 px in
+the Providers view), selects 426 px wide, a Providers filter note running to
+x 1471, and a long checkout path pushing `checkout-status` off the window.
+
+Fix, layout only in `src/app.rs` (no state, engine, search, refresh,
+selection, id, role or label change):
+
+- sizes are in rems, so they grow with text size;
+- the list and details stack when the main area is narrower than 39.5 rem;
+- the catalog surface keeps its content height and the panes a 7.5 rem
+  minimum, so a short window scrolls the main area instead of clipping;
+- the filter bar and the path row wrap; long text truncates (the path from
+  its start) instead of pushing buttons out;
+- each Select sits in a width wrapper, because Kit's Select outer element
+  is `size_full`.
+
+At 1280×800 and default text size the layout is unchanged except for the
+filter bar fixes above and the long-path fix (checked by a before/after
+dump of 27 ids in six views).
+
+Tests in `tests/ui/scale.rs` require every critical control to be inside
+the viewport or brought there by a real wheel event on the main area, and
+to be usable: fields and selects at least 120 px wide, buttons at their
+intrinsic width, list and details at least 160×96 px, rows at least 160 px
+wide. The loaded-catalog walks refresh, search, clear the filters, open both
+selects, click every tab and select a row. A sweep runs 120 cases: widths
+600 to 1280, heights 400 to 800, rem 16, 24 and 32, in the Agents and
+Providers views, limited to windows at least 25 rem tall.
+
+Mutants applied by the implementer, two independent reviewers and the
+orchestrator (restoring the old surface, removing the pane minimum, the
+filter-bar wrap, the freshness `min_w_0`, the path truncation, the
+stacking, and narrowing the search or a select) each fail a test. Five
+styles survive mutation: four look redundant and one (`min_w_0` on a
+detail value cell) is untested. A reviewer's 360-case probe of other sizes
+and views found no failure inside the domain.
+
+Domain limit, recorded as found: below 25 rem of window height (rem 24
+under 600 px, rem 32 under 800 px) the stacked list (12 rem) and details
+(16 rem) are each taller than the main area and cannot be wholly in view.
+That is beyond 200%.
+
+Native run on the reference host at its real 150% (scale factor 1.5
+recorded): `shell`, `catalog` and `a11y` each PASS with the new layout.
+Evidence was written to `%TEMP%\vfa-win-scale-<stamp>` and is not committed.
+
+This is headless evidence. It does not cover DirectX rasterization, a real
+DPI change, the Windows text-size setting, or assistive technology, so R13.6
+stays UNVERIFIED natively.
+
 ## Still unverified
 
 - Automatic refresh from file notifications: the watcher is not wired
@@ -549,9 +616,10 @@ real executors with no control over which worker takes the lock first.
   inside GPUI, not through the OS; the owner ruling forbids OS input on
   this host). What a screen reader announces: the `a11y` scenario reads the
   UIA tree only, which is not screen-reader acceptance (R13.7), and status
-  changes are not announced (no live regions). 200% scale (R13.6): the host
-  runs at 150%, and changing the display scale is a system setting this
-  work may not change.
+  changes are not announced (no live regions). Native 200% scale (R13.6):
+  the host runs at 150%, and changing the display scale is a system setting
+  this work may not change. The headless proxy in "200% reflow" below is not
+  native acceptance.
 - The native race rounds use three fixed foreground orders. Which worker
   takes the engine lock first varies, but it is not controlled. The headless
   race test samples both lock orders over 16 seeds. Both are sampled, not

@@ -25,7 +25,7 @@ use gpui_kit::{
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     PathPromptOptions, Render, Role, ScrollHandle, ScrollStrategy, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _,
-    UniformListScrollHandle, Window, WindowOptions, div, img, point, px, uniform_list,
+    UniformListScrollHandle, Window, WindowOptions, div, img, point, px, rems, uniform_list,
 };
 use vfa_engine::engine::catalog::EntityId;
 use vfa_engine::engine::session::{OperationId, SessionError, SourceSession};
@@ -46,6 +46,48 @@ const BUSY_LOADING: &str = "A checkout is still loading. Wait for it to finish, 
 const BUSY_REFRESHING: &str = "The checkout is refreshing. Wait for it to finish, then try again.";
 
 type Choices = SelectState<SearchableVec<String>>;
+
+// Layout sizes (R13.6). Sizes beside text are in rems, so they follow the
+// theme's text size; at Kit's default 16 px rem each equals the pixel size
+// it replaced, so the default layout keeps its look.
+/// The surface sidebar's width, in pixels.
+const NAV_WIDTH: f32 = 168.;
+/// `context-main`'s horizontal padding (`p_3`) on both sides, in rems.
+const MAIN_PADDING_X: f32 = 1.5;
+/// The search field's width: 220 px at 16 px.
+const SEARCH_WIDTH: f32 = 13.75;
+/// Each filter select's width: 200 px at 16 px.
+const SELECT_WIDTH: f32 = 12.5;
+/// The list column beside the details: 300 px at 16 px.
+const LIST_WIDTH: f32 = 18.75;
+/// The list and details' minimum height side by side: 120 px at 16 px.
+/// When the main area is shorter than the surface needs at this height, the
+/// surface overflows into `context-main`'s scroll instead of clipping them.
+const PANES_MIN_HEIGHT: f32 = 7.5;
+/// The gap between the list and the details (`gap_3`).
+const LIST_GAP: f32 = 0.75;
+/// The narrowest details pane worth showing beside the list.
+const DETAILS_MIN_WIDTH: f32 = 20.;
+/// Stacked list and details heights: a few rows of list, a few fields of
+/// details, each wholly visible in a 640x400 window at 16 px.
+const STACKED_LIST_HEIGHT: f32 = 12.;
+const STACKED_DETAILS_HEIGHT: f32 = 16.;
+/// A detail field's label column: 150 px at 16 px.
+const DETAIL_LABEL_WIDTH: f32 = 9.375;
+/// The path field's minimum width before the Load and Choose buttons wrap
+/// below it.
+const PATH_INPUT_MIN_WIDTH: f32 = 12.;
+
+/// Whether the list and details stack in one column that scrolls with
+/// `context-main` (R13.6): when the main area is too narrow for both side by
+/// side at the current rem size. Height needs no threshold: either way the
+/// surface keeps its minimum height and overflows into `context-main`'s
+/// scroll. Reads only the window's own layout facts.
+fn stacked(window: &Window) -> bool {
+    let rem = window.rem_size();
+    let main_width = window.viewport_size().width - px(NAV_WIDTH) - rem * MAIN_PADDING_X;
+    main_width < rem * (LIST_WIDTH + LIST_GAP + DETAILS_MIN_WIDTH)
+}
 
 /// First choice of each filter select: no filter. A keyboard user chooses it
 /// to clear one filter. Catalog values are kebab-case, so these labels cannot
@@ -654,6 +696,12 @@ impl DesktopApp {
                             .role(Role::Label)
                             .aria_value(path_label)
                             .flex_1()
+                            // A long path gives way, never the status after
+                            // it (hidden overflow lets it shrink); the path's
+                            // end is kept and AT reads it all.
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis_start()
                             .text_sm()
                             .child(path_text)
                             .test_support(),
@@ -673,9 +721,11 @@ impl DesktopApp {
                     .flex()
                     .flex_row()
                     .items_center()
+                    // The buttons wrap below the field rather than squeeze it.
+                    .flex_wrap()
                     .gap_2()
                     .child(
-                        div().flex_1().child(
+                        div().flex_1().min_w(rems(PATH_INPUT_MIN_WIDTH)).child(
                             Input::new(&self.path_input)
                                 .id("checkout-path-input")
                                 .aria_label("Checkout folder path")
@@ -736,7 +786,7 @@ impl DesktopApp {
         }
     }
 
-    fn context_summary(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn context_summary(&self, stacked: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         let mut main = div()
             .id("context-main")
@@ -783,7 +833,7 @@ impl DesktopApp {
                         .test_support(),
                 )
                 .child(self.freshness_row(snapshot, cx))
-                .child(self.catalog_surface(snapshot, cx));
+                .child(self.catalog_surface(snapshot, stacked, cx));
         }
         main
     }
@@ -815,6 +865,8 @@ impl DesktopApp {
                             .role(Role::Status)
                             .aria_label(summary.clone())
                             .flex_1()
+                            // The summary wraps; it never pushes Refresh out.
+                            .min_w_0()
                             .text_sm()
                             .text_color(muted)
                             .child(summary)
@@ -916,6 +968,7 @@ impl DesktopApp {
     fn catalog_surface(
         &self,
         snapshot: &Arc<CatalogSnapshot>,
+        stacked: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let (border, muted, ring) = {
@@ -1020,13 +1073,16 @@ impl DesktopApp {
         } else {
             None
         };
+        // Controls keep their widths and wrap onto further lines; none is
+        // squeezed or pushed out of the main area (R13.6).
         let filter_bar = div()
             .flex()
             .flex_row()
+            .flex_wrap()
             .items_center()
             .gap_2()
             .child(
-                div().w(px(220.)).child(
+                div().w(rems(SEARCH_WIDTH)).max_w_full().child(
                     Input::new(&self.search_input)
                         .id("catalog-search")
                         .aria_label(format!("Search {}", name.to_lowercase()))
@@ -1034,27 +1090,32 @@ impl DesktopApp {
                         .disabled(providers_view),
                 ),
             )
+            // Kit's Select fills its parent, so the width is the wrapper's.
             .child(
-                Select::new(&self.provider_select)
-                    .id("filter-provider")
-                    .accessibility_label("Provider filter")
-                    .placeholder("All providers")
-                    .title_prefix("Provider: ")
-                    .cleanable(true)
-                    .small()
-                    .disabled(providers_view || no_providers)
-                    .w(px(200.)),
+                div().w(rems(SELECT_WIDTH)).max_w_full().child(
+                    Select::new(&self.provider_select)
+                        .id("filter-provider")
+                        .accessibility_label("Provider filter")
+                        .placeholder("All providers")
+                        .title_prefix("Provider: ")
+                        .cleanable(true)
+                        .small()
+                        .disabled(providers_view || no_providers)
+                        .w_full(),
+                ),
             )
             .child(
-                Select::new(&self.harness_select)
-                    .id("filter-harness")
-                    .accessibility_label("Harness filter")
-                    .placeholder("All harnesses")
-                    .title_prefix("Harness: ")
-                    .cleanable(true)
-                    .small()
-                    .disabled(providers_view || no_harnesses)
-                    .w(px(200.)),
+                div().w(rems(SELECT_WIDTH)).max_w_full().child(
+                    Select::new(&self.harness_select)
+                        .id("filter-harness")
+                        .accessibility_label("Harness filter")
+                        .placeholder("All harnesses")
+                        .title_prefix("Harness: ")
+                        .cleanable(true)
+                        .small()
+                        .disabled(providers_view || no_harnesses)
+                        .w_full(),
+                ),
             )
             .child(
                 Button::new("clear-filters")
@@ -1070,6 +1131,8 @@ impl DesktopApp {
                         .id("filter-note")
                         .role(Role::Label)
                         .aria_value(note)
+                        // Its own line under the controls.
+                        .w_full()
                         .text_sm()
                         .text_color(muted)
                         .child(note)
@@ -1119,9 +1182,35 @@ impl DesktopApp {
                 )
                 .into_any_element(),
         };
-        div()
-            .flex_1()
-            .min_h_0()
+        // The surface grows into the main area's free height. Its automatic
+        // minimum height (no `min_h_0`) keeps it from shrinking below its
+        // content: tabs, wrapped filters and the panes at their minimum, so
+        // a main area too short for that scrolls instead of clipping the
+        // panes (R13.6). Side by side, the panes start at their minimum
+        // height, a definite size, so a selection's long details never
+        // stretch them; they grow into the free height, and the list and
+        // details scroll inside them. Stacked, each pane has a fixed height.
+        let surface = div().flex_grow(1.);
+        let list_column = if stacked {
+            div().w_full().h(rems(STACKED_LIST_HEIGHT)).flex_none()
+        } else {
+            div()
+                .w(rems(LIST_WIDTH))
+                .flex_none()
+                .border_r_1()
+                .border_color(border)
+                .pr_2()
+        };
+        let panes = if stacked {
+            div().flex().flex_col()
+        } else {
+            div()
+                .h(rems(PANES_MIN_HEIGHT))
+                .flex_grow(1.)
+                .flex()
+                .flex_row()
+        };
+        surface
             .flex()
             .flex_col()
             .gap_2()
@@ -1155,22 +1244,10 @@ impl DesktopApp {
                 )
             })
             .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_row()
+                panes
                     .gap_3()
-                    .child(
-                        div()
-                            .w(px(300.))
-                            .min_h(px(120.))
-                            .border_r_1()
-                            .border_color(border)
-                            .pr_2()
-                            .child(list),
-                    )
-                    .child(self.entity_details(snapshot, muted, border, ring, cx)),
+                    .child(list_column.child(list))
+                    .child(self.entity_details(snapshot, stacked, muted, border, ring, cx)),
             )
     }
 
@@ -1220,6 +1297,7 @@ impl DesktopApp {
     fn entity_details(
         &self,
         snapshot: &Arc<CatalogSnapshot>,
+        stacked: bool,
         muted: Hsla,
         border: Hsla,
         ring: Hsla,
@@ -1232,8 +1310,15 @@ impl DesktopApp {
             .tab_index(0)
             .role(Role::Region)
             .aria_label("Entry details. Arrow and page keys scroll.")
-            .flex_1()
-            .min_h_0()
+            .map(|panel| {
+                if stacked {
+                    panel.w_full().h(rems(STACKED_DETAILS_HEIGHT)).flex_none()
+                } else {
+                    panel.flex_1().min_h_0()
+                }
+            })
+            // Long values wrap inside the pane; they never widen it.
+            .min_w_0()
             .flex()
             .flex_col()
             .gap_1()
@@ -1286,7 +1371,7 @@ impl DesktopApp {
                     .text_sm()
                     .child(
                         div()
-                            .w(px(150.))
+                            .w(rems(DETAIL_LABEL_WIDTH))
                             .flex_none()
                             .text_color(muted)
                             .child(field.label),
@@ -1294,6 +1379,7 @@ impl DesktopApp {
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .when(field.value.is_unavailable(), |d| d.text_color(muted))
                             .child(value),
                     )
@@ -1305,6 +1391,7 @@ impl DesktopApp {
 impl Render for DesktopApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.apply_options(window, cx);
+        let stacked = stacked(window);
         let theme = cx.theme();
         let (background, foreground, border, accent, accent_fg) = (
             theme.background,
@@ -1331,7 +1418,7 @@ impl Render for DesktopApp {
                             .id("surface-nav")
                             .role(Role::Navigation)
                             .aria_label("Surfaces")
-                            .w(px(168.))
+                            .w(px(NAV_WIDTH))
                             .flex()
                             .flex_col()
                             .gap_2()
@@ -1373,7 +1460,7 @@ impl Render for DesktopApp {
                             )
                             .test_support(),
                     )
-                    .child(self.context_summary(cx)),
+                    .child(self.context_summary(stacked, cx)),
             )
     }
 }

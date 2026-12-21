@@ -12,6 +12,8 @@ mod a11y;
 mod catalog;
 #[path = "ui/context.rs"]
 mod context;
+#[path = "ui/scale.rs"]
+mod scale;
 #[path = "ui/search.rs"]
 mod search;
 
