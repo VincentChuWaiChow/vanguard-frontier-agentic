@@ -37011,7 +37011,7 @@
     },
     {
       "tree": "mcp",
-      "aggregate_sha256": "7a0a297bf6b1203bd8a02cc551a8df57f94ed621526bd133cb58c05dd68b99dd",
+      "aggregate_sha256": "19f47691b3a599d7f0df89ce40aacda943a706e04c36d91a93d9fa3f827f1d7a",
       "files": [
         {
           "path": "mcp/AGENTS.md",
@@ -37022,6 +37022,16 @@
           "path": "mcp/community/README.md",
           "sha256": "9d8deed4f7dba0294714f09712240c556f04fd6b83d46675ce7beb305b336501",
           "bytes": 214
+        },
+        {
+          "path": "mcp/community/health-vietnam-mcp.md",
+          "sha256": "ea62ceb2831ac74f9ae4b4b909a9527a7a5413723d10b77eb785b32d20a4de3f",
+          "bytes": 2488
+        },
+        {
+          "path": "mcp/community/health-vietnam-mcp.metadata.json",
+          "sha256": "fd5e730c5da92f5d90aaeb78398385e7950a6830f69c1d70e9c510c0254fd460",
+          "bytes": 2004
         },
         {
           "path": "mcp/examples/README.md",
@@ -37564,7 +37574,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "0e79cd6cb9dada050469fc59de01de27e180e352a9837e80758eb4dd024f688d",
+      "aggregate_sha256": "c9906547bcce0f0246f4a8c387c159e1ee40995c9f08de33be17c6b0f9d27c3b",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37593,8 +37603,8 @@
         },
         {
           "path": "catalog/mcp-references.json",
-          "sha256": "874e80b522ca7f8d9a102b433590f5ec42e2670898f69dc561a91120a5a00b39",
-          "bytes": 4187
+          "sha256": "50a8efe11a071127c390c06bca867daa5920717bf42854bd33151a0856207a8d",
+          "bytes": 6264
         },
         {
           "path": "catalog/model-assignments.json",
@@ -54740,7 +54750,7 @@
   "root_files": [
     {
       "path": "README.md",
-      "sha256": "048eace835e5181d4d5ebd9006270c6cdd3c5cd20ce87c66367fcbbe82684718",
+      "sha256": "8e11d39f51f47784c538a4507ec8cb846517947720db009a93eae025bfcd50d7",
       "bytes": 117065
     },
     {
@@ -54789,5 +54799,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "42a63bf3d9820b15ec8de41a28e81154fd4223aa165328981ba960da906c3438"
+  "aggregate_sha256": "64939c43504d88ec74f5b0a7ce3b3a5d7f999bdfd05edc7cc892d2fc95fe2292"
 }

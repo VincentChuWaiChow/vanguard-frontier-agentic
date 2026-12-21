@@ -64,7 +64,7 @@ operates in. Coordination, governance, and escalation are the product.
 | Providers | 47 |
 | Install roles | 82 |
 | Rules | 1 |
-| MCP references | 3 |
+| MCP references | 4 |
 <!-- readme-counts:end -->
 
 - 🧠 **Skills** = step-by-step workflows an AI assistant can follow.
