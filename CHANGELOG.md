@@ -1,3 +1,27 @@
+## 🛡️ v3.30.0 — *Provenance · Policy · Portability*
+_Released 2026-12-21_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **mcp:** add Health Vietnam community MCP reference ([`ae1346c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ae1346c48b25c4ba702081202ffc87a73d193d78))
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.30.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.29.0...v3.30.0
+
 ## 🛡️ v3.29.0 — *Provenance · Policy · Portability*
 _Released 2026-12-20_
 
