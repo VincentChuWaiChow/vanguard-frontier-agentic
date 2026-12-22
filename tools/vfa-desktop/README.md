@@ -316,11 +316,15 @@ selected tab (1.70:1), each with 3:1 needed. They are now 4.63:1, 4.74:1,
 listed pair from the theme's colours in Light, Dark and Light again, with no
 exception, and checks that the change touches nothing else. That is colour
 arithmetic, not drawn pixels: a 1 px ring at a fractional display scale is
-not measured. One finding stays open in both modes: around a focused control
-Kit draws a 3 px band in the ring colour at half opacity, and for a button
-without a border (Choose folder, Clear filters) that band is the only focus
-indicator. It is below 3:1 (about 1.96:1 on the window background in Light
-and 1.87:1 in Dark) and awaits an owner decision. Every test and scenario
+not measured. Around a focused control Kit also draws a 3 px band in the ring
+colour at half opacity, which is below 3:1 in both modes (about 1.96:1 on the
+window background in Light and 1.87:1 in Dark). It was the only focus
+indicator of the two buttons without a visible border (Choose folder, Clear
+filters). By owner decision (2026-12-22) each now carries a 1 px border that
+is not seen at rest and takes the ring colour on focus: 3.19:1 at its weakest
+by colour arithmetic (the ring on the context bar in Dark). The `screenshots`
+scenario reads that line in the drawn frame, in Light. Whether a line of one
+device pixel is thick enough is not judged. Every test and scenario
 that starts from `gpui_kit::init` without that call draws Kit's stock Light.
 
 For reflow with real fonts on Windows, use `--scenario reflow --backend

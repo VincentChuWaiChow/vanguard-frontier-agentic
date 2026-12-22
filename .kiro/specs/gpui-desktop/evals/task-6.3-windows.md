@@ -2144,6 +2144,47 @@ without either fix, so whichever the owner chooses needs its own pairs
 in the contrast test and a drawn-pixel check. The choice is the
 owner's; the finding stays open until then.
 
+### The owner chose the second fix
+
+Shown the two prototypes, the owner chose the second fix on 2026-12-22:
+a border on the two buttons, with Kit's band kept. This supersedes "the
+finding stays open until then" above for these two buttons.
+
+What changed:
+
+- `src/app.rs`: `.border_1()` on "Choose folder" and "Clear filters".
+  The border is not seen at rest and takes the ring colour on focus.
+- `tests/ui/theme.rs`: a new pair, the ring on the primary button's
+  fill (3.78:1 in Light, 4.54:1 in Dark, as the test prints them);
+  the pairs "ring on background" and "ring on secondary" now name the
+  two buttons. The contrast test lists 14 pairs with no exception.
+- `tests/native_smoke.rs`, scenario `screenshots`: after the images, Tab
+  dispatched in process moves the focus to each of the two buttons, and
+  the drawn frame must show the ring colour at the middle of the button's
+  left and top edges. Light only, since that child draws Light.
+- The four published images were drawn again: each of the two buttons is
+  2 device px wider.
+
+Runs, by the orchestrator, 17:55 to 17:56, evidence
+`%TEMP%\vfa-win-bootstrap-20261222-p` (not committed):
+
+- `screenshots`: PASS. Both buttons were reached by Tab and focused,
+  and the pixel on each edge was `#737373`, the ring colour.
+- `reflow`: PASS.
+- Mutant, restored afterwards: without the border on "Clear filters",
+  `screenshots` fails only on "clear-filters: the ring color is drawn on
+  its left and top edges when focused".
+
+Limits. The native check reads Light at 150% and looks for the colour,
+not for a thickness or a contrast. Dark rests on the prototype's capture
+and on colour arithmetic: 3.19:1 at its weakest, the ring on the context
+bar. The line is 1 device px at 150%; whether that is thick enough is
+not judged. Kit's band is still below 3:1, and a focused button under
+the pointer shows only that band (read from Kit's source, not drawn).
+A disabled button that keeps the focus was not looked at. This change
+was not reviewed by an independent agent: the owner asked to stop
+further review rounds.
+
 ## Still unverified
 
 - Automatic refresh under the R14 bounds: wired since 2026-12-21 (see
@@ -2173,6 +2214,9 @@ owner's; the finding stays open until then.
   Note (2026-12-22, fifth round): for the focus band the owner chose to
   try both fixes and then decide. The finding stays open. See
   "Owner decisions, second set, and fifth round (2026-12-22)".
+  Note (2026-12-22, fifth round, later): the owner chose a border on
+  the two buttons, and it is built and checked in the drawn frame in
+  Light. See "The owner chose the second fix".
   Note (2026-12-22, second round): the startup sync and a subscription to
   the window appearance are now in `vfa_desktop::init` and tested in
   process. A live OS change, an OS set to Light and the theme of the

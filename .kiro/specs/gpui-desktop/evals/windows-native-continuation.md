@@ -1128,5 +1128,12 @@ evals/task-6.3-windows.md, "Owner decisions, second set, and fifth round
   afterwards, evidence `%TEMP%\vfa-win-focus-proto-20261222` (not
   committed): `screenshots` PASS three times, once for today's look and
   once for each fix. Nothing of the prototypes is in the tree.
+- The owner then chose the second fix, a border on the two buttons. On
+  the tree with that change, 17:55 to 17:56, evidence
+  `%TEMP%\vfa-win-bootstrap-20261222-p` (not committed): `screenshots`
+  PASS with the new focus-line check, publishing the four images again;
+  `reflow` PASS; one mutant without the border fails `screenshots`. One
+  more `a11y` run at 17:52 failed as before, with the foreground answer
+  no. The headless suite passed once on the change (110 tests).
 - Windows only. macOS stays deferred; WSL is not native Linux. R13.7 stays
   UNVERIFIED. No task box changes.
