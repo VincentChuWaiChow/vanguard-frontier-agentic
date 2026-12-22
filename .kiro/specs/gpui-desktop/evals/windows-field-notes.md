@@ -539,6 +539,35 @@ another file is named. Paths are relative to the repository root.
   name is not a critical control, overpainting is not judged, and the
   headless test platform's text is not DirectWrite's. Look at a masked
   image twice before reading a cut as clipping.
+  Fixed the same day with an ellipsis; without the fix the name's box was
+  232 px wide from x = 80, so it ran 144 px past the edge, not the 20 px
+  that showed before the mask.
+- **A box inside its parent does not show that its text is (2026-12-22).**
+  With `.whitespace_nowrap()` in place of `.truncate()` the name's box
+  still shrinks to the sidebar, and its text is painted over the main
+  area again. Every box check passes. Only a look at the drawn frame
+  right of the sidebar's edge fails.
+- **A box 0.6 px narrower than its text shows no ellipsis (2026-12-22).**
+  At the default size the shaped name is 115.9 px. In a 115.3 px box the
+  image still shows it whole; in a 103.3 px box it is cut with an ellipsis
+  after twelve characters.
+  So a width check against the shaped text is stricter than the eye.
+- **An encoded PowerShell script has a size limit you reach quietly
+  (2026-12-22).** `-EncodedCommand` is UTF-16 in base64, about 2.7
+  characters of command line for each character of script, and Windows
+  refuses a command line over 32,767 characters. About twenty added
+  lines, code and comments, took the UIA reader from 29,344 to 32,016 with
+  LF and 32,756 with CRLF. Nothing failed here, because this checkout is
+  LF; a reviewer found it by counting. The scenario now drops comment
+  lines and CRLF before encoding.
+- **GPUI's "window active" is not "OS foreground" (2026-12-22).** Read
+  from the pinned sources, not observed: the active flag is seeded from
+  `GetActiveWindow`, the thread's active window, while the keyboard focus
+  UI Automation reports comes from AccessKit, whose flag is seeded from
+  `GetForegroundWindow`. Both then follow `WM_ACTIVATE`, so they can
+  disagree from their seeds until the next such message. The reader now
+  records whether the window is the foreground window; no failing run has
+  carried that answer yet.
 - **A real window can be measured without activating it, with care
   (2026-12-22).** The `reflow` and performance children open their windows
   without activation and never call `Window::resize`, which is reported to

@@ -209,8 +209,19 @@ UI Automation tree with the in-box Windows PowerShell and
 changes no focus, clipboard or foreground. It starts from the window handle
 the child reported. It checks the process ID, parent process, executable,
 handle and title, and aborts on any mismatch. The parent judges the control
-types, names, selected states and, when the window is active, keyboard
-focus. It also reads the window's class icon on the same validated handle
+types, names and selected states. It judges keyboard focus on the path field
+whenever GPUI reports the window active before and after the read; when it
+does not, the result lists that check under `not_judged`. UIA focus on any
+other element fails wherever the window is. The reader also says whether
+the window it reads is the OS foreground window, before and after the read:
+it compares `GetForegroundWindow` with the handle being read and keeps only
+the yes or no. The answer is recorded beside the focus check and does not
+excuse it; a focus failure in the background says so. Every scenario's
+result carries `not_judged`, but only this conditional focus check can appear
+in it; facts a scenario always records without judging are not listed there.
+The script is sent
+without its comment lines, and a script too long for a Windows command line
+is refused. It also reads the window's class icon on the same validated handle
 (`tests/uia_icon_reader.cs`) and judges that its pixels equal the image of
 the same size in icon resource 1 of the application binary Cargo built,
 mapped as a data file. The small class icon must exist and be at least 16 px
@@ -301,7 +312,12 @@ has in two wider real windows, which must agree. The child decides
 reachability; the parent judges each window's viewport, rem size and display
 scale, that every critical control was judged once, that each recorded
 rectangle lies inside its region, the wheel guards and a click on one list
-row. One masked image per layout stays in the evidence directory and is not
+row. The sidebar's product name is judged too, though it is not a critical
+control: its box must lie inside the sidebar; the raw frame between the
+sidebar's edge and the main area's content must be one colour over the
+name's height, so no text is painted past the edge; and at the default text
+size the box must be as wide as the name shaped in the theme's font. At
+doubled text the name is cut with an ellipsis. One masked image per layout stays in the evidence directory and is not
 published. Limits: only the Agents view with a loaded checkout is judged, not
 the start without a checkout or the other collections, which only the
 headless tests cover in part; the reference host runs at 150%, not 200%;
@@ -311,7 +327,9 @@ are GPUI's own layout and frame, not the compositor's output; controls other
 than the one row are shown to be reachable, not operated; a button cut to the
 same width at every window size is not noticed; a control partly clipped by a
 container nested inside the main area is not noticed; overlap and
-overpainting are not judged. It is not R13.6 acceptance.
+overpainting are not judged, except for the sidebar's name as described; what
+the ellipsis leaves of that name at doubled text is not judged. It is not
+R13.6 acceptance.
 
 `--scenario app_launch --backend windows` is the only scenario that starts
 the application binary itself; every other scenario's child builds its own
@@ -333,6 +351,8 @@ title, and aborts on any mismatch. The run is judged on:
 - the process running until the harness kills it, then ending and leaving no
   window.
 
+Whether UI Automation reported keyboard focus, and whether the window was
+the OS foreground window before and after the read, are recorded, not judged.
 The time from just before the start to the first poll that held the whole
 empty start is recorded, not judged: an upper bound for a debug build, not an
 R14.2 measurement. The harness sends no input and no window message of its own

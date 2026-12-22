@@ -1141,6 +1141,10 @@ determined. The scenario passes, because the name is not a critical
 control and overlap and overpainting are not judged. What the sidebar
 should do at doubled text is a design decision for the owner.
 
+Superseded the same day: the overpainting is fixed and checked, and the
+"about 20 logical px" above is corrected. See "Windows follow-ups, third
+round (2026-12-22)".
+
 Correction to an earlier reading in this session: the orchestrator first
 took the name to be cut at the sidebar's edge. The pixels say otherwise;
 the cut is the mask.
@@ -1175,6 +1179,10 @@ between is not known. The session was not locked (no `LogonUI`
 process). Which window held the OS foreground was not read: the owner
 ruling limits UI Automation to the launched process. The cause is not
 established.
+
+The third round departs from this: it reads whether the window being read
+is the foreground window, on a reading of the ruling the owner has not
+confirmed. See "The OS foreground answer beside the `a11y` focus check".
 
 One more run at 13:06, after the performance runs and on the same scenario
 code, passed, focus check included. So the state that fails the check
@@ -1326,6 +1334,219 @@ bootstrap 0.8 s, bridge 0.8, admission 3.0, worker_shutdown 0.8, shell
 0.9, catalog 7.0, catalog_watch 2.0, screenshots 10.5 of 60 and appearance
 7.6 of 45. `a11y` failed, as described above.
 
+## Windows follow-ups, third round (2026-12-22)
+
+Scope: the brand row in `src/app.rs`, the `reflow` and `a11y` scenarios,
+the UIA reader and the headless scale tests. No task box changes. The
+orchestrator made the changes and ran everything in this section. Two
+independent reviewers read the first version of the change without
+building or running anything; what they found is marked "review".
+Evidence, not committed: `%TEMP%\vfa-win-bootstrap-20261222-d`, `-d2`,
+`-e`, `-f`, `-g` and `-h` (the final tree), with mutants in `-d-mutants`,
+`-e-mutants`, `-f-mutants` and `-h-mutants`. Windows 11 at 150%, OS
+appearance Dark.
+
+### The sidebar name at larger text
+
+This supersedes "Open defect" in the second round's reflow section. The
+overpainting is fixed; what remains is a design choice.
+
+Correction to that section: it says the name ran "about 20 logical px
+into the main area". That was the part visible before the mask. With the
+fix removed, the name's box at doubled text is 232 px wide from x = 80, so
+the name ran 144 px past the 168 px edge.
+
+The fix, in `src/app.rs`: the name has an element ID (`brand-name`) and
+`.min_w_0().truncate()`, so it is cut with an ellipsis inside the sidebar
+instead of painting over the main area, and the brand row lost its right
+padding (`pl_1` for `px_1`). In the `reflow` images the three layouts at
+the default text size show "Vanguard Frontier" whole, and the doubled-text
+layout shows the mark and "Va…".
+
+Truncation is the orchestrator's default, not an owner decision. "Va…"
+does not name the product; the window title still does. Wrapping the
+name, hiding it when it does not fit and a sidebar sized in rems are the
+alternatives, and the choice is the owner's.
+
+Measured by `reflow` on the final tree (DirectWrite, 150%):
+
+| Layout | Shaped name | Box of the name | Strip right of the sidebar |
+| --- | --- | --- | --- |
+| default, 640x400 and short (rem 16) | 115.9 px | 116.0 px | 18 device px wide, one colour |
+| doubled text (rem 32) | 231.8 px | 71.3 px | 36 device px wide, one colour |
+
+What is checked now:
+
+- Headless (`tests/ui/scale.rs`): the name's box is inside the sidebar at
+  the default and the doubled text size, and in each of the sweep's 360
+  cases. Box only. By the reviewer's arithmetic the test platform's text
+  (0.6 em a character, about 143 px for the name) is wider than the row's
+  119 px even at the default size, so the headless cases all judge a cut
+  name; derived, not observed.
+- `reflow`, in each of the four layouts: the box is inside the sidebar
+  (the child's verdict, and the parent on the recorded rectangle), and the
+  raw frame, before masking, is one colour between the sidebar's edge and
+  the main area's content over the name's height, so no glyph was painted
+  past the edge there.
+- `reflow`, in the three layouts at the default text size: the box is at
+  least as wide as the name shaped by the window's text system in the
+  theme's font at the sidebar's size and weight.
+
+The frame check and the width check came from the review: a box inside
+the sidebar says nothing about text whose clip was lost, and nothing
+about a name cut at the default size.
+
+| Mutant of `src/app.rs` | Result |
+| --- | --- |
+| `.min_w_0().truncate()` removed (the state before the fix) | The headless test fails (a 143 px box from x = 40). `reflow` FAIL at doubled text on "the sidebar name stays inside the sidebar" (a 232 px box). Run before the frame and width checks existed |
+| `.truncate()` replaced by `.whitespace_nowrap()`: the box still shrinks, the clip is gone | `reflow` FAIL at doubled text on "nothing is painted between the sidebar and the main area's content", and on nothing else. The headless tests were not run on it; they judge the box only |
+| the row's right padding restored (`px_1`) | `reflow` FAIL in the three default-size layouts on the width check: the box is 115.3 px, 0.6 px short of the shaped name. The image still shows the whole name without an ellipsis, so the check is stricter than the eye |
+| the row narrowed further (`pr_4` added) | `reflow` FAIL on the same check: the box is 103.3 px and the image shows the name cut with an ellipsis after twelve characters |
+
+So the first version of this fix, which kept the right padding, left the
+name's box 0.6 px short at the default size. The name was not visibly cut
+on this host. The margin is now about 3 px.
+
+The mutants ran before the last edits to `tests/native_smoke.rs`, which
+renamed the width check and changed comments. In their records the check
+is called "the sidebar name is shown in full at the default text size".
+The right-padding mutant was rerun on the final tree and fails in the
+same three layouts on the check's final name, "the box of the sidebar
+name is as wide as the shaped name at the default text size".
+
+Limits: 150% with this host's fonts, not 200%. With another font or scale
+the 3 px margin may not hold, and only `reflow` on Windows would notice.
+The strip is the main area's left padding over the name's height: text
+painted past the sidebar's edge has to cross it, but overpainting
+anywhere else is still not judged. What an ellipsis leaves of the name at
+doubled text is not judged. Not R13.6 acceptance.
+
+### The OS foreground answer beside the `a11y` focus check
+
+What changed:
+
+- The reader (`tests/uia_probe.ps1` with `tests/uia_icon_reader.cs`) says
+  whether the window it reads is the OS foreground window, before and
+  after the read. It calls `GetForegroundWindow` and compares the result
+  with the handle being read. Only the yes or no leaves the function.
+- `a11y` requires both answers to be present and records them
+  (`uia.foreground`). `app_launch` records them and does not judge them.
+- The focus check is as strict as before: whenever GPUI reports the
+  window active before and after the read, UIA focus must be on the path
+  field. If the window was not in the foreground throughout, the failed
+  check says so. The failure is not excused.
+- New, wherever the window is: UIA may report focus on no element, but
+  never on an element other than the path field.
+- When GPUI reports the window inactive, the focus check is not made.
+  That skip is older than this round. The result now names the check in a
+  new top-level `not_judged` field and the parent prints one line, so such
+  a PASS cannot be read as one that judged focus.
+
+An intermediate version skipped the focus check whenever the window was
+not in the foreground. The review showed what that does: it turns the
+nine failures of the second round into passes, on a hypothesis nobody has
+observed. It was withdrawn before any commit. The foreground answer is a
+diagnosis, not an excuse.
+
+On the owner ruling: this departs from the second round. That round did
+not read the foreground and gave the ruling as its reason. This round
+reads one thing: whether the window being read is the foreground window.
+UI Automation stays scoped to the launched process and its window. The
+new call names no other application, and its result is compared and
+dropped: the foreground handle is not kept, reported or queried, and
+nothing changes the foreground. The ruling says never to touch the
+foreground. That this read is allowed is the orchestrator's reading, which
+the owner has not confirmed and may overrule.
+
+Observed: eleven `a11y` runs without a mutant (13:38 to 14:10)
+had the window in the foreground before and after the read, GPUI active
+and UIA focus on the path field. All passed. Five `app_launch` runs had
+both answers yes and reported keyboard focus, which none of the second
+round's three runs did.
+
+Not observed: the failing state. No record without a mutant has a
+foreground answer of no, so the cause of the nine failures is still not
+established. A possible mechanism, read from the pinned sources by the
+reviewers, with the cited lines checked by the orchestrator: the flag
+GPUI reports as "active" is a cached value, seeded when the window is
+created (`gpui-pre` 0.3.12 `src/window.rs:1716`) from `GetActiveWindow`,
+the thread's active window (`gpui-pre-windows` 0.3.12
+`src/window.rs:893`). UIA focus comes from AccessKit, which reports it
+only while it holds the window to be focused (`accesskit_consumer` 0.38.0
+`src/tree.rs:541`); that flag is seeded from `GetForegroundWindow() ==
+hwnd` (`gpui-pre-windows` `src/window.rs:1084`). Both are then updated on
+`WM_ACTIVATE` (`gpui-pre` `src/window.rs:2186`, `gpui-pre-windows`
+`src/events.rs:806`). So the two can disagree from their seeds until the
+next `WM_ACTIVATE`, and also when AccessKit's update is skipped, which
+the code does without a trace while its state is borrowed. Either would
+give "GPUI active, UIA no focus". Derived from source, not observed. The
+next failure will carry the foreground answer.
+
+| Mutant | Result |
+| --- | --- |
+| The reader answers no before the read; focus is where it should be | PASS, nothing under `not_judged` |
+| The reader answers no and reports focus on no element (the supposed state of the nine failures) | FAIL on "UIA focus is on the path field (the window was not the OS foreground window throughout: before the read false, after it true)" |
+| The reader answers no and reports focus on the Load path button | FAIL on that check and on "UIA reports focus on no element other than the path field" |
+| The reader gives no answer before the read | FAIL on "the reader says whether the window was the OS foreground window" |
+| The child reports its window inactive and the reader reports no focus | PASS, with the focus check under `not_judged` and one line printed |
+
+Limits: the reader's two answers are two instants, not a watch over the
+read. The mutants change what the reader or the child reports, not the
+desktop: no run had the window really in the background. Every scenario's
+result carries `not_judged`, but only this conditional focus check can
+appear in it; facts a scenario always records without judging, such as
+`app_launch`'s foreground answers, are not listed there. R13.7 stays
+UNVERIFIED.
+
+### The reader's command line (review)
+
+Found by the review, not by a run. The reader script travels as one
+`-EncodedCommand` argument, and Windows refuses a command line over
+32,767 characters. Before this round the encoded script was 29,344
+characters with LF line ends. The lines added in the first version of
+this round's change, code and comments in about equal parts, brought it
+to 32,016 with LF and 32,756 with CRLF, before the shell's path and the
+other arguments (about 130 more). A CRLF checkout would have been over
+the limit, and `.gitattributes` does not pin the file. This checkout is
+LF, so every run passed. The file as committed, comments included, would
+need 32,260 with LF and 33,008 with CRLF, so the filter below is what
+keeps a CRLF checkout working. Sizes computed from the files, by the
+orchestrator and again by a reviewer.
+
+The scenario now sends the script without its comment lines and with LF
+line ends, 22,920 characters encoded. It refuses a script with a
+here-string or a block comment, which the filter could not tell from
+code, and it fails with a message when the encoded script exceeds 31,000
+characters. With the file rewritten to CRLF, `a11y` passes. With the
+limit set to 20,000 it fails closed, and the record says "needs 22920
+characters of command line; 20000 are allowed". The spawn failure itself
+was not reproduced.
+
+### Gates and runs of this round (orchestrator)
+
+With rustc 1.100.1: `fmt --check`, `check --locked --all-targets`, `clippy
+--locked --all-targets`, `clippy --locked --test native_smoke` and `clippy
+--locked --test performance` exit 0. `cargo test --locked` passes 109
+tests (81 in `ui`). `check_bootstrap.py --self-test` and
+`validate:gpui-ci` pass. `tests/native_smoke.rs`, comments in
+`tests/uia_probe.ps1` and one comment in `tests/uia_icon_reader.cs`
+changed again after `cargo test`, `check`, `clippy --all-targets`, `clippy
+--test performance` and the two scripts ran; none of those compiles or
+reads the three files. `fmt --check` and `clippy --test native_smoke` ran
+after the last change. The engine was not touched and its gates were not
+rerun.
+
+All twelve native scenarios ran once on the final tree, 14:09 to 14:10,
+with no other build running, and passed with nothing under `not_judged`:
+bootstrap 1.1 s, bridge 0.9, admission 3.2, worker_shutdown 0.8, shell
+0.9, catalog 7.0, catalog_watch 2.2, a11y 2.5, screenshots 10.4 of 60,
+appearance 7.2 of 45, app_launch 2.7 of 75 and reflow 11.5 of 60. The
+same twelve had passed at 14:00 to 14:02, before the last comment edits,
+and `a11y` 3 of 3 at 13:57 on the same focus rule.
+
+Not rerun: the performance scenarios. Their numbers in the second round
+were measured before this change to `src/app.rs`.
+
 ## Still unverified
 
 - Automatic refresh under the R14 bounds: wired since 2026-12-21 (see
@@ -1370,9 +1591,20 @@ bootstrap 0.8 s, bridge 0.8, admission 3.0, worker_shutdown 0.8, shell
   `a11y` focus check failed nine times in a row in that round and passed
   once later, cause not established. `app_launch` reads the launched binary's UIA tree, which is
   not keyboard or screen-reader acceptance either.
+  Note (2026-12-22, third round): the reader now says whether the window
+  was the OS foreground window, and a focus failure in the background says
+  so. The check is as strict as before. Eleven runs passed with the window in
+  the foreground; the failing state did not recur, so its cause is still
+  not established.
 - At doubled text the product name in the sidebar does not fit the 168 px
   sidebar and is painted over its border into the main area (found
   2026-12-22, second round). No check judges it. Open; a design decision.
+  Note (2026-12-22, third round): no longer open as a defect. The name is
+  cut with an ellipsis inside the sidebar, and `reflow` checks its box, the
+  drawn frame right of the sidebar's edge and, at the default text size,
+  the box against the shaped name. Still open: what the sidebar should show
+  at doubled text, where "Va…" is all that is left of the name. Truncation
+  is a default, not an owner decision.
 - Windows performance (R14): a harness now measures startup and search on
   this host, following the protocol except where "Performance harness"
   says otherwise (a populated, not proven interactive, startup frame; the

@@ -998,3 +998,49 @@ limits are in evals/task-6.3-windows.md, "Windows follow-ups, second round
   `performance` target is not compiled in CI on any platform. macOS stays
   deferred; WSL is not native Linux. R13.7 stays UNVERIFIED. No task box
   changes.
+
+## Third round on 1.100.1 (2026-12-22)
+
+Run by the orchestrator on the working tree that became the third
+round's commits, 13:38 to 14:11 local time, with no other build running;
+host load was not recorded. Windows 11 at 150%, OS appearance Dark.
+Evidence: `%TEMP%\vfa-win-bootstrap-20261222-d` to `-h` and their
+`-mutants` directories, not committed. What changed and its limits are in
+evals/task-6.3-windows.md, "Windows follow-ups, third round (2026-12-22)".
+
+| Gate | Result |
+| --- | --- |
+| Desktop on 1.100.1: `fmt --check`, `check --locked --all-targets` | exit 0 |
+| `clippy --locked --all-targets`, `--test native_smoke` and `--test performance`, `-D warnings` | exit 0 |
+| `test --locked` | exit 0, 109 passed (`ui` 81) |
+| `check_bootstrap.py --toolchain 1.100.1 --self-test`, `validate:gpui-ci` | pass |
+
+| Scenario, one run each on the final tree, 14:09 to 14:10 | Result |
+| --- | --- |
+| `bootstrap`, `bridge`, `admission`, `worker_shutdown` | PASS (1.1, 0.9, 3.2 and 0.8 s) |
+| `shell`, `catalog`, `catalog_watch` | PASS (0.9, 7.0 and 2.2 s) |
+| `a11y` | PASS, 2.5 s, foreground yes before and after, nothing under `not_judged` |
+| `screenshots` (nothing published) | PASS, 10.4 s of a 60 s budget |
+| `appearance` | PASS, 7.2 s of a 45 s budget |
+| `app_launch` | PASS, 2.7 s of a 75 s budget |
+| `reflow` | PASS, 11.5 s of a 60 s budget |
+
+- On earlier states of the same change, ten more `a11y` runs, four more
+  `app_launch` runs and six more `reflow` runs passed, among them a pass
+  of all twelve scenarios at 14:00 to 14:02, before the last comment
+  edits. Ten mutants were run, each restored afterwards: four of the
+  sidebar's brand row, five of the focus judgment and one of the
+  command-line limit, plus one run with the reader script in CRLF. One
+  brand-row mutant was rerun on the final tree. Three more ran against an
+  intermediate focus rule that was withdrawn. Their results are in the
+  record named above.
+- The `a11y` focus failure of the second round did not recur in this
+  round. Its cause is still not established.
+- `cargo test`, `check`, `clippy --all-targets`, `clippy --test
+  performance` and the two scripts ran before the last change to
+  `tests/native_smoke.rs` and to comments in `tests/uia_probe.ps1` and
+  `tests/uia_icon_reader.cs`; none of them compiles or reads those files.
+  The performance scenarios were not rerun.
+- Windows only. Linux and macOS were not run here, and no CI result is
+  recorded in this note. macOS stays deferred; WSL is not native Linux.
+  R13.7 stays UNVERIFIED. No task box changes.
