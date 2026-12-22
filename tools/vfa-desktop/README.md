@@ -1,7 +1,10 @@
 # VFA Desktop bootstrap
 
 Task 1.4 adds the native GPUI Kit foundation, not the finished catalog application.
-The normal bootstrap does not yet expose catalog workflows or trusted execution.
+The normal entry point now opens the shell with an explicit checkout picker, the
+catalog lists and details, search, provider and harness filters, and manual and
+automatic refresh. This is scoped Windows preparation of tasks 6.1 to 6.3, which
+stay unchecked. There is no trusted execution, export or validation job yet.
 The approved Linux-only task 1.5 preparation adds `engine_bridge`: bounded report
 subscriptions deliver existing engine outcomes to weak GPUI entities. It does not
 complete application lifecycle or the cross-platform task; native process
@@ -176,6 +179,19 @@ GPUI-level dispatch into the native window's own dispatch tree, not OS input.
 Do not use the keyboard or mouse during the run: real OS input also reaches
 the window. AT, IME, 200% scale and pixels are not observed; the window's
 scale factor and appearance are recorded, not judged.
+
+For automatic refresh (task 6.3), use `--scenario catalog_watch --backend
+windows`; every other backend fails closed, and macOS and Linux native file
+notification remain DEFERRED/UNVERIFIED. The child opens the real shell with a
+persistent engine host that watches the loaded checkout. With no click on
+Refresh, a real file write must show the new agent, match the engine and keep
+the selection, and a broken file must show Skills as `STALE`. A Wait shutdown
+must then end the source feed with `Idle` before the host joins off the UI
+thread. Each wait is bounded at 10 s, which is not an R14 measurement: the
+recorded refresh time (526 ms) is one sample. Windows refuses to rename the
+checkout root while it is watched; the owner accepted that, and the run records
+it without judging it. The one selection click is GPUI-level dispatch, not OS
+input.
 
 For accessibility on Windows (owner remediation on task 6.3), use
 `--scenario a11y --backend windows`; it runs on no other backend. The child

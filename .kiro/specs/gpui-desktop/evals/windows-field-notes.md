@@ -19,10 +19,26 @@ another file is named. Paths are relative to the repository root.
   `verify.py`, `tests/validate-asset-integrity.py`) was run through WSL
   (Ubuntu 24.04). WSL in turn has no Node, so `npm run validate` cannot run in
   full in either environment. Plan for that split, and say which gate ran
-  where.
+  where. Correction (2026-12-22): superseded since 2026-12-19. With Node, a
+  project Python venv and Developer Mode, all 46 gates pass natively on this
+  host from Git Bash, with the skips that row lists
+  (evals/windows-unverified.md, "Repository gates"; the
+  steps are in the `npm run validate` entries below).
 - **Two Rust toolchains.** The project pins 1.99.1; the `rustc` on `PATH` was
   1.100.1. Use `cargo +1.99.1` and put `%USERPROFILE%\.cargo\bin` first on
-  `PATH` in each PowerShell session.
+  `PATH` in each PowerShell session. Update 2026-12-22: the Desktop pin moved
+  to 1.100.1, so use the channel in `tools/vfa-desktop/rust-toolchain.toml`
+  rather than a number from this file. Entries dated before that day ran on
+  1.99.1.
+- **Merging a lock change needs the provenance hash too.** Merging `master`
+  on 2026-12-21 moved the Desktop `Cargo.lock` to rusqlite 0.44.0 but left
+  `provenance/toolkit.json` with the old `lockfile_sha256`, and the merge was
+  pushed that way: `check_bootstrap.py` failed with "Lock hash drift". The
+  Desktop fmt, clippy and tests had all passed, because none of them reads the
+  provenance file. After any change to the Desktop lock, run
+  `check_bootstrap.py --self-test` as well. Its live check also needs
+  `cargo fetch --locked` first when the lock gains a crate for another target
+  (here `sqlite-wasm-rs`), because it runs `cargo tree --offline --target all`.
 - **Shell traps.** Git Bash rewrites `/mnt/c/...` arguments, so call `wsl`
   from PowerShell. In PowerShell, a bash `$?` inside double quotes is expanded
   by PowerShell first: use single quotes or `$LASTEXITCODE`. A here-string
@@ -36,6 +52,10 @@ another file is named. Paths are relative to the repository root.
 - `cross-platform-ci.yml` builds the Windows test binaries with `--no-run`.
   Every Windows regression in this file was invisible to CI and found only by
   running locally. A green CI run says nothing about Windows behaviour.
+  Correction (2026-12-22): since 2026-12-20 (`a3579495`) that workflow runs
+  the engine, TUI and Desktop headless tests on `windows-latest`
+  (evals/windows-unverified.md, "Windows headless tests in CI"). It opens no
+  native window, so a green run is still not native Windows evidence.
 - **Run the neighbours, not just the target.** Two misses this week came from
   running only the tests next to the change: task 2.3 broke two
   `output_budget` tests that were not run, and a one-line `Cargo.lock` change
@@ -57,7 +77,10 @@ another file is named. Paths are relative to the repository root.
   `src/engine_bridge.rs` and `provenance/toolkit.json` with CRLF. All four
   hashed differently from their LF blobs, and `native_smoke` embeds exactly
   those bytes. Cargo accepted the CRLF lock under `--locked` and did not
-  rewrite it, so nothing fails; only the recorded hashes drift.
+  rewrite it, so nothing fails; only the recorded hashes drift. Correction
+  (2026-12-22): fixed on 2026-12-19. `.gitattributes` now pins those four
+  files and `tools/vfa-tui/Cargo.lock` to LF (evals/windows-unverified.md,
+  "Lockfile hash under a CRLF"). Other files are not pinned.
 
 - **`npm run validate` ran natively on Windows for the first time
   (2026-12-19).** With Node 24.15.0 and the install manager's Python 3.15.3,
@@ -228,7 +251,10 @@ another file is named. Paths are relative to the repository root.
   host lacks `SeCreateSymbolicLinkPrivilege`, so file-link test cases are
   skipped and say so. Directory cases use junctions (`cmd /C mklink /J`),
   which need no privilege. Tests must probe for the privilege and report a
-  skip, never a pass.
+  skip, never a pass. Correction (2026-12-22): since Developer Mode was set
+  on 2026-12-19, this host creates file and directory links without elevation
+  (see "Developer Mode is a registry value" above). This entry records no
+  rerun of the skipped file-link cases.
 - **POSIX modes do not exist.** Node on win32 reports only the read-only bit,
   so the exporter suites compare "writable" or "read-only" on win32, and the
   never-widen rule (D6/A9) has no Windows counterpart yet.
