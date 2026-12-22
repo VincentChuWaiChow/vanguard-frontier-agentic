@@ -143,6 +143,17 @@ pub(crate) fn region(window: &Window, home: Home) -> Bounds<Pixels> {
     }
 }
 
+/// Why the sidebar's product name is not wholly inside the sidebar, if it is
+/// not. The name is not a critical control; this guards against its text
+/// painting over the main area at larger text. Only the box is judged here:
+/// it keeps the text inside only while it clips, which the native `reflow`
+/// scenario reads from the drawn frame and the headless tests do not.
+pub(crate) fn name_outside_sidebar(window: &Window) -> Option<String> {
+    let nav = window.find("surface-nav").bounds();
+    let name = window.find("brand-name").bounds();
+    (!contains(nav, name)).then(|| format!("brand-name {name:?} is not inside surface-nav {nav:?}"))
+}
+
 /// Visible and wholly inside its region in the last completed frame.
 pub(crate) fn inside(window: &Window, control: &Control) -> bool {
     let target = window.find(control.id.clone());

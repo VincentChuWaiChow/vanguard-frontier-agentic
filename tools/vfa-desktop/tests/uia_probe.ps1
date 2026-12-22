@@ -16,6 +16,12 @@
 #   element read is checked against the process ID.
 # - Any mismatch or unexpected error aborts the whole read. While app_launch
 #   polls, an element that disappears counts as "not readable yet".
+# - Before and after the reading it asks whether the window being read is
+#   the OS foreground window (GetForegroundWindow compared with that handle).
+#   Only the yes or no is kept, and it is reported only if the window then
+#   passes validation: the foreground window itself is not reported, nothing
+#   is asked of it, and the foreground is never changed. The harness keeps
+#   the two answers beside its keyboard-focus check.
 # - With VFA_UIA_ICON_EXE set, it also reads the window's large and small
 #   class icons (a Win32 read on the validated window handle,
 #   GetClassLongPtrW) and compares the pixels of each with icon resource 1 of
@@ -126,6 +132,12 @@ function Read-Window([int64]$hwnd) {
     @{ class = $current.ClassName; nodes = $nodes }
 }
 
+# $null when the C# reader is not loaded (neither icon nor launch mode).
+function Test-Foreground([int64]$hwnd) {
+    if (-not ('VfaWindowFinder' -as [type])) { return $null }
+    [bool][VfaWindowFinder]::IsForeground($hwnd)
+}
+
 function Read-Icon([int64]$hwnd) {
     if (-not (Test-Path -LiteralPath $iconSource -PathType Leaf)) {
         throw 'the application executable is missing'
@@ -191,6 +203,7 @@ try {
     Assert-Process
 
     $polling = $null
+    $foregroundBefore = $null
     if ($launch) {
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
         $read = $null
@@ -204,7 +217,10 @@ try {
             if ($found.Count -eq 1) {
                 $hwnd = $found[0]
                 try {
+                    $before = Test-Foreground $hwnd
                     $read = Read-Window $hwnd
+                    # Kept with the tree it belongs to, not with a later poll.
+                    $foregroundBefore = $before
                     $readable = Test-Expected $read.nodes
                 } catch [System.Windows.Automation.ElementNotAvailableException] {
                     $vanished++
@@ -217,8 +233,10 @@ try {
         if ($readable) { Write-Result @{ stage = 'readable' } }
         $polling = [ordered]@{ polls = $polls; vanished = $vanished; readable = $readable }
     } else {
+        $foregroundBefore = Test-Foreground $hwnd
         $read = Read-Window $hwnd
     }
+    $foregroundAfter = Test-Foreground $hwnd
 
     $icon = $null
     if ($iconSource) { $icon = Read-Icon $hwnd }
@@ -244,6 +262,10 @@ try {
             title_matches           = $true
             window_class            = $read.class
             every_element_same_pid  = $true
+        }
+        foreground = [ordered]@{
+            before_read = $foregroundBefore
+            after_read  = $foregroundAfter
         }
         nodes = $read.nodes
     })

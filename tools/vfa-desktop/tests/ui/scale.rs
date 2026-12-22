@@ -35,6 +35,10 @@
 //! - list rows at least `MIN_PANE` wide, and a click selects one;
 //! - status text wholly inside its region.
 //!
+//! Beside the critical controls, the box of the sidebar's product name
+//! (`brand-name`) must stay inside the sidebar: in one test at the default
+//! and doubled text size, and in every case of the sweep.
+//!
 //! Critical controls, by element ID in `src/app.rs`:
 //!
 //! - Context bar: `checkout-path-input`, `load-checkout`, `choose-checkout`
@@ -59,7 +63,7 @@ use super::catalog::{loaded, text_of};
 use super::context::{checkout, look, open};
 use crate::reachability::{
     self, Control, EDGE, Home, Intrinsic, Kind, LONG_NAME, button_widths, control, critical,
-    describe, inside, region, unusable,
+    describe, inside, name_outside_sidebar, region, unusable,
 };
 
 /// A window wide enough that no control is constrained, for intrinsic widths.
@@ -298,6 +302,31 @@ fn without_a_checkout_the_picker_stays_reachable_and_operable_at_200_percent_tex
     assert_viewport(cx, handle, 1280., 800.);
     let widths = intrinsic(cx, handle, false);
     assert_picker_operable(cx, handle, &view, &widths, &root);
+}
+
+/// The sidebar is a fixed-width rail. The box of its product name must stay
+/// inside it at the default and the doubled text size, here with the test
+/// platform's wide synthetic text, which is cut even at the default size.
+/// Only the box is judged; the native `reflow` scenario also reads the drawn
+/// frame, with real fonts.
+#[gpui_kit::test]
+fn the_sidebar_name_stays_inside_the_sidebar_at_default_and_doubled_text(cx: &mut TestAppContext) {
+    let (handle, _) = open(cx, None);
+    assert_eq!(
+        look(cx, handle, |window, _| name_outside_sidebar(window)),
+        None
+    );
+    reflow_to_200_percent(cx, handle);
+    assert_eq!(
+        look(cx, handle, |window, _| name_outside_sidebar(window)),
+        None
+    );
+    cx.simulate_window_resize(handle, size(px(1280.), px(800.)));
+    double_text_size(cx, handle);
+    assert_eq!(
+        look(cx, handle, |window, _| name_outside_sidebar(window)),
+        None
+    );
 }
 
 /// A loaded catalog under a long checkout path: every critical control
@@ -555,6 +584,18 @@ fn every_critical_control_stays_reachable_across_window_and_text_sizes(cx: &mut 
                         let facts = seen(cx, handle);
                         overflowed += usize::from(facts.side_by_side_overflow);
                         wrapped += usize::from(facts.path_row_wrapped);
+                        // The sidebar's name is no critical control, but
+                        // its box must stay in the sidebar in every case.
+                        missed.extend(
+                            look(cx, handle, |window, _| name_outside_sidebar(window)).map(
+                                |miss| {
+                                    format!(
+                                        "scale {scale}, {width}x{height}, rem {rem_px}, {}: {miss}",
+                                        collection.key()
+                                    )
+                                },
+                            ),
+                        );
                         missed.extend(unreachable(cx, handle, true, &widths).into_iter().map(
                             |miss| {
                                 format!(

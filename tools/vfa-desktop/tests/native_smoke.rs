@@ -2300,12 +2300,46 @@ fn redact(value: &mut Value, secrets: &[(String, &str)]) {
     }
 }
 
+/// The longest `-EncodedCommand` argument sent. Windows refuses a command
+/// line over 32,767 characters, and the shell's path and the other arguments
+/// need room in it too.
+const ENCODED_SCRIPT_LIMIT: usize = 31_000;
+
+/// uia_probe.ps1 as it is sent: without its comment lines and with LF line
+/// ends, so that neither a longer comment nor a CRLF checkout can push the
+/// command line over the Windows limit. A line that starts with `#` is a
+/// comment only while the script has no here-string and no block comment,
+/// so either of those is refused.
+fn uia_script() -> Result<String, String> {
+    let source = include_str!("uia_probe.ps1");
+    if ["@\"", "@'", "<#"].iter().any(|mark| source.contains(mark)) {
+        return Err(
+            "uia_probe.ps1 has a here-string or a block comment, which the comment filter \
+             cannot tell from code"
+                .into(),
+        );
+    }
+    Ok(source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
 /// The in-box Windows PowerShell running uia_probe.ps1, output piped.
 fn uia_command() -> Result<Command, String> {
-    let script: Vec<u8> = include_str!("uia_probe.ps1")
+    let script: Vec<u8> = uia_script()?
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect();
+    let encoded = base64(&script);
+    if encoded.len() > ENCODED_SCRIPT_LIMIT {
+        return Err(format!(
+            "the UIA reader script needs {} characters of command line; {ENCODED_SCRIPT_LIMIT} \
+             are allowed",
+            encoded.len()
+        ));
+    }
     let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?)
         .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
     let mut command = Command::new(shell);
@@ -2313,7 +2347,7 @@ fn uia_command() -> Result<Command, String> {
         .args(["-NoLogo", "-NoProfile", "-NonInteractive"])
         // PowerShell would otherwise read its whole standard input first.
         .args(["-InputFormat", "None", "-EncodedCommand"])
-        .arg(base64(&script))
+        .arg(encoded)
         .env("VFA_UIA_ICON_READER", include_str!("uia_icon_reader.cs"))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -2444,6 +2478,18 @@ fn window_failures(uia: &Value) -> Vec<String> {
     failed
 }
 
+/// The check that is made only for a window GPUI reported active.
+const A11Y_FOCUS_CHECK: &str = "UIA focus is on the path field";
+
+/// Whether [`A11Y_FOCUS_CHECK`] applies to this record: GPUI reported the
+/// window active before and after the read. When it does not apply the
+/// result names the check under `not_judged`, so that such a PASS cannot be
+/// taken for one that judged focus.
+fn a11y_focus_judged(value: &Value) -> bool {
+    let steps = &value["a11y_steps"];
+    steps["window_active_before_read"] == true && steps["window_active_after_read"] == true
+}
+
 /// The parent alone judges what assistive technology can reach.
 fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
     let steps = &value["a11y_steps"];
@@ -2547,17 +2593,47 @@ fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
         "only alpha-agent is selected",
         selected_items == [&json!("Alpha IAM (alpha-agent)")],
     );
-    // Keyboard focus is an OS fact of the foreground window. It is judged
-    // only when the window was active throughout the read; otherwise it is
-    // recorded and the record says the window was in the background.
-    if steps["window_active_before_read"] == true && steps["window_active_after_read"] == true {
-        let focused: Vec<&Value> = nodes.iter().filter(|node| node["focus"] == true).collect();
-        expect(
-            "UIA focus is on the path field",
-            focused.len() == 1
-                && focused[0]["type"] == "ControlType.Edit"
-                && focused[0]["name"] == "Checkout folder path",
-        );
+    // GPUI's "active" flag has been true while UIA reported focus on no
+    // element. In the pinned toolkit that flag is seeded from GetActiveWindow,
+    // the thread's active window, when the window is created. UIA focus comes
+    // from AccessKit, which reports it only while it holds the window to be
+    // focused: a flag seeded from GetForegroundWindow. Both then follow
+    // WM_ACTIVATE, so they can disagree from their seeds until the next such
+    // message, or when AccessKit's update is skipped (read from source, not
+    // observed). So the reader also says whether the window was the OS
+    // foreground window before and after the read. The answer does not
+    // excuse the check: focus on the path field is still required whenever
+    // GPUI reported the window active, and a failure in the background says
+    // so. That the runs which failed were in the background is a possible
+    // cause, not established: no failing record carries this fact.
+    let foreground = &uia["foreground"];
+    expect(
+        "the reader says whether the window was the OS foreground window",
+        foreground["before_read"].is_boolean() && foreground["after_read"].is_boolean(),
+    );
+    let focused: Vec<&Value> = nodes.iter().filter(|node| node["focus"] == true).collect();
+    let on_path =
+        |node: &Value| node["type"] == "ControlType.Edit" && node["name"] == "Checkout folder path";
+    // Wherever the window is: UIA may report focus on no element, but never
+    // on another one.
+    expect(
+        "UIA reports focus on no element other than the path field",
+        focused.len() <= 1 && focused.iter().all(|node| on_path(node)),
+    );
+    if a11y_focus_judged(value) {
+        let on_field = focused.len() == 1 && on_path(focused[0]);
+        if foreground["before_read"] == true && foreground["after_read"] == true {
+            expect(A11Y_FOCUS_CHECK, on_field);
+        } else {
+            expect(
+                &format!(
+                    "{A11Y_FOCUS_CHECK} (the window was not the OS foreground window \
+                     throughout: before the read {}, after it {})",
+                    foreground["before_read"], foreground["after_read"]
+                ),
+                on_field,
+            );
+        }
     }
     failed
 }
@@ -2748,10 +2824,13 @@ fn observe_launch(
             "running_until_stopped": running,
             "ended_after_kill": status.is_some(),
             "windows_left": windows_left,
-            // What UIA reports of keyboard focus; no foreground call is made.
-            // false does not show that the window was in the background: a11y
-            // has seen UIA report no focus in an active window.
+            // What UIA reports of keyboard focus, and whether the window was
+            // the OS foreground window around the reading. Recorded, not
+            // judged: whether a launch takes the foreground is the desktop's
+            // decision.
             "keyboard_focus_reported": focus,
+            "foreground_before_read": uia["foreground"]["before_read"],
+            "foreground_after_read": uia["foreground"]["after_read"],
             "readable_after_spawn_ms": readable.map(|at| ms(at - started)),
             "poll_pause_ms": ms(LAUNCH_PAUSE),
             "time_is": "one debug-profile sample of an empty start, from just before the spawn \
@@ -3111,7 +3190,7 @@ fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, Stri
         .try_find("nav-catalog")
         .ok_or("no nav-catalog")?
         .bounds();
-    // The brand row: px_1 padding, then img(..).size_5(), centred vertically.
+    // The brand row: pl_1 padding, then img(..).size_5(), centred vertically.
     let logical = rem * 1.25;
     let left = f32::from(brand.origin.x) + rem * 0.25;
     let top = f32::from(brand.origin.y) + (f32::from(brand.size.height) - logical) / 2.;
@@ -4142,6 +4221,60 @@ fn reach_recorded(
     })
 }
 
+/// The product name as the sidebar shows it (`src/app.rs`).
+const BRAND_NAME: &str = "Vanguard Frontier";
+/// The narrowest strip, in device pixels, in which painted text would show.
+const GAP_STRIP_MIN: u64 = 8;
+
+/// Two facts the name's box cannot give, since a cut name has a box that
+/// fits. Its natural width: the name shaped by the window's text system in
+/// the theme's font at the sidebar's size and weight (`text_sm`, semibold),
+/// so a narrower box means an ellipsis. And the raw frame, before any mask,
+/// between the sidebar's edge and the first content of the main area over
+/// the name's height: one colour there means no glyph was painted past the
+/// edge, which the box alone would not show if its clip were lost.
+fn sidebar_name_measure(
+    raw: &image::RgbaImage,
+    window: &Window,
+    cx: &App,
+) -> Result<Value, String> {
+    use gpui_kit::component::theme::ActiveTheme as _;
+    let mut font = gpui_kit::font(cx.theme().font_family.clone());
+    font.weight = gpui_kit::FontWeight::SEMIBOLD;
+    let run = gpui_kit::TextRun {
+        len: BRAND_NAME.len(),
+        font,
+        color: gpui_kit::Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let natural = window
+        .text_system()
+        .shape_line(BRAND_NAME.into(), window.rem_size() * 0.875, &[run], None)
+        .width;
+    let scale = window.scale_factor();
+    let nav = window.find("surface-nav").bounds();
+    let name = window.find("brand-name").bounds();
+    let next = window.find("context-identity").bounds();
+    let device = |logical: gpui_kit::Pixels| f32::from(logical) * scale;
+    let x0 = device(nav.origin.x + nav.size.width).ceil() as u32;
+    let x1 = (device(next.origin.x).floor() as u32).min(raw.width());
+    let y0 = device(name.origin.y).floor() as u32;
+    let y1 = (device(name.origin.y + name.size.height).ceil() as u32).min(raw.height());
+    let mut colours = std::collections::BTreeSet::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            colours.insert(raw.get_pixel(x, y).0);
+        }
+    }
+    Ok(json!({
+        "name_natural_width": f32::from(natural),
+        "gap_strip_device": [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)],
+        "gap_strip_colours": colours.len(),
+    }))
+}
+
 /// Every critical control, in one foreground turn: first those in view with
 /// the main area at its top, as the window opens, then the rest, each after
 /// the wheel events that bring it into view.
@@ -4168,6 +4301,10 @@ fn judge_reflow(
         "main_region": main,
         "side_by_side": list.origin.y == details.origin.y,
         "controls": records,
+        // Not a critical control: the name must not leave the fixed-width
+        // sidebar, whose right edge is where the main area starts.
+        "sidebar_name": logical_rect(window.find("brand-name").bounds()),
+        "sidebar_name_problem": reachability::name_outside_sidebar(window),
     }))
 }
 
@@ -4238,7 +4375,15 @@ async fn reflow_steps(
             .and_then(|index| intrinsic.get(index))
             .ok_or("no intrinsic widths at this rem size")?;
         let screen = (name, width, height);
-        let capture = capture_view(cx, handle, &view, screen, secrets, output)?;
+        let capture = capture_measured(
+            cx,
+            handle,
+            &view,
+            screen,
+            secrets,
+            output,
+            sidebar_name_measure,
+        )?;
         let mut case = handle
             .update(cx, |_, window, cx| judge_reflow(window, cx, widths))
             .map_err(|error| error.to_string())??;
@@ -4448,6 +4593,54 @@ fn reflow_failures(value: &Value, _child_ms: f64) -> Vec<String> {
                 check(&format!("{id} recorded inside its region")),
                 match (rect_of(&control["reached"]), region) {
                     (Some(at), Some(region)) => rect_inside(at, region),
+                    _ => false,
+                },
+            );
+        }
+        // The child's verdict, and the rectangle it recorded: the name's box
+        // lies in the sidebar, the part of the viewport left of the main
+        // area and below the bar. Both rectangles are the child's layout,
+        // so this guards the record, not the layout engine.
+        let brand = rect_of(&case["sidebar_name"]);
+        let main_area = rect_of(&case["main_region"]);
+        let viewport_height = case["facts"]["viewport"][1].as_f64();
+        expect(
+            check("the sidebar name stays inside the sidebar"),
+            case["sidebar_name_problem"].is_null()
+                && match (brand, main_area, viewport_height) {
+                    (Some(brand), Some(main_area), Some(bottom)) => {
+                        brand[2] > 0.
+                            && brand[3] > 0.
+                            && rect_inside(
+                                brand,
+                                [0., main_area[1], main_area[0], bottom - main_area[1]],
+                            )
+                    }
+                    _ => false,
+                },
+        );
+        // What the box cannot show. No glyph past the sidebar's edge: the
+        // raw frame between that edge and the main area's content is one
+        // colour over the name's height.
+        let measured = &case["capture"]["measured"];
+        let strip = |index: usize| measured["gap_strip_device"][index].as_u64();
+        expect(
+            check("nothing is painted between the sidebar and the main area's content"),
+            strip(2).is_some_and(|width| width >= GAP_STRIP_MIN)
+                && strip(3).is_some_and(|height| height > 0)
+                && measured["gap_strip_colours"] == 1,
+        );
+        // And at the default text size the box is as wide as the shaped
+        // name, so nothing of it is cut. Stricter than the eye: a box 0.6 px
+        // short still showed the whole name here. At larger text the name
+        // may be cut, and is.
+        if rem == REFLOW_REMS[0] {
+            expect(
+                check(
+                    "the box of the sidebar name is as wide as the shaped name at the default text size",
+                ),
+                match (brand, measured["name_natural_width"].as_f64()) {
+                    (Some(brand), Some(natural)) => natural > 0. && brand[2] + 0.05 >= natural,
                     _ => false,
                 },
             );
@@ -4977,7 +5170,11 @@ fn run() -> Result<(), String> {
              starting from the reported window handle after validating the process ID, parent \
              process, executable, window handle and title, and aborting on any mismatch; no \
              input, focus change, pattern invocation, clipboard or foreground change is made; \
-             keyboard focus is judged only when the window was active, and the OS decides that; \
+             keyboard focus on the path field is judged whenever GPUI reported the window active \
+             before and after the read, and otherwise the result lists the check under not_judged; \
+             the reader also says whether the window was the OS foreground window, which the \
+             desktop decides, and a focus failure in the background says so without being excused; \
+             UIA focus on any other element fails wherever the window is; \
              UIA tree inspection is not native keyboard or screen-reader acceptance (R13.7), \
              no live-region announcement is observed, and checkout paths are redacted"
         }
@@ -5031,7 +5228,11 @@ fn run() -> Result<(), String> {
              screen, not the compositor's output; only one list row is clicked, so the other \
              controls are shown to be reachable, not to work; a control partly clipped by a \
              container nested inside the main area is not noticed, and overlap and overpainting \
-             are not judged; Agents only, with a loaded checkout; self-reported by the child; no OS input, foreground change, clipboard, \
+             are not judged, except for the sidebar's product name: its box must lie inside the \
+             sidebar, the raw frame between the sidebar's edge and the main area's content must be \
+             one colour over the name's height, and at the default text size the box must be as wide \
+             as the name shaped in the theme's font (at doubled text the name is cut with an \
+             ellipsis, which is not judged); Agents only, with a loaded checkout; self-reported by the child; no OS input, foreground change, clipboard, \
              screen read or system setting; NOT R13.6 acceptance"
         }
         "app_launch" => {
@@ -5056,11 +5257,21 @@ fn run() -> Result<(), String> {
             "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"
         }
     };
+    // A check that did not apply to this run is named, so that a PASS
+    // without it reads differently from a PASS with it.
+    let not_judged: Vec<&str> = match observation.as_ref() {
+        Some(value) if scenario == "a11y" && !a11y_focus_judged(value) => vec![A11Y_FOCUS_CHECK],
+        _ => Vec::new(),
+    };
+    for check in &not_judged {
+        eprintln!("{scenario}: not judged in this run: {check}");
+    }
     let result = json!({
         "scenario": scenario, "outcome": if passed { "PASS" } else { "FAIL" },
         "requested_backend": backend, "observation": observation,
         "timed_out": timed_out, "child_exit_code": status.code(),
         "failed_checks": failed_checks,
+        "not_judged": not_judged,
         "published": published,
         "elapsed_ms": started.elapsed().as_millis(), "budget_ms": budget.as_millis(),
         "binary_sha256": file_digest(&executable)?,

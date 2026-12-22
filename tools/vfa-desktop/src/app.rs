@@ -1723,13 +1723,28 @@ impl Render for DesktopApp {
                                     .flex_row()
                                     .items_center()
                                     .gap_2()
-                                    .px_1()
+                                    // No right padding: at the default text
+                                    // size the name needs nearly the whole
+                                    // row. It fits with about 3 px to spare
+                                    // on Windows at 150%, which the native
+                                    // reflow scenario checks.
+                                    .pl_1()
                                     .child(img(BRAND_MARK).size_5().flex_none())
                                     .child(
                                         div()
+                                            .id("brand-name")
+                                            // The rail has a fixed width, so at
+                                            // larger text the name gives way with
+                                            // an ellipsis instead of painting over
+                                            // the main area. The name is cut
+                                            // short there; the window title still
+                                            // carries the application's name.
+                                            .min_w_0()
+                                            .truncate()
                                             .text_sm()
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .child("Vanguard Frontier"),
+                                            .child("Vanguard Frontier")
+                                            .test_support(),
                                     )
                                     .test_support(),
                             )

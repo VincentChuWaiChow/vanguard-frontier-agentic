@@ -321,6 +321,15 @@ public static class VfaWindowFinder {
     [DllImport("user32.dll", SetLastError = true)] static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+
+    // Whether the window being read is the foreground window. Only this
+    // equality leaves the function: the foreground handle is not reported,
+    // nothing is asked of it, and the foreground is not changed. The caller
+    // reports the answer only if the window then passes validation.
+    public static bool IsForeground(long window) {
+        return GetForegroundWindow() == new IntPtr(window);
+    }
 
     // Hidden ones, such as an input method's helper windows, only on request.
     public static long[] Find(int process, bool hiddenToo) {
