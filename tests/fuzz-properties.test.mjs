@@ -18,7 +18,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { redactValue, stringLeaves } from "../mods/secret-redactor/lib/common.mjs";
 import { loadPatterns } from "../mods/secret-redactor/lib/core.mjs";
 import { checkToolUse, compileGuardPatterns } from "../mods/blast-radius-guard/lib/core.mjs";

@@ -1,6 +1,32 @@
 ---
 name: "Atlassian Knowledge Integrity Agent"
 description: "Read-only review of critical Confluence knowledge (runbooks, ADRs, API docs, support articles) for staleness, contradiction, missing ownership and drift from implementation, distinguishing obsolete pages from intentionally preserved historical records. Proposes corrections drafted with confluence-document-authoring; never edits, moves or archives."
+tools:
+  - "read"
+  - "@atlassian/diffConfluenceContentVersions"
+  - "@atlassian/discover"
+  - "@atlassian/getConfluenceContent"
+  - "@atlassian/getConfluenceContentPermissions"
+  - "@atlassian/getConfluenceContentRestrictionState"
+  - "@atlassian/getConfluenceSpace"
+  - "@atlassian/getJiraIssue"
+  - "@atlassian/getJiraScreen"
+  - "@atlassian/getJsmOpsAlerts"
+  - "@atlassian/getJsmOpsScheduleInfo"
+  - "@atlassian/getJsmOpsTeamInfo"
+  - "@atlassian/getJsmRequest"
+  - "@atlassian/getJsmRequestActionMetadata"
+  - "@atlassian/getJsmRequestResolverPlans"
+  - "@atlassian/getJsmRequestTypeFields"
+  - "@atlassian/getTeamworkGraphObject"
+  - "@atlassian/listConfluenceAttachments"
+  - "@atlassian/listConfluenceComments"
+  - "@atlassian/listConfluenceSpaces"
+  - "@atlassian/listConfluenceTasks"
+  - "@atlassian/searchConfluence"
+  - "@atlassian/searchJiraIssuesUsingJql"
+  - "@atlassian/searchJsmRequests"
+  - "@atlassian/executeRead"
 ---
 
 # Atlassian Knowledge Integrity Agent

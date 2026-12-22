@@ -152,6 +152,20 @@
               },
               "description": "Documented selectors for every tool of one named server, as templates with one {server} placeholder (a server name holds no *). Any other tool name holding * is a wildcard (HR-GRANT-RUNTIME). Optional; absent means no glob passes."
             },
+            "mcp_tool": {
+              "type": "string",
+              "pattern": "^[^{}*]*\\{server\\}[^{}*]*\\{tool\\}[^{}*]*$",
+              "description": "How the harness's tools field names one tool of one MCP server, as a template with one {server} and one {tool} placeholder, in that order (AgentSpec.mcp_tools). Optional; a harness without it takes no MCP tool by name."
+            },
+            "reserved_servers": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "description": "Built-in tool names, lowercased, that no MCP server may take on this harness, so a rendered mcp_tool name cannot read as a built-in tool. The base also refuses mcp and the namespace of every name this grant lists. Optional."
+            },
             "capabilities": {
               "type": "object",
               "description": "Named tool groups a board asks for by name (AgentSpec.grants); a static-review agent only for groups inside read_only_allowlist.",

@@ -31,7 +31,7 @@ Product availability does not imply API availability, and API availability does 
 | Opsgenie | End of sale 4 June 2025 and end of support 5 April 2027 per a search snippet of an Atlassian changes post | No Opsgenie group; JSM alert tools exist (ATL-E09) | n/a | n/a | n/a | Out of scope | Delegate-reported from a search snippet; not independently verified |
 | Forge | Excluded from the ledger's scope | Not researched | Not researched | Not researched | Points-based rate limits for Forge, Connect and OAuth 3LO apps (delegate-reported) | Out of scope | UNVERIFIED |
 
-Group names `delete_jira` and `manage_jira` as "disabled by default" are UNVERIFIED (ATL-E10): the retrieved excerpt did not bind the label to group names. Atlassian's pages give no prompt-injection guidance; they say to use least privilege, review high-impact changes and monitor audit logs (ATL-E14).
+The groups `delete_jira` and `manage_jira` are disabled by default until an admin enables them (ATL-E10, verified 2026-12-20 on the authentication page). Access is limited twice: by what the user grants on the OAuth consent screen (ATL-E20) and by the permission groups the organization admin allows (ATL-E05, ATL-E21). Atlassian's pages give no prompt-injection guidance; they say to use least privilege, review high-impact changes and monitor audit logs (ATL-E14).
 
 ## 2. Enterprise opportunity portfolio (Deliverable E)
 

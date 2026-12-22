@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 const nullPrototype = Object.assign(Object.create(null), { ok: 1 });
 assert.equal(JSON.stringify(nullPrototype), '{"ok":1}');

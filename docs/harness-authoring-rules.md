@@ -195,12 +195,24 @@ the list through its harness's capabilities or the read-only grant (`grants={"ge
 never as a literal (HR-BASE). Cursor's `readonly` and Codex's `shell_tool` are single switches
 that an explicit value would not narrow for an agent that must act, so they stay review items.
 An agent with no tier is HR-TIER debt and falls under this rule once it declares one. A board names shell and web access through the capabilities each tool-list profile defines
-with a citation (`local-shell`, `web-fetch`; Copilot's shell is `terminal`). An agent with no
+with a citation (`local-shell`, `web-fetch`; Copilot's shell is `terminal`). It names an MCP
+tool by server and tool name (`AgentSpec.mcp_tools`), which the base spells through the
+profile's `grant.mcp_tool` template: `mcp__{server}__{tool}` on Claude Code,
+`mcp_{server}_{tool}` on Gemini CLI, `@{server}/{tool}` on Kiro and `{server}/{tool}` on
+Copilot (fact `mcp-tool-name`; Gemini CLI's spelling is observed in its source, not
+documented). A server group would hand over the server's write tools too, so a runtime list
+names each tool. Server and tool names are kept to characters Gemini CLI does not rewrite, and
+a rendered name over 63 characters, which Gemini CLI would shorten, is refused. So is a server
+named after one of the harness's own tools: `mcp`, the namespace of any name the profile's grant
+lists (`execute` from Copilot's `execute/runInTerminal`, `builtin` from Kiro's `@builtin`), and
+Copilot's documented tool aliases (`grant.reserved_servers`), so that `execute/runInTerminal`
+cannot pass as an MCP tool. An agent with no
 board generator takes its grant from `scripts/runtime_grants/hand-written.json`, which
 `scripts/apply_runtime_grants.py` renders through the base, changing nothing in an adapter but
-its grant; a harness-rules test fails if an adapter drifts from that map. The agents that
-omitted their lists when the rule landed were seeded in the baseline under `implicit_grants`,
-and that list may only shrink. Network tools are allowed only where a harness
+its grant; a harness-rules test fails if an adapter drifts from that map. Its `mcp_sets`
+name MCP tool sets an agent takes by `mcp`. The agents that omitted their lists when the rule
+landed were seeded in the baseline under `implicit_grants`; that list may only shrink, and it
+is now empty. Network tools are allowed only where a harness
 allowlist in the [table](#one-harness-base) names them, matching `validate:agent-tool-tiers`,
 which reports egress rather than failing it. A web tool that a harness documents but its allowlist omits fails until it is added to the
 profile with a citation.
@@ -240,11 +252,11 @@ profile with a citation.
   generators that render one do not, so HR-SIZE in `validate:harness-rules` is the check
   that holds for them. Untiered agents remain, and an untiered
   agent gets no grant from the base, so on Claude Code, Gemini and Copilot its adapter
-  holds every tool unless its generator names one. Four runtime-tier Atlassian agents
-  remain under `implicit_grants`: they work through Atlassian MCP tools, which no profile
-  capability names on Gemini CLI or Kiro, so their Gemini and Kiro adapters still omit
-  `tools`. Their Gemini adapters inherit every tool; what the omitted Kiro lists grant is
-  not verified.
+  holds every tool unless its generator names one. No runtime-tier agent is left under
+  `implicit_grants`. The four Atlassian runtime agents name their MCP read set tool by tool
+  on every tool-list harness, assuming the consumer registers the server as `atlassian`.
+  Their Gemini names follow Gemini CLI's source rather than its docs, and no live install of
+  any of these adapters has been tested.
 - **Antigravity CLI for some Gemini users.** The Gemini CLI README says free individual
   access and Google AI Pro / Ultra "moved to Antigravity CLI on June 18, 2026", while Gemini
   CLI continues for Gemini Code Assist Standard / Enterprise and Code Assist for GitHub
