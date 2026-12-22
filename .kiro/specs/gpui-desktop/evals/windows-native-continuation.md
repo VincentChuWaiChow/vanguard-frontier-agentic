@@ -946,3 +946,55 @@ replacement.
   can show them, headless, and no CI result is recorded in this note.
   macOS stays deferred; WSL is not native Linux. R13.7 stays UNVERIFIED. No
   task box changes.
+
+## Second round on 1.100.1 (2026-12-22)
+
+Run on the clean tree at `f8ab1efc`, after the three commits `e0241155`,
+`cc516f3d` and `f8ab1efc`, except where a row says otherwise. One run of
+each command unless a count is given.
+The gates ran on the tree that became `f8ab1efc`, before the commits. The
+native scenarios ran with no other build running; host load was not
+recorded. Windows 11 at 150%, OS appearance Dark. Evidence:
+`%TEMP%\vfa-win-bootstrap-20261222-c`, not committed. What changed and its
+limits are in evals/task-6.3-windows.md, "Windows follow-ups, second round
+(2026-12-22)".
+
+| Gate | Result |
+| --- | --- |
+| Desktop on 1.100.1: `fmt --check`, `check --locked --all-targets` | exit 0 |
+| `clippy --locked --all-targets`, `--test native_smoke` and `--test performance`, `-D warnings` | exit 0 |
+| `test --locked` | exit 0, 108 passed (`ui` 80) |
+| `check_bootstrap.py --toolchain 1.100.1 --self-test`, `validate:gpui-ci` | pass |
+
+| Scenario | Result |
+| --- | --- |
+| `bootstrap`, `bridge`, `admission`, `worker_shutdown` | PASS (0.8, 0.8, 3.0 and 0.8 s) |
+| `shell`, `catalog`, `catalog_watch` | PASS (0.9, 7.0 and 2.0 s) |
+| `a11y`, 6 runs | FAIL 6 of 6, each on "UIA focus is on the path field" only |
+| `a11y` with `src/`, `tests/native_smoke.rs` and the two reader files of `507d7f12` swapped in, 3 runs | FAIL 3 of 3, the same check |
+| `screenshots` (nothing published) | PASS, 10.5 s of a 60 s budget |
+| `appearance` | PASS, 7.6 s of a 45 s budget |
+| `app_launch` (new), 3 runs | PASS 3 of 3 (2.2, 2.2 and 4.4 s of a 75 s budget) |
+| `reflow` (new), 3 runs | PASS 3 of 3 (12.2, 11.9 and 12.3 s of a 60 s budget) |
+| `a11y`, one later run (13:06), after `6e2d002f`, which changes `tests/performance.rs` only | PASS |
+| `performance --scenario fixture` at `6e2d002f`, release | PASS, 11 negative controls refused |
+| `performance --scenario startup` at `6e2d002f`, release | PASS, p95 802.8 ms of 5,000 ms, 20 samples |
+| `performance --scenario search` at `6e2d002f`, release | PASS, p95 110.3 ms of 250 ms, 100 samples |
+
+- This contradicts the note above that `a11y` "passed here": in this round
+  its focus check failed nine times in a row, on the new code and on the
+  previous commit's. An implementing agent's runs had failed the same
+  check twice, at 11:32 and 11:34, and then passed sixteen times in a row
+  at 11:43 to 11:45; one run about twelve minutes after the nine failures
+  passed. The cause is not established; see the record named above.
+- The performance rows are a measurement on one host, not acceptance. A
+  first `fixture` run at `f8ab1efc` failed on a defect the orchestrator's
+  own change had introduced; `6e2d002f` fixes it. The first `startup` and
+  `search` runs passed too (p95 791.4 and 93.2 ms) but were made on a
+  dirty tree and are not cited as clean.
+- The engine and the TUI were not touched and their gates were not rerun.
+- Windows only. Linux and macOS were not run here; only CI on the commits
+  can show them, headless, and no CI result is recorded in this note. The
+  `performance` target is not compiled in CI on any platform. macOS stays
+  deferred; WSL is not native Linux. R13.7 stays UNVERIFIED. No task box
+  changes.

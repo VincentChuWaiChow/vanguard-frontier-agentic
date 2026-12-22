@@ -42,7 +42,13 @@ cargo "+$compiler" run --manifest-path "$manifest" --locked
 ```
 
 `native_smoke` is `test = false`, which `--all-targets` skips, so the second
-clippy command lints it by name without running it.
+clippy command lints it by name without running it. The `performance` target
+(see "Performance measurement" below) is `test = false` too and no CI job
+compiles or lints it, so lint it by name after changing it:
+
+```bash
+cargo "+$compiler" clippy --manifest-path "$manifest" --locked --test performance -- -D warnings
+```
 
 An already installed alias can be used only when the provenance grader verifies
 its actual compiler bits against the numeric pin. For example, a `stable` alias
@@ -210,8 +216,10 @@ the same size in icon resource 1 of the application binary Cargo built,
 mapped as a data file. The small class icon must exist and be at least 16 px
 on each side. Its pixels are compared too, and that result is recorded, not
 judged: on the reference host at 150% the pixels of the 24 px small icon
-equal the 48 px image scaled with `CopyImage`, not the 24 px image in the
-resource. Checkout paths
+of this test binary's window equal the 48 px image scaled with `CopyImage`,
+not the 24 px image in the resource (the window of `vfa-desktop.exe` carries
+the 24 px image itself; see `app_launch` below, and why the two differ is
+not known). Checkout paths
 are redacted. This is UIA tree evidence, not keyboard or screen-reader
 acceptance (R13.7).
 
@@ -249,22 +257,92 @@ VFA_SCREENSHOT_DIR=static/img/desktop cargo "+$compiler" test \
 
 The images show GPUI's drawn frame, not what the compositor displayed, the
 window frame or the taskbar. They are drawn in the Light theme whatever the OS
-appearance is: Kit's `init` sets Light, and only the application's `run()`
-follows the OS (`src/lib.rs`).
+appearance is: Kit's `init` sets Light, and only the application's own
+`vfa_desktop::init`, which `run()` calls, follows the OS (`src/lib.rs`).
 
 For the two theme modes on Windows, use `--scenario appearance --backend
-windows`; every other backend fails closed. The child opens the loaded shell
-in one window shown without activation and captures it twice in process with
-`Window::render_to_image`: first in the mode Kit's `sync_system_appearance`
-takes from the OS, then in the other mode through `Theme::change`. Each pass
-is judged on the theme mode, the luminance of an empty stretch of the drawn
-sidebar, the masks and the sidebar mark, with the tolerances of the
-`screenshots` scenario. The two images stay in the evidence directory and are
-not published. Limits: the probe makes the sync call itself, so the
-application's startup sync is not tested; the second pass is an in-process
-override, so an OS set to the other appearance and a live appearance change
-are not observed; text contrast, hover and focus rings are not judged; and it
-is GPUI's own frame, not the compositor's output. It is not R13.8 acceptance.
+windows`; every other backend fails closed. The child calls
+`vfa_desktop::init`, the function `run()` calls at startup, and records the
+theme mode before any window opens; it must be the OS appearance's. It then
+opens the loaded shell in one window shown without activation and captures it
+twice in process with `Window::render_to_image`: first in the mode taken from
+the OS, then in the other mode through `Theme::change`. Finally it opens and
+closes a second bootstrap window without focus. GPUI reports the appearance
+of each window it opens to that window's observers, which runs the
+application's appearance observer, so the first window must return to the OS
+mode. Each pass is judged on the theme mode, the luminance of an empty stretch
+of the drawn sidebar, the masks and the sidebar mark, with the tolerances of
+the `screenshots` scenario; the observer step is judged on the mode and the
+sidebar only. The two images stay in the evidence directory and are not
+published. Limits: `run()` itself, its call to `init` and the shipped process
+are not exercised; the second pass is an in-process override, so an OS set to
+the other appearance is not observed: on a Dark host a mode fixed to Dark
+would pass here (a headless test in `tests/ui/theme.rs` rejects it), and on a
+Light host a mode fixed to Light would pass both here and in that headless
+test, whose platform always reports Light; no live
+OS change and no OS notification of one is observed; text contrast, hover and
+focus rings are not judged; and it is GPUI's own frame, not the compositor's
+output. It is not R13.8 acceptance.
+
+For reflow with real fonts on Windows, use `--scenario reflow --backend
+windows`; every other backend fails closed. The child opens the loaded shell,
+with a long checkout path and one agent selected, in real windows shown
+without activation at the host's own display scale, laid out with GPUI's
+DirectWrite text metrics. It judges four layouts: 1280x800 logical at the
+default text size, 1280x800 with the rem size doubled in process, 640x400
+(what a 200% UI scale leaves of 1280x800), and 860x360, a short side-by-side
+layout that is not a 200% geometry. Every control `tests/ui/scale.rs` calls
+critical must be wholly inside its region, or be brought there by
+GPUI-dispatched wheel events on the main area, and be usable by kind: fields
+at least 120 px wide, buttons at their intrinsic width, the list and details
+at least 160x96 px. Both targets use the same predicates, from
+`tests/support/reachability.rs`. A button's intrinsic width is the width it
+has in two wider real windows, which must agree. The child decides
+reachability; the parent judges each window's viewport, rem size and display
+scale, that every critical control was judged once, that each recorded
+rectangle lies inside its region, the wheel guards and a click on one list
+row. One masked image per layout stays in the evidence directory and is not
+published. Limits: only the Agents view with a loaded checkout is judged, not
+the start without a checkout or the other collections, which only the
+headless tests cover in part; the reference host runs at 150%, not 200%;
+doubled text is
+a rem override, not the Windows text-size setting or a DPI change; the facts
+are GPUI's own layout and frame, not the compositor's output; controls other
+than the one row are shown to be reachable, not operated; a button cut to the
+same width at every window size is not noticed; a control partly clipped by a
+container nested inside the main area is not noticed; overlap and
+overpainting are not judged. It is not R13.6 acceptance.
+
+`--scenario app_launch --backend windows` is the only scenario that starts
+the application binary itself; every other scenario's child builds its own
+application inside the test binary. The harness starts the `vfa-desktop.exe`
+Cargo built for the test (debug profile, not a package), with no arguments,
+in an unrelated empty temporary directory. A read-only Windows PowerShell
+reader, already waiting, finds the window by the launched process ID,
+validates the process ID, parent process, executable, window handle and
+title, and aborts on any mismatch. The run is judged on:
+
+- the names and enabled state of the empty start's controls, and no catalog
+  shown;
+- the window's large class icon, equal to icon resource 1 of the same binary,
+  and a small class icon of at least 16 px (its pixels are recorded, not
+  judged: on the reference host at 150% they equal the binary's 24 px image,
+  unlike the `a11y` child's window);
+- all nine icon images stored in the binary, each equal to `brand/vfa.ico` at
+  its size (colour and mask, compared in memory);
+- the process running until the harness kills it, then ending and leaving no
+  window.
+
+The time from just before the start to the first poll that held the whole
+empty start is recorded, not judged: an upper bound for a debug build, not an
+R14.2 measurement. The harness sends no input and no window message of its own
+(UI Automation itself asks the window for its accessibility provider), but the
+launched window activates like any application launch, so leave the keyboard
+and mouse alone during the run. It does not show the theme or pixels of that
+window, whether the engine host started, the loading of a checkout, or the
+application's own shutdown (the end is a kill). It is UI Automation tree
+evidence only, not keyboard or screen-reader acceptance (R13.7), and not a
+packaged launch (V10).
 
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
 application shutdown proof. The pinned implementation executes frame callbacks
@@ -276,6 +354,67 @@ does not report it, and it is not fabricated there. `--scenario bridge` and
 `--scenario admission` and `--scenario worker_shutdown` instead require reported GPU
 information on every backend they run on (`x11`, `wayland` and `windows` for the
 bridge, `windows` for admission and worker shutdown) and record it.
+
+## Performance measurement
+
+Windows x64 only, and a measurement, not performance acceptance.
+`tests/performance.rs` generates the fixed 10,000-entity corpus of R14
+(`tests/fixtures/performance/generator.rs`), checks it against the committed
+hashes (`hashes.json`), and measures startup (R14.2) and search (R14.3) in a
+real window. It is a separate target that `cargo test` does not run and no CI
+job compiles.
+
+```bash
+cargo "+$compiler" test --release --manifest-path "$manifest" --locked --test performance -- \
+  --scenario fixture --backend windows --evidence-dir "$evidence_dir"
+```
+
+Use `--scenario startup` or `--scenario search` for the timed runs. `fixture`
+opens no window: it checks the corpus and that tampered inputs are refused.
+`startup` makes 3 untimed and 20 timed launches of a child of the harness and
+stops the clock when the parent reads the child's signal that a drawn frame
+shows the loaded Agents list (polled every 2 ms, so a sample is an upper
+bound on that event). `search` makes one untimed pass over the 100 entries of
+`search-corpus.json`, then submits them at one per second. Each run writes
+one JSON record. A completed timed run's record holds every raw sample, the
+nearest-rank p95 and the report of R14.1; a `fixture` record has the report
+but no timing, and a run stopped by an error records only that error. Only a
+release build gets a timing verdict: a `startup` or `search` run of a debug
+build ends UNJUDGED at best and exits 1 (`fixture` has no timing and can pass
+in debug). A run with any failed check is not judged either, and its numbers
+stay in the record as data. `navigation` (R14.5) and every other backend are
+refused. Close other work first: reported runs made while other builds ran on
+the host varied several-fold, and a record does not capture the host's load.
+If
+`generator.rs` changes, `hashes.json` must change with it; the harness
+refuses a mismatch before any timing.
+
+Main limits (each record's `limits` and `method` fields hold the full text):
+
+- Search covers the Agents collection only. The harness makes no network
+  request, but the absence of network use is not observed. The child reports
+  its own facts, which the parent judges.
+- The timed child is the harness, not `vfa-desktop.exe`: the shipped binary
+  has no saved-source store and cannot start into a populated browse.
+- Input is in-process GPUI dispatch; the OS input path and IME are not
+  included. A frame is GPUI's own drawn frame, not the compositor's output.
+- The startup frame is proven populated, not proven interactive: a row click
+  is checked only afterwards, untimed. The "interactive" of R14.2 is only
+  partly covered.
+- The window is not activated, and a run fails if it is found active when a
+  search sample ends or when a child's window facts are read at its end. For
+  `startup` that single reading comes after the timed interval. GPUI may hold
+  an inactive window's frames to one per 33.3 ms; which pace applied to a
+  sample is not recorded.
+- The one-per-second pace is counted between first input events, and gaps of
+  up to 1,500 ms pass. Which event the protocol means is an owner decision.
+- The fixture is generated and hash-checked, not committed itself. Whether
+  that satisfies "version and commit the fixture" is an owner decision.
+- Reference-machine selection awaits owner approval; the 4-core, 16 GiB and
+  SSD floor is not judged and the disk type is not recorded. R14.4 and R14.5
+  are not measured.
+- The `.log` file beside a record is the child's raw stderr and is not
+  redacted: read it before sharing it.
 
 ## Brand assets
 

@@ -484,6 +484,9 @@ another file is named. Paths are relative to the repository root.
   took that "Dark" for the theme. Record the theme mode with the frame, not
   the OS appearance alone (evals/task-6.3-windows.md, "Windows follow-ups
   (2026-12-22)").
+  Correction (2026-12-22, second round): the sync is now in
+  `vfa_desktop::init`, which `run()` and the `appearance` and `reflow`
+  scenarios call. "`init` alone" above means Kit's `gpui_kit::init`.
 - **At 150% the small class icon equals the 48 px image scaled (2026-12-22).**
   The window class's small icon is 24x24, and its pixels equal the 48 px
   image of icon resource 1 scaled to 24 px with `CopyImage`, not the 24 px
@@ -501,6 +504,48 @@ another file is named. Paths are relative to the repository root.
   `a11y` runs passed in the same period, so load is not shown to be the
   cause. Both scenarios passed later with no known build running. Run native
   scenarios on an idle host, and record that host load was not measured.
+  Note (2026-12-22, second round): the check can also fail in long
+  blocks. An implementing agent's runs failed twice, at 11:32 and 11:34
+  (the next run, 8 s later, passed), then passed 16 of 16 at 11:43 to
+  11:45. At 12:51 to 12:54 the check failed 9 of 9 runs with no other
+  build running, on the new code and on the previous commit's. One run at
+  13:06 passed again on the same code. GPUI reported the window active and
+  the path field focused each time, so its own flag does not catch the
+  state. The session was not locked; which window held the OS keyboard
+  focus or the foreground was not read. Cause not established.
+- **A record written while the tree is being edited says "dirty"
+  (2026-12-22).** The performance record stores the commit and whether the
+  tree is dirty. The first release runs were made while the records were
+  being written, so they say `dirty: true` and cannot be cited as clean.
+  Commit or stash everything, start the run, and leave the tree alone
+  until it ends.
+- **Kit does not follow a live appearance change by itself (2026-12-22).**
+  `Theme::sync_system_appearance` is one-shot and nothing in Kit observes
+  the window appearance. An application has to subscribe with
+  `Window::observe_window_appearance` for each window; `vfa_desktop::init`
+  does that as each `Root` is created. GPUI calls the observers once just
+  after a window opens, which is the only way the tests here can reach
+  them: a live OS change was not made, because it is a system setting.
+- **The small class icon differs between two binaries of one crate
+  (2026-12-22).** At 150% the window of `vfa-desktop.exe` carries the
+  24 px image of `brand/vfa.ico` (0 differing pixels), while the window of
+  the `native_smoke` test binary carries the 48 px image scaled to 24 px.
+  Both embed the same icon resource. Why they differ is not known.
+- **Doubled text overflows a fixed-width sidebar (2026-12-22).** In a
+  real window with the rem doubled, the product name is wider than the
+  168 px sidebar and is drawn across its border into the main area. In the
+  evidence image it seems to stop at "Vanguar", but that is where the
+  harness's redaction of the checkout path begins. No check notices: the
+  name is not a critical control, overpainting is not judged, and the
+  headless test platform's text is not DirectWrite's. Look at a masked
+  image twice before reading a cut as clipping.
+- **A real window can be measured without activating it, with care
+  (2026-12-22).** The `reflow` and performance children open their windows
+  without activation and never call `Window::resize`, which is reported to
+  activate a window on Windows. GPUI may hold an inactive window's frames
+  to one per 33.3 ms, which can only lengthen a sample; whether it applied
+  is not recorded. The timing is not an upper bound on what a user sees:
+  the OS input path and the compositor are not in it.
 
 ## Incident: OS-level keystrokes reached another application (2026-12-20)
 

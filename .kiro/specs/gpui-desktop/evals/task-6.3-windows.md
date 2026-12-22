@@ -986,6 +986,346 @@ What these do and do not show:
   starts at the start request, not at the deadline as the protocol requires.
 - Windows performance acceptance stays UNVERIFIED (R14.6).
 
+## Windows follow-ups, second round (2026-12-22)
+
+One production change (`src/lib.rs`), two native scenarios, a performance
+target and records. Commits `e0241155` (startup `init` and its headless
+tests), `cc516f3d` (`app_launch`, `reflow`, the `appearance` changes and
+the shared reachability predicates), `f8ab1efc` (performance target) and
+`6e2d002f` (a fix to that target's self-test). Reference host: Windows 11
+at 150%, OS appearance Dark, rustc 1.100.1. Unless a subsection says
+otherwise, the orchestrator's native runs were made on the clean tree at
+`f8ab1efc`, and the performance results cited below on the clean tree at
+`6e2d002f`. The gates and the mutants ran on the working tree before the
+commits. The native runs had no other build running; host load was not
+recorded. Evidence of its runs: `%TEMP%\vfa-win-bootstrap-20261222-c`, not
+committed. Results marked "reported" come from the implementing agents or
+their reviewers and were not rerun.
+
+### Startup `init` and the window appearance
+
+Correction to "Theme: what was drawn" and "A Dark frame" above: "only
+`vfa_desktop::run()` then follows the OS" and "the application's startup
+sync (`src/lib.rs:143-145`) is not tested" no longer hold. Kit's `init` and
+the startup sync moved from `run()` into one public function,
+`vfa_desktop::init` (`src/lib.rs`), which `run()` and the `appearance` and
+`reflow` scenarios call. Three more statements there are superseded:
+`reflow` also draws in the OS mode, so `appearance` is no longer the only
+native scenario that does not draw Light; pass A of `appearance` no longer
+makes Kit's sync call itself; and deleting the startup sync now fails that
+scenario on this Dark host (reported).
+
+Finding: until `e0241155` the Desktop did not follow a live OS light/dark
+change. Kit's sync is one-shot, and neither Kit's `Root` nor the
+application observed the window appearance (reported from the pinned
+sources; no `observe_window_appearance` call existed in this crate). That
+was a gap against R13.8 and design D4. `init` now subscribes to the
+appearance of every window as its `Root` is created and syncs the theme
+again when GPUI reports it. GPUI reports it once just after a window opens
+and on a live OS change. Two consequences: the theme is synced again
+shortly after each window opens, and a mode chosen any other way is
+replaced at that point. No operator override exists yet; when one does, it
+has to be honoured there.
+
+Coverage:
+
+- Headless (`tests/ui/theme.rs`): with `vfa_desktop::init`, a theme changed
+  to Dark returns to the Light the test platform reports when the shell's
+  window opens; with Kit's `init` alone it stays Dark. A handler registered
+  after the application's sets Dark as the `Root` is created, so a sync
+  made once at creation, with no subscription, ends Dark. That mutant was
+  run by the orchestrator and fails the first test ("the theme takes the
+  mode the window reports", left Dark, right Light). A changed OS value
+  cannot be simulated: GPUI keeps its test window private to its crate.
+- Native (`appearance`): the mode before any window opens must be the OS
+  appearance's, and after pass B the opening of a second window must
+  return the first window to the OS mode. PASS once at `f8ab1efc`, 7.6 s of
+  45 s. Reported: 3 of 3 on the implementer's tree, 13.6 to 21.8 s;
+  earlier versions of the change took up to 36.1 s of the 45 s budget. The
+  cause of that spread was not found.
+- Reported mutants: removing the subscription, and removing both it and
+  the startup sync, fail headless and natively. Removing the startup sync
+  alone passes the headless suite, whose platform always reports Light,
+  and fails only the native scenario on a Dark host, so no CI run would
+  notice its loss. A mode fixed to Dark fails headless but passes natively
+  on this Dark host; a mode fixed to Light would pass headless.
+
+Not shown:
+
+- A live OS appearance change, and an OS set to Light. Both are system
+  settings, which this work may not change. R13.8 is not accepted.
+- `run()`'s own call to `init`. Reported: `run()` calling Kit's `init`
+  instead passes every test, and `app_launch` below starts `run()` but
+  cannot see the theme.
+
+### The application binary: the `app_launch` scenario
+
+The first automated native run of the application's own entry point on
+Windows. Every other scenario builds its application inside the test
+binary. See the README for what the scenario does and judges.
+
+`app_launch` passed 3 of 3 at `f8ab1efc` (2.2, 2.2 and 4.4 s in total, of a
+75 s budget). The empty start was readable 872, 886 and 2,913 ms after the
+spawn, polled with 50 ms pauses: one debug-build sample each, an upper
+bound, not an R14.2 measurement. The reader found nine UI Automation
+elements, the same in each run: the window "Vanguard Frontier Agentic",
+"Checkout: none selected", "Status: NOT_CONFIGURED", the edit field
+"Checkout folder path", the buttons "Load path" and "Choose folder…", the
+group "Surfaces", "Catalog, current surface" and the status "No checkout
+selected. Choose a folder to load its catalog." The large class icon is 48
+by 48 and equals icon resource 1 of the binary; the nine images stored in
+the binary equal `brand/vfa.ico` at each size (0 differing pixels each).
+After the kill the process had ended and no window was left.
+
+Correction to "The small window icon" above: that finding holds for the
+window of the `native_smoke` test binary only, and its remark that "the
+registration path is the same" does not carry it over to the application.
+On the window of
+`vfa-desktop.exe` the small class icon at 150% is 24 by 24 and equals the
+24 px image of `brand/vfa.ico` (0 differing pixels; 201 against the 48 px
+image scaled). Why the two windows differ is not known.
+
+Reported: fifteen mutants fail. Ten fail one to four named checks; the
+five identity and no-window mutants fail through the reader's abort, which
+fails 25 or 26 checks at once, so the evidence there is the reader's
+error. Two pass and mark what the scenario cannot see: `run()` without the application's theme
+initialisation, and `run()` with a failed engine host.
+
+Limits: UI Automation tree evidence only, not keyboard or screen-reader
+acceptance (R13.7). The theme and pixels of that window are not observed
+(out-of-process pixel reads are refused). No checkout can be loaded without
+input. The end is a kill, so closing the window and the application's own
+shutdown through this binary stay unverified. The reader reported no
+element with keyboard focus in any of the three runs; that is recorded, not
+judged. A debug build started by Cargo, not a packaged launch (V10).
+
+### Reflow with real fonts: the `reflow` scenario
+
+Test code only; `src/app.rs` is unchanged.
+
+Correction to "200% reflow" above: the headless proxy rests on the test
+platform's text system, whose synthetic metrics give every character the
+same width (reported as 0.6 em). That limit was not stated there, and the
+sweep ran at scale factor 1.0 only. The sweep in `tests/ui/scale.rs` now
+runs its 120 cases at 1.0, 1.5 and 2.0, 360 in total, and passes in the
+headless suite. Reported by the reviewer: at each scale factor only 1 of
+the 120 cases overflows, so the overflow counter rests on one case.
+
+`reflow` passed 3 of 3 at `f8ab1efc`: 12.2, 11.9 and 12.3 s of a 60 s
+budget, at scale factor 1.5, with no window active when its facts were
+recorded. Seventeen critical controls were judged in each of four layouts:
+
+| Layout | Viewport, rem | Panes | Reached by the wheel |
+| --- | --- | --- | --- |
+| default | 1280x800, 16 | side by side | none |
+| doubled text | 1280x800, 32 | stacked | the list and the details, one step each |
+| 640x400 | 640x400, 16 | stacked | the list and the details, one step each |
+| short | 860x360, 16 | side by side | the list, one step |
+
+The child decides reachability with the shared predicates. The parent now
+also checks that each recorded rectangle lies inside its region. With every
+recorded rectangle shifted by 2,000 px the run fails on 76 checks
+("recorded inside its region"); run by the orchestrator. Reported: each
+mutant of "200% reflow" that was rerun fails the native scenario too, and
+removing the pane minimum fails only the short 860x360 window.
+
+Open defect, reported by the implementing agent, confirmed by its reviewer
+and seen in the doubled-text images of the orchestrator's runs: at doubled
+text the product name in the sidebar is wider than the 168 px sidebar
+(`NAV_WIDTH`, `src/app.rs:59`). It is painted across the sidebar border
+and about 20 logical px into the main area, up to the harness's own
+privacy mask over the checkout line. In the image it seems to stop at
+"Vanguar", but that is where the mask begins; the mask hides the rest, so
+how far the name runs and whether it covers checkout text was not
+determined. The scenario passes, because the name is not a critical
+control and overlap and overpainting are not judged. What the sidebar
+should do at doubled text is a design decision for the owner.
+
+Correction to an earlier reading in this session: the orchestrator first
+took the name to be cut at the sidebar's edge. The pixels say otherwise;
+the cut is the mask.
+
+Limits: 150%, not 200%; a display scale of 200% is a system setting this
+work may not change. Doubled text is a rem override in process, not the
+Windows text-size setting and not a DPI change. The child calls
+`vfa_desktop::init`, so on this host the layouts were drawn in Dark; no
+native run drew them in Light. The facts are GPUI's layout and its own
+frame, not the compositor's output. One row is clicked; the other controls
+are shown to be reachable, not to work. A control partly clipped by a
+container nested inside the main area is not noticed. Not R13.6 acceptance.
+
+### The `a11y` focus check failed nine times in a row
+
+The earlier record calls this failure intermittent. Over the day it still
+is, but it can also persist: nine runs in a row failed, with no other
+build running. At `f8ab1efc` the orchestrator ran `a11y` six times, 12:51 to 12:53 local
+time: 0 of 6 passed. Each failed on one check only, "UIA focus is on the
+path field". GPUI reported the window active before and after the read and
+the path field focused; the reader found no element with keyboard focus
+among 49. Every other check passed. The scenario and reader files of the
+previous commit (`src/`, `tests/native_smoke.rs` and the two reader files
+at `507d7f12`, restored afterwards) failed the same way, 0 of 3, at 12:54.
+So the changes of this round are not needed for the failure.
+
+Earlier the same day an implementing agent's runs failed on the same check
+at 11:32 and 11:34, then passed twice, and then sixteen in a row passed
+from 11:43 to 11:45, eight with the previous harness files and eight with
+the new ones (records on disk, not rerun). What changed on the host in
+between is not known. The session was not locked (no `LogonUI`
+process). Which window held the OS foreground was not read: the owner
+ruling limits UI Automation to the launched process. The cause is not
+established.
+
+One more run at 13:06, after the performance runs and on the same scenario
+code, passed, focus check included. So the state that fails the check
+comes and goes on this host, on unchanged code.
+
+What this means: GPUI can report the window active and the path field
+focused while UI Automation reports focus on no element, so the scenario's
+guard does not catch this state. One possible explanation is that the
+window did not hold the OS keyboard focus; that was not read. A PASS of
+the focus check depends on something the harness neither controls nor
+records. R13.7 stays UNVERIFIED either way.
+
+### Performance harness (task 7.3 preparation, not acceptance)
+
+Correction to "Timing samples" above: it says the protocol and fixtures of
+task 7.3 are "not started". A scoped Windows preparation now exists; task
+7.3 stays open.
+
+A new test target, `performance` (`tests/performance.rs` with
+`tests/fixtures/performance/`), the paths task 7.3 names. The README
+section "Performance measurement" says how to run it. Its dependencies 6.6
+and 6.9 are not built, so this is scoped preparation.
+
+Results of the orchestrator's runs at `6e2d002f`: release build, clean
+tree, one run of each scenario, no other build running and no orchestrator
+work on the host during the runs. Host load was not recorded, and whether
+the machine was otherwise in use is not known.
+
+| Scenario | Result |
+| --- | --- |
+| `fixture` | PASS, 1.9 s. 10,000 distinct IDs loaded, every collection CURRENT, 100 corpus entries, 11 of 11 negative controls refused |
+| `startup` | PASS. 20 of 20 samples; p95 (rank 19) 802.8 ms against 5,000 ms; min 531.0, median 672.2, max 850.8 ms. Three untimed warm-ups: 745, 699 and 548 ms |
+| `search` | PASS. 100 of 100 samples; p95 (rank 95) 110.3 ms against 250 ms; min 15.0, median 25.9, max 209.2 ms |
+
+Sorted startup samples, ms: 531, 558, 579, 612, 616, 616, 634, 648, 656,
+669, 676, 688, 688, 706, 712, 731, 740, 767, 803, 851. The search record
+holds all 100 raw samples; 87 are under 50 ms and the slowest five are 113,
+121, 136, 153 and 209 ms.
+
+As the records state it (R14.1): Windows build 10.0.26300, x86_64; 32
+logical cores (AMD Ryzen 9 8940HX); 63.2 GiB of RAM; NVIDIA GeForce RTX
+5080 Laptop GPU, not software-emulated; disk type not recorded; display
+scale 1.5; rustc 1.100.1; Desktop lock `33e01290...`; commit `6e2d002f`,
+not dirty; release profile.
+
+Facts of the two timed runs:
+
+- Startup: the clock runs in the parent from just before the spawn to the
+  line the child writes once a frame GPUI drew by itself shows the loaded
+  corpus (the Agents tab CURRENT with 5,000, the list's count, the first
+  rows). In every launch a row click selected the row afterwards, untimed.
+- Search: the clock runs in the child from the dispatch of an entry's
+  final input event to the first look at which no search is pending, the
+  list state is the oracle's whole answer and the drawn frame shows it.
+  The bound on how late a look can be was 6.5 ms at the median and 31.6 ms
+  at most. First input events were 1,000.1 to 1,006.3 ms apart; final
+  input events were 640.1 to 1,272.7 ms apart. The untimed warm-up pass
+  over the 100 entries took 20.7 s.
+- No window was active in any child record or search sample.
+
+Earlier runs, kept as they were:
+
+- At `f8ab1efc`, with the tree dirty (the orchestrator was editing these
+  records during the runs, so they cannot be cited as clean): `fixture`
+  FAILED with "the search judge refuses a good frame: the window was
+  active during the sample". The cause was the orchestrator's own change
+  in `f8ab1efc`: it made the search judge refuse a sample taken in an
+  active window, and the frame the self-test builds carried no such fact.
+  `6e2d002f` fixes the frame and adds an active window as an eleventh
+  negative control. In the same session `startup` passed with a p95 of
+  791.4 ms (502.4 to 903.1) and `search` with a p95 of 93.2 ms (14.4 to
+  154.7).
+- Reported by the implementing agent, on its own worktree at another
+  commit while other agents were building on the host: 8 of 9 release
+  runs passed. Startup p95 was 1,747.4, 4,707.9 and 3,125.8 ms, and two of
+  those runs each had one launch over 5,000 ms. Search p95 was 171.5 ms
+  (PASS), 519.3 ms (FAIL; that run also missed the pace) and 104.0 ms
+  (PASS). Those records name another commit and cannot be cited for this
+  branch, but they show that an earlier version of this harness on a
+  busy host came close to the startup bound and exceeded the search
+  bound. That load caused it is the agent's guess: no record holds the
+  host's load.
+
+Limits. Most are also in the record's own `limits` text; that the child
+draws Light, that R14.4 is not measured, how far this host is above the
+floor, and the R16.6 point are stated only here:
+
+- A measurement on one host, not performance acceptance (R14.6 for
+  Windows stays UNVERIFIED). The reference machine is not approved. The
+  host is far above the floor R14 names (4 cores, 16 GiB), so these
+  numbers say little about a floor machine. The disk type is not recorded.
+- The timed child is the harness, not `vfa-desktop.exe`. The shipped
+  binary has no saved-source store and cannot start into a populated
+  browse. The child uses Kit's `init`, so it draws Light.
+- Startup stops at the first populated frame. That the frame takes input
+  at that moment is not shown, so the "interactive" of R14.2 is only
+  partly covered.
+- Input is in-process GPUI dispatch: the OS input path and IME are not
+  included. A frame is GPUI's own drawn frame, not what the compositor
+  displays. The window is not activated; GPUI may hold an inactive
+  window's frames to one per 33.3 ms, and which pace applied to a sample
+  is not recorded. Whether the window is active is sampled, not watched:
+  in `search` at the look that ends each sample and once at the end, in
+  `startup` once per launch after the timed interval.
+  The records at `6e2d002f` say "a run in which it is active fails",
+  which overstates this; the `limits` text was corrected afterwards, in
+  a commit that changes that text only, and the runs were not repeated.
+- Search covers the Agents collection, 5,000 of the 10,000 entities.
+- R14.4 (cancellation) is not measured by this harness, and R14.5
+  (navigation under scan and output pressure) is refused as not
+  implemented: its surfaces are not built.
+- The fixture is generated by `generator.rs` and checked against
+  committed hashes; the 10,000 entities themselves are not committed.
+- The target is not compiled or linted in CI. Adding a CI step is an
+  external CI change, which R16.6 reserves for a separate authorization.
+- The `.log` file beside a record is the child's raw stderr, not
+  redacted.
+
+Reported and not rerun: the implementing agent's mutants of the judges,
+and the reviewer's finding that the first draft overstated "interactive"
+and the frame pacing; the texts above are the corrected ones.
+
+Owner decisions this leaves open: whether a generator with committed
+hashes satisfies "version and commit the fixture"; which event the
+one-query-per-second pace counts from (first events are 1 s apart here,
+final events are not); the reference machine; and whether CI should lint
+the `performance` target.
+
+### Gates and mutants of this round (orchestrator)
+
+On the tree that became `f8ab1efc`, with rustc 1.100.1: `fmt --check`,
+`check --locked --all-targets`, `clippy --locked --all-targets`, `clippy
+--locked --test native_smoke` and `clippy --locked --test performance`
+exit 0. `cargo test --locked` passes 108 tests (80 in `ui`).
+`check_bootstrap.py --self-test` and `validate:gpui-ci` pass. The engine
+was not touched and its gates were not rerun. For `6e2d002f`, which
+changes `tests/performance.rs` only, `fmt --check` and `clippy --locked
+--test performance` were rerun and exit 0; no other gate compiles that
+file.
+
+Three mutants were run by the orchestrator, each restored afterwards: the
+sync made once at creation (fails one theme test), the shifted rectangles
+(fails `reflow`) and a child that reports its window active (fails a debug
+`startup` run on all 23 launches, with the verdict "not judged: 23 failed
+checks").
+
+All ten earlier native scenarios were run once at `f8ab1efc`. Nine passed:
+bootstrap 0.8 s, bridge 0.8, admission 3.0, worker_shutdown 0.8, shell
+0.9, catalog 7.0, catalog_watch 2.0, screenshots 10.5 of 60 and appearance
+7.6 of 45. `a11y` failed, as described above.
+
 ## Still unverified
 
 - Automatic refresh under the R14 bounds: wired since 2026-12-21 (see
@@ -1004,6 +1344,11 @@ What these do and do not show:
   below their WCAG bound in Light, and a fourth pair outside the test (the
   focus ring of a selected tab) is derived at about 1.70:1 in Light. All
   four await an owner decision. See "Windows follow-ups (2026-12-22)".
+  Note (2026-12-22, second round): the startup sync and a subscription to
+  the window appearance are now in `vfa_desktop::init` and tested in
+  process. A live OS change, an OS set to Light and the theme of the
+  launched binary's window are still not observed. See "Windows
+  follow-ups, second round (2026-12-22)".
 - Provider and harness choices read agents only, so a value that appears
   only on a skill, MCP reference or rule is not offered. The choices are
   the catalog `provider` field, not the folder an item sits in; the two
@@ -1019,6 +1364,22 @@ What these do and do not show:
   the host runs at 150%, and changing the display scale is a system setting
   this work may not change. The headless proxy in "200% reflow" below is not
   native acceptance.
+  Note (2026-12-22, second round): `native_smoke --scenario reflow` now
+  judges the 200% geometry and doubled text in real windows with real
+  font metrics, at 150%. That narrows the gap and is not native 200%. The
+  `a11y` focus check failed nine times in a row in that round and passed
+  once later, cause not established. `app_launch` reads the launched binary's UIA tree, which is
+  not keyboard or screen-reader acceptance either.
+- At doubled text the product name in the sidebar does not fit the 168 px
+  sidebar and is painted over its border into the main area (found
+  2026-12-22, second round). No check judges it. Open; a design decision.
+- Windows performance (R14): a harness now measures startup and search on
+  this host, following the protocol except where "Performance harness"
+  says otherwise (a populated, not proven interactive, startup frame; the
+  pace counted from first input events; a generated fixture with only its
+  hashes committed). It is a measurement, not acceptance; R14.4 and R14.5
+  are not measured and the reference machine is not approved. Windows
+  performance stays UNVERIFIED (R14.6).
 - The native race rounds use three fixed foreground orders. Which worker
   takes the engine lock first varies, but it is not controlled. The headless
   race test samples both lock orders over 16 seeds. Both are sampled, not

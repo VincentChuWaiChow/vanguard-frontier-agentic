@@ -604,6 +604,7 @@ not listed; the checked 2.5 slice rests on it.
   - Negative: Disconnected callbacks despite matching labels fail; focus traps, color-only errors and clipped 200-percent controls fail. Native AT proof remains separate.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Note (2026-12-22): Windows groundwork only, on the shell of 6.1 to 6.3. Headless tests (`tests/ui/theme.rs`) show the same elements, states and bounds in Dark as in Light and measure token contrast; three of the 11 listed pairs are below their WCAG bound in Light, and a fourth pair outside the test (the focus ring of a selected tab) is derived at about 1.70:1 in Light; all four await an owner decision. `native_smoke --scenario appearance` draws the shell in both modes in GPUI's own frame. The application's own OS sync, an operator override and surfaces 6.4 to 6.8 are not covered. Evidence: evals/task-6.3-windows.md, "Windows follow-ups (2026-12-22)". Full task unchecked.
+  - Note (2026-12-22, second round): `vfa_desktop::init` (`src/lib.rs`) now holds the startup sync and subscribes to each window's appearance, so by the pinned sources the theme should follow a live OS change, which it did not do before (derived from code, not observed). Tested in process (two headless tests and the `appearance` scenario); a live OS change, an OS set to Light and an operator override are not observed or built. `native_smoke --scenario reflow` judges the 200% geometry and doubled text in real windows at 150% with real font metrics. Its image shows one open defect that no check judges: at doubled text the sidebar name is wider than the 168 px sidebar and is drawn across its border. Not R13.6 or R13.8 acceptance; this task stays open. Record: evals/task-6.3-windows.md, "Windows follow-ups, second round (2026-12-22)".
 
 - [ ] 7. Complete native acceptance
 
@@ -617,6 +618,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: Scenario driver runs built application workflows on all four native backend configurations with actual window/interaction evidence.
   - Negative: Wrong backend, missing native host or headless-only/compile-only artifacts cannot pass; packaged rerun is a distinct dependent check in 8.1.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Note (2026-12-22): Windows groundwork only. `native_smoke --scenario app_launch --backend windows` starts the built `vfa-desktop.exe` (debug profile, started by Cargo, not a package) and judges its empty start through a read-only UI Automation reading and its icon images; it sends no input, loads no checkout and ends with a kill. No workflow is run through the built application, and no other backend is covered. This task stays open. Record: evals/task-6.3-windows.md, "Windows follow-ups, second round (2026-12-22)".
 
 - [ ] 7.2 Implement native AT, IME and clipboard evidence capture
   - Depends: 6.9, 7.1
@@ -639,6 +641,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: Exact 10000-entity corpus, query mix/pacing, warmup, simultaneous pressure, raw samples and nearest-rank budgets are measured per reference target.
   - Negative: Empty/changed fixtures, missing overlap, excluded slow samples or another platforms results cannot pass; no unmeasured performance claim.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Note (2026-12-22): scoped Windows preparation only, ahead of the dependencies 6.6 and 6.9. `tests/performance.rs` generates the 10,000-entity corpus, checks it against committed hashes and measures startup (R14.2, to a populated frame that is not proven interactive) and search (R14.3) on Windows x64 with raw samples and a nearest-rank p95. Not done: simultaneous pressure and navigation (R14.5), cancellation under this harness (R14.4), the other targets, and an approved reference machine. The fixture is generated, not committed; the timed child is the harness, not the shipped binary; the target is not compiled in CI. A measurement on one host, not acceptance; this task stays open. Record: evals/task-6.3-windows.md, "Performance harness".
 
 - [ ] 7.4 Audit native visual quality with Impeccable
   - Depends: 7.1, 7.2, 7.3
