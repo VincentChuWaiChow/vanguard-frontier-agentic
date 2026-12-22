@@ -84,6 +84,34 @@ def wildcards(grant: dict) -> tuple[str, ...]:
 # grant.server_groups holds the documented selectors for every tool of ONE named server, as
 # templates with a {server} placeholder (mcp__{server}__*). A server name holds no `*`.
 SERVER = "{server}"
+# grant.mcp_tool names one tool of one MCP server ("mcp__{server}__{tool}"). The names a board
+# passes are kept to characters every tool-list harness here keeps as written: Gemini CLI
+# turns others into underscores, cuts a name over 63 characters, and its docs warn against
+# underscores in server names (fact mcp-tool-name).
+TOOL = "{tool}"
+MCP_SERVER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+MCP_TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+MCP_NAME_MAX = 63
+# A server named mcp is refused everywhere: Gemini CLI adds its mcp_ prefix only to a name that
+# lacks it (so mcp_{server}_{tool} would not be the real name), and Kiro reserves @mcp.
+RESERVED_MCP_SERVERS = frozenset({"mcp"})
+
+
+def reserved_servers(grant: dict) -> frozenset:
+    """Server names that would make a rendered MCP tool read as one of the harness's own: the
+    profile's reserved_servers, mcp, and the namespace of every name the grant lists
+    (execute/runInTerminal gives execute, @builtin gives builtin)."""
+    names = list(grant.get("static_review", ())) + list(grant.get("read_only_allowlist", ()))
+    names += list(wildcards(grant)) if grant.get("check") == "tool_list" else []
+    for tools in grant.get("capabilities", {}).values():
+        names += tools
+    spaces = {n.lstrip("@").split("/")[0].lower() for n in names}
+    return frozenset(spaces | set(grant.get("reserved_servers", ())) | RESERVED_MCP_SERVERS)
+
+
+def mcp_tool_name(grant: dict, server: str, tool: str) -> str:
+    """The harness's name for one MCP tool, from its profile's mcp_tool template."""
+    return grant["mcp_tool"].replace(SERVER, server).replace(TOOL, tool)
 
 
 def server_group_patterns(grant: dict) -> tuple[re.Pattern, ...]:
@@ -164,6 +192,22 @@ def _check(name: str, merged: dict) -> None:
             if grant["check"] != "tool_list":
                 raise ProfileError(f"{name}: only a tool_list grant can name {opt}")
             _require(name, f"grant ({grant['check']})", grant, (opt,))
+    if "reserved_servers" in grant:
+        reserved = grant["reserved_servers"]
+        if grant["check"] != "tool_list":
+            raise ProfileError(f"{name}: only a tool_list grant can name reserved_servers")
+        if not isinstance(reserved, list) or not all(
+                isinstance(r, str) and MCP_SERVER_NAME.match(r) for r in reserved):
+            raise ProfileError(f"{name}: reserved_servers must be a list of lowercase slugs")
+    if "mcp_tool" in grant:
+        template = grant["mcp_tool"]
+        if grant["check"] != "tool_list":
+            raise ProfileError(f"{name}: only a tool_list grant can name mcp_tool")
+        if (not isinstance(template, str) or template.count(SERVER) != 1
+                or template.count(TOOL) != 1 or "*" in template
+                or template.index(SERVER) > template.index(TOOL)):
+            raise ProfileError(f"{name}: mcp_tool template {template!r} names {SERVER} and "
+                               f"then {TOOL}, once each, and no `*`")
     for template in grant.get("server_groups", ()):
         rest = template.replace(SERVER, "")
         if template.count(SERVER) != 1 or "*" in rest[:-1]:
@@ -298,10 +342,26 @@ class AgentSpec:
     # capability (the edit tools), and a writer names every workspace_writer capability on
     # each harness it ships to, all of them supported.
     writer: bool = False
+    # MCP server -> tool names the agent may call on every harness it is granted on, rendered
+    # through each profile's grant.mcp_tool, e.g. {"atlassian": ("getJiraIssue",)}. Never a
+    # server group or `*`: an explicit list names each tool.
+    mcp_tools: dict = field(default_factory=dict)
 
     def __post_init__(self):
         object.__setattr__(self, "grants", MappingProxyType(
             {h: tuple(caps) for h, caps in self.grants.items()}))
+        object.__setattr__(self, "mcp_tools", MappingProxyType(
+            {s: tuple(tools) for s, tools in self.mcp_tools.items()}))
+        if self.mcp_tools and self.tier == STATIC:
+            raise ProfileError(f"{self.id}: a static-review agent takes no MCP tool; its grant "
+                               f"is the read-only allowlist")
+        for server, tools in self.mcp_tools.items():
+            if not MCP_SERVER_NAME.match(server):
+                raise ProfileError(f"{self.id}: MCP server name {server!r} must be a slug")
+            if not tools or len(set(tools)) != len(tools) or not all(
+                    isinstance(t, str) and MCP_TOOL_NAME.match(t) for t in tools):
+                raise ProfileError(f"{self.id}: MCP tools of {server!r} must be distinct "
+                                   f"names of letters, digits, `_` and `-`")
         for harness, caps in self.grants.items():
             if harness not in PROFILES:
                 raise ProfileError(f"{self.id}: grants names unknown harness {harness!r}")
@@ -326,6 +386,25 @@ class AgentSpec:
             if self.writer and not write_caps <= set(caps):
                 raise ProfileError(f"{self.id}: a writer names every {harness} "
                                    f"workspace_writer capability {sorted(write_caps)}")
+        # MCP tools render on every tool-list harness the board granted, so each needs the
+        # template, and no rendered name may be one Gemini CLI would cut.
+        for harness in self.grants if self.mcp_tools else ():
+            grant = PROFILES[harness]["grant"]
+            if grant["check"] != "tool_list":
+                continue
+            if "mcp_tool" not in grant:
+                raise ProfileError(f"{self.id}: {harness} names no MCP tool template "
+                                   f"(grant.mcp_tool)")
+            clash = sorted(set(self.mcp_tools) & reserved_servers(grant))
+            if clash:
+                raise ProfileError(f"{self.id}: MCP server names {clash} are {harness} "
+                                   f"built-in tool names; rename the server")
+            long = [n for server, tools in self.mcp_tools.items()
+                    for n in (mcp_tool_name(grant, server, t) for t in tools)
+                    if len(n) > MCP_NAME_MAX]
+            if long:
+                raise ProfileError(f"{self.id}: {harness} MCP tool names over "
+                                   f"{MCP_NAME_MAX} characters: {long}")
         if self.writer:
             if self.tier != WRITER_TIER:
                 raise ProfileError(f"{self.id}: a writer declares {WRITER_TIER!r}, not "
@@ -371,6 +450,11 @@ class HarnessAdapter:
         out = list(self.grant["static_review"])
         for cap in spec.grants.get(self.harness, ()):
             out += [t for t in self.grant["capabilities"][cap] if t not in out]
+        # MCP tools only where the board granted this harness: AgentSpec checked the template
+        # and the name lengths there, and nowhere else.
+        for server, tools in (spec.mcp_tools.items() if self.harness in spec.grants else ()):
+            out += [n for n in (mcp_tool_name(self.grant, server, t) for t in tools)
+                    if n not in out]
         return out
 
 

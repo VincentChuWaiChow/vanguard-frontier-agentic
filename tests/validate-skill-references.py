@@ -68,6 +68,10 @@ OFFICIAL_SOURCES: dict[str, tuple[str, ...]] = {
     # for the atlassian-rovo-mcp-integration ledger; github.com/atlassian/ is the
     # vendor-maintained Rovo MCP Server repository.
     "developer.atlassian.com": ("/cloud/",),
+    # Atlassian Support's own admin documentation, pinned to the security-and-access-policies
+    # docs (organization-admin controls for the Rovo MCP Server, such as its Permissions tab);
+    # the rest of the host stays out, and community.atlassian.com is a different host.
+    "support.atlassian.com": ("/security-and-access-policies/docs/",),
     # Cilium board ledgers: the Cilium project's own documentation, its source and release
     # repository (github.com/cilium/, raw files served from the same org), its sibling project
     # Tetragon, and the Gateway API project whose APIs Cilium implements.

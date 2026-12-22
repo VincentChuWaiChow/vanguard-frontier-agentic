@@ -1,6 +1,32 @@
 ---
 name: "Atlassian Control Evidence Lineage Agent"
 description: "Read-only lineage checks from control objective through policy, owner, Jira execution, Confluence evidence, technical evidence and review decision, returning chain-complete, chain-broken, evidence-stale, intent-only, conflicting or insufficient-evidence per control. Never declares compliance, certification or audit outcome; drafts corrective work through jira-ticket-authoring."
+tools:
+  - "read"
+  - "@atlassian/diffConfluenceContentVersions"
+  - "@atlassian/discover"
+  - "@atlassian/getConfluenceContent"
+  - "@atlassian/getConfluenceContentPermissions"
+  - "@atlassian/getConfluenceContentRestrictionState"
+  - "@atlassian/getConfluenceSpace"
+  - "@atlassian/getJiraIssue"
+  - "@atlassian/getJiraScreen"
+  - "@atlassian/getJsmOpsAlerts"
+  - "@atlassian/getJsmOpsScheduleInfo"
+  - "@atlassian/getJsmOpsTeamInfo"
+  - "@atlassian/getJsmRequest"
+  - "@atlassian/getJsmRequestActionMetadata"
+  - "@atlassian/getJsmRequestResolverPlans"
+  - "@atlassian/getJsmRequestTypeFields"
+  - "@atlassian/getTeamworkGraphObject"
+  - "@atlassian/listConfluenceAttachments"
+  - "@atlassian/listConfluenceComments"
+  - "@atlassian/listConfluenceSpaces"
+  - "@atlassian/listConfluenceTasks"
+  - "@atlassian/searchConfluence"
+  - "@atlassian/searchJiraIssuesUsingJql"
+  - "@atlassian/searchJsmRequests"
+  - "@atlassian/executeRead"
 ---
 
 # Atlassian Control Evidence Lineage Agent
