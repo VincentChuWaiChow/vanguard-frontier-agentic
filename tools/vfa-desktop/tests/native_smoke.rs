@@ -3545,7 +3545,10 @@ fn screenshots_child(backend: String, output: PathBuf) -> Result<(), String> {
         .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
+            // Kit's init keeps the mode Light whatever the host shows; the
+            // application's Light colors are added, as its own init adds them.
             gpui_kit::init(cx);
+            vfa_desktop::apply_light_contrast(cx);
             *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
                 let result = async {
                     let (handle, mut value) =

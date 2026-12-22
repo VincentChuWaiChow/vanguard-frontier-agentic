@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod checkout_picker;
 pub mod engine_bridge;
 
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 
@@ -49,6 +50,30 @@ impl Render for BootstrapView {
     }
 }
 
+/// Darkens two colors of Kit's Light theme that miss their WCAG 2.x contrast
+/// bound where the shell paints them (owner decision, 2026-12-22): the focus
+/// ring (1.70:1 on a selected tab, 3:1 needed) and muted text (3.76:1 in the
+/// context bar, 4.5:1 needed). `tests/ui/theme.rs` measures the result. Dark is
+/// Kit's own.
+///
+/// Call it after `gpui_kit::init`; [`init`] does. It edits the Light theme Kit
+/// loads on every change of mode, not the live colors, which that load
+/// replaces.
+pub fn apply_light_contrast(cx: &mut App) {
+    Theme::update(cx, |theme| {
+        // Kit's registry holds the same theme: `make_mut` copies it first.
+        let light = Rc::make_mut(&mut theme.light_theme);
+        // The registry puts a theme it knows by name back when it reloads.
+        light.name = "Vanguard Light".into();
+        // Hex, not Kit's color names: a name is read from a rounded lightness.
+        light.colors.ring = Some("#737373".into());
+        light.colors.muted_foreground = Some("#656565".into());
+    });
+    // `update` does not load the theme of an unchanged mode; `change` does.
+    let mode = Theme::global(cx).mode;
+    Theme::change(mode, None, cx);
+}
+
 /// The application-wide initialisation [`run`] performs before it opens its
 /// window. Call it once, in place of `gpui_kit::init`.
 ///
@@ -59,6 +84,7 @@ impl Render for BootstrapView {
 /// override does not exist yet and will have to be honoured here.
 pub fn init(cx: &mut App) {
     gpui_kit::init(cx);
+    apply_light_contrast(cx);
     Theme::sync_system_appearance(None, cx);
     // Neither Kit nor its Root observes the appearance, and the sync above is
     // one-shot. Kit mounts a Root in every window it opens.
@@ -139,7 +165,7 @@ impl OwnedHost {
 }
 
 pub fn run() -> Result<(), String> {
-    use std::{cell::RefCell, rc::Rc};
+    use std::cell::RefCell;
     // GPUI starts headless, drawing nothing and never exiting, when neither variable names a
     // display server (its `select_backend` test): refuse that start with a diagnostic instead.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]

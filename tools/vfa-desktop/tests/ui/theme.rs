@@ -4,11 +4,13 @@
 //!
 //! `gpui_kit::init` starts in Light and only `vfa_desktop::init`, which `run`
 //! calls, follows the OS, so every other headless test draws Light whatever the
-//! host shows.
+//! host shows. It also installs the application's Light colors: a test that
+//! starts from `gpui_kit::init` draws Kit's stock Light unless it calls
+//! `vfa_desktop::apply_light_contrast` itself.
 
 use gpui_kit::base::Root;
 use gpui_kit::base::test_support::snapshots;
-use gpui_kit::component::theme::{Theme, ThemeMode};
+use gpui_kit::component::theme::{Theme, ThemeColor, ThemeMode, ThemeRegistry};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, Bounds, Hsla, Pixels, Point, Rgba, TestAppContext, WindowOptions};
 use vfa_desktop::app::open_desktop;
@@ -21,8 +23,6 @@ const MODES: [ThemeMode; 2] = [ThemeMode::Light, ThemeMode::Dark];
 const TEXT: f32 = 4.5;
 /// WCAG 2.x success criterion 1.4.11, the focus indicator.
 const RING: f32 = 3.0;
-/// How far a recorded ratio may drift before the record must be revisited.
-const DRIFT: f32 = 0.05;
 
 fn mode(cx: &mut TestAppContext) -> ThemeMode {
     cx.read(|cx| Theme::global(cx).mode)
@@ -65,6 +65,10 @@ struct Pair {
 
 /// The pairs the shell paints, copied by hand from `src/app.rs`: a new or
 /// changed color there is not picked up here by itself.
+///
+/// Not listed: the 3 px band at half opacity that Kit draws around a focused
+/// control. It is the only focus indicator of a button without a border, and it
+/// is below 3:1 in both modes (a recorded finding, open).
 fn pairs(theme: &Theme) -> Vec<Pair> {
     let pair = |name, painted_at, bound, ink, surface| Pair {
         name,
@@ -110,7 +114,7 @@ fn pairs(theme: &Theme) -> Vec<Pair> {
         ),
         pair(
             "accent_foreground on accent",
-            "app.rs:1576, :1744-1745",
+            "app.rs:1576, :1800-1801",
             TEXT,
             theme.accent_foreground,
             theme.accent,
@@ -157,45 +161,22 @@ fn pairs(theme: &Theme) -> Vec<Pair> {
             theme.ring,
             theme.secondary,
         ),
+        pair(
+            "ring on secondary_active",
+            "app.rs:1309 on :1307 (a focused, selected tab)",
+            RING,
+            theme.ring,
+            theme.secondary_active,
+        ),
+        pair(
+            "ring on tab hover",
+            "app.rs:1309 on :1308 (a focused tab under the pointer)",
+            RING,
+            theme.ring,
+            tab_hover,
+        ),
     ]
 }
-
-/// A pair measured below its bound.
-struct BelowBound {
-    mode: ThemeMode,
-    pair: &'static str,
-    /// The `src/app.rs` line that paints it.
-    painted_at: &'static str,
-    ratio: f32,
-}
-
-/// Recorded findings awaiting an owner decision, NOT accepted exceptions.
-/// This table may only shrink: fix the color and remove the entry. Never add
-/// one to go green, and never lower a bound. `MOST_KNOWN_BELOW_BOUND` holds
-/// that: lower it with each entry removed, and never raise it.
-const KNOWN_BELOW_BOUND: &[BelowBound] = &[
-    BelowBound {
-        mode: ThemeMode::Light,
-        pair: "muted_foreground on secondary",
-        painted_at: "app.rs:939 (the \"Checkout\" caption)",
-        ratio: 3.76,
-    },
-    BelowBound {
-        mode: ThemeMode::Light,
-        pair: "ring on background",
-        painted_at: "app.rs:1309, :1459, :1617",
-        ratio: 2.52,
-    },
-    BelowBound {
-        mode: ThemeMode::Light,
-        pair: "ring on secondary",
-        painted_at: "app.rs:977 (Kit's Input in the context bar)",
-        ratio: 2.00,
-    },
-];
-
-/// The most entries `KNOWN_BELOW_BOUND` may hold.
-const MOST_KNOWN_BELOW_BOUND: usize = 3;
 
 /// One line per observed element of the last frame: its path, role, label,
 /// value, selected, disabled, focused and visible state, and its bounds,
@@ -380,15 +361,99 @@ fn the_loaded_shell_is_the_same_and_operable_in_dark(cx: &mut TestAppContext) {
     assert_eq!(mode(cx), ThemeMode::Dark, "the mode held throughout");
 }
 
-/// A ratchet. Every pair meets its bound except the recorded findings, and
-/// each of those is still below its bound at the recorded ratio: worse,
-/// better, fixed or new all fail.
+/// The colors of the application's theme, in the mode it is in.
+fn colors(cx: &mut TestAppContext) -> ThemeColor {
+    cx.read(|cx| Theme::global(cx).colors)
+}
+
+/// The names of the colors that differ between two sets, sorted. Compared as
+/// the 8-bit RGBA values they serialize to.
+fn differing(one: ThemeColor, two: ThemeColor) -> Vec<String> {
+    let fields = |colors| match serde_json::to_value(colors) {
+        Ok(serde_json::Value::Object(fields)) => fields,
+        other => panic!("theme colors are a map of named colors: {other:?}"),
+    };
+    let (one, two) = (fields(one), fields(two));
+    assert_eq!(one.len(), two.len());
+    let mut names: Vec<String> = one
+        .iter()
+        .filter(|(name, color)| two.get(*name) != Some(color))
+        .map(|(name, _)| name.clone())
+        .collect();
+    names.sort();
+    names
+}
+
+/// What `apply_light_contrast` changes, against Kit's stock themes: two Light
+/// colors and the two Light colors Kit derives from muted text, and nothing in
+/// Dark. It still holds after a change of mode and back, which reloads the
+/// theme, and after a change to Kit's theme registry, which puts back every
+/// theme it knows by name.
 #[gpui_kit::test]
-fn token_contrast_meets_wcag_except_the_recorded_findings(cx: &mut TestAppContext) {
-    open(cx, None);
+fn the_light_contrast_override_changes_only_ring_and_muted_text_in_light(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    change(cx, ThemeMode::Dark);
+    let stock_dark = colors(cx);
+    change(cx, ThemeMode::Light);
+    let stock_light = colors(cx);
+
+    cx.update(vfa_desktop::apply_light_contrast);
+    assert_eq!(mode(cx), ThemeMode::Light, "the mode is left as it was");
+    let grey = |channel: u8| {
+        let channel = f32::from(channel) / 255.;
+        Hsla::from(Rgba {
+            r: channel,
+            g: channel,
+            b: channel,
+            a: 1.,
+        })
+    };
+    for visit in [
+        "just after the override",
+        "after Dark and back",
+        "after a registry change",
+    ] {
+        let light = colors(cx);
+        assert_eq!(light.ring, grey(0x73), "ring, {visit}");
+        assert_eq!(light.muted_foreground, grey(0x65), "muted text, {visit}");
+        assert_eq!(
+            differing(light, stock_light),
+            [
+                // The two derived ones fall back to muted text: Kit's Light
+                // theme does not set the table one, and writes the
+                // description-list one under a key its schema does not read.
+                // The shell paints neither.
+                "description_list_label_foreground",
+                "muted_foreground",
+                "ring",
+                "table_foot_foreground",
+            ],
+            "the Light colors that differ from Kit's, {visit}"
+        );
+        change(cx, ThemeMode::Dark);
+        assert_eq!(
+            differing(colors(cx), stock_dark),
+            [""; 0],
+            "Dark is Kit's own, {visit}"
+        );
+        change(cx, ThemeMode::Light);
+        if visit == "after Dark and back" {
+            // Any write access counts as a change to the registry's observer.
+            cx.update(|cx| {
+                ThemeRegistry::global_mut(cx);
+            });
+            cx.run_until_parked();
+        }
+    }
+}
+
+/// Every listed pair meets its bound under the application's own theme, with
+/// no exception, also after a change to Dark and back.
+#[gpui_kit::test]
+fn token_contrast_meets_wcag(cx: &mut TestAppContext) {
+    cx.update(vfa_desktop::init);
     let mut failures = Vec::new();
-    let mut matched = 0;
-    for mode in MODES {
+    for mode in [ThemeMode::Light, ThemeMode::Dark, ThemeMode::Light] {
         change(cx, mode);
         let (backdrop, pairs) = cx.read(|cx| {
             let theme = Theme::global(cx);
@@ -398,42 +463,13 @@ fn token_contrast_meets_wcag_except_the_recorded_findings(cx: &mut TestAppContex
             let ratio = contrast(pair.ink, pair.surface, backdrop);
             let (name, bound) = (pair.name, pair.bound);
             println!("{mode:?} {name}: {ratio:.2}:1, bound {bound}:1");
-            let known = KNOWN_BELOW_BOUND
-                .iter()
-                .find(|known| known.mode == mode && known.pair == name);
-            match known {
-                None if ratio < bound => failures.push(format!(
+            if ratio < bound {
+                failures.push(format!(
                     "{mode:?} {name}: {ratio:.2}:1 is below {bound}:1 ({})",
                     pair.painted_at
-                )),
-                None => {}
-                Some(known) => {
-                    matched += 1;
-                    if ratio >= bound {
-                        failures.push(format!(
-                            "{mode:?} {name}: {ratio:.2}:1 now meets {bound}:1; remove its \
-                             KNOWN_BELOW_BOUND entry ({})",
-                            known.painted_at
-                        ));
-                    } else if (ratio - known.ratio).abs() > DRIFT {
-                        failures.push(format!(
-                            "{mode:?} {name}: {ratio:.2}:1, recorded as {:.2}:1 ({})",
-                            known.ratio, known.painted_at
-                        ));
-                    }
-                }
+                ));
             }
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
-    assert!(
-        KNOWN_BELOW_BOUND.len() <= MOST_KNOWN_BELOW_BOUND,
-        "KNOWN_BELOW_BOUND may only shrink: {} entries, at most {MOST_KNOWN_BELOW_BOUND}",
-        KNOWN_BELOW_BOUND.len()
-    );
-    assert_eq!(
-        matched,
-        KNOWN_BELOW_BOUND.len(),
-        "every KNOWN_BELOW_BOUND entry names one measured pair"
-    );
 }
