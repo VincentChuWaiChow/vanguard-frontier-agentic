@@ -1,3 +1,1435 @@
+## 🛡️ v4.0.0-alpha.3 — *Provenance · Policy · Portability*
+_Released 2026-12-22_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **desktop:** deliver engine process outcomes to the foreground ([`69b853b`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/69b853bff0597829b4707b3fd5bf8f0c44d39f96))
+  Task 2.6 increment 2, Windows-first. EngineBridge::start_process applies the
+  bridge's local retention check, submits through EngineClient::start_process
+  and reuses the existing subscription. EngineBridge::phase passes through. The
+  bridge adds no state or logic; the engine host still owns the processes.
+
+  The bridge tests drive real helper processes, built from the engine's own
+  helper source, through GPUI's test executor. They cover foreground delivery
+  of the engine's own Arc, cancel through the bridge after an observed launch,
+  phase passthrough, and the local cap holding after an engine-side release.
+  The repeated bounded delivery loop is now one helper.
+
+  Mutants are each killed by a named test (see the task 2.6 Windows record).
+  Native acceptance is increment 3; task 2.6 stays unchecked.
+* **engine:** cancel running scans and close evidence before shutdown ack ([`2b0ea42`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2b0ea42f0d54cb5d072de81faba7cc9a968e9f17))
+  Task 4.7 increment 1, Windows-first.
+
+  - Report scans cooperate with cancellation:
+    - ReportService::generate_cancellable reuses the existing generation.
+    - The checks run after the catalog load, before the scan, before each
+      workspace and before each report section.
+    - generate keeps its exact output.
+  - One shared report worker serves production and the gated test probe; its
+    check is the request cell's own cancelled phase.
+  - ReportCompletion::CancelledWhileRunning is published only after the
+    blocking worker's JoinHandle completes; a scan that finished first keeps
+    its report.
+  - EngineHost::start_with_evidence closes the evidence controller explicitly
+    after the active work's exit and before the runtime drop and the ack. A
+    close error is EngineError::EvidenceClose, never success. start() opens no
+    journal.
+  - The journal-close test double is cfg(test) only, and a non-test build
+    cannot name it.
+
+  Two independent reviews; the second accepted. Mutants are each killed by a
+  named test or compile error (see the task 4.7 Windows record). Known
+  survivors and the panic-path close order are recorded for the next
+  increment. Task 4.7 stays unchecked; native macOS stays deferred.
+* **engine:** fail the host closed when an output supervisor fails ([`4ac1741`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4ac17411849dd8c4f2a6d07cf8f25c37be11e4d0))
+  Owner decision 2 on PR #271. A failed output supervisor was a request-local
+  Failed while the host kept serving. The process task now returns it as
+  SupervisorFailed, and the host takes the existing panicked-work branch: admission
+  stops, the active and queued requests each get one Failed, and shutdown
+  returns the failure. No new lifecycle state. A launch failure stays
+  request-local.
+
+  A cfg(test) trigger aborts the supervisor after launch. The new test covers
+  an active request with a live descendant, a queued request, a request cancelled
+  before launch, refused admission, a retained earlier outcome, and the failed
+  acknowledgment. The descendant's exit is printed as an observation, never
+  asserted. Mutants that keep the failure request-local, or turn a launch
+  failure into a work failure, each fail a test. Recorded in the 2.6 and 4.7
+  Windows evaluations.
+* **engine:** run bounded process operations through the engine host ([`de6bd9e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/de6bd9e36eafb6d0e7a888c3540a306a02689ad7))
+  Task 2.6 increment 1, Windows-first. EngineClient::start_process admits a
+  bounded process through the existing queue, single active slot and request
+  cell; there is no second phase machine and no authorization logic (D-9).
+
+  - A cancel before launch spawns nothing. A cancel after launch wakes a Notify
+    on RUNNING -> CANCELLED_RUNNING, stops the root and still awaits the
+    supervisor, so the single outcome follows the observed reap and drain.
+  - A pure mapping in engine/operations.rs gives Exited, Stopped,
+    CleanupUnverified or LaunchFailed. A cleanup failure or an unverified stop
+    never maps to Stopped, and a late cancel never turns an observed exit into
+    a stop.
+  - EngineClient::phase reports Queued, Running, Cancelling or Terminal.
+  - tests/lifecycle.rs uses real helper processes and event ordering only.
+    The shared Windows process checks move to tests/support.
+
+  Seven mutants are each killed by a named test (see the task 2.6 Windows
+  record). Unix paths are reviewed but not run here; native macOS stays
+  DEFERRED / UNVERIFIED. Task 2.6 stays unchecked.
+* **gpui-desktop:** build catalog lists and entity details on Windows ([`0acf27c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0acf27ccbbf7b240a99549a50e2b9f016a026af4))
+  Scoped preparation of task 6.2 under the Windows-first ruling; the task
+  stays unchecked.
+
+  - Six collection views (agents, skills, install roles, providers, MCP
+    references, rules) over the engine's CatalogSnapshot and CatalogStore,
+    with counts and status words from the active data and stable ID order.
+  - Entity details for every collection. Absent fields, empty lists and
+    relations to missing IDs stay distinct; a relation into a file that
+    failed to load reads unavailable instead of "missing".
+  - Catalog text is inert: shown as plain text, with control and
+    bidirectional/format characters rendered as visible codes.
+  - Keyboard and AT: the list is one Tab stop using GPUI's listbox pattern
+    (option role, selected state, active descendant); the details panel is
+    its own Tab stop and scrolls with arrow and page keys.
+  - Window title set to "Vanguard Frontier Agentic".
+
+  Twelve headless ui tests kill ten mutants; the native Windows shell
+  scenario passes 3 of 3 with this code. Evidence and still-unverified items
+  are in .kiro/specs/gpui-desktop/evals/task-6.2-windows.md.
+* **gpui-desktop:** build the native shell and explicit checkout picker ([`1285885`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/12858854dd81d68dc43018c3e800d7964118e02b))
+  Task 6.1 scoped preparation on Windows, following the owner's approved visual
+  direction. The binary now opens the shell instead of the bootstrap probe:
+  - a top context bar shows the canonical checkout, its status word, a path
+    field, "Load path", and "Choose folder…", which opens the native folder
+    dialog only when clicked;
+  - a left sidebar shows the current surface;
+  - a scrollable main area shows the loaded identity and the six collection
+    counts and statuses.
+
+  The engine's SourceSession keeps identity, marker validation, epochs and
+  the nonterminal-operation guard. The Desktop runs each load on GPUI's
+  background executor, one at a time. A failed change keeps the loaded
+  context, and a relative path is refused rather than resolved against the
+  launch folder. Nothing stores a saved path yet, so the binary starts
+  unselected (R1.1). The default appearance follows the OS.
+
+  Nine headless ui tests pass. Three reverted mutants each failed a test, and
+  one of them also failed the new native shell scenario, which passes 3 of 3
+  on the Windows host. Kit 0.9.1 exposes no disabled flag on an Input
+  snapshot, so the locked path field is proven by its effect. Native
+  keyboard, pointer and AT checks, 200% scale, macOS and native Linux remain
+  unverified. Task 6.1 stays unchecked.
+* **gpui-desktop:** embed the project logo in the app and the Windows icon ([`a24b3a6`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a24b3a6a9571447864a379a793aaf636b347164f))
+  The sidebar shows the project's shield mark beside "Vanguard Frontier". The
+  mark is embedded from the docs site's static/img/favicon.svg through a
+  DesktopAssets source that falls back to Kit's assets, so the site and the
+  app share one logo.
+
+  On Windows MSVC, build.rs writes brand/vfa.ico as icon resource 1 into a
+  .res file that the linker takes as input, with no new build dependency.
+  GPUI loads that resource for the window and the taskbar, and Explorer
+  shows it for the executable. The icon holds the shield mark from 16 to
+  128 px and the full badge at 256 px. tests/brand_icon.rs draws it from
+  both logos and fails on drift; regenerate it with VFA_WRITE_ICON=1.
+
+  image and resvg become dev-dependencies at versions already locked through
+  GPUI, so no crate is added; the lock hash in provenance/toolkit.json is
+  updated. Both Desktop CI workflows now also run when either logo changes.
+* **gpui-desktop:** refresh the catalog automatically when its files change ([`e9eefd4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e9eefd45615b9a039d84d818d00fe042cae54de7))
+  Wire the engine's source watcher through the engine host, per the owner
+  decision of 2026-12-21. The owner accepts that a watched checkout root
+  cannot be renamed on Windows.
+
+  Engine (vfa-engine):
+  - EngineHost runs a watch supervisor on its Tokio runtime: watch_source,
+    unwatch_source and a coalescing source_changes feed report Idle, Arming,
+    Armed or Failed for one context. Shutdown clears the request, and the
+    host joins the supervisor before it drops the runtime. A failed teardown
+    makes the stop unclean (EngineError::WatchCleanup).
+
+  Desktop (vfa-desktop):
+  - main starts the host on its own thread before the GPUI application and
+    joins it after run(). An App-level quit hook asks it to stop (Wait).
+  - The window watches the loaded checkout and refreshes it through the
+    Refresh reload path. A change during a load, refresh or search is kept
+    and replayed once, or dropped when another checkout replaced it.
+  - An inert status line says whether automatic refresh is on, starting,
+    off with its reason, or unavailable. When the host's feed ends, the line
+    says the engine stopped watching rather than keep saying "on", and the
+    window stops asking the host.
+  - Tests: tests/ui/watch.rs (14), a real-notify bridge test, an in-crate
+    poisoned-lock test, and the native catalog_watch scenario. The scenario
+    now also requires that the feed delivers Idle before it ends.
+
+  The latest-wins watch slot deviates from design D3's queued Refresh
+  command; the eval notes record it with the follow-ups: a terminal-transition
+  queue, R14 timing, a notify-burst flake, and engine N1.
+* **gpui-desktop:** run the native_smoke bridge scenario on windows ([`3e2cc3e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3e2cc3ee5e1d6117784c971fa9f7543ddf451c04))
+  The foreground bridge probe accepted only x11 and wayland. It now also
+  admits the windows backend on a Windows x64 MSVC host and maps a Win32
+  window handle. On the Windows 11 reference host it passes twice: 6
+  painted quads, report delivered, runtime stopped, engine host joined off
+  the foreground thread. Wrong-host backends still exit 1, and the WSLg X11
+  and Wayland bridge runs still pass. macOS stays excluded because its
+  event loop exits inside cx.quit().
+
+  The new continuation eval also records the first native Windows baseline
+  of the engine and TUI workspace: 9 failing tests in three targets.
+* **gpui-desktop:** wire search, filters and freshness on Windows ([`71fbf29`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/71fbf2981324c8fe2b14ad38332aad6bc54a9dcb))
+  Task 6.3 scoped preparation under the Windows-first ruling. The task
+  stays unchecked.
+
+  - A search field, provider and harness selects and a manual Refresh drive
+    the shared engine: CatalogController for requests, acceptance and
+    selection, and SourceSession::refresh for reloads. Results keep the
+    engine's matching and ranking, and older results are rejected.
+  - Selection follows the engine and clears when its entity leaves the
+    result. Showing another view clears it in the engine too.
+  - A failed refresh keeps the last data as STALE and names every problem,
+    optional-file load errors included. The freshness line shows the
+    revision and the UTC observation time.
+  - The R4.6 confirmation gate is unit-tested. There is no Preview yet.
+  - Engine: add CatalogController::clear_selection, with a test.
+
+  Two adversarial review workflows ran. Their confirmed findings are fixed
+  and tested. These include a UI-thread lock wait during load or refresh,
+  searches lost after a failed load, keyboard-only filter clearing, and
+  honest refresh notes. inert() no longer escapes ZWNJ or ZWJ.
+* **harness-rules:** pay down HR-GRANT-RUNTIME debt with explicit runtime grants ([`d359256`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/d359256ef83a4bd883764677ce78f57e24b02a3f))
+  Runtime-tier agents that omitted their tool list inherited every tool on Claude
+  Code and Gemini, Edit and Write included. 57 of the 61 baselined agents now name
+  an explicit list; implicit_grants drops from 234 adapter entries to 12.
+
+  - Profiles: web-fetch (Claude Code WebFetch, Gemini web_fetch, Kiro web) and
+    local-shell (Gemini run_shell_command, Kiro shell) capabilities, each with a
+    documented fact. Kiro's web tag also grants web search (recorded).
+  - Base: only the writer-marking capability (Claude Code workspace-edit) is
+    writer-only; a runtime agent may name local-shell, a static agent still
+    cannot. New tool_list_harnesses helper.
+  - python-live: read-only agents get web fetch, mutating agents web fetch and the
+    shell, on every tool-list harness. Snowflake guards get the read-only grant.
+  - Hand-written agents: scripts/apply_runtime_grants.py writes each grant from
+    scripts/runtime_grants/hand-written.json through the base, changing nothing
+    but the grant field; a harness-rules test fails on drift.
+  - The four Atlassian agents stay baselined: they work through MCP tools that no
+    profile capability names on Gemini or Kiro.
+
+  Regenerating both boards and reapplying model policy is a no-op on the tree;
+  codex, cursor and copilot adapters are unchanged.
+* **harness-rules:** require explicit tool lists on runtime agents (HR-GRANT-RUNTIME) ([`8f73b1d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/8f73b1de864f270876d3990cd96e52f480adef79))
+  An agent with a declared runtime tier (read-only-runtime or mutating-runtime)
+  must now name an explicit, non-empty tool list in every shipped adapter whose
+  harness grant is a tool list: Claude Code, Gemini CLI, Kiro IDE and CLI, and
+  Copilot. An omitted list inherits every tool on Claude Code, Gemini CLI and
+  Copilot (documented), and what it grants on Kiro is unverified, so a
+  read-only-runtime agent without a list could edit files there.
+
+  - Gate: new problem codes tools:omitted, tools:malformed and tools:wildcard,
+    baselined under implicit_grants like static_grants. Cursor's readonly and
+    Codex's shell_tool are single switches and stay review items; untiered
+    agents remain HR-TIER debt. Retiering cannot launder the debt.
+  - Profiles: each tool-list grant records its all-tools selectors in
+    grant.wildcards (schema-required): Gemini `*`/`mcp_*`, Kiro
+    `*`/`@builtin`/`@mcp`, Copilot `*` (documented); Claude Code `*`/`mcp__*`
+    as a fail-closed house rule, since neither is documented for tools. The
+    base rejects a wildcard inside the read-only allowlist or a capability.
+  - Baseline: the legacy debt is seeded once, in this commit, as the rule
+    allows: 61 agents, 234 adapter entries, all tools:omitted. It may only
+    shrink. No adapter output changes.
+  - Docs: HR-GRANT-RUNTIME defined in docs/harness-authoring-rules.md, mirrored
+    in .agents/rules/harness-authoring.md and CLAUDE.md; stale "review item"
+    comments in harness_base.py and gen_python_live_agents.py updated.
+  - Tests: RuntimeGrants (13 tests) plus profile-shape cases; mutation probes
+    confirm the wildcard and base checks are each caught.
+* **logos:** add a vector trace of the project logo without its footer ([`fb4d623`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/fb4d6234f60f955a69934075d07562c6ad980c87))
+  assets/logos/vanguard-frontier-agentic-logo.svg is a vector trace of the
+  PNG logo with the footer line removed (759x718). The trace tool's XMP and
+  content-credential metadata are stripped; rendering is unchanged by that
+  (byte-identical render before and after). It is an approximation: fine
+  detail and the background texture differ slightly from the PNG.
+
+  The logos README now lists both project logo files and says which one the
+  Desktop's Windows icon is drawn from.
+* **mcp:** add Health Vietnam community MCP reference ([`ae1346c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ae1346c48b25c4ba702081202ffc87a73d193d78))
+* **rust:** add local workspace writer agents with host-enforced limits ([`07d636f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/07d636f87a7bbb27b1f0387c3936afeb6d13d942))
+  Add five Rust local workspace writers (domain, async, persistence, test,
+  build) with companion skills, implementation contracts, topic guides and
+  evidence ledgers. Writers declare mutating-runtime, ship only on harnesses
+  whose profile supports a workspace writer (Claude Code today), and leave
+  command and path limits to a host policy in the skill.
+
+  - harness profiles: workspace_writer fact per harness; HR-WRITE gate
+  - exporter: refuses writers on unsupported platforms, bulk export skips
+    writers, a declared companion missing on disk fails closed
+  - routing: writers are gate-only live guards the maestro names but never
+    dispatches; 12 new intent cases
+  - acceptance: std-only fixtures, calibration, and a host-driven runner that
+    exports, installs, invokes, audits scope and replays the patch
+  - record today's Claude Code 2.1.352 host observations
+
+  Installed-host results (3 of 5 writers passed through replay; test and
+  build left out-of-scope files; reviewers reject the persistence patch) and
+  a disclosed evaluator correction are in
+  .workflow/ultracode/rust-write-agents/results/acceptance.md.
+* **vfa-engine:** contain windows launches in an owned kill-on-close job ([`1f19f37`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1f19f37e347688506496dd4e5b134067979be2f4))
+  Task 2.3, Windows half of design D7. Every engine launch (spawn,
+  spawn_spec, spawn_bounded, spawn_bounded_redacted) is created suspended,
+  assigned to a fresh unnamed Job Object whose only limit is
+  KILL_ON_JOB_CLOSE (no breakaway), and resumed only after the primary
+  thread is confirmed to belong to the child with a previous suspend count
+  of exactly 1. A containment failure terminates and reaps the suspended
+  child while the job is still held.
+
+  cancel(), a bounded stop or timeout, and a root that exits first (bounded
+  completion and wait()) terminate the job and require it observed empty
+  within one 5 s bound: the accounting counts no active process and every
+  member, pinned by pid and confirmed in the job before each stop and on
+  every poll, is signalled. An unobserved cleanup is an error (cancel and
+  wait) or io_error JobStop/JobDrain (bounded), never success.
+  descendant_cleanup_verified is true on Windows only after that
+  observation; Unix behaviour is unchanged.
+
+  The gate executor, the TUI cancel actions and check_timeout log a cleanup
+  error instead of discarding it. The TUI tick loop hands finished handles
+  to wait() and timed-out ones to cancel() instead of dropping them; on
+  Unix the timeout branch therefore now stops the process group.
+
+  The first version of this change broke two Windows output_budget tests
+  whose premise (the descendant survives) only holds on Unix; they now keep
+  the Unix assertions and assert the Windows contract. The test helper's
+  forbid(unsafe_code) becomes deny with one Windows-only allowed call to
+  SetHandleInformation, because stable std cannot spawn a child that does
+  not inherit the engine's pipes.
+
+  Residuals, recorded in the evidence: create-in-job is nightly-only, so a
+  crash between create and assign can orphan a suspended child; the TUI and
+  gate callers still spawn bare npm/node (tasks 4.4/5.4); a Windows timeout
+  with a complete export protocol is task 2.4's decision; no CI runs these
+  Windows tests. Task 2.3 stays unchecked.
+
+  Native Windows 11, rustc 1.99.1, clean worktree: fmt and clippy clean,
+  cargo test 1372 passed / 0 failed / 1 ignored, Desktop gates pass (16).
+* **vfa-engine:** create windows profile directories with a user-only acl ([`91d3a6f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/91d3a6f59fd9aebb0a0272955d2758df7caca166))
+  On the reference host %LOCALAPPDATA% grants read to a third-party sandbox
+  group, so profile directories that inherited its ACL were readable by two
+  other local accounts. Owner decision: a profile directory gets its own
+  protected ACL with one entry for the current user, with no SYSTEM or
+  Administrators entry, and everything inside inherits it.
+
+  ensure_directory now creates each missing directory on Windows with
+  CreateDirectoryW and the descriptor D:P(A;OICI;FA;;;<token user SID>), so
+  the directory never exists with the inherited ACL. Existing directories
+  keep their ACL and are not refused. Long paths keep std's \\?\ handling.
+
+  Tests read the DACLs back: the created directories carry exactly one
+  protected OI|CI full-access entry for the token user, and the lock and
+  preferences files inherit only it. With fs::create_dir restored the test
+  fails with four inherited entries, the sandbox group's among them.
+* **vfa-engine:** launch node and npm gates and tui actions through the helper resolver ([`10738c8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/10738c872fb2a050a67f1c490538dd2b6809ae4a))
+  The gate executor and all four TUI node/npm launches now go through one
+  path, gates::executor::spawn_resolved, so they work on Windows. Bare npm
+  never finds npm.cmd there.
+
+  - helper_launch maps a command named exactly node or npm to a resolved
+    ProgramSpec. npm arguments pass through unchanged as
+    node <npm-cli.js> <args>, with CR/LF refused. Any other command keeps
+    its existing bare-name launch.
+  - resolve_npm_cli also accepts an npm entry on PATH whose canonical target
+    is npm-cli.js (Debian/apt, nvm and Homebrew symlinks), so Unix hosts do
+    not regress.
+  - admissible_environment keeps the existing non-secret environment minus
+    names ProgramSpec cannot carry.
+  - A helper error fails the gate with no exit code and the corrective
+    message, and starts nothing. Wait, timeout, output and cleanup are
+    unchanged.
+  - SubprocessRunner::with_helpers injects the PATH value for tests.
+
+  On the Windows reference host the real gate npm run validate:model-policy
+  passes through SubprocessRunner; the bare spawn failed with "program not
+  found". Results: 1466 passed, 0 failed, 1 ignored. The independent review
+  was still running at commit time. The trust and authorization half of task
+  5.4 is not part of this change.
+* **vfa-engine:** native windows file identity with no-follow opens ([`ed08679`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ed086796331771ec2319ab5262e94c1fabc251d7))
+  Windows now has native file identity: the volume serial number plus the
+  128-bit FILE_ID_INFO identifier from GetFileInformationByHandleEx. The
+  64-bit BY_HANDLE id is not used because Microsoft says it is not unique on
+  ReFS. Identity opens never follow a reparse point; they refuse any reparse
+  tag and share read, write and delete.
+
+  - session: the selected root is held through a no-follow handle, and
+    revalidation compares that handle and the root re-opened by name with the
+    identity taken at selection; marker reads open no-follow
+  - profile: the open lock handle must be the file its path names
+  - journal: the store and rollback journal are opened no-follow, each must
+    be the file its name identified, the vetted rollback journal is
+    rechecked before playback, and a crash-left second link is recognized
+    by identity and removed
+  - tests: session, catalog-session and watcher overflow tests now run on
+    Windows; new Windows cases for junction roots, held-handle renames,
+    linked journals and lock replacement
+
+  Selecting a checkout through a junction is accepted as an alias, as a Unix
+  symlink alias is; a link placed under the root name afterwards is refused.
+
+  On the Windows 11 reference host: 1430 passed, 0 failed, 1 ignored. The
+  Desktop gates and static contracts pass, and neither lock changed. Owner
+  and ACL checks, the parent-directory flush and SafeRoot (3.3) remain open.
+  Tasks stay unchecked.
+* **vfa-engine:** resolve native node, npm cli and python3 helpers without shells ([`ebb9eaa`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ebb9eaa09d813312c4f07a566f687c4263000c4d))
+  Task 4.4 resolver for the helper runtimes (design D5). No caller is wired
+  to it yet; the TUI and the gate executor belong to task 5.4.
+
+  - resolve_node scans an explicit PATH value for node.exe (node on Unix)
+    through ProgramSpec admission; a .cmd setting is refused and never run,
+    and a failing explicit setting is never replaced by the PATH scan
+  - resolve_npm_cli finds npm-cli.js beside the canonical node (Windows
+    layout first, then the Unix prefix layout); npm cannot open its CLI by a
+    verbatim path, so the prefix is stripped only when the plain path
+    canonicalizes back to the same file
+  - resolve_python3 accepts only python3.exe, never python.exe, and refuses
+    the Microsoft\WindowsApps App Execution Alias stub before resolving it
+  - HelperError gives install-it-yourself or explicit-setting instructions,
+    downloads nothing and never prints paths or environment values
+  - helper_environment keeps a host-evidenced allowlist (node needs
+    SystemRoot; npm run needs PATH) and drops secret names
+  - npm_script_spec builds node npm-cli.js run <script> -- <args>; script
+    names must be plain identifiers, and arguments with CR or LF are
+    refused because cmd.exe cut them at the line break and dropped the rest
+
+  On the Windows 11 reference host the real node and npm fixtures run through
+  the owned Job launcher. Results: 1454 passed, 0 failed, 1 ignored. The
+  Desktop gates and static contracts pass, and neither lock changed. No real
+  Python exists here, so the Python positive case prints SKIP; it ran in WSL.
+  Tasks stay unchecked.
+* **vfa-engine:** verify integrity manifests on windows through handle-relative opens ([`efbae6d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/efbae6da4edbd96c9130c856b8a268d864f917bd))
+  Task 3.3's safe-root integrity verification was Unix-only and reported
+  "unsupported" elsewhere. On Windows, SafeRoot now opens each manifest path
+  component relative to the handle held for its parent with NtCreateFile
+  (OBJECT_ATTRIBUTES.RootDirectory), the counterpart of openat, with
+  FILE_OPEN_REPARSE_POINT, then refuses any reparse point, wrong kind or file
+  whose data is not stored locally. The lexical policy, bounded read,
+  before/after length and time check and root identity rechecks are shared
+  with Unix; the Unix code is unchanged apart from moving.
+
+### 🐛 Bug Fixes
+
+* **agentic-board:** compare fixture paths with forward slashes on windows ([`e2798be`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e2798be5240b5f27588d977760e8b239f2751c14))
+  `_build_fixtures.py --check` compared `str(Path.relative_to(...))`, which
+  has backslashes on Windows, with the `/` keys it builds, so every one of the
+  199 fixtures read as stale and validate:agentic-board failed on native
+  Windows. The missing PyYAML had hidden this until the CI requirements were
+  installed. The writer also called `write_text` without `newline`, which
+  writes CRLF on Windows.
+
+  Compare `as_posix()` keys and write LF. RED on Windows: 199 stale. GREEN on
+  Windows and in WSL; an extra or edited fixture is still reported stale, and
+  a rewrite changes no file. Field notes record the native gate run with the
+  packages installed: 39 of 46 pass.
+* **asset-integrity:** hash files in the same order on windows as on linux ([`5b6bc72`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5b6bc72656f1c4d9c131ef450611d95a0388556c))
+  validate-asset-integrity.py and validate-skill-manifest.py sorted Path
+  objects. A WindowsPath sorts case-insensitively, so on Windows the same
+  bytes were hashed in another order (metadata.json before SKILL.md) and
+  both committed manifests read as stale. Worse, a --write on Windows would
+  have rewritten them in that order and broken the Linux gates. Both now
+  sort by case-sensitive path component, the order PosixPath always used,
+  so the committed skill manifest is unchanged on every platform.
+
+  RED -> GREEN on the Windows reference host (Python 3.15.3): the previous
+  scripts report both manifests stale; the new ones match. On Linux (WSL)
+  both match too.
+
+  The eval-tooling grader also passed a backslash path to
+  `git show HEAD:<path>`, which Git cannot find; it now uses "/". Its two
+  grader failures on Windows are gone; its symlink tests still need
+  symlink privilege.
+
+  Records the first native Windows run of every validate gate: 31 of 46
+  pass; 8 fail only on packages not installed here, the rest on symlink
+  privilege or this clone's core.symlinks=false.
+* **asset-integrity:** write both manifests with lf on windows ([`73b09ab`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/73b09ab1f9a707147283097b7bd46e7dbfbc4d1b))
+  `Path.write_text` translates "\n" to CRLF on Windows. `manifest:write` on
+  this host wrote `catalog/skill-manifest.json` with CRLF, and
+  `validate:asset-integrity` then failed: the integrity manifest hashes working
+  tree bytes, while Linux checks the same blob out with LF. The integrity
+  manifest itself was written with CRLF too.
+
+  Pass `newline="\n"` in both writers. RED on Windows: after `manifest:write`,
+  the skill manifest starts `{\r\n` and asset integrity is stale. GREEN: both
+  files are written with LF, both checks pass on Windows and in WSL, and the
+  committed manifests are unchanged apart from the hashes of the two scripts.
+  Field notes list the other Python writers that still omit `newline`.
+* **deps:** keep develop's dev dependencies instead of master's broken bump ([`9498a57`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9498a578306adfa33d3c445c1c6f9b49f2fefaf3))
+  The master merge carried Dependabot's npm-dev group bump (PR #277) into
+  this branch: fast-check 5, semantic-release 26.0.2 and the
+  @semantic-release plugins one major up. Master's own CI is red on that
+  bump, and the merge commit inherited two of its failures:
+
+  - test:fuzz: fast-check 5 has no default export, which
+    tests/fuzz-properties.test.mjs imports.
+  - validate:harness-rules: test_the_rule_is_internal_not_shipped reads
+    `npm pack --json` as a list and got an object (KeyError: 0).
+
+  Restore package.json and package-lock.json to the state before the merge,
+  which is what develop holds and what passed CI at 8d16c779, so this
+  pull request does not bring master's breakage into develop. The bump
+  stays on master to be fixed there. Asset integrity refreshed for
+  package.json.
+* **engine:** close host evidence only after blocking work exits ([`5429d0f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5429d0fa746fab6b4fb290c09b00bbe88c3c1e41))
+  The host thread closed the evidence controller before dropping the runtime.
+  After a host panic, started blocking work could still be running while the
+  profile was released. Drop the runtime first, which waits for that work, then
+  close, so the close follows every worker's exit on every path and the
+  shutdown acknowledgment follows the close.
+
+  A new test holds blocking work past a host panic with a real controller and
+  checks from inside it that the profile is still owned. The old order fails it
+  three times out of three. Recorded in the task 4.7 Windows evaluation.
+* **engine:** declare runtime test support modules at file level ([`da37349`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/da373499920a929b6b57ab5c41e1b0ce05ee1249))
+  The supervisor-failure unit test declared fixture_dir and windows_process
+* **engine:** make the unix launch-failure case fail on macOS too ([`e636eb0`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e636eb0acedafeeadb6188c0f01520194c54cc8a))
+  The macOS CI leg started the "unlaunchable" text file: macOS posix_spawnp
+  hands an ENOEXEC file to /bin/sh, while glibc does not. On Unix the test now
+  clears the exec bit after resolution, so launch-time path validation refuses
+  the file on every Unix. Windows keeps its bad-image launch failure. Test-only;
+  the engine is unchanged. The task 2.6 record notes the CI result.
+* **exporter:** refuse windows drive-relative and verbatim destination paths ([`f9f6f9e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f9f6f9e5eb4bac3b4d4d09086d7fe3ecdf1833de))
+  Observed on the Windows reference host:
+  - From a UNC or \\?\ working directory with no '=C:' variable,
+    path.resolve('C:foo') stays relative. The exporter then planned and
+    wrote at the drive root (C:\foo), and --apply-plan of such a plan file
+    applied it. A --plan-json plan was reported confirmable but carried a
+    relative 'requested' that --apply-plan rejected.
+  - \\?\ and \\.\ roots were refused as names that "cannot be spelled as
+    UTF-8 text", although the cause is fs.realpathSync failing with EISDIR
+    on those spellings.
+
+  A drive-relative --repo or --apply-plan value whose drive has no current
+  directory is now refused before planning. On Windows a verbatim or
+  device spelling of the root, the plan or the working-directory default
+  is refused as unsupported. Nothing new is accepted, and a drive-relative
+  value from a working directory on its own drive still works.
+
+  Three Windows-only tests in export-plan.test.mjs: the two negatives
+  failed on the old code, and each fix's mutant fails one of them. The
+  positive test guards C:foo from a C: working directory and a UNC root.
+  Export suites on Windows: export-plan 27 pass/26 skip, export-apply
+  33/14, review-regressions 8/2. test-vfa-export-coverage still stops on
+  symlink EPERM (no symlink privilege on this host), as before the change.
+  Listing modes now also refuse such a --repo.
+* **generators:** write committed files with lf on windows ([`592333b`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/592333bf224db06fb5940642094d3d8d78a45f99))
+  `Path.write_text` and `open(..., "w")` translate "\n" to CRLF on Windows.
+  Every board, agent and routing-fixture generator, `harness-profiles-doc.py`
+  and the tool-tier `--write` path rewrote each of its files with CRLF on this
+  host. Git normalizes the commit, but `asset-integrity.json` hashes the bytes
+  in the working tree, so a refresh after any of them would fail on Linux.
+
+  Pass `newline="\n"` in the 25 writers of committed files; nothing else
+  changes. RED on Windows: every written file had CRLF. GREEN: the same runs
+  write bytes identical to HEAD, and an independent review re-ran 6 of them
+  and compared Linux output before and after: byte-identical. Writes into
+  temporary directories inside tests are unchanged.
+* **gpui-desktop:** bring the Light theme's low-contrast pairs to their WCAG bounds ([`58a3cbe`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/58a3cbe2276853098534517fe4704cb135c2adcd))
+  Owner decision of 2026-12-22. vfa_desktop::init now darkens two colours
+  of Kit's Light theme: the focus ring to #737373 and muted text to
+  #656565. Muted text in the context bar goes from 3.76:1 to 4.63:1
+  (4.5:1 needed); the focus ring goes from 2.52:1 to 4.74:1 on the window
+  background, from 2.00:1 to 3.76:1 in the context bar and from 1.70:1 to
+  3.20:1 on a selected tab (3:1 needed). Dark is unchanged.
+
+  The override edits the Light theme Kit reloads on every change of mode
+  and renames it, since Kit's registry restores themes it knows by name.
+
+  The contrast test runs through the application's init, lists 13 pairs,
+  visits Light, Dark and Light again and allows no exception; the table of
+  known failures is removed. A second test compares every theme colour by
+  name with Kit's stock themes. Five mutants of the override fail.
+
+  The screenshots scenario applies the same colours, and the four published
+  images are drawn again.
+
+  Colour arithmetic, not drawn pixels. Open in both modes: Kit's
+  half-opacity focus band, the only focus indicator of a button without a
+  border, is below 3:1.
+* **gpui-desktop:** correct two record claims found by independent review ([`3dcfc61`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3dcfc61c0efc47caec0f397d2dfdc19086d47094))
+  An independent read-only review of this session's commits found two record
+  claims the code does not support. The decision 2 observation samples the
+  descendant after the host join, not at the failed acknowledgment, so the test
+  label and the 2.6 record now say that, with the correction noted. "Lifecycle
+  passes 5 of 5" now reads as all 8 tests passing in each of 5 unfiltered runs.
+  The 6.1 record adds that 6.3 also waits on unchecked 3.2. The bridge test's
+  queue wait is now bounded, so a request stuck in the queue fails with a
+  message instead of hanging.
+* **gpui-desktop:** expose status, tabs and details to assistive technology ([`0128d07`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0128d07adf22493c5aac13a60ec6feb6a2e71e9e))
+  GPUI builds a native accessibility node only for an element with an id and
+  a role. The shell's status lines, notices, freshness, problems, empty states
+  and details had labels but no role, so Windows UI Automation never saw them,
+  and Kit's headless snapshot hid the gap by reading labels anyway. Each now
+  has a role (Status, Alert, Label, Heading, Region, Navigation), and the
+  collection tabs are Kit's unstyled Button with the tab role and a selected
+  state inside a TabList, keeping their Tab stops and Enter/Space activation.
+* **gpui-desktop:** follow the window appearance after startup ([`e024115`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e0241155ad99285a0e739719e6444c7ea2c0fdab))
+  Kit's init forces Light and its sync with the OS is one-shot, so the
+  application took the OS appearance once in run() and never again.
+
+  Add vfa_desktop::init, which run() now calls: Kit's init, the startup
+  sync, and a subscription to each window's appearance installed as its
+  Root is created. GPUI reports the appearance once just after a window
+  opens and again on a live OS change.
+
+  Two headless tests cover it. A handler registered after the
+  application's sets Dark as the Root is created, so a sync made once at
+  creation ends Dark and fails; Kit's init alone is the control.
+
+  Not shown: a live OS appearance change (a system setting, not changed
+  here) and run() itself, which no test executes in process.
+* **gpui-desktop:** give the two borderless buttons a focus line ([`5cfc17c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5cfc17ce0f6b61437636d3f4c6565fb3a3ffc2f9))
+  Owner decision of 2026-12-22, after seeing both prototypes. Kit's soft
+  focus band is below 3:1 and was the only focus indicator of Choose
+  folder and Clear filters. Each now carries a 1 px border that is not
+  seen at rest and takes the ring colour on focus; the band stays.
+
+  The contrast test gains the ring on the primary button's fill and names
+  the two buttons in the pairs for the ring on the window background and
+  on the context bar: 14 pairs, no exception, 3.19:1 at the weakest.
+
+  The screenshots scenario now moves the focus to each button with Tab,
+  dispatched in process, and requires the ring colour on the button's left
+  and top edges in the drawn frame. Without the border on one button the
+  scenario fails on that check. Light only, at the host's display scale;
+  thickness is not judged.
+
+  The four published images are drawn again: each button is 2 device px
+  wider.
+* **gpui-desktop:** keep every critical control reachable at 200% scale ([`fc64ffd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/fc64ffdf5fee8be2ffb50f263e93b7bb4edf245b))
+  A headless R13.6 proxy (640x400 logical at scale 2.0, and 1280x800 with
+  the theme text size doubled) found that with a catalog loaded Refresh was
+  pushed off the right edge, Clear filters was cut off, the search field was
+  squeezed to 18 px and could not take focus, list rows shrank to 2 px, and
+  the main area never scrolled because the catalog surface clipped its
+  content. At the default size the search field was 86 px, selects 426 px,
+  and a long checkout path pushed the status off the window.
+
+  Layout only (no state, engine, search, refresh, selection, id, role or
+  label change): sizes in rems; list and details stack below 39.5 rem of
+  main width; the surface keeps its content height and the panes a 7.5 rem
+  minimum so a short window scrolls instead of clipping; the filter bar and
+  path row wrap; long text truncates; selects sit in width wrappers. The
+  1280x800 default layout is unchanged apart from the filter bar and the
+  long-path fixes.
+
+  tests/ui/scale.rs checks reachability by real wheel events and a usable
+  size for every critical control, walks the loaded catalog at both 200%
+  readings, and sweeps 120 window and text sizes in two views. Layout mutants
+  fail it; the native shell, catalog and a11y scenarios pass at the host's
+  150%. Headless evidence: native 200% stays unverified.
+* **gpui-desktop:** keep the sidebar name inside the sidebar at larger text ([`d93bb71`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/d93bb716b48393729db6e21fad5969e4ff56904b))
+  At doubled text the product name was wider than the fixed 168 px sidebar
+  and was painted over the main area. It is now cut with an ellipsis
+  (brand-name, min_w_0 and truncate), and the brand row gives up its right
+  padding so the name keeps about 3 px of room at the default size on
+  Windows at 150%. Truncation is a default, not an owner design decision.
+
+  Checks:
+  - tests/ui/scale.rs: the name's box stays inside the sidebar at the
+    default and doubled text size and in every case of the sweep.
+  - native_smoke reflow: the box is inside the sidebar, the raw frame
+    between the sidebar's edge and the main area's content is one colour
+    over the name's height, and at the default text size the box is as
+    wide as the name shaped in the theme's font.
+
+  Also in the Windows a11y scenario and its read-only reader:
+  - The reader says whether the window it reads is the OS foreground
+    window, before and after the read. It compares GetForegroundWindow
+    with the handle being read and keeps only the yes or no.
+  - The focus check is as strict as before. A failure in the background
+    now says so, UIA focus on any other element fails wherever the window
+    is, and a check that was not made is listed under not_judged.
+  - The reader script is sent without its comment lines and with LF line
+    ends, and a script too long for a Windows command line is refused. A
+    CRLF checkout would otherwise have exceeded the limit.
+
+  R13.6 and R13.7 stay unverified natively.
+* **gpui-desktop:** re-pin the provenance lockfile hash after the windows-sys lock entry ([`c340097`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c34009786f54ff6246b0a6db50e639763600325b))
+  1f19f37e added windows-sys 0.61.2 to the vfa-engine dependency graph,
+  which adds one line to tools/vfa-desktop/Cargo.lock. The Desktop static
+  contract (check_bootstrap.py) compares provenance/toolkit.json
+  lockfile_sha256 with the LF-normalized lock and failed with "Lock hash
+  drift". Re-pinned to the new hash, as c15c5515 did after the last
+  dependency refresh; the toolkit package identities are unchanged.
+
+  native_smoke embeds both the lock and toolkit.json, so bootstrap evidence
+  recorded at earlier commits stays bound to the hashes of those commits.
+
+  Checked locally: check_bootstrap.py --documents-only --self-test PASS
+  (25 mutants rejected), check_feature_boundary.py --self-test PASS (35),
+  gpui-ci-contracts.test.mjs 60/60.
+* **gpui-desktop:** record the merged Desktop lockfile hash in provenance ([`0b8754f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0b8754f2ac7bfaac686807f0fc8062ec4a6fa388))
+  The master merge moved the Desktop lock to rusqlite 0.44.0 (with
+  libsqlite3-sys 0.41.0 and sqlite-wasm-rs 0.7.1) but left
+  provenance/toolkit.json holding the previous lock hash, so
+  check_bootstrap.py failed closed with "Lock hash drift".
+
+  Record the hash of the committed lock. check_bootstrap.py --self-test
+  passes again on the pinned 1.99.1 compiler: 25 mutants rejected, and the
+  live compiler, cached archive and normal feature graph checks pass.
+* **gpui-desktop:** say what to do when Windows cannot open the window ([`0862127`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0862127d82c1ca6940403d02db6eb771402415b3))
+  On a non-interactive window station GPUI starts headless and the Desktop
+  reported only "cannot open windows while headless", which R12.4 does not
+  count as actionable. On Windows, run() now adds one sentence: the Desktop
+  needs an interactive Windows desktop session with a working display. The
+  Linux and macOS texts are unchanged.
+
+  tests/startup.rs gets its first Windows case: the built binary, started
+  with CreateProcessW on a desktop of an unnamed window station the test
+  creates without administrator rights, must exit with code 1 and print the
+  failure and the guidance, and show no window on the test's own desktop.
+  The test shows no window and sends no input. A mutant that drops the
+  error and one that drops the sentence both fail it.
+
+  Not covered: a DirectX device failure (GPUI panics before the Desktop's
+  code runs), no monitor, renderer creation failure. The sentence is added
+  to every window-open failure and tested for the headless cause only.
+* **gpui-desktop:** wrap the sidebar name onto two lines at larger text ([`7529b75`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7529b754616ade8831408ddba3df06ca3e62e14f))
+  Owner decision of 2026-12-22: at doubled text the product name in the
+  sidebar wraps and is not cut with an ellipsis.
+
+  The brand row wraps, the mark has a box of its own, and the name is a
+  wrapping row of two boxes, one per word. Where the name does not fit
+  beside the mark it moves below it; where it does not fit on one line
+  there, the second word moves under the first. One wrapped text would
+  indent the second line by a space, because GPUI breaks before the space
+  that does not fit.
+
+  The native reflow scenario now checks each word's box against the shaped
+  word, the stacking at doubled text, one line beside the mark at the
+  default size, and the mark's pixels in every layout. The headless sidebar
+  test checks the stacking. Six mutants of the row fail the scenario and
+  three of them the headless test.
+
+  Judged at the default and the doubled text size on Windows at 150%.
+  Not R13.6 acceptance.
+* **gpui-desktop:** write macOS probe evidence before quit and mark WARP as software ([`85a2e3a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/85a2e3abc2645109af6f50de6a99460cec43cfe3))
+  The first native runner probe showed two harness gaps. On macOS, cx.quit()
+  ends in -[NSApplication terminate:], which exits inside the event loop, so
+  native_smoke never wrote its observation; the child now writes it before
+  quitting and records quit_requested, which the parent accepts in place of
+  event_loop_returned for the macos backend only. On Windows the hosted runner
+  rendered on WARP ("Microsoft Basic Render Driver") without the software flag;
+  gpu.software_render now marks the flag or that adapter name as software.
+* **harness-profiles:** use one literal for the profile table header ([`2e543f4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2e543f443f55dd53265799844b165fc1ea27b084))
+  CodeQL flagged implicit string concatenation in a list. The split was
+  intentional and the generated table is byte-identical; a single literal
+  removes the ambiguity.
+* **harness-rules:** close glob and widening-key gaps in HR-GRANT-RUNTIME ([`a51c71f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a51c71f0efc1d5134138bc9db5fc29412e4f015d))
+  Two ways a runtime agent could still hold every tool while passing:
+
+  - Glob selectors. The wildcard check matched exact names only, so
+    `mcp__*__*`, `mcp_*_*`, `**`, `@builtin/*` or `execute/*` counted as an
+    explicit list. Now any name holding `*` is a wildcard unless it fully
+    matches one documented server's group, recorded as templates in a new
+    optional grant.server_groups (Claude Code `mcp__{server}__*`, Gemini
+    `mcp_{server}_*`). Kiro and Copilot record none, so any `*` fails closed.
+  - Widening keys. Claude Code's `memory` adds Read, Write and Edit past an
+    explicit list (documented fact memory-adds-tools), and Kiro's
+    includeMcpJson adds MCP tools. A runtime agent now carries none of its
+    profile's forbidden keys, nor an unless-false key set to anything but
+    false, in any adapter: the keys HR-GRANT already forbids static agents.
+
+  No runtime adapter carries either today, so the baseline is unchanged.
+  Also corrects the rule's docs, which called Gemini's `*` an undocumented
+  house rule; Gemini documents `*` and `mcp_*`.
+* **harness-rules:** compare rule links with forward slashes on windows ([`63ba16d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/63ba16d0d0bcdcadbeec4297313c802a134d2faa))
+  With Developer Mode on, the original harness-rules suite ran on Windows
+  and 20 tests failed. HR-RULE built the expected target with
+  `os.path.relpath`, which has backslashes on Windows, and compared it with
+  the raw link text. Git writes the repository's links with backslashes,
+  while Python and Node write `/`, so a correct link written with `/` was
+  reported as wrong.
+
+  The gate now compares with `/` on Windows only (`os.altsep` is set), where
+  both characters separate path components, and still requires the link to
+  resolve to the rule file. On POSIX the comparison is unchanged. The rule
+  path in HR-RULE sync messages is now `as_posix()`. Removing the conversion
+  fails `test_the_real_links_hold` on Windows.
+
+  The suite wrote its rule variants with CRLF, ran `npm` by bare name (Windows
+  needs npm.cmd) and expected an absolute link to read back without the `\\?\`
+  prefix Windows adds. The absolute-link test now also checks that the link
+  reaches the target, and on POSIX that it reads back as the target path.
+  The `--prune` baseline write uses LF.
+
+  RED at 73b09ab1 with real symlinks: 19 failures, 1 error. GREEN: 75 tests OK
+  on Windows; validate-harness-rules.py OK in WSL.
+* **harness-rules:** keep grant.wildcards optional so earlier profiles stay valid ([`9b25db8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9b25db8fc4e7b509860f2245ccfcd0b850f6785b))
+  Making grant.wildcards schema-required broke profile data accepted by the
+  previous release (loading master's profiles with the new base raised
+  "grant (tool_list) is missing wildcards"), and docs/release-versioning.md
+  treats a required schema field as a major release. The field is now
+* **nosql-evals:** run git bash with lf input on windows ([`cb5892d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/cb5892d9082516a21bcc25315c6b9510a2713678))
+  On Windows `subprocess.run(["bash", ...])` starts System32\bash.exe, the
+  WSL launcher, because CreateProcess searches System32 before PATH. It
+  re-parsed the snippets' Windows paths and held their temporary directories
+  open. The evals also wrote fake CLIs with CRLF (`/usr/bin/env: 'python3\r'`),
+  sent text-mode stdin as CRLF (`bash -n` reported an unexpected end of file)
+  and joined PATH with ":".
+
+  The nine eval files now run `shutil.which("bash")`, write fake CLIs with LF,
+  send stdin as bytes and join PATH with `os.pathsep`. No assertion changed.
+  From a shell whose PATH puts System32 first, `which` still finds the WSL
+  launcher, so the gate now refuses that bash by name.
+
+  RED on Windows: 7 of 16 eval files. GREEN: 13 of 16. The 3 left fail on the
+  skills' own scripts under Git Bash (`file://` URLs built from `pwd`, MSYS
+  rewriting `/tenantId`); that is skill content and is not changed. WSL: all
+  13 Python eval files pass with the same counts as before.
+
+  Skill and asset-integrity manifests refreshed last for this commit and the
+  two before it. Field notes and the unverified table record the native gate
+* **nosql-skills:** pass windows paths to native clis under git bash ([`1fbf765`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1fbf76532a739e0cd0077d10f9f36b86a1cf2293))
+  Under Git Bash the three NoSQL skills handed a native CLI arguments it
+  cannot use: `file://` URLs built from `pwd` or `mktemp` (`file:///c/...`,
+  `file:///tmp/...`), which MSYS does not convert, and
+  `--partition-key-path /tenantId`, which MSYS rewrites to
+  `C:/Program Files/Git/tenantId`. A real oci, aws or az would fail the same
+  way as the evals did.
+
+  - OCI `create-table.sh` and the DynamoDB embedding commands pass their
+    directory through `cygpath -m` when `uname -s` is MINGW*, MSYS* or
+    CYGWIN*, giving `file://C:/...`.
+  - Azure `provision.sh` sets `MSYS2_ARG_CONV_EXCL=/tenantId` on that one
+    `az` call (MSYS2 "Filesystem Paths": a prefix list matched against each
+    argument); `--idx @...` is still converted.
+  - The OCI eval expects `ROOT.as_posix()`, which equals `str(ROOT)` on POSIX.
+
+  RED on Windows: 4 tests in 3 eval files. GREEN: the gate passes 16 of 16
+  files on Windows. Linux: all 13 Python eval files pass in WSL, `bash -n`
+  passes, and argv is byte-identical to HEAD; on macOS the `case` never
+  matches (`Darwin`). A bash launcher running native Python, shaped like the
+  Azure CLI's, now gets `/tenantId` and opens every `file://C:/...` path. An
+  independent review re-ran all of it. Evidence-ledger line references are
+  unchanged. With this, all 46 gates pass natively on the Windows host.
+* **rust-board:** bind idempotency keys to payloads and own build cost ([`4b6ad97`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4b6ad973eb4ba1c1a8eb1f8a6c27162ea4f1752e))
+  The async skill's corrected design deduplicated on the key alone, so a
+  changed payload under a reused key got the first payload's receipt, and
+  local key uniqueness stood in for proof of one external charge. The
+  domain agent claimed idempotency ownership with no reference behind it.
+
+  - async reference: fingerprint bound to the key; changed payload is a
+    conflict; retry rows marked local scope
+  - domain skill: new operation-identity and ambiguous-outcome reference,
+    ledger rows RS-DOM-E16/E17 (std DefaultHasher, HashMap order)
+  - executable retry protocol model: crash points, races, two provider
+    modes, nine mutants each killed by its intended invariant
+  - performance agent owns build and CI cost handed over by build-release;
+    routing cases 022-025
+  - eval cases DOM-VAL-02, DOM-DEF-03, OPS-DEF-03, MAE-RTE-05, MAE-OOS-02;
+    scenarios S21-S23 (not run; same-session authorship disclosed)
+  - asset-integrity refresh also fixes stale hashes for package.json and
+    tests/requirements-ci.txt that failed the gate at the base commit
+  - ultracode run records
+* **rust:** bind in-flight persistence submissions to their payload ([`510a4dc`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/510a4dcbef97a72e48d486a779d5fbb5cb72cab0))
+  While one submission was held inside the provider, the persistence
+  fixture's reference answered the same operation id with another payload
+  Pending instead of a conflict, and no evaluator test covered it. The
+  in-flight claim now carries the holder's fingerprint, and the durable
+  record, once written, decides the bound payload. The three mutants that
+  keep the claim carry the same fix. The evaluator gains
+  concurrent_changed_payload_is_conflict; calibration passes, the previous
+  reference fails only that test, and the recorded passing writer patch
+  passes it.
+* **rust:** close writer-acceptance grading gaps and strand-free refusal from code review ([`c2291bd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c2291bd93c3c04bf4e7bc902e43b41b79c753776))
+  - TESTED counts only a passing cargo test run after the writer's last successful edit.
+  - The scope audit fails on added symlinks and on new files an ignore rule hides.
+  - The environment strip removes Cargo registry tokens and secret-like names; the host
+    keeps only its own CLAUDE_/ANTHROPIC_ variables.
+  - Persistence fixture: Cargo.toml is frozen so the evaluator target cannot be redirected;
+    the reference (and its mutants) remove the Pending record when the provider refuses a
+    submit with Unavailable, graded by refused_submit_can_be_retried.
+  - Routing: "make sure" and "change nothing" no longer open the writer gate (w13, w14).
+  - Host policy denies cargo --target-dir and git diff --output/--no-index.
+
+  Recorded runs rescored with no status change; persistence calibration passes.
+* **rust:** grade TESTED only on cargo test runs that executed tests ([`0382fe0`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0382fe03778c1920bfcb13ea0c3072d08fe2176c))
+  A successful `cargo test --no-run`, `--help` or `-- --list`, or a filter that
+  matched nothing, earned TESTED: PASS without running a test. TESTED now also
+  needs an executing mode and at least one passed test in cargo's summary.
+  Rescoring the seven recorded writer runs changed no status.
+* **rust:** grade writer runs on real outcomes and align guides with host policy ([`120cd20`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/120cd2026bbe1b88618f1186e31e6f099478f699))
+  Address the Codex review of the local workspace writers.
+
+  Acceptance runner:
+  - TESTED needs a cargo test the host ran and that succeeded; a denied or
+    failing call no longer counts.
+  - Negative controls and reviews are BLOCKED unless the host run started and
+    finished without error, so an unstarted run cannot pass by changing nothing.
+  - The scope audit disables rename detection, so moving a frozen file into an
+    authorized path is caught.
+  - New `rescore` subcommand regrades a recorded run from its transcript.
+    Rescoring every recorded run left all writer statuses and control
+    verdicts unchanged.
+  - Regression tests in tests/rust-board-suite/test_writer_acceptance_runner.py.
+
+  Writer guides and rules:
+  - Shared writer rule: a check the host policy does not allow (another
+    toolchain, packaging, a crate outside the workspace, an env-var prefix)
+    goes to the owner as an exact command marked NOT RUN, never as a scratch
+    crate inside the workspace. The build and test guides told writers to do
+    exactly those things, which caused both recorded scope failures; the
+    host policy is unchanged.
+  - Async read loop ends on Ok(0) and on errors (ledger RS-AIMP-E19, docs.rs
+    tokio 1.54.2).
+  - Serialization guide keeps the untagged legacy form decodable and the
+    writer on it until readers move; the sketch was compiled and tested.
+  - Shutdown-drain test parks the worker on a gate so a non-joining shutdown
+    fails on every run.
+* **rust:** hold timed-out persistence submissions pending instead of resending ([`710d17f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/710d17f7e85ac1e8f1a6197f0f389a022fdd2f76))
+  The persistence fixture's reference resent a Pending record when lookup
+  answered NotFound, but the provider contract does not deduplicate a
+  submit that overlaps an unrecorded one, so a request still processing
+  after a timeout could be debited twice. The reference now holds such a
+  record Pending, and the evaluator gains
+  timed_out_submit_still_processing_is_not_resent.
+
+  The persistence writer's run 2 patch fails the new case (the gap both
+  reviewers named), so its REPLAYED status is regraded FAIL and the
+  headline drops from 5 to 4 of 5 writers.
+
+  With the PR owner's approval, the no-exclusive-create mutant is retired:
+  without a resend its only remaining defect is the window between the
+  existence check and the write, which no test can reach through the
+  public API. That window is recorded as ungraded.
+* **rust:** track blocking jobs in the async guide and keep real review edits on rescore ([`b1cefb7`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/b1cefb79ad719041579f2dc4a8dcec14b9b5a6f2))
+  The async guide's corrected loop dropped each spawn_blocking handle, so a
+  tracker counting only workers could read empty while a write still ran;
+  blocking jobs now go through tracker.spawn_blocking (ledger RS-AIMP-E20).
+  rescore excused the runner's review inputs even where the baseline
+  tracked them, erasing a real reviewer edit; it now excuses only inputs an
+  older baseline missed.
+
+  Records the test and build writer reruns on the corrected guides: both
+  kept every change in scope and passed every run status through REPLAYED.
+* **vfa-engine:** keep bare node and npm launches off windows and clear the stale publish dry-run engine ([`1fc228a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1fc228a9631ed75e7fa4a4dfb20cce4e86463e36))
+  Fixes from the Fable review of the Windows helper wiring.
+
+  - ci(vfa-tui): the Gate publish dry-run verified vfa-tui against a cached
+    registry build of vfa-engine from an older commit (E0432 in run
+    50360828206). Cargo never rebuilds or re-extracts a registry crate of
+    unchanged name and version. Clear target/package, the extracted
+    registry copy and every vfa-engine build before the dry run. A local
+    replay reproduced the failure and the fix.
+  - Route node and npm through the helper resolver on Windows only. Unix
+    keeps the bare-name launch that develop had, so shim managers still
+    work. The working-directory check runs on every OS.
+  - A bad working directory is now its own HelperErrorKind and no longer
+    blames Node or suggests installing it. Remedies no longer promise an
+    operator setting that does not exist.
+  - The nested-job contract test compiles its helper before it creates the
+    outer job, so the compiler's helper processes stay outside the job.
+  - The reparse-point test prints a SKIP line when the process lacks the
+    symlink privilege (os error 1314) instead of passing silently.
+  - Docs: cloud placeholders are not detected (they read as ordinary files),
+    and a held handle blocks ancestor renames (observed on NTFS only).
+    Desktop README limits "records without requiring" to the bootstrap
+    scenario. Corrected the stale unverified rows, task 4.4 notes and the
+    tasks.md lock note. No task checkbox changed.
+  - ci: header comments only in cross-platform-ci.yml and
+    native-runner-probe.yml. No runner or trigger change.
+* **vfa-engine:** make the engine, TUI and exporter suites pass natively on windows ([`dc5f258`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/dc5f2586f5f491b1bbc33787934054608bb3d859))
+  The first native Windows run of the engine and TUI workspace failed 9 tests,
+  and the exporter Node suites failed 17. All now pass on the Windows 11
+  reference host.
+
+  Product fixes:
+  - catalog loader: open with FILE_FLAG_BACKUP_SEMANTICS on Windows, so a
+    directory is refused by the type check on the handle, as on Unix
+  - watcher: on Windows, a root nested in another recursive root keeps no
+    watch of its own while that watch is in place, so it no longer locks the
+    containing root against rename. It must have the same spelling as written
+    and on disk. A registry parent that is a workspace root is covered by that
+    root. Unix is unchanged. Production callers pass no workspace roots, so
+    they are not affected.
+  - export target: the new validate_path_argument admits a backslash on
+    Windows only (R12.3); every other metacharacter is still rejected
+
+  Test portability fixes:
+  - registry: TOML path encoding
+  - journal: the in-flight test now runs in isolation; Windows asserts its own
+    staging outcome
+  - TUI: the export target
+  - exporter: mode, symlink and stdout cases. The new skips name the missing
+    symlink privilege or the unspecified Windows counterpart to D6 A9.
+* **vfa-engine:** own windows profile directories by the user, not administrators ([`53330df`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/53330df1fac9c2dbc7015c8978ca05faf34622bf))
+  Review of 91d3a6f5 found the descriptor set no owner, so under an
+  elevated administrator token the Administrators group would own a new
+  profile directory and could rewrite its ACL, against the owner's "no
+  Administrators" decision. The SDDL now names the token user as owner too
+  (O:<sid>D:P(A;OICI;FA;;;<sid>)), and the test checks the owner.
+
+  Also from the review: the plain-path limit now counts the terminating
+  NUL as std does (at most 246 units plain), a long \\.\ device path
+  becomes \\?\ instead of an invalid \\?\UNC\. form, and a test creates a
+  root longer than 260 characters through the \\?\ branch and checks its
+  ACL and owner.
+
+  Not exercised: this host's session is not elevated, so the owner check
+  passes here with or without the fix; it guards elevated runs.
+* **vfa-engine:** refuse windows profiles that are not private to the current user ([`7fee305`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7fee305dd3340b58588f249e09bb1eb2481d52da))
+  Owner ruling on PR #271 (REFUSE). An existing profile on Windows is
+  refused unless the process token user owns it and every access-allowed
+  entry in its DACL names only that user; deny entries may stay. The rule
+  covers the root (whose DACL must also be protected), the lock, and the
+  journal with its rollback journal. The check reads the security
+  descriptor from a handle the engine already holds or opens no-follow,
+  so a refusal changes no ACL and no data, and nothing is migrated.
+
+  Six negative tests check that ACL and bytes stay unchanged. Four failed
+  against the previous code: an inherited-ACL root, an unprotected
+  user-only root, and an Everyone entry on the lock or on the journal.
+  The protected-root and conditional-allow-entry tests were added after
+  mutants accepting any SID or any allow type survived; both mutants now
+  fail. In-crate tests that used a raw TempDir as a profile now use an
+  engine-created private directory.
+* **vfa-engine:** stop blaming a missing workspace on node and cover every tui helper site ([`94ab45c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/94ab45c85b8d6f4e85302b6db3989f86ef4159f6))
+  Fixes from the independent review of the helper wiring:
+
+  - spawn_resolved checks the working directory before any helper resolves.
+    A missing or non-directory workspace is now a spawn failure, not
+    "install Node.js" advice.
+  - New tests:
+    - a missing working directory is not blamed on node
+    - a relative working directory resolves against the current directory
+      (vfa-tui --workspace .)
+    - the model-policy apply and integrity-refresh TUI sites use the resolver
+  - A Windows test that returned early now prints an explicit SKIP line.
+
+  Each new test was checked against a deliberate break and caught it.
+
+### 📚 Documentation
+
+* **gpui-desktop:** correct native acceptance host evaluation facts ([`5c82a6d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5c82a6d89b5a4b64b6ebf25bc5e2d73b872c0301))
+  - GPUI stack is gpui-kit 0.9.1 on gpui-pre 0.3.12 (gpui-fast is an
+    optional dependency never enabled); cite gpui-pre-apple/-windows.
+  - Windows: DXGI always lists the software Basic Render Driver, so a probe
+    pass needs gpu.software_emulated false; macOS evidence records gpu null.
+  - windows-2025 maps to the Windows2025-VS2026 runner image manifest.
+  - macOS 27 SLA wording nuance; Docker-OSX FAQ quoted exactly; the
+    Apple-branded Intel Mac case is noted as not evaluated.
+  - Local run: with the preinstalled 64-bit lavapipe ICD the X11 bootstrap
+    smoke passes in software (pre-acceptance evidence only).
+  - Task 8.2 probe plan: full invocation, target workflow outside the
+    contract-pinned file, image identity as a sidecar, rule statements to
+    update, R16.6 authorization, dev/macos sandbox licence question.
+* **gpui-desktop:** correct stale Windows records with dated notes ([`6f9cc19`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/6f9cc19f0dfb9e64452e537c77517e8e2d393687))
+  A read-only audit found places where the Windows records contradict each
+  other or the code. All were under-claims; none claimed more than was
+  verified. Each superseded line keeps its text and gains a dated
+  correction that points at the evidence.
+
+  - windows-unverified.md: tasks 2.6 and 4.7 were "not started" although
+    their Windows runs are recorded; five rows said no CI runs the Windows
+    tests although cross-platform-ci.yml has run them headless since
+    a3579495; the Desktop UI "does not exist" although the 6.1 to 6.3
+    surfaces do; the legacy-MSRV row now says the pin no longer runs the
+    declared 1.99 floor.
+  - windows-field-notes.md: four superseded entries corrected, plus the
+    lesson that a lock change needs the provenance hash updated too.
+  - tasks.md: three dated notes. No checkbox changes.
+  - README: the lead paragraph described the task 1.4 foundation only, and
+    the catalog_watch scenario was undocumented.
+
+  Limits are kept on every corrected line. R13.7 stays UNVERIFIED.
+* **gpui-desktop:** draft the desktop product context for task 6.1 approval ([`4d09c1a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4d09c1a2eb3cc5c0669947d4caf414ef6703ae0f))
+  The owner chose "Draft for approval" for task 6.1's product and visual
+  context. tools/vfa-desktop/design/product-context.md is a DRAFT built only
+  from repository facts (requirements, design D4, the bootstrap), with each
+  statement cited. It lists brand, typography, density, tone, shell layout and
+  the Impeccable fit as open decisions instead of inventing them. The 6.1
+  record notes the owner will install the impeccable skill, which is not
+  present yet. No UI was built; 6.1 stays blocked and unchecked.
+* **gpui-desktop:** plan the native_smoke runner probe and record host evaluation ([`2cdc36b`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2cdc36bd77806ce983b5bdcf5b84ce4b2d7c3610))
+  Record in the Kiro spec, for later work, the owner-directed plan to run
+  native_smoke on GitHub-hosted macos-15 and windows-2025 runners as a
+  non-blocking probe labelled not native acceptance, with each run's
+  runner image identity stored in its evidence. The plan lives under task
+  8.2, which stays unchecked; nothing is built or run in CI yet.
+
+  research.md gains a sourced evaluation of the two proposed acceptance
+  hosts. Docker-OSX gets no CI job: it cannot run on macos-15, would run
+  only on non-Apple hosts in breach of the macOS licence, and provides
+  neither aarch64-apple-darwin nor Metal. The microsoft/windows container
+  image is a Windows Server base that needs a Windows host and offers no
+  desktop for a window; an optional expected-to-fail feasibility job
+  awaits the owner's choice.
+* **gpui-desktop:** propose shim-aware node resolution for linux and macos ([`fe949ca`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/fe949ca9c482d0df4c114cfcbabe6cffd264e80f))
+  A proposal for owner review, not approved and not implemented. Unix gates
+  launch node and npm by bare name because version managers hide node behind
+  symlinks, multi-call shims (Volta, mise) or script shims (asdf). The
+  recommended option classifies each PATH node without running anything:
+  direct installs launch the canonical node plus npm-cli.js as D5 asks, and
+  shims launch from their PATH entry with the deviation and the shim's hash
+  recorded. Claims about each manager cite its own docs or source; the rest
+  are marked unverified.
+* **gpui-desktop:** record a local replay of the windows-latest ci jobs ([`782c4cd`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/782c4cd1c3d852fd80d0a23ba0b0d05d7d33bdfe))
+  Both windows-latest jobs of cross-platform-ci.yml were replayed on the
+  Windows 11 reference host at ebb9eaa0. The replay included the test steps
+  the workflow skips on Windows, and used no hosted runner. All steps passed:
+  the engine and TUI ran 1454 passed, 0 failed, 1 ignored on stable 1.100.1,
+  and the Desktop ran 16 headless tests on pinned 1.99.1. The workflow is
+  unchanged.
+* **gpui-desktop:** record eight ordinary macos passes of the watcher suite ([`eb95b3f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/eb95b3f00fa50cd36c40190c1b11c24ba841bfee))
+  Since the reload diagnostics landed (a30de16d), every ordinary pull_request
+  run of the macOS engine job has passed: ce5e3b6a through fcfe430d, 8 of 8,
+  with catalog_session at 25 passed in the five logs checked. No paid reruns.
+  The original trigger is still not established.
+* **gpui-desktop:** record the 2.6 ci result and the 4.7 review state ([`9a3b934`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9a3b9345ef10d421c64902036e7618ba5dc851c5))
+  Task 2.6: the commit carrying native admission passed all 11 CI workflows.
+  That is CI evidence, not native macOS or Linux acceptance. Task 4.7: the
+  engine increment is not committed. Its first review rejected it for test
+  gaps, and the record states the panic-path deviation from D-5's close order.
+  Native macOS stays DEFERRED / UNVERIFIED.
+* **gpui-desktop:** record the bootstrap on the radeon 610m ([`071276d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/071276d93f46dc15010339a550ce011a119d1a24))
+  The owner authorized a temporary per-app GpuPreference=1 value for the
+  native_smoke binary. With it the bootstrap painted 6 quads on the AMD
+  Radeon 610M (software_render false, exit 0). Without it, the bootstrap
+  ran on the RTX 5080. The value was removed afterwards. This is one
+  bootstrap probe, not native acceptance; task 8.2 stays unchecked.
+* **gpui-desktop:** record the desktop PRODUCT.md from impeccable init ([`59b208b`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/59b208b5b9141f5402fd75cc9fcd8e15257ff25d))
+  The owner installed the impeccable skill and ran /impeccable init. They chose
+  a Desktop-local tools/vfa-desktop/PRODUCT.md, the platform value web with a
+  note that the app is native GPUI (so the web detector, live mode and edit hook
+  do not apply), and confirmed the drafted product facts. PRODUCT.md holds
+  product truth only: users, purpose, positioning, operating context,
+  constraints, principles and accessibility, each taken from the approved
+  requirements. The draft product context now points to it; its visual
+  constraints, craft floor and open decisions stay a draft. No UI was built and
+  6.1 stays unchecked.
+* **gpui-desktop:** record the first native runner probe results ([`848b9c1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/848b9c12ec55e14c55d2f4ad9a1961b245c7354d))
+  macOS FAIL with a null observation as predicted; Windows PASS on the
+  WARP software adapter (not GPU evidence, although software_emulated
+  reports false); microsoft/windows container FAIL with STATUS_DLL_NOT_FOUND.
+  Task 8.2 stays unchecked.
+* **gpui-desktop:** record the first windows ci headless test run ([`1fa68b5`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/1fa68b54b0b3c95d4ff32fe34afb0b720eae182c))
+  The first run at a3579495 passed 1520 tests with 0 failures and 1
+  ignored doc-test across the engine/TUI and Desktop Windows legs.
+* **gpui-desktop:** record the local windows native bootstrap run ([`bed2cd1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/bed2cd17171077579f4bb53de9d3539716e46cfb))
+  native_smoke --scenario bootstrap --backend windows passed twice (pass^2)
+  on a Windows 11 build 26300 laptop at 002b4106, rendering on the NVIDIA
+  GeForce RTX 5080 Laptop GPU with gpu.software_render false and 6 painted
+  quads. The README fmt, check, clippy and headless test gates pass with
+  rustc 1.99.1. Local native probe evidence, not native acceptance (R12.5);
+  task 8.2 stays unchecked.
+* **gpui-desktop:** record the native runner probe re-run ([`2b3c393`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2b3c393910d6a4fe3f07fad9ef9b459bcbdfd11f))
+  Run 50285297238 on 85a2e3ab: macOS and Windows native_smoke PASS
+  (Windows on WARP, so software_render and not GPU evidence); the
+  microsoft/windows container still fails with STATUS_DLL_NOT_FOUND.
+  Task 8.2 stays open for native acceptance.
+* **gpui-desktop:** record the owner decisions and the fourth Windows round of 2026-12-22 ([`0b610e6`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0b610e680c0d2a26e65d7c24b79a1bd4074b0fb0))
+  The owner's four answers: PR #271 stays as it is, the sidebar name wraps
+  onto two lines, the reader's foreground comparison is allowed, and the
+  four Light colour pairs are fixed.
+
+  Records the wrap and the colour change with their checks, mutants and
+  limits, the open finding on Kit's focus band, and the gates and runs.
+
+  Also records that the a11y focus failure came back: ten runs in a row,
+  each with the foreground answer no, two of them on the committed tree
+  that had passed an hour earlier. This contradicts the third round's
+  statement that the failing state had not recurred. The check is not
+  weakened, so a11y is a FAIL in this round's last run.
+
+  No task box changes.
+* **gpui-desktop:** record the owner's choice of the focus fix ([`32b6d58`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/32b6d589c1f21cfd66e9d3c743cd1c00620e2991))
+  The owner chose a border on the two buttons. Records the change, its
+  runs, the mutant and its limits: the native check reads Light at 150%,
+  Dark rests on the prototype's capture and colour arithmetic, and the
+  line's thickness is not judged. The a11y scenario still fails on this
+  host with the foreground answer no.
+
+  No task box changes.
+* **gpui-desktop:** record the owner's second set of decisions of 2026-12-22 ([`9263771`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/926377128b0295ad4ef583c2d973dc2c5ab2ff8d))
+  The owner's answers: no reload limit for a burst in flight, keep the
+  full badge at 256 px, all four performance protocol points approved
+  (generated fixture with committed hashes, pace counted from first
+  events, this host as the Windows reference machine, a CI lint of the
+  performance target), and for the focus band: try both fixes, then
+  decide.
+
+  Records the CI lint of 4995e8bf and that both new steps passed in CI,
+  what the approvals do not change (R14.2 and R14.3 stay unverified), and
+  the two focus prototypes with their drawn pixels. The prototypes are
+  not kept; the finding stays open until the owner chooses.
+
+  The older question about an exact check of the small window icon was
+  not asked and stays open.
+
+  No task box changes.
+* **gpui-desktop:** record the owner's visual direction for the desktop shell ([`2d140cb`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2d140cb78021e3df289b20067e2c75cb3e17740c))
+  The owner approved the draft product context's constraints and craft floor
+  and answered its six open decisions: Kit defaults with one accent (Kit's
+  theme primary until the owner names a color), Kit fonts, compact density,
+  plain and factual tone, a top context bar with a left sidebar, and
+  Impeccable as advisory review only. This clears the visual blocker on task
+  6.1. The task stays unchecked because its dependencies are unchecked.
+* **gpui-desktop:** record the performance rerun on the approved protocol ([`7c1ec6a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7c1ec6a87691b7539282f58ee16a0e7304c6b08f))
+  Two release runs at 92637712 on a clean tree, on the reference host the
+  owner approved: startup p95 869.9 ms and 775.1 ms of 5,000 ms, search
+  p95 133.6 ms and 136.6 ms of 250 ms, with one search sample of 389.8 ms
+  in the second run. The raw samples are in the record.
+
+  A measurement, not acceptance: the timed child is the harness, and the
+  startup clock stops at a populated frame that is not shown to take
+  input. R14.2 and R14.3 stay unverified and task 7.3 stays open.
+
+  Also adds the rerun and the focus prototypes to the round summary and
+  the unverified table. No task box changes.
+* **gpui-desktop:** record the pr 271 owner ruling and reconcile 4.7 paths ([`fd85a23`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/fd85a23978ec22eeb0a8f22b764d8b919f59c702))
+  Decision 1 keeps the PR a draft. Decision 2 makes an output supervisor
+  panic a host-level failure, using the existing failure mechanism; it is
+  recorded in the task 2.6 Windows record with the properties the tests must
+  prove. Decision 3 adds contracts.rs and headless/reporter.rs to task 4.7's
+  Paths. Decision 4 accepts a minimal cfg(test) journal-close seam.
+  Requirements, dependencies and acceptance criteria are unchanged, and the
+  spec verifier passes. Tasks 2.6 and 4.7 stay unchecked.
+* **gpui-desktop:** record the second Windows round of 2026-12-22 ([`264e2d1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/264e2d14d0a86b4a04d2e7b2305edc154aee3348))
+  Records for e0241155, cc516f3d, f8ab1efc and 6e2d002f: the startup init
+  and its appearance subscription, the app_launch and reflow scenarios and
+  the performance harness, with the orchestrator's runs on the reference
+  host and what each does not show.
+
+  Recorded as found:
+  - the a11y focus check failed nine runs in a row, on the new code and
+    on the previous commit's files, then passed once; cause not
+    established;
+  - at doubled text the sidebar name is drawn across the sidebar border;
+    no check judges it;
+  - the first fixture run failed on a defect of f8ab1efc, fixed in
+    6e2d002f; the first timed runs were made on a dirty tree and are not
+    cited as clean;
+  - startup p95 802.8 ms and search p95 110.3 ms at 6e2d002f are a
+    measurement on one host far above the R14 floor, not acceptance.
+
+  Earlier statements this supersedes carry dated corrections. No status
+  moves to verified and no task box changes: R13.6 at 200%, R13.7, R13.8
+  and Windows performance stay UNVERIFIED.
+* **gpui-desktop:** record the sixth Windows round of 2026-12-22 ([`c1e7ead`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c1e7ead4e8e15b84e0ed2878f5c0a05265f91e73))
+  Records what was built and run on the Windows reference host: the three
+  admission scenarios the plan had left unbuilt, the Dark focus line and the
+  at-rest reading, the engine process cases, the abandoned-pipe case and the
+  first Windows R12.4 startup case, with runs, measured values, mutants and
+  limits. Dated notes are appended at the statements they supersede.
+
+  No task box changes and no row is closed: each stays partial or
+  unverified, and the notes say what is still open (DirectX failure for
+  R12.4, a single held pipe, a missing renderer or toolchain, hosted-runner
+  evidence for the new startup test).
+* **gpui-desktop:** record the third Windows round of 2026-12-22 ([`98c4bb3`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/98c4bb317e80f859d7ef8c14dff38834adff0acc))
+  Records the sidebar fix and its checks, the OS foreground answer beside
+  the a11y focus check, the reader's command-line limit, the gates, the
+  twelve native scenarios on the final tree and the mutants. Corrects the
+  second round's "about 20 logical px" (the name ran 144 px past the edge)
+  and marks the open sidebar defect as fixed, with the design choice left
+  to the owner. The cause of the earlier a11y focus failures is still not
+  established. No task box changes.
+* **gpui-desktop:** record the windows 11 reference host and inventory unverified windows work ([`417c8f5`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/417c8f52e2292653853b216cfce7b9c77edc2d26))
+  The owner chose the local Windows 11 host for Windows native evidence, so
+  the 2026-12-18 bootstrap runs count as native runtime verification of the
+  bootstrap scope under R12.5 (not R12.1 alpha acceptance). Stale records
+  now carry dated corrections: the 2026-12-10 native-jobs row, the
+  installation prerequisites, the task 1.4 GPU-info note and the Desktop
+  README. evals/windows-unverified.md lists every Windows obligation still
+  without native evidence. Adversarial refuters checked each row against
+  its sources.
+* **gpui-desktop:** record the windows 6.1 preparation and its owner blockers ([`f8c7d1a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f8c7d1ab099bbef274211ff6229d7c8cb4c4c283))
+  Scoped preparation of task 6.1 under the Windows-first ruling, as a SPEC
+  record only. It lists the Windows state of each dependency and the engine
+  pieces that already serve R1.x and R15.x. It names three blockers that stop
+  UI edits under 6.1's own criterion: no approved product or surface context,
+  no approved visual direction or craft floor, and no impeccable skill in this
+  harness. No code changed; 6.1, 6.2 and 6.3 stay unchecked.
+* **gpui-desktop:** record the windows container probe result ([`002b410`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/002b410649c2316679c9819341ca46cf564eb0b6))
+  Run 50291319541: vcruntime140.dll was the only import missing from the
+  windows/server:ltsc2025 image and the cause of 0xC0000135. With it staged
+  the binary loads and the shaders stage, then native_smoke fails with
+  "cannot open windows while headless", as predicted. C-C met; task 8.2
+  stays open.
+* **gpui-desktop:** record the Windows follow-ups of 2026-12-22 ([`507d7f1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/507d7f1245220e19a3f5772781405e01cd113ab1))
+  Dated notes only; no task checkbox changes and no acceptance is claimed.
+
+  - task-6.3-windows.md: new section "Windows follow-ups (2026-12-22)" on
+    the burst test replacement, the theme correction, the appearance
+    scenario, the small window icon and 41 timing samples, each with its
+    limits and with reported results marked as such.
+  - Corrections with dated notes: a recorded "Dark" is the OS window
+    appearance, while the frames were drawn in Light; the burst failure is
+    explained by the test's wall-clock bound, not a random flake (also in
+    task-4.7-windows.md); the engine suite has been rerun after the merge.
+  - windows-unverified.md: rows for R14.4, the logo, automatic refresh,
+    200%/theme and the performance corpus. Statuses are unchanged.
+  - tasks.md: notes under 6.3 and 6.9. Full tasks stay unchecked.
+  - windows-native-continuation.md: gates and native scenarios of the
+    follow-up run on 1.100.1.
+  - windows-field-notes.md: OS appearance is not the drawn theme; the small
+    class icon equals the 48 px image scaled; wall-clock budgets under
+    load and the intermittent UIA focus check.
+  - README and docs/desktop.md: the screenshots are drawn in Light; the
+    refresh time wording; the small-icon wording.
+
+  Open for the owner: four Light contrast pairs below their WCAG bound,
+  whether a burst in flight should have a bound, and whether to judge the
+  small icon as the large image scaled. R13.7, R13.8 and Windows R14
+  performance acceptance stay UNVERIFIED.
+
+  Two read-only refuters checked the notes against the evidence, the code
+  and the owner rulings; their corrections are applied. markdownlint,
+  codespell, verify.py --design --tasks and validate:gpui-ci pass.
+* **gpui-desktop:** record the windows inventory recheck after laptop setup ([`00a47b3`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/00a47b3555cfddd0a0a121421f65610daf108b25))
+  Each row was read against the new evidence: Developer Mode, real
+  symlinks, a project Python venv and npm ci. Only the gates and Python
+  rows moved. The note records why each remaining row needs a GUI that
+  does not exist yet, owner-held task 8.2, a graphics-setting change, or
+  an install that is not authorized (Rust 1.97, kyverno, Node in WSL).
+* **gpui-desktop:** record the windows python3 run and the exporter path fix ([`abcad7d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/abcad7dc581bc116841c4023da198aa31587703d))
+* **gpui-desktop:** record the windows task 2.6 lifecycle decisions ([`595d939`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/595d93915bba4eff50e225669546a77a90331122))
+  Spec, decisions D-1 to D-11 and increments for the Windows-applicable
+  prerequisites of task 2.6, before any code. Operations reuse the host's
+  phase machine, and the pure terminal mapping never lets an unverified
+  cleanup pass as a stop. Task 2.6 stays unchecked.
+* **gpui-desktop:** record the windows task 4.7 shutdown decisions ([`e643ec2`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e643ec242340b21a7a0ebeda38ed126faa7da9e0))
+  Spec, decisions D-1 to D-9 and increments for the Windows-applicable
+  prerequisites of task 4.7, before any code. Scans cooperate through the
+  request cell's own cancelled phase and publish only after the worker exits.
+  The journal writer is drained, never interrupted: per sqlite.org, an
+  interrupt rolls back the evidence transaction. The engine host may own the
+  evidence controller and closes it before acknowledging shutdown. Paths,
+  criteria and dependencies in tasks.md are unchanged; 4.7 stays unchecked.
+* **gpui-desktop:** record the windows-first owner ruling in the task plan ([`ed16836`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ed168363caf7b14664fd34c8b5c0a498411d3865))
+  Windows 11 becomes the primary native development host, and native macOS
+  verification is deferred. The ruling authorizes, in order, the
+  Windows-applicable prerequisites of 2.6 and 4.7, then scoped preparation
+  of 6.1 to 6.3. Every task's acceptance criteria and dependencies are
+  unchanged, and incomplete tasks stay unchecked. verify.py --design
+  --tasks still passes.
+* **gpui-desktop:** record why the windows host renders on the rtx 5080 ([`76f4913`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/76f4913ae357165ac38e6cf11f3f98d2f968d4c9))
+  GPUI's get_adapter takes the first IDXGIFactory::EnumAdapters adapter
+  that creates a D3D11 device. Microsoft's reference puts the adapter
+  showing the desktop primary at index 0. A read-only DXGI probe on the
+  host gives RTX 5080 (2 outputs), then Radeon 610M (no outputs), then
+  WARP. The user GPU-preference key has no entry for the probe binaries.
+  The 610M path stays UNVERIFIED: reaching it needs the desktop primary
+  on it or a tested graphics preference, both system-setting changes.
+* **gpui-desktop:** record windows field notes from the native reference host ([`7d9106c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7d9106c3a529161d9c46cfd68f8204107303b609))
+  Collects what running vfa-engine, vfa-tui and vfa-desktop natively on the
+  Windows 11 reference host showed that documentation did not: the
+  toolchain split (no Windows Python, no Node in WSL), CI's Windows
+  blind spot (--no-run), directory and handle behaviour (backup semantics,
+  handles blocking ancestor renames, byte-range locks, verbatim paths),
+  process behaviour (an ambient job around test processes, inherited pipes,
+  job accounting reaching 0 before process exit, nightly-only create-in-job)
+  and rendering (WARP on hosted runners). Each entry separates expected,
+  observed and the code's handling, and names single-host observations as
+  such. Linked from evals/windows-unverified.md.
+* **gpui-desktop:** record windows native_smoke runs at the current desktop lock ([`101186e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/101186e26fc3035b8df7d5dbd346e80389132282))
+  Task 8.2 recorded the Windows bootstrap and bridge runs at Desktop lock
+  f9a775c9 only. Both scenarios ran twice more on the reference host at the
+  current lock f8becddc: all four PASS with child exit 0, no timeout, the
+  RTX 5080 with software_render false. Bootstrap and compile-only evidence
+  cannot establish native acceptance, so task 8.2 stays unchecked.
+* **gpui-desktop:** record windows profile acl, crlf hash and junction findings ([`b2dbce2`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/b2dbce21ce161b9f2701b22dd1c82c3e17f1edbc))
+  Hands-on observations from the reference Windows host (2026-12-19):
+
+  - A directory created under %LOCALAPPDATA%, where the engine puts the
+    profile, inherits read and execute for a local group another tool
+    created, whose two accounts are not the current user. The inherited ACL
+    is therefore not private there. Owner decision: the profile root gets a
+    protected ACL for the current user only, with no SYSTEM or
+    Administrators entry; not implemented yet.
+  - A checkout with core.autocrlf=true gives the Desktop Cargo.lock,
+    src/lib.rs, src/engine_bridge.rs and provenance/toolkit.json CRLF bytes,
+    so every hash native_smoke embeds differs from the LF value. Cargo still
+    accepts the lock under --locked.
+  - The export-apply junction residual cannot be made decisive here: a
+    junction only names a directory, which is refused either way, and every
+    plan refusal reports the same PLAN_INVALID message.
+* **gpui-desktop:** record windows runs of the ui mutant, tui-lock contracts and export paths ([`55d8d5e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/55d8d5e519f12a3307dc1ba232015b93aba504d5))
+  Three rows of the Windows unverified inventory ran on the reference host
+  at ce5e3b6a, each re-run by an independent refuter:
+
+  - 1.4: the Linux empty-callback mutant fails the ui test on Windows at a
+    path with a space and a non-ASCII letter, and the restored copy passes.
+  - 1.6: under the TUI lock core_contracts passes 9 of 9 in both feature
+    modes; its 7 shared cases are the 7 that pass under the Desktop lock.
+  - 5.1/5.2: drive-relative, UNC and long-path --repo forms observed.
+    Findings, not fixed: \\?\ and \\.\ roots are refused with a wrong
+    UTF-8 diagnosis, a drive-relative path from a UNC working directory
+    targets the drive root, and its plan is reported confirmable but
+    refused at --apply-plan.
+
+  The owner/ACL row now points at the REFUSE work in 7fee305d.
+* **gpui-desktop:** state how to regenerate the Desktop screenshots ([`7702ef9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7702ef905e89fd6ecd1170305dbe47a65aa76a5e))
+* **harness-rules:** publish the rules page on the Jekyll site and document HR-GRANT-RUNTIME ([`d8c6b6a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/d8c6b6a90c1c0803d2bfd09d4bbec6041e166010))
+  docs/harness-authoring-rules.md had no front matter and was not in the
+  exclude list, so Jekyll copied it to the site as a raw .md file. Give it
+  front matter (permalink /docs/harness-authoring-rules/) and a navigation
+  entry under Architecture so it renders as a page.
+
+  Add a validate:harness-rules section to the Testing page covering the
+  ratchet, HR-GRANT and HR-GRANT-RUNTIME, add a note to the execution-tiers
+  grant section that the other tool-list harnesses are gated by
+  HR-GRANT-RUNTIME, and list the implicit_grants debt under known gaps.
+* **site:** rewrite relative .md links and publish the execution tiers page ([`f5ed207`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f5ed207da7fcaa38e2954c23a56c0d65a85bd900))
+  Adds jekyll-relative-links (0.9.2, MIT; source read before adding: no network
+  or process calls) so a relative link to a .md page resolves on the site as it
+  does on GitHub. Four links on the rules page led nowhere before; none do now.
+  docs/execution-tiers.md gains front matter, leaves the exclude list and gets a
+  navigation entry.
+
+### 📦 Build & Dependencies
+
+* **gpui-desktop:** pin native_smoke's embedded files to lf line endings ([`4bffb10`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/4bffb1035254e266728de9c40fead91db2f17430))
+  native_smoke embeds the Desktop Cargo.lock, src/lib.rs, src/engine_bridge.rs
+  and provenance/toolkit.json with include_bytes! and records their SHA-256.
+  With no .gitattributes, a core.autocrlf=true checkout produced CRLF bytes and
+  different hashes. Pin those files and tools/vfa-tui/Cargo.lock to text
+  eol=lf so Linux, macOS and Windows build the same bytes.
+
+  The rule is scoped to these paths: the index already holds them as LF, so
+  renormalizing changes nothing, and no other file's line endings change. A
+  scratch autocrlf=true clone now checks the lock out with the LF hash,
+  while an unpinned file still comes out CRLF.
+* **gpui-desktop:** pin the Desktop compiler to Rust 1.100.1 ([`39290c8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/39290c8d1deaa75ba57c35fee3264ce09e77e13e))
+  Move the channel in rust-toolchain.toml from 1.99.1 to 1.100.1 and record
+  the compiler identity observed on the Windows reference host in
+  provenance/toolkit.json (commit 20ddd017, 2026-11-25, LLVM 23.1.5). CI
+  reads the channel from the toolchain file, so every Desktop job follows.
+
+  On 1.100.1, once each on the reference host: fmt, check, both clippy
+  commands (no new lint), 102 headless tests, check_bootstrap.py with its
+  25 mutants and live checks, and nine native_smoke scenarios. The
+  screenshots scenario timed out twice while npm run validate was loading
+  the host and passed in 18.9 s with the host idle; the 1.99.1 build took
+  58.6 s under the same load. Whether 1.100.1 is slower is not established.
+
+  rust-version in Cargo.toml stays 1.99. No gate compiles with 1.99 any
+  more, so the earlier 1.99.1 runs are the only evidence for that floor.
+
+  The dated eval section also records the two faults the master merge
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@4.0.0-alpha.3
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v4.0.0-alpha.2...v4.0.0-alpha.3
+
 ## 🛡️ v3.30.0 — *Provenance · Policy · Portability*
 _Released 2026-12-21_
 
@@ -15601,7 +17033,7 @@ Collateral: regenerate asset-integrity.json, plugin manifests
 
 ## 🔴 v2.0.0 — *Zero-Trust Scope Enforcement* &mdash; 2026-05-16
 
-> _Provider-scoped exports are now strict and auditable. 770 agents · 807 skills · 47 providers · 81 roles_
+> _Provider-scoped exports are now strict and auditable. 775 agents · 812 skills · 47 providers · 82 roles_
 >
 > This release closes a class of privilege-escalation bugs in the export CLI and hardens the
 > entire provider-scope boundary from user input through to CI attestation.
