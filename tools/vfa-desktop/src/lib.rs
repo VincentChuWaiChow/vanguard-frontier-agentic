@@ -218,6 +218,13 @@ pub fn run() -> Result<(), String> {
                 .detach();
             }
             if let Err(failure) = app::open_desktop_with_engine(cx, options, None, engine) {
+                // GPUI's reason ("cannot open windows while headless") does not say what to do.
+                // Added to every failure on this path; tested for the headless one only.
+                #[cfg(windows)]
+                let failure = format!(
+                    "{failure}. The Desktop needs an interactive Windows desktop session with a \
+                     working display."
+                );
                 // On macOS cx.quit() ends in -[NSApplication terminate:], which exits inside
                 // the event loop, so run() never returns the error: report it here as main does.
                 if cfg!(target_os = "macos") {
