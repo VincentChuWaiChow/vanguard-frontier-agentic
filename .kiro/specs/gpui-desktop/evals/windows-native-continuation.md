@@ -799,3 +799,98 @@ reviewer and the full gates.
   again at the later lock.
 - Helper remedies no longer promise an operator setting that does not exist,
   and a rejected working directory is no longer blamed on Node.
+
+## Desktop compiler pin 1.100.1 (2026-12-22)
+
+The Desktop pin in `tools/vfa-desktop/rust-toolchain.toml` moved from 1.99.1 to
+1.100.1, with the compiler block of `provenance/toolkit.json`. The owner chose
+the bump on 2026-12-21 and authorized the toolchain install (rustup, user
+profile only). This section also records two faults of the `master` merge
+(`1006d7a7`, 2026-12-21) that were pushed before they were found.
+
+Compiler, from `rustc +1.100.1 -Vv` on the reference host: release 1.100.1,
+commit `20ddd01716a87c0fcf06ae4752d85a4abc15bcdf`, commit date 2026-11-25,
+LLVM 23.1.5, host `x86_64-pc-windows-msvc`. Desktop lock `33e01290…`
+(rusqlite 0.44.0 from the merge). `tools/vfa-desktop/Cargo.toml` still
+declares `rust-version = "1.99"`: after this change no gate compiles the
+Desktop with 1.99, so the 1.99.1 runs recorded before today are the only
+evidence for that floor.
+
+### What the merge broke
+
+- **Lock hash drift.** The merge moved the Desktop lock but not
+  `lockfile_sha256` in `provenance/toolkit.json`. `check_bootstrap.py` failed
+  with "Lock hash drift", locally and in the Desktop static-contracts job. The
+  Desktop fmt, clippy and tests had passed before the push; none of them reads
+  the provenance file. Fixed in `0b8754f2`.
+- **Dev dependencies from `master`.** The merge carried Dependabot's npm-dev
+  bump. On the merge commit, CI failed `test:fuzz` (fast-check 5 has no default
+  export) and `validate:harness-rules` (`npm pack --json` parsed as a list,
+  `KeyError: 0`). `master` fails its own CI at the same commit (`26438f59`).
+  The cause of the `npm pack` shape change was not confirmed. `9498a578`
+  restores `package.json` and `package-lock.json` to what `develop` holds.
+  The local `node_modules` was never reinstalled after the merge, so local
+  gates had run on the old packages and could not show either failure.
+
+### Gates on 1.100.1
+
+Run once on the reference host with the working tree of this commit.
+
+| Check | Result |
+| --- | --- |
+| `cargo +1.100.1 fmt --check` | exit 0 |
+| `cargo +1.100.1 check --locked --all-targets` | exit 0 |
+| `cargo +1.100.1 clippy --locked --all-targets -- -D warnings` | exit 0, no new lint |
+| `cargo +1.100.1 clippy --locked --test native_smoke -- -D warnings` | exit 0 |
+| `cargo +1.100.1 test --locked` | exit 0; 102 passed, 0 failed (lib 4, `brand_icon` 3, `bridge` 9, `engine_contracts` 7, `process_contracts` 5, `ui` 74) |
+| `check_bootstrap.py --toolchain 1.100.1 --self-test` | PASS: 25 mutants rejected; live compiler, cached archive and normal feature graph match |
+| `verify.py --design --tasks` | PASS (structural only) |
+| `npm run validate` | exit 0 |
+| markdownlint, codespell | 0 issues |
+
+The live half of `check_bootstrap.py` first failed offline: the merged lock
+names `sqlite-wasm-rs 0.7.1`, which was not in the local registry cache, and
+the check runs `cargo tree --offline --target all`. `cargo fetch --locked`
+fixed that.
+
+### Native scenarios on 1.100.1
+
+`cargo +1.100.1 test --locked --test native_smoke -- --scenario <name>
+--backend windows`, one run each, evidence in
+`%TEMP%\vfa-win-bootstrap-20261222-rust1100`. In-process GPUI input only; no
+OS-level input, foreground change or clipboard.
+
+| Scenario | Result |
+| --- | --- |
+| `bootstrap`, `bridge`, `admission`, `worker_shutdown` | PASS, first run |
+| `shell`, `catalog`, `catalog_watch`, `a11y` | PASS, first run |
+| `screenshots` | FAIL twice, then PASS (18.9 s of a 60 s budget) |
+
+The two `screenshots` failures were timeouts at the 60 s budget with two of
+four views written. Both ran while `npm run validate` was running on the same
+host. The same scenario built with 1.99.1 in a separate target directory, also
+during `npm run validate`, passed in 58.6 s. With the host idle the 1.100.1
+build passed in 18.9 s. The runs of 2026-12-21 on 1.99.1 took about 10 s. So:
+
+- Verified: the scenario passes on 1.100.1, and it fails under host load on
+  this host because its budget is wall-clock time.
+- Not established: whether 1.100.1 makes it slower. 18.9 s against about 10 s
+  is one sample each on different days, and the host was not shown to be
+  equally idle.
+
+### Residuals
+
+- These native results are Windows only and bound to this commit's lock and
+  provenance hash. Earlier native evidence was taken on 1.99.1 at older locks
+  and is not repeated here beyond the nine scenarios above.
+- Linux and macOS on 1.100.1 are covered only by CI for this commit
+  (`gpui-desktop-ci.yml`, `cross-platform-ci.yml`), which is headless and not
+  native acceptance. macOS stays deferred; WSL is not native Linux.
+- R13.7 stays UNVERIFIED. No task box changes.
+- The engine and TUI keep `rust-version = "1.97"` and are not pinned by this
+  file. Their full `cargo test` was not rerun locally after the merge; CI ran
+  it at the merge commit `1006d7a7` on Linux, macOS and Windows, and no engine
+  or TUI source has changed since.
+- The project venv still holds cfn-lint 1.63.0 while
+  `tests/requirements-ci.txt` pins 1.64.0 from the merge. Nothing was
+  installed; CI installs the pinned version.
