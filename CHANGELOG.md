@@ -1,3 +1,98 @@
+## 🛡️ v3.31.0 — *Provenance · Policy · Portability*
+_Released 2026-12-22_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **harness-profiles:** name Atlassian MCP read tools explicitly on every tool-list harness ([`5401424`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/54014249a1f2f5936d2bd0c4d83a5304705e2a45))
+  Give the four runtime Atlassian agents an explicit read-only tool list on
+  Gemini CLI, Kiro IDE and Kiro CLI, which pays down the last 12
+  implicit_grants entries of HR-GRANT-RUNTIME. The baseline key is now empty.
+
+  - Profiles gain an optional grant.mcp_tool template per tool-list harness,
+    each backed by a fact named mcp-tool-name:
+    - Claude Code mcp__{server}__{tool} (documented)
+    - Gemini CLI mcp_{server}_{tool} (observed in source)
+    - Kiro @{server}/{tool} (documented)
+    - Copilot {server}/{tool} (documented)
+  - AgentSpec.mcp_tools renders named MCP tools through the template. It
+    refuses: a static tier; a server name that is not a slug; empty,
+    duplicate or non-alphanumeric tool names; a harness without a template;
+    any rendered name over 63 characters (Gemini CLI would cut it).
+  - It also refuses a server named after one of the harness's own tools, so
+    a name like execute/runInTerminal cannot pass as an MCP tool. Refused:
+    mcp; the namespace of every name in the grant; Copilot's documented
+    tool aliases (new grant.reserved_servers).
+  - scripts/runtime_grants/hand-written.json gains mcp_sets. atlassian-read
+    holds the 24 read tools of the Atlassian risk table plus discover and
+    executeRead, and never executeWrite, executeDestructive or a direct
+    write tool. apply_runtime_grants.py replaces a grant where it stands.
+
+  Adapter output: the Claude Code and Copilot lists of the four agents
+  parse to the same tools as before. The Claude Code tools line changes
+  from unquoted to quoted csv, which parses the same. Gemini and Kiro gain
+  the read-only base list plus the 24 MCP names.
+
+  Assumes the consumer registers the server as `atlassian`. No live
+  install of any harness was tested.
+
+### 🐛 Bug Fixes
+
+* **tests:** adapt to fast-check 5 and npm 12 after the Dependabot bumps ([`5ecead9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5ecead93c9e0e7827a92c7c9cd7430cdaa909e37))
+  Dependabot (#277) raised fast-check to ^5.0.1 and @semantic-release/npm
+  to 14, which brings npm 12.2.3 into node_modules/.bin. Master went red:
+
+  - fast-check 5 removed the default export (its v4-to-v5 migration
+    guide); the fuzz test and the ultracode probe now use
+    `import * as fc from "fast-check"`.
+  - npm 12.0.0 changed `npm pack --json` from a list to an object keyed
+    by package name (npm changelog, breaking changes). `npm run` puts
+    node_modules/.bin first on PATH, so the rule-not-shipped test now
+    reads both shapes and asserts exactly one tarball. Shipping
+    .agents/rules/ still fails it.
+  - catalog/asset-integrity.json regenerated: the bumps changed hashed
+    files without refreshing it, which also failed master's release job.
+
+### 📚 Documentation
+
+* **atlassian:** cite the Rovo MCP admin Permissions tab ([`c4816a9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c4816a927009a7bed8bbab14be690fa030f6a202))
+  Allow-list support.atlassian.com for skill ledgers, pinned to
+  /security-and-access-policies/docs/, so the organization-admin page can
+  be cited (ATL-E22): Read, Write and Search toggles per app under
+  Connectors > Atlassian MCP server > Permissions, the exact
+  access-denied error, immediate effect, and the "apply to future
+  additions" auto-grant. A test pins the path and rejects other product
+  docs, traversal, lookalike hosts, the community forum and http.
+
+  The auth reference adds this repo's own advice, labelled as such: turn
+  auto-grant off for Write so new write tools are reviewed.
+* **atlassian:** note the two access layers at Rovo MCP login ([`f3f4f05`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f3f4f05bfc17a792c109b461c7c2f904f35ffa09))
+  At OAuth login the user reviews and grants access on Atlassian's consent
+  screen, which decides the apps and scopes the client gets (ATL-E20).
+  The organization admin limits it again per permission group, can revoke
+  the app and restrict connecting AI tools and domains (ATL-E05, ATL-E21).
+  Whether a user can untick single scopes is not documented on the pages
+  read, so the reference marks it UNVERIFIED.
+
+  ATL-E10 moves to VERIFIED: the authentication page now names
+  delete_jira and manage_jira as disabled by default.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@3.31.0
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v3.30.0...v3.31.0
+
 ## 🛡️ v3.30.0 — *Provenance · Policy · Portability*
 _Released 2026-12-21_
 
