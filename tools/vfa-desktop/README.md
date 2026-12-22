@@ -215,8 +215,13 @@ does not, the result lists that check under `not_judged`. UIA focus on any
 other element fails wherever the window is. The reader also says whether
 the window it reads is the OS foreground window, before and after the read:
 it compares `GetForegroundWindow` with the handle being read and keeps only
-the yes or no. The answer is recorded beside the focus check and does not
-excuse it; a focus failure in the background says so. Every scenario's
+the yes or no (the owner allowed that read on 2026-12-22). The answer is
+recorded beside the focus check and does not excuse it; a focus failure in
+the background says so. The harness never brings the window forward. On the
+reference host on 2026-12-22, all ten unmutated runs with the answer "no"
+had no UIA focus and failed this check, and all eleven with "yes" had it on
+the path field. That is a correlation, not an established cause.
+Every scenario's
 result carries `not_judged`, but only this conditional focus check can appear
 in it; facts a scenario always records without judging are not listed there.
 The script is sent
@@ -269,7 +274,9 @@ VFA_SCREENSHOT_DIR=static/img/desktop cargo "+$compiler" test \
 The images show GPUI's drawn frame, not what the compositor displayed, the
 window frame or the taskbar. They are drawn in the Light theme whatever the OS
 appearance is: Kit's `init` sets Light, and only the application's own
-`vfa_desktop::init`, which `run()` calls, follows the OS (`src/lib.rs`).
+`vfa_desktop::init`, which `run()` calls, follows the OS (`src/lib.rs`). The
+child also calls `vfa_desktop::apply_light_contrast`, as that `init` does, so
+the images show the application's Light colours, not Kit's stock ones.
 
 For the two theme modes on Windows, use `--scenario appearance --backend
 windows`; every other backend fails closed. The child calls
@@ -295,6 +302,24 @@ OS change and no OS notification of one is observed; text contrast, hover and
 focus rings are not judged; and it is GPUI's own frame, not the compositor's
 output. It is not R13.8 acceptance.
 
+The Light theme is Kit's with two colours darkened by
+`vfa_desktop::apply_light_contrast`, which `init` calls (owner decision,
+2026-12-22): the focus ring is `#737373` and muted text is `#656565`. With
+Kit's values, four pairs the shell paints were below their WCAG 2.x bound in
+Light: muted text in the context bar (3.76:1, 4.5:1 needed), and the focus
+ring on the window background (2.52:1), in the context bar (2.00:1) and on a
+selected tab (1.70:1), each with 3:1 needed. They are now 4.63:1, 4.74:1,
+3.76:1 and 3.20:1. Dark is Kit's own. `tests/ui/theme.rs` computes every
+listed pair from the theme's colours in Light, Dark and Light again, with no
+exception, and checks that the change touches nothing else. That is colour
+arithmetic, not drawn pixels: a 1 px ring at a fractional display scale is
+not measured. One finding stays open in both modes: around a focused control
+Kit draws a 3 px band in the ring colour at half opacity, and for a button
+without a border (Choose folder, Clear filters) that band is the only focus
+indicator. It is below 3:1 (about 1.96:1 on the window background in Light
+and 1.87:1 in Dark) and awaits an owner decision. Every test and scenario
+that starts from `gpui_kit::init` without that call draws Kit's stock Light.
+
 For reflow with real fonts on Windows, use `--scenario reflow --backend
 windows`; every other backend fails closed. The child opens the loaded shell,
 with a long checkout path and one agent selected, in real windows shown
@@ -313,11 +338,18 @@ reachability; the parent judges each window's viewport, rem size and display
 scale, that every critical control was judged once, that each recorded
 rectangle lies inside its region, the wheel guards and a click on one list
 row. The sidebar's product name is judged too, though it is not a critical
-control: its box must lie inside the sidebar; the raw frame between the
+control. Its box must lie inside the sidebar. The raw frame between the
 sidebar's edge and the main area's content must be one colour over the
-name's height, so no text is painted past the edge; and at the default text
-size the box must be as wide as the name shaped in the theme's font. At
-doubled text the name is cut with an ellipsis. One masked image per layout stays in the evidence directory and is not
+name's height, so no text is painted past the edge. Each of its two words
+has a box of its own, which must lie inside the name's box and be as wide as
+the word shaped in the theme's font, and at most 2 px wider. At the default
+text size the name must be on one line beside the mark and as wide as the
+whole name shaped the same way. At doubled text it must be below the mark,
+with one word above the other from the same left edge (owner decision,
+2026-12-22: the name wraps onto two lines and is not cut). The sidebar mark's
+pixels are compared in every layout, as in the `screenshots` scenario, with
+tolerances measured at 150% that may not hold at another display scale. One
+masked image per layout stays in the evidence directory and is not
 published. Limits: only the Agents view with a loaded checkout is judged, not
 the start without a checkout or the other collections, which only the
 headless tests cover in part; the reference host runs at 150%, not 200%;
@@ -327,8 +359,11 @@ are GPUI's own layout and frame, not the compositor's output; controls other
 than the one row are shown to be reachable, not operated; a button cut to the
 same width at every window size is not noticed; a control partly clipped by a
 container nested inside the main area is not noticed; overlap and
-overpainting are not judged, except for the sidebar's name as described; what
-the ellipsis leaves of that name at doubled text is not judged. It is not
+overpainting are not judged, except for the sidebar's name as described; the
+drawn words of that name are not read, a word cut by less than half a pixel
+is not noticed, and no text size between the default and the doubled one is
+judged. With this font the name's first word has about 3 px to spare at
+doubled text, so a slightly larger text size would cut it. It is not
 R13.6 acceptance.
 
 `--scenario app_launch --backend windows` is the only scenario that starts

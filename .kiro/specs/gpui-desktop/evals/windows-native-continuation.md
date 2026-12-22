@@ -1044,3 +1044,54 @@ evals/task-6.3-windows.md, "Windows follow-ups, third round (2026-12-22)".
 - Windows only. Linux and macOS were not run here, and no CI result is
   recorded in this note. macOS stays deferred; WSL is not native Linux.
   R13.7 stays UNVERIFIED. No task box changes.
+
+## Fourth round on 1.100.1 (2026-12-22)
+
+Run by the orchestrator on the working tree that became the fourth
+round's commits, 14:44 to 15:27 local time. Read-only review agents were
+reading files during part of it; host load was not recorded. Windows 11
+at 150%, OS appearance Dark. Evidence: `%TEMP%\vfa-win-bootstrap-20261222-i`
+to `-m`, the `-i-mutants`, `-k-mutants` and `-m-mutants` directories and
+`%TEMP%\vfa-win-shots-20261222`, not committed. What changed and its
+limits are in evals/task-6.3-windows.md, "Owner decisions and fourth
+round (2026-12-22)".
+
+| Gate, on the final code | Result |
+| --- | --- |
+| Desktop on 1.100.1: `fmt --check`, `check --locked --all-targets` | exit 0 |
+| `clippy --locked --all-targets`, `--test native_smoke` and `--test performance`, `-D warnings` | exit 0 |
+| `test --locked` | exit 0, 110 passed (`ui` 82) |
+| `check_bootstrap.py --toolchain 1.100.1 --self-test`, `validate:gpui-ci` | pass |
+
+| Scenario, one run each on the final tree, 15:13 to 15:14 | Result |
+| --- | --- |
+| `bootstrap`, `bridge`, `admission`, `worker_shutdown` | PASS (0.7, 0.8, 3.0 and 0.8 s) |
+| `shell`, `catalog`, `catalog_watch` | PASS (0.9, 7.9 and 2.0 s) |
+| `a11y` | FAIL, 2.5 s, on the focus check only; foreground no before and after, GPUI active before and after |
+| `screenshots` (published to `static/img/desktop`) | PASS, 11.3 s of a 60 s budget |
+| `appearance` | PASS, 8.2 s of a 45 s budget |
+| `app_launch` | PASS, 4.2 s of a 75 s budget; foreground no, no keyboard focus reported (recorded, not judged) |
+| `reflow` | PASS, 11.8 s of a 60 s budget |
+
+- `a11y` failed ten times out of ten from 15:00 to 15:26, each with the
+  foreground answer no: eight runs on the working tree and two on the
+  committed tree `98c4bb31`, which had passed at 14:09. The working tree
+  was set aside for those two runs and restored, each file compared with
+  its copy. An earlier pass of all twelve scenarios in this round, at
+  14:59 to 15:01 on a state before the last check changes, had the same
+  single failure.
+- Eleven mutants were run, each restored afterwards. Five of the colour
+  override ran against the two theme tests as committed, at 15:24. Six
+  of the brand row ran against `reflow` and the headless sidebar test
+  before the review's last edits to `native_smoke.rs`, which changed
+  comments and the text of the limits and no check. Four more ran
+  against the first version's height check, which was replaced.
+- After those last edits the gates and the headless tests were run
+  again, and `reflow` and `a11y` once more at 15:26: `reflow` PASS in
+  12.0 s, `a11y` FAIL as above.
+- The four published images were drawn again by the `screenshots` run
+  above, now with the application's Light colours.
+- The performance scenarios were not rerun.
+- Windows only. Linux and macOS were not run here, and no CI result is
+  recorded in this note. macOS stays deferred; WSL is not native Linux.
+  R13.7 stays UNVERIFIED. No task box changes.

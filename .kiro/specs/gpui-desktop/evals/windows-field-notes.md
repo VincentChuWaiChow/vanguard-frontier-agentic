@@ -542,6 +542,8 @@ another file is named. Paths are relative to the repository root.
   Fixed the same day with an ellipsis; without the fix the name's box was
   232 px wide from x = 80, so it ran 144 px past the edge, not the 20 px
   that showed before the mask.
+  Later the same day the owner chose wrapping instead: the name now moves
+  below the mark and onto two lines, and nothing is cut.
 - **A box inside its parent does not show that its text is (2026-12-22).**
   With `.whitespace_nowrap()` in place of `.truncate()` the name's box
   still shrinks to the sidebar, and its text is painted over the main
@@ -568,6 +570,53 @@ another file is named. Paths are relative to the repository root.
   disagree from their seeds until the next such message. The reader now
   records whether the window is the foreground window; no failing run has
   carried that answer yet.
+  Later the same day ten failing runs carried it, all "no", with GPUI
+  reporting the window active each time. See the next note.
+- **A new window is not always the foreground window when it is read
+  (2026-12-22).** From 15:00 to 15:26 ten `a11y` runs in a row read a
+  window that was not the OS foreground window before or after the read
+  (two samples per run, not a watch). Eight ran that round's changed
+  code; two ran the committed tree, which had passed at 14:09. In those
+  runs UI Automation reported keyboard focus on no element, and the
+  application binary started by `app_launch` reported none either,
+  although both ran normally. What held the foreground was not read, and
+  nothing may be done about it from the harness. Whether leaving the
+  desktop alone during a run is enough to get the foreground was not
+  tried.
+- **GPUI breaks a wrapped line before the space that does not fit
+  (2026-12-22).** A text "Vanguard Frontier" wrapped in a narrow box drew
+  its second line indented by one space. Two boxes, one per word, in a
+  wrapping row give two left-aligned lines. A word in such a box does not
+  shrink: where it is wider than the row it is cut at the clipping
+  parent's edge.
+- **The headless test platform's text is wider than a real font's
+  (2026-12-22).** At the doubled text size each word of the sidebar name
+  is 135 px wide in the headless tests and 124 and 101 px in a real
+  window. So a headless test can judge where boxes are, not whether a
+  text fits.
+- **A theme colour set on the live theme is lost at the next change of
+  mode (2026-12-22).** Kit rebuilds every colour from the theme it holds
+  for the mode, also when the mode is set to the value it already has. A
+  lasting change edits that held theme (`Theme::light_theme`) and gives
+  it a name of its own, because Kit's theme registry puts back any theme
+  it knows by name whenever the registry changes. Use hex values: Kit
+  reads a named colour from a rounded lightness (45.1% for `neutral-500`,
+  where `#737373` is 45.098%).
+- **Kit's Light theme writes one colour under a key its schema does not
+  read (2026-12-22).** `description_list_label.foreground` in the theme
+  file, `description_list.label.foreground` in the schema (gpui-component
+  0.9.1). The value is dropped without a message and the colour follows
+  muted text. Comparing all theme colours by name before and after a
+  change shows such things; reading the theme file does not.
+- **A focus ring is a border only on a control that has one
+  (2026-12-22).** Kit sets a focused control's border to the ring colour
+  and adds a 3 px band at half opacity around it. A primary or ghost
+  button has no border, so the band is all there is, and at half opacity
+  it is below 3:1 in both modes. Read from the pinned source and
+  computed, not looked at in a frame.
+- **`test_support()` needs an element with an id and a hitbox
+  (2026-12-22).** It works on a `div().id(..)`, not on `img`, so a mark
+  that tests must find sits in a `div` of its own.
 - **A real window can be measured without activating it, with care
   (2026-12-22).** The `reflow` and performance children open their windows
   without activation and never call `Window::resize`, which is reported to

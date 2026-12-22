@@ -855,6 +855,10 @@ against `secondary_active` (`app.rs:1307`, `:1309`), about 1.70:1 in Light
 and 3.40:1 in Dark (reported). In Light it is below the 3:1 bound and is the
 lowest of the four, so it awaits the same owner decision.
 
+Note (2026-12-22, fourth round): the owner decided to fix all four. They
+now meet their bounds in Light, and the test and ratchet named here were
+replaced. See "The Light colours now meet their bounds".
+
 Results: `cargo +1.100.1 test --locked` for the Desktop passes, 106 tests
 with 78 in the `ui` target, one run; fmt and both clippy runs are clean.
 After `62539ced` only fmt, `clippy --all-targets` and the four theme tests
@@ -1183,6 +1187,8 @@ established.
 The third round departs from this: it reads whether the window being read
 is the foreground window, on a reading of the ruling the owner has not
 confirmed. See "The OS foreground answer beside the `a11y` focus check".
+The owner confirmed that reading later the same day, and the failure
+then recurred with the answer "no" (fourth round).
 
 One more run at 13:06, after the performance runs and on the same scenario
 code, passed, focus check included. So the state that fails the check
@@ -1351,6 +1357,11 @@ appearance Dark.
 This supersedes "Open defect" in the second round's reflow section. The
 overpainting is fixed; what remains is a design choice.
 
+Note (2026-12-22, fourth round): the owner made that choice. The name
+wraps onto two lines and is no longer cut, so the truncation, its checks
+and its mutants below describe a version that no longer exists. See "The
+sidebar name wraps onto two lines".
+
 Correction to that section: it says the name ran "about 20 logical px
 into the main area". That was the part visible before the mask. With the
 fix removed, the name's box at doubled text is 232 px wide from x = 80, so
@@ -1458,6 +1469,9 @@ nothing changes the foreground. The ruling says never to touch the
 foreground. That this read is allowed is the orchestrator's reading, which
 the owner has not confirmed and may overrule.
 
+Note (2026-12-22, fourth round): the owner confirmed it ("Allowed, keep
+it").
+
 Observed: eleven `a11y` runs without a mutant (13:38 to 14:10)
 had the window in the foreground before and after the read, GPUI active
 and UIA focus on the path field. All passed. Five `app_launch` runs had
@@ -1481,6 +1495,10 @@ next `WM_ACTIVATE`, and also when AccessKit's update is skipped, which
 the code does without a trace while its state is borrowed. Either would
 give "GPUI active, UIA no focus". Derived from source, not observed. The
 next failure will carry the foreground answer.
+
+Note (2026-12-22, fourth round): it did. The failing state came back
+from 15:00, ten runs in a row, each with the foreground answer no. See
+"The failing `a11y` state came back, with the foreground answer "no"".
 
 | Mutant | Result |
 | --- | --- |
@@ -1547,6 +1565,289 @@ and `a11y` 3 of 3 at 13:57 on the same focus rule.
 Not rerun: the performance scenarios. Their numbers in the second round
 were measured before this change to `src/app.rs`.
 
+## Owner decisions and fourth round (2026-12-22)
+
+Scope: the brand row in `src/app.rs`, a Light colour override in
+`src/lib.rs`, `tests/ui/theme.rs`, `tests/ui/scale.rs`,
+`tests/support/reachability.rs`, the `reflow` and `screenshots` scenarios
+and the four published images. No task box changes. The orchestrator made
+the changes and ran everything in this section. A read-only workflow of
+three agents mapped the colour pairs, proposed values and rechecked the
+arithmetic; two independent reviewers then read the combined change
+without building or running anything. What they found is marked "review".
+Evidence, not committed: `%TEMP%\vfa-win-bootstrap-20261222-i`, `-j`,
+`-k` and `-l` (the final tree), with mutants in `-i-mutants` and
+`-k-mutants`, and `%TEMP%\vfa-win-shots-20261222` for the published
+images. Windows 11 at 150%, OS appearance Dark.
+
+### What the owner decided
+
+The orchestrator put four questions to the owner on 2026-12-22. The
+answers:
+
+| Question | Answer |
+| --- | --- |
+| PR #271, whose only red workflow is a macOS job GitHub never started | Leave it as is: no rerun of that job, no merge |
+| The sidebar name at doubled text | Wrap to two lines (not truncation with an ellipsis, the orchestrator's default in the third round) |
+| The reader's comparison of `GetForegroundWindow` with the handle being read | Allowed, keep it |
+| The four Light colour pairs below their WCAG bound | Fix them now |
+
+So the sentence in the third round that the foreground read is "the
+orchestrator's reading, which the owner has not confirmed and may
+overrule" no longer holds: the owner confirmed it. The read is unchanged.
+
+### The sidebar name wraps onto two lines
+
+This supersedes "The sidebar name at larger text" in the third round: the
+name is no longer cut with an ellipsis, and the checks and mutants that
+section lists for the truncating version no longer exist in that form.
+
+The brand row (`src/app.rs`) is now a wrapping row. The mark sits in a box
+of its own (`brand-mark`). The name (`brand-name`) is a wrapping row of
+two boxes, one per word (`brand-name-first`, `brand-name-second`), 4 px
+apart. It may shrink to the row and clips whatever does not fit. Where
+the name does not fit beside the mark it moves below it, and where it
+does not fit on one line there either, the second word moves under the
+first.
+
+Why two boxes and not one text: GPUI breaks a wrapped line before the
+space that does not fit, so a single text "Vanguard Frontier" drew the
+second line indented by that space (seen in the frame of
+`-i\reflow-1`). The word boxes do not shrink, so a word wider than the
+row is cut at the name's edge, not squeezed.
+
+Measured by `reflow` on the final tree (`-l`), logical pixels:
+
+| Layout | Mark | Name | First word | Second word |
+| --- | --- | --- | --- | --- |
+| Default text (rem 16), three window sizes | 20x20 at 12, 76.67 | 117.33x22.67 at 40, 75.33 | 62.00 wide at 40, 75.33 | 51.33 wide at 106, 75.33 |
+| Doubled text (rem 32) | 40x40 at 24, 150 | 127.33x90.67 at 24, 206 | 124.00 wide at 24, 206 | 101.33 wide at 24, 251.33 |
+
+The words shaped in the theme's font are 61.99 and 50.08 px at rem 16,
+123.98 and 100.16 px at rem 32. The orchestrator looked at the frames of
+an earlier run of the same layout (`-i\reflow-2`): at doubled text the
+mark, then "Vanguard" and "Frontier" on two left-aligned lines; at the
+default size one line beside the mark.
+
+What `reflow` now checks for the name, in every layout unless it says
+otherwise:
+
+- "the sidebar name stays inside the sidebar" and "nothing is painted
+  between the sidebar and the main area's content", as before;
+- "each word of the sidebar name is whole: inside the name's box and as
+  wide as the shaped word": each word's box lies in the name's box, is at
+  least as wide as the shaped word and at most 2 px wider (GPUI rounds
+  the word up to a whole logical pixel and then to a device pixel, so
+  the box is up to 1.3 px wider on this host; a space is 3.8 px);
+- "the sidebar mark is drawn in its box" (new, review): the mark's pixels
+  are compared as in the `screenshots` scenario, which `reflow` recorded
+  before and did not judge. The tolerances were measured at 150%; a
+  reviewer's simulation, not a run, expects the smaller mark of a 100%
+  display to miss them;
+- at the default size: "the box of the sidebar name is as wide as the
+  shaped name" and "the sidebar name is on one line beside the mark";
+- at doubled text: "the sidebar name is below the mark" and "the two
+  words of the sidebar name are one above the other".
+
+The headless test
+`the_sidebar_name_stays_inside_the_sidebar_at_default_and_doubled_text`
+also asks, at doubled text, that the name is below the mark and the
+second word under the first (`name_not_stacked` in
+`tests/support/reachability.rs`; the `reflow` child records the same
+predicate's verdict). That test sees the test platform's synthetic text,
+which is wider than a real font's: there the name is below the mark even
+at the default size, and at doubled text each word is 135 px in a 127 px
+box. So the headless test judges boxes only, and whether a word is whole
+is judged natively.
+
+Mutants of `src/app.rs` on the final checks (`-k-mutants`), each restored
+afterwards and the file compared with its copy:
+
+| Mutant | Headless test | `reflow` |
+| --- | --- | --- |
+| The outer row does not wrap | FAIL, name not below the mark | FAIL at doubled text: words not whole, name not below the mark, words not one above the other |
+| The name's row does not wrap | FAIL, second word not under the first | FAIL at doubled text: words not whole, words not one above the other |
+| The second word is " Frontier", with a leading space | PASS | FAIL in all four layouts on the word check, and on "one line beside the mark" at the default size |
+| `px_1` in place of `pl_1` (4 px less room) | PASS | FAIL on "one line beside the mark" in the three default-size layouts, and on the word check at doubled text |
+| The name's row neither wraps nor clips | FAIL, second word not under the first | FAIL at doubled text: the strip check, the word check, words not one above the other |
+| The mark's image replaced by an empty box of the same size | PASS | FAIL in all four layouts on "the sidebar mark is drawn in its box" |
+
+Review, and what was done:
+
+- The first version of this change judged two lines by the height of the
+  name's box against the default layout's. A reviewer showed from the
+  sources that a single wrapped text with an indented second line would
+  have passed it (derived, not run). That check is gone; the word boxes
+  replace it, and the leading-space mutant above is the nearest case that
+  can still be built.
+- No headless test guarded the decision: both headless checks compared
+  only the name's box with the sidebar. The stacking check was added.
+- `reflow` recorded the mark's pixel comparison and never judged it. It
+  judges it now.
+- A comment said a narrow box "breaks" a word; it is cut. Fixed.
+
+Limits. Only rem 16 and rem 32 are judged natively. Derived from the
+measured widths and not run: just above the default size the name moves
+below the mark and stays on one line, it wraps from about rem 19.5, and
+above about rem 32.5 the first word no longer fits and is cut (at rem 32
+it has 3.3 px to spare). The drawn words are not read: the checks use
+boxes and shaped widths, and the strip check sees only text painted past
+the sidebar's edge. A word cut by less than half a pixel is not noticed.
+All of this is at 150% with one font. Not R13.6 acceptance.
+
+The first version's four mutants (`-i-mutants`) were run against the
+height-ratio check and say nothing about the final checks.
+
+### The Light colours now meet their bounds
+
+This supersedes "Findings awaiting an owner decision" under "Theme: what
+was drawn": the four pairs are fixed in Light, and the ratchet that held
+them is gone.
+
+`vfa_desktop::apply_light_contrast` (`src/lib.rs`), which `init` calls
+between Kit's `init` and the first sync with the OS appearance, changes
+two colours of Kit's Light theme: the focus ring from `#a3a3a3` to
+`#737373`, the grey of Kit's `neutral-500`, which its Dark theme uses for
+the ring too, and muted text from `#737373` to `#656565`. It edits the Light theme Kit holds and
+reloads on every change of mode, not the live colours, which that reload
+replaces. It gives the edited theme a name of its own, because Kit's
+theme registry puts back any theme it knows by name when it changes. Dark
+is not touched.
+
+| Pair (Light) | Before | Now | Bound |
+| --- | --- | --- | --- |
+| `muted_foreground` on `secondary` (the "Checkout" caption) | 3.76:1 | 4.63:1 | 4.5:1 |
+| `ring` on `background` | 2.52:1 | 4.74:1 | 3:1 |
+| `ring` on `secondary` (Kit's Input in the context bar) | 2.00:1 | 3.76:1 | 3:1 |
+| `ring` on `secondary_active` (a focused, selected tab) | 1.70:1 | 3.20:1 | 3:1 |
+| `ring` on the tab hover fill (a focused tab under the pointer) | 2.32:1 | 4.35:1 | 3:1 |
+| `muted_foreground` on `background` | 4.74:1 | 5.83:1 | 4.5:1 |
+
+The fifth row was in no record: the mapping agent found it. The "Before"
+figures are what the test printed with the override removed, and "Now"
+what it prints on the final tree. In Dark the same pairs measure 6.00,
+4.18, 3.19, 3.40, 3.75 and 7.85, as before the change. The margins are
+thin by intent, so that Light changes as little as possible: `#787878`
+for the ring gives 2.98:1 on a selected tab and `#676767` for muted text
+gives 4.49:1 in the context bar (both run as mutants below).
+
+`tests/ui/theme.rs`:
+
+- `token_contrast_meets_wcag` replaces
+  `token_contrast_meets_wcag_except_the_recorded_findings`. It runs
+  through `vfa_desktop::init`, lists 13 pairs (the 11 of before, the
+  selected-tab ring and the hovered-tab ring), visits Light, Dark and
+  Light again, and allows no exception. The table of known failures, its
+  size limit and its drift tolerance are removed.
+- `the_light_contrast_override_changes_only_ring_and_muted_text_in_light`
+  compares every colour of the theme by name with Kit's stock themes:
+  just after the override, after Dark and back, and after a change to
+  Kit's theme registry. Four Light colours differ and no Dark one: the
+  ring, muted text and two colours Kit derives from muted text, the table
+  footer text and the description-list label text. The shell paints
+  neither of those two.
+
+Correction to the mapping agents: they reported that only the table
+footer text follows muted text. The test showed the description-list
+label text does too. A reviewer then found why: Kit's Light theme file
+writes that colour under a key its schema does not read, so the value is
+dropped and the fallback applies. If Kit corrects the key, this test will
+say so.
+
+Mutants of `src/lib.rs`, each restored afterwards:
+
+| Mutant | Result |
+| --- | --- |
+| `init` does not call the override | contrast test FAIL on the five Light pairs at their "Before" ratios |
+| The live colours are edited, not the theme | both tests FAIL: the next load of the mode puts Kit's colours back |
+| The edited theme keeps Kit's name | override test FAIL after the registry change, the ring back at Kit's value |
+| Ring `#787878` | both FAIL; 2.98:1 on a selected tab |
+| Muted text `#676767` | both FAIL; 4.49:1 in the context bar |
+
+Still open, found by the review and not part of the owner's decision.
+Around a focused control Kit draws a 3 px band in the ring colour at half
+opacity, and gives a 1 px border in the ring colour only to controls
+that have a border. "Choose folder" (primary) and "Clear filters" (ghost)
+have none, so the band is their only focus indicator. The orchestrator
+read this in the pinned source (`gpui-component` 0.9.1
+`src/styled.rs:256-263`, `src/button/button.rs:724-729`) and recomputed
+the band: 1.96:1 on the window background and 1.80:1 in the context bar
+in Light (1.53 and 1.38 before the change), 1.87:1 and 1.78:1 in Dark.
+All are below 3:1. It is colour arithmetic, not a look at the drawn
+frame. Whether the band itself must reach 3:1 is a reading of SC 1.4.11
+left to the owner; no ring grey lighter than about `#2a2a2a` on the
+window background, or about `#212121` in the context bar, would bring a
+half-opacity band there, so the ring colour alone is not the fix.
+
+Other limits. The ratios are computed from the theme's colours; no drawn
+pixel is measured, and a 1 px ring at 150% may be anti-aliased. The
+darker ring would have 3.78:1 against the primary button's fill where it
+had 7.11:1, but no ring is drawn on that button. The pairs are still
+copied by hand from `src/app.rs`. Every headless test and native child
+that starts from Kit's `init` without calling the override draws Kit's
+stock Light; `reflow` and `appearance` use the application's `init`, and
+`screenshots` now calls the override, so the four published images were
+drawn again with the application's Light colours
+(`VFA_SCREENSHOT_DIR=static/img/desktop`, PASS, 11.3 s of 60). R13.8
+stays UNVERIFIED: this is arithmetic and in-process drawing.
+
+### The failing `a11y` state came back, with the foreground answer "no"
+
+This contradicts the third round, which says the failing state did not
+recur and that no record without a mutant has a foreground answer of no.
+
+From 15:00 to 15:26 local time `a11y` failed ten times out of ten, on
+the one check "UIA focus is on the path field (the window was not the OS
+foreground window throughout: before the read false, after it false)".
+In each run GPUI reported the window active before and after the read and
+the path field focused; the reader said the window was not the OS
+foreground window at either instant. Eight runs were on this round's
+working tree, the last at 15:26 after the review's comment changes. Two
+were a control on the committed tree `98c4bb31`, with
+this round's changes set aside and restored afterwards; that tree had
+passed at 14:09 with both answers yes. So the failure does not come from
+this round's changes. Two `app_launch` runs between 15:00 and 15:15
+passed with both foreground answers no and no keyboard focus
+reported.
+
+What is now observed: in every run without a mutant that has a
+foreground answer, twenty-one `a11y` runs on this host on 2026-12-22,
+"yes" came with UIA focus on the path field (eleven runs) and "no" with
+focus on no element (ten runs), while GPUI reported its window active in all
+of them. That fits the mechanism read from the sources in the third
+round. It is a correlation over one afternoon on one host, not a proof
+of cause.
+
+Not known: why the window was not the foreground window when it was
+read in those twenty-six minutes. The reader samples two instants, so
+whether the window ever held the foreground in a run is not known
+either. Which window held it was not read, by the owner ruling. The harness may not bring its window forward
+either, so it cannot make the check pass, and the check is not weakened:
+`a11y` is a FAIL in the final run of this round. R13.7 stays UNVERIFIED.
+
+### Gates and runs of this round (orchestrator)
+
+With rustc 1.100.1, on the final code: `fmt --check`, `check --locked
+--all-targets`, `clippy --locked --all-targets`, `clippy --locked --test
+native_smoke` and `clippy --locked --test performance` exit 0. `cargo
+test --locked` passes 110 tests (82 in `ui`). `check_bootstrap.py
+--self-test` and `validate:gpui-ci` pass. The engine was not touched and
+its gates were not rerun.
+
+All twelve native scenarios ran once on the final tree, 15:13 to 15:14.
+Eleven passed with nothing under `not_judged`: bootstrap 0.7 s, bridge
+0.8, admission 3.0, worker_shutdown 0.8, shell 0.9, catalog 7.9,
+catalog_watch 2.0, screenshots 11.3 of 60, appearance 8.2 of 45,
+app_launch 4.2 of 75 and reflow 11.8 of 60. `a11y` failed, as described
+above.
+
+Not rerun: the performance scenarios. Their numbers in the second round
+were measured before these changes to `src/app.rs` and `src/lib.rs`.
+
+PR #271 stays open and unmerged by the owner's decision. At `98c4bb31`
+ten of eleven workflows had passed; the eleventh is red only because
+GitHub never started `Engine + TUI macos-latest`.
+
 ## Still unverified
 
 - Automatic refresh under the R14 bounds: wired since 2026-12-21 (see
@@ -1565,6 +1866,11 @@ were measured before this change to `src/app.rs`.
   below their WCAG bound in Light, and a fourth pair outside the test (the
   focus ring of a selected tab) is derived at about 1.70:1 in Light. All
   four await an owner decision. See "Windows follow-ups (2026-12-22)".
+  Note (2026-12-22, fourth round): the owner decided to fix them, and all
+  four now meet their bounds in Light, by colour arithmetic. Still open in
+  both modes: Kit's half-opacity focus band, the only focus indicator of
+  the two buttons without a border, is below 3:1. Drawn pixels are not
+  measured.
   Note (2026-12-22, second round): the startup sync and a subscription to
   the window appearance are now in `vfa_desktop::init` and tested in
   process. A live OS change, an OS set to Light and the theme of the
@@ -1596,6 +1902,12 @@ were measured before this change to `src/app.rs`.
   so. The check is as strict as before. Eleven runs passed with the window in
   the foreground; the failing state did not recur, so its cause is still
   not established.
+  Note (2026-12-22, fourth round): it recurred. Ten runs in a row failed
+  the focus check, each with the foreground answer no, two of them on the
+  committed tree that had passed an hour earlier. In all twenty-one runs with
+  an answer, "yes" came with UIA focus on the path field and "no" with
+  none. Why the window was not in the foreground is not known, and the harness
+  may not change it. `a11y` is a FAIL in the last run of that round.
 - At doubled text the product name in the sidebar does not fit the 168 px
   sidebar and is painted over its border into the main area (found
   2026-12-22, second round). No check judges it. Open; a design decision.
@@ -1605,6 +1917,10 @@ were measured before this change to `src/app.rs`.
   the box against the shaped name. Still open: what the sidebar should show
   at doubled text, where "Va…" is all that is left of the name. Truncation
   is a default, not an owner decision.
+  Note (2026-12-22, fourth round): decided by the owner. The name wraps
+  onto two lines below the mark and is not cut; `reflow` checks each
+  word's box, and a headless test checks the stacking. Judged at the
+  default and the doubled text size only, at 150%.
 - Windows performance (R14): a harness now measures startup and search on
   this host, following the protocol except where "Performance harness"
   says otherwise (a populated, not proven interactive, startup frame; the
