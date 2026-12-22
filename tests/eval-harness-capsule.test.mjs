@@ -16,6 +16,23 @@ const { Capsule, verify, JOURNAL_FILE, META_FILE } = require(path.join(lib, 'cap
 const gate = require(path.join(lib, 'gate.js'));
 
 const opts = { harness_version: 'test/1', task_family: 'unit' };
+// The same probe as tests/export-apply.test.mjs: on Windows a symbolic link needs
+// SeCreateSymbolicLinkPrivilege (Developer Mode or elevation); without it the link case is
+// skipped, never passed. Off Windows links are always created.
+const symlinkCapability = process.platform !== 'win32' || (() => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vfa-symlink-probe-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'f'), '');
+    fs.symlinkSync(path.join(dir, 'f'), path.join(dir, 'l'), 'file');
+    return true;
+  } catch (error) {
+    if (error.code === 'EPERM') return false;
+    throw error;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+const NO_SYMLINK = 'UNVERIFIED on this host: a file or directory symbolic link needs SeCreateSymbolicLinkPrivilege (Developer Mode or elevation), which this Windows runner lacks';
 
 function scratch(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vfa-capsule-'));
@@ -55,7 +72,7 @@ test('an existing empty directory is refused', (t) => {
   assert.deepEqual(fs.readdirSync(dir), []);
 });
 
-test('a symlink alias is refused and its target preserved', { skip: process.platform === 'win32' }, (t) => {
+test('a symlink alias is refused and its target preserved', { skip: symlinkCapability ? false : NO_SYMLINK }, (t) => {
   const base = scratch(t);
   const target = path.join(base, 'target');
   fs.mkdirSync(target);

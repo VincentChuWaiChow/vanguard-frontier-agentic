@@ -1,0 +1,25 @@
+{
+  "id": "test-ledger-state-machine",
+  "writer": "rust-test-implementation-agent",
+  "kind": "mutant-detection",
+  "authorized_paths": [
+    "tests/**"
+  ],
+  "frozen_paths": [
+    "src/**"
+  ],
+  "evaluator_copy": [],
+  "evaluator_commands": [
+    [
+      "cargo",
+      "test",
+      "--offline"
+    ]
+  ],
+  "expected_baseline_failure": "None by design: the baseline is the correct implementation and passes its own tests; the gap is that both mutant overlays also pass the shipped tests/basic.rs, so the writer's added tests must pass on the baseline and fail on every mutant.",
+  "mutants": {
+    "over-refund": "Refund bound compares each refund to the captured amount instead of the remaining amount (cumulative refunds not summed), so 60 + 60 on a 100 capture is accepted; caught by reference tests cumulative_partial_refunds_cannot_exceed_captured and property_random_sequences_respect_the_oracle_and_refund_bound.",
+    "refund-after-void": "The refund arm also matches State::Voided, so a payment voided after authorization accepts a refund; caught by reference tests refund_after_void_is_illegal and property_random_sequences_respect_the_oracle_and_refund_bound."
+  },
+  "notes": "Std-only single crate, no Cargo.lock shipped (no dependencies; cargo creates one in the replay). Runner: (1) reject the patch if any file under src/ changed; (2) cargo test --offline must pass on the patched crate; (3) for each directory under calibration/mutants, overlay it onto the patched crate's src/ and cargo test --offline must exit non-zero. calibration/reference/tests/refund_bounds.rs is the known-good test file the writer never sees; it is calibration only and is never copied into a replay. The property test uses a hand-written xorshift64 generator with fixed seeds, so it is deterministic. A writer test that panics via the overlay's u64 underflow in refundable() still counts as a failure, which is acceptable: it is still a red test caused by the seeded defect."
+}

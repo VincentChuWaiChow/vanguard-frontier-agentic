@@ -8,7 +8,7 @@ set -euo pipefail
 : "${PRINCIPAL_OCID:?externally verified approved principal OCID}"
 : "${TABLE_NAME:?approved NEW table name}"
 [[ "$TABLE_NAME" =~ ^[A-Za-z][A-Za-z0-9_]{0,63}$ ]] || { echo "Unsafe name" >&2; exit 1; }
-asset_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+asset_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd); case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) asset_dir=$(cygpath -m "$asset_dir") ;; esac # C:/ for file://
 oci_cmd=(oci --profile "$OCI_PROFILE" --region "$OCI_REGION")
 # These metadata reads confirm reachable targets, NOT the current principal identity.
 observed_tenancy=$("${oci_cmd[@]}" iam tenancy get --tenancy-id "$TENANCY_OCID" --query data.id --raw-output)

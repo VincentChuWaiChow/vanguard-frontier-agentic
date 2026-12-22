@@ -23,6 +23,35 @@ use super::operation_schema;
 pub const MAX_PAYLOAD_BYTES: usize = 16_384;
 const QUEUE_CAPACITY: usize = 32;
 
+/// Test-only journal close fault (decision 4). One module, so a non-test
+/// build that kept any of it would flag `with_failing_close` as dead code.
+#[cfg(test)]
+pub(crate) mod close_fault {
+    use std::cell::Cell;
+
+    thread_local! {
+        static ARMED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// The close error a faulted journal reports.
+    pub(crate) const INJECTED: &str = "injected journal close failure";
+
+    /// Read by `open` on the opening thread: whether that journal's writer
+    /// reports a close error.
+    pub(super) fn armed() -> bool {
+        ARMED.with(Cell::get)
+    }
+
+    /// Opens through `open` a journal whose writer still closes its real
+    /// connection and releases the profile, then reports `INJECTED`.
+    pub(crate) fn with_failing_close<T>(open: impl FnOnce() -> T) -> T {
+        ARMED.with(|armed| armed.set(true));
+        let opened = open();
+        ARMED.with(|armed| armed.set(false));
+        opened
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum JournalError {
     #[error("invalid event or persisted data: {0}")]
@@ -316,9 +345,19 @@ impl OperationJournal {
         let profile_root = owner.paths().root().to_path_buf();
         let (sender, receiver) = mpsc::sync_channel(QUEUE_CAPACITY);
         let (ready_sender, ready_receiver) = mpsc::sync_channel(1);
+        #[cfg(test)]
+        let fail_close = close_fault::armed();
         let worker = thread::Builder::new()
             .name("vfa-operations".into())
-            .spawn(move || run_worker(owner, receiver, ready_sender))?;
+            .spawn(move || {
+                run_worker(
+                    owner,
+                    receiver,
+                    ready_sender,
+                    #[cfg(test)]
+                    fail_close,
+                )
+            })?;
         match ready_receiver.recv() {
             Ok(Ok(())) => Ok(Self {
                 profile_root,
@@ -444,6 +483,7 @@ fn run_worker(
     owner: Arc<ProfileOwner>,
     receiver: mpsc::Receiver<Request>,
     ready: mpsc::SyncSender<Result<(), JournalError>>,
+    #[cfg(test)] fail_close: bool,
 ) -> Result<(), JournalError> {
     let mut connection = match operation_schema::open(owner.paths().journal()) {
         Ok(connection) => connection,
@@ -490,6 +530,13 @@ fn run_worker(
             drop(connection);
             Err(JournalError::sqlite("close writer", error))
         }
+    };
+    #[cfg(test)]
+    let closed = match closed {
+        Ok(()) if fail_close => Err(JournalError::Io(std::io::Error::other(
+            close_fault::INJECTED,
+        ))),
+        closed => closed,
     };
     // Explicit order: the profile cannot be reacquired before SQLite is closed.
     drop(owner);
@@ -781,9 +828,8 @@ mod tests {
     /// rescan every identity before it (quadratic over a full recovery pass).
     #[test]
     fn later_recovery_pages_seek_both_indexes() {
-        let dir = tempfile::tempdir().unwrap();
-        let connection =
-            super::operation_schema::open(&dir.path().join("operations.sqlite")).unwrap();
+        let (_temp, dir) = crate::engine::profile::private_temp_dir();
+        let connection = super::operation_schema::open(&dir.join("operations.sqlite")).unwrap();
         let mut statement = connection
             .prepare(&format!(
                 "EXPLAIN QUERY PLAN {}",

@@ -285,7 +285,7 @@ def _score(task: str) -> dict:
 
 def write(path: str, obj) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         f.write(json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
 
 

@@ -182,15 +182,15 @@
       "checksum": "85701631a9bbecf47e6d19f145e85e57767e7c50f7192d5b1bf65b5ef43cb373"
     }
   ],
-  "lockfile_sha256": "f9a775c9bd630756749dd3236436994fbaec95b37036423fda8a889d88bf2a9b",
+  "lockfile_sha256": "33e012908c13a1911b90a42319fd2dd3daf773570d3f725a7682f8afa89015ee",
   "compiler": {
-    "release": "1.99.1",
-    "commit-hash": "58cf8f9c35b355199727627d07ae34a4e2846d67",
-    "commit-date": "2026-10-13",
-    "LLVM version": "23.1.1"
+    "release": "1.100.1",
+    "commit-hash": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "commit-date": "2026-11-25",
+    "LLVM version": "23.1.5"
   },
-  "compiler_observed_host": "x86_64-unknown-linux-gnu",
-  "toolchain_invocation": "Existing stable toolchain selected explicitly; rustc bits must equal numeric rust-toolchain.toml pin. Numeric rustup alias is not installed on this host.",
+  "compiler_observed_host": "x86_64-pc-windows-msvc",
+  "toolchain_invocation": "Numeric toolchain 1.100.1 installed with rustup under the user profile and selected explicitly; rustc bits must equal numeric rust-toolchain.toml pin.",
   "normal_kit_features": [
     "assets",
     "component"

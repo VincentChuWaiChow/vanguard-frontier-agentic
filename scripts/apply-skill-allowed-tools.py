@@ -114,7 +114,7 @@ def apply(skill_md: Path) -> tuple[bool, str]:
     lines.insert(insert_at, f"allowed-tools: {tools}")
     new_fm = "\n".join(lines)
     new_text = "---\n" + new_fm + text[end:]
-    skill_md.write_text(new_text, encoding="utf-8")
+    skill_md.write_text(new_text, encoding="utf-8", newline="\n")
     return True, tools
 
 

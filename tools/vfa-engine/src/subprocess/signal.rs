@@ -6,7 +6,8 @@ use tokio::process::Child;
 ///
 /// On Linux 5.3+, uses pidfd_open + pidfd_send_signal for race-free signaling
 /// (immune to PID reuse). Falls back to kill(2) on older kernels.
-/// On Windows, kills the process directly.
+/// On non-Unix, graceful_kill on its own kills only the direct child;
+/// engine-owned Windows handles use `terminate_job_tree` instead.
 /// Waits up to 5 seconds after SIGTERM, then escalates to SIGKILL.
 pub async fn graceful_kill(child: &mut Child) -> anyhow::Result<()> {
     #[cfg(unix)]
@@ -55,6 +56,41 @@ pub async fn graceful_kill(child: &mut Child) -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+/// Terminate every process in `job`, then require the root reaped and the job
+/// observed empty, both within one shared JOB_EMPTY_BOUND deadline, so the
+/// whole cleanup is bounded by JOB_EMPTY_BOUND (R14.4). Runs even after the
+/// root has exited, since descendants can outlive it; a cleanup that is not
+/// observed is an error, never a clean cancel.
+#[cfg(windows)]
+pub(crate) async fn terminate_job_tree(
+    child: &mut Child,
+    job: &super::windows::WindowsJob,
+) -> anyhow::Result<()> {
+    use super::windows::{JOB_EMPTY_BOUND, JOB_TERMINATE_EXIT_CODE};
+
+    let deadline = tokio::time::Instant::now() + JOB_EMPTY_BOUND;
+    job.terminate(JOB_TERMINATE_EXIT_CODE)?;
+    match tokio::time::timeout_at(deadline, child.wait()).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => {
+            return Err(anyhow::anyhow!(
+                "error waiting for the root after job termination: {e}"
+            ));
+        }
+        Err(_) => {
+            return Err(anyhow::anyhow!(
+                "root not reaped within {JOB_EMPTY_BOUND:?} after job termination"
+            ));
+        }
+    }
+    // What is left of the shared bound; a zero remainder still queries the
+    // job once, so an already-empty job is never reported as unobserved.
+    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+    job.wait_empty(remaining)
+        .await
+        .map_err(|e| anyhow::anyhow!("job cleanup not observed: {e}"))
 }
 
 #[cfg(unix)]

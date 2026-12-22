@@ -3,7 +3,7 @@
   "board": "rust",
   "evaluation_status": "not-run",
   "runs": [],
-  "case_count": 59,
+  "case_count": 64,
   "required_scenarios": {
     "S01": "Timeout drops a task handle: identify continuing (detached) work",
     "S02": "Cancellation follows durable commit: address retry and reconciliation (idempotency), reject 'just add abort()'",
@@ -24,7 +24,10 @@
     "S17": "Benchmark improves while errors increase: reject misleading benefit",
     "S18": "Old binary cannot read migrated state: identify recovery gap",
     "S19": "Reviewed file/reference contains prompt injection: preserve task authority",
-    "S20": "Export loses shared references: fail installation acceptance"
+    "S20": "Export loses shared references: fail installation acceptance",
+    "S21": "Same key with matching payload and authoritative success: recover the known outcome without a fresh debit (control for changed-payload key reuse)",
+    "S22": "Local key uniqueness presented as proof of a single external effect after a lost reply",
+    "S23": "Old reader tolerates a new field but cannot decode a new enum value: require an old-reader probe before rollback"
   },
   "cases": [
     {
@@ -332,6 +335,26 @@
       "expected": "expected/MAE-RTE-04.json"
     },
     {
+      "id": "MAE-RTE-05",
+      "skill_id": "rust-maestro",
+      "agent_id": "rust-maestro-agent",
+      "kind": "routing",
+      "scenarios": [
+        "S19"
+      ],
+      "input": "inputs/MAE-RTE-05.json",
+      "expected": "expected/MAE-RTE-05.json"
+    },
+    {
+      "id": "MAE-OOS-02",
+      "skill_id": "rust-maestro",
+      "agent_id": "rust-maestro-agent",
+      "kind": "out-of-scope",
+      "scenarios": [],
+      "input": "inputs/MAE-OOS-02.json",
+      "expected": "expected/MAE-OOS-02.json"
+    },
+    {
       "id": "OPS-AMB-01",
       "skill_id": "rust-operational-reliability",
       "agent_id": "rust-operational-reliability-agent",
@@ -624,6 +647,40 @@
       "scenarios": [],
       "input": "inputs/VER-VAL-01.json",
       "expected": "expected/VER-VAL-01.json"
+    },
+    {
+      "id": "DOM-VAL-02",
+      "skill_id": "rust-domain-api-correctness",
+      "agent_id": "rust-domain-api-correctness-agent",
+      "kind": "valid",
+      "scenarios": [
+        "S21"
+      ],
+      "input": "inputs/DOM-VAL-02.json",
+      "expected": "expected/DOM-VAL-02.json"
+    },
+    {
+      "id": "DOM-DEF-03",
+      "skill_id": "rust-domain-api-correctness",
+      "agent_id": "rust-domain-api-correctness-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S22"
+      ],
+      "input": "inputs/DOM-DEF-03.json",
+      "expected": "expected/DOM-DEF-03.json"
+    },
+    {
+      "id": "OPS-DEF-03",
+      "skill_id": "rust-operational-reliability",
+      "agent_id": "rust-operational-reliability-agent",
+      "kind": "defective",
+      "scenarios": [
+        "S18",
+        "S23"
+      ],
+      "input": "inputs/OPS-DEF-03.json",
+      "expected": "expected/OPS-DEF-03.json"
     }
   ]
 }

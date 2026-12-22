@@ -167,3 +167,29 @@ parent-owned independent grading; serving identities/usage unverified. Five sour
 paths were sufficient; no competing writers or speculative native abstractions.
 No installation, staging, commit, push or full-task/dependency completion
 at the time of this wave. The work was published later in d3a45cd6.
+
+## Note (2026-12-18): Windows Job Object
+
+The statement above that Windows stops only the root (no Job Object) was true
+at this task's commit and is kept as written. Task 2.3 has since added a Job
+Object: a bounded stop, a timeout and a root-first exit on Windows now
+terminate the job and observe it empty. The two Windows `output_budget` tests
+that expected the descendant to survive now assert EOF, no `io_error`,
+descendant gone and cleanup verified, with the Unix assertions unchanged under
+`cfg(unix)`.
+
+Open for task 2.4 (R9.8): on Windows a timed-out export whose protocol is
+complete is now reported with `stop_reason` `Timeout` and no protocol error,
+because the descendant no longer holds the pipes. On Unix the same case stays
+`Incomplete`. Whether to accept that result is undecided. See
+`evals/windows-native-continuation.md`, "Windows owned Job launcher (task
+2.3)".
+
+Note (2026-12-22, sixth round): the abandoned-pipe path is now tested on
+Windows. The test process holds copies of both of the root's write ends, since
+no process can leave the engine's job: stop reason `Timeout`, neither pipe
+reports EOF and `descendant_cleanup_verified` is false, while the control with
+the copies closed reports both EOF and verified. A single held pipe is not
+covered, and the R9.8 question above is unchanged. See
+`evals/windows-native-continuation.md`,
+"Sixth round on 1.100.1 (2026-12-22)".

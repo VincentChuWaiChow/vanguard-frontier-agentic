@@ -31,9 +31,14 @@ def skill_files(skill_path: Path) -> list[dict]:
     files: list[dict] = []
     # Skip interpreter bytecode caches: they are git-ignored, so hashing them makes the
     # manifest depend on whether a skill's scripts happened to run locally (CI never has them).
+    # Case-sensitive order by path component, as PosixPath sorts: a WindowsPath
+    # sorts case-insensitively and would hash the same files in another order.
     for path in sorted(
-        p for p in skill_path.rglob("*")
-        if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+        (
+            p for p in skill_path.rglob("*")
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+        ),
+        key=lambda p: p.relative_to(skill_path).as_posix().split("/"),
     ):
         rel = path.relative_to(ROOT).as_posix()
         data = path.read_bytes()
@@ -96,7 +101,7 @@ def main() -> int:
 
     rendered = json.dumps(current, indent=2, sort_keys=False) + "\n"
     if args.write:
-        MANIFEST.write_text(rendered, encoding="utf-8")
+        MANIFEST.write_text(rendered, encoding="utf-8", newline="\n")
         print(f"OK: wrote {MANIFEST.relative_to(ROOT)} with {len(current['entries'])} skill entries")
         return 0
 

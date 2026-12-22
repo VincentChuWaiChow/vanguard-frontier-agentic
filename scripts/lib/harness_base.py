@@ -14,10 +14,13 @@ Consumers: tests/validate-harness-rules.py (the gate), scripts/export-marketplac
 Only a ``static-review`` agent gets the profile's read-only grant by default. A board may
 ask, per harness, for named capabilities the profile defines (``grant.capabilities``): a
 static-review agent only for read-only ones (tools inside ``read_only_allowlist``), any other
-tier for any of them, which also writes the profile's read-only grant on that harness. That
+tier for any of them except the edit capability that marks a writer (``workspace_writer.marks``,
+which only a writer names), which also writes the profile's read-only grant on that harness. That
 keeps an explicit list on a harness where an omitted one grants every tool (Copilot). A
-harness the board names nothing for leaves a runtime agent without a grant; that grant is a
-review item, never a literal a generator spells (HR-BASE).
+harness the board names nothing for leaves a runtime agent without a grant. Where that
+harness's grant is a tool list, the gate fails the omission (HR-GRANT-RUNTIME; the omissions
+that predate it are baselined). What a runtime grant holds is a review item, never a literal
+a generator spells (HR-BASE).
 """
 from __future__ import annotations
 
@@ -59,8 +62,41 @@ SKILL_EXPORT_REQUIRES = {"shipped": ("dir",), "not-implemented": ("native_dir", 
 RESOURCE_SCHEMES = ("skill",)
 BASE_REQUIRES = ("missing_skill_sentence", "maestro_plan_sentence", "forbidden_keys")
 STATIC = "static-review"
+# A local workspace writer edits files and runs a restricted test command in an authorized
+# workspace. It declares the only agent tier that may hold a mutation grant; the harness
+# profile's workspace_writer fact decides where it may ship (docs/execution-tiers.md).
+WRITER_TIER = "mutating-runtime"
+WRITER_STATUSES = ("supported", "unsupported")
 # Required keys whose value is a list of names; every other required key is a non-empty string.
-LIST_KEYS = frozenset({"variant_keys", "read_only_allowlist", "static_review", "forbidden_keys"})
+LIST_KEYS = frozenset({"variant_keys", "read_only_allowlist", "static_review", "forbidden_keys",
+                       "wildcards", "server_groups"})
+# grant.wildcards is optional, so profiles written before it keep loading (a required schema
+# field is a major release, docs/release-versioning.md). Without it a tool_list grant counts
+# only `*` as a wildcard, the one selector every tool-list harness here documents or refuses.
+DEFAULT_WILDCARDS = ("*",)
+
+
+def wildcards(grant: dict) -> tuple[str, ...]:
+    """The selectors a tool_list grant records as granting every tool of a kind."""
+    return tuple(grant.get("wildcards", DEFAULT_WILDCARDS))
+
+
+# grant.server_groups holds the documented selectors for every tool of ONE named server, as
+# templates with a {server} placeholder (mcp__{server}__*). A server name holds no `*`.
+SERVER = "{server}"
+
+
+def server_group_patterns(grant: dict) -> tuple[re.Pattern, ...]:
+    return tuple(re.compile(re.escape(t).replace(re.escape(SERVER), r"[^*]+"))
+                 for t in grant.get("server_groups", ()))
+
+
+def is_wildcard(grant: dict, name: str) -> bool:
+    """True when a tool_list name selects more than named tools: a recorded wildcard, or any
+    name with `*` that is not one documented server's group. Fails closed on unknown globs."""
+    if name in wildcards(grant):
+        return True
+    return "*" in name and not any(p.fullmatch(name) for p in server_group_patterns(grant))
 # The grant checks each adapter format's renderer can draw.
 FORMAT_CHECKS = {"markdown": ("tool_list", "bool_true"), "json": ("tool_list",),
                  "toml": ("toml_feature_false",)}
@@ -123,6 +159,20 @@ def _check(name: str, merged: dict) -> None:
     if allow is not None and not set(grant["static_review"]) <= set(allow):
         raise ProfileError(f"{name}: static_review grant {grant['static_review']} is not "
                            f"within {allow}")
+    for opt in ("wildcards", "server_groups"):
+        if opt in grant:
+            if grant["check"] != "tool_list":
+                raise ProfileError(f"{name}: only a tool_list grant can name {opt}")
+            _require(name, f"grant ({grant['check']})", grant, (opt,))
+    for template in grant.get("server_groups", ()):
+        rest = template.replace(SERVER, "")
+        if template.count(SERVER) != 1 or "*" in rest[:-1]:
+            raise ProfileError(f"{name}: server_groups template {template!r} names {SERVER} "
+                               f"once and at most one trailing `*`")
+    wild = set(wildcards(grant)) if grant["check"] == "tool_list" else set()
+    if wild & set(allow or ()):
+        raise ProfileError(f"{name}: wildcards {sorted(wild & set(allow))} are in the "
+                           f"read-only allowlist")
     caps = grant.get("capabilities", {})
     if caps and grant["check"] != "tool_list":
         raise ProfileError(f"{name}: only a tool_list grant can name capabilities")
@@ -133,11 +183,28 @@ def _check(name: str, merged: dict) -> None:
                                f"non-empty list of tools")
         if set(tools) & set(grant["static_review"]):
             raise ProfileError(f"{name}: capability {cap!r} repeats the static_review grant")
+        if set(tools) & wild:
+            raise ProfileError(f"{name}: capability {cap!r} names a wildcard")
     if merged.get("forbidden_keys_exempt") and not any(
             isinstance(f, dict) and f.get("id") == EXEMPT_FACT and f.get("status") == "documented"
             for f in merged["facts"]):
         raise ProfileError(f"{name}: forbidden_keys_exempt needs a documented "
                            f"{EXEMPT_FACT!r} fact")
+    writer = merged.get("workspace_writer")
+    _require(name, "workspace_writer", writer, ("status", "reason"))
+    if writer["status"] not in WRITER_STATUSES:
+        raise ProfileError(f"{name}: unknown workspace_writer status {writer['status']!r}")
+    wcaps = writer.get("capabilities")
+    if writer["status"] == "supported":
+        if not isinstance(wcaps, list) or not wcaps or not set(wcaps) <= set(caps):
+            raise ProfileError(f"{name}: a supported workspace_writer names a non-empty list "
+                               f"of capabilities its grant defines")
+        if any(set(caps[c]) <= set(grant["read_only_allowlist"]) for c in wcaps):
+            raise ProfileError(f"{name}: a workspace_writer capability must not be read-only")
+        if writer.get("marks") not in wcaps:
+            raise ProfileError(f"{name}: workspace_writer.marks names one of its capabilities")
+    elif wcaps is not None or "marks" in writer:
+        raise ProfileError(f"{name}: an unsupported workspace_writer names no capabilities")
     _require(name, "skill_export", export, ("status",))
     if export["status"] not in SKILL_EXPORT_REQUIRES:
         raise ProfileError(f"{name}: unknown skill_export status {export['status']!r}")
@@ -199,6 +266,17 @@ def by_file() -> dict[str, dict]:
     return {p["adapter"]["file"]: p for p in PROFILES.values()}
 
 
+def writer_harnesses() -> list[str]:
+    """Harnesses whose profile supports a local workspace writer, in profile order."""
+    return [h for h, p in PROFILES.items() if p["workspace_writer"]["status"] == "supported"]
+
+
+def tool_list_harnesses(harnesses) -> list[str]:
+    """Those of ``harnesses`` whose grant is a tool list: where a runtime agent names one
+    explicitly (HR-GRANT-RUNTIME), in the order given."""
+    return [h for h in harnesses if PROFILES[h]["grant"]["check"] == "tool_list"]
+
+
 def harness_variants(prefix: str, harnesses: list[str]) -> dict[str, str]:
     """metadata.json ``harness_variants`` for an agent rooted at ``prefix``."""
     return {h: f"{prefix}/harnesses/{PROFILES[h]['adapter']['file']}" for h in harnesses}
@@ -216,6 +294,10 @@ class AgentSpec:
     # harness -> capability names from that harness's grant.capabilities, e.g.
     # {"copilot": ("web-fetch",)}. Never tool names: those live in the profile.
     grants: dict = field(default_factory=dict)
+    # A local workspace writer. Only a writer may name the workspace_writer ``marks``
+    # capability (the edit tools), and a writer names every workspace_writer capability on
+    # each harness it ships to, all of them supported.
+    writer: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "grants", MappingProxyType(
@@ -232,6 +314,29 @@ class AgentSpec:
                         grant["read_only_allowlist"]):
                     raise ProfileError(f"{self.id}: a static-review agent may not ask for "
                                        f"{harness} capability {cap!r}, which is not read-only")
+            writer_profile = PROFILES[harness]["workspace_writer"]
+            write_caps = set(writer_profile.get("capabilities", ()))
+            # Only the marking capability (the edit tools HR-WRITE reads as a writer) is
+            # writer-only. A runtime agent may name the shell its tier needs; a static-review
+            # agent cannot, because the shell is outside the read-only allowlist.
+            mark = writer_profile.get("marks")
+            if not self.writer and mark in caps:
+                raise ProfileError(f"{self.id}: only a writer may ask for {harness} "
+                                   f"capability {mark!r}")
+            if self.writer and not write_caps <= set(caps):
+                raise ProfileError(f"{self.id}: a writer names every {harness} "
+                                   f"workspace_writer capability {sorted(write_caps)}")
+        if self.writer:
+            if self.tier != WRITER_TIER:
+                raise ProfileError(f"{self.id}: a writer declares {WRITER_TIER!r}, not "
+                                   f"{self.tier!r}")
+            if not self.grants:
+                raise ProfileError(f"{self.id}: a writer names its grant on every harness "
+                                   f"it ships to")
+            for harness in self.grants:
+                if PROFILES[harness]["workspace_writer"]["status"] != "supported":
+                    raise ProfileError(f"{self.id}: {harness} does not support a workspace "
+                                       f"writer: {PROFILES[harness]['workspace_writer']['reason']}")
 
 
 class HarnessAdapter:
@@ -248,6 +353,14 @@ class HarnessAdapter:
 
     def render(self, spec: AgentSpec, **board) -> str:
         raise NotImplementedError
+
+    def check_writer(self, spec: AgentSpec) -> None:
+        """Fail closed: a writer renders only where it named its grant (so the harness is a
+        supported one); an omitted grant would inherit every tool."""
+        if spec.writer and self.harness not in spec.grants:
+            writer = self.profile["workspace_writer"]
+            raise ProfileError(f"{spec.id}: no {self.harness} writer adapter "
+                               f"({writer['status']}: {writer['reason']})")
 
     def granted(self, spec: AgentSpec) -> bool:
         """The grant is written for a static-review agent, or where the board named one."""
@@ -280,6 +393,7 @@ class MarkdownAdapter(HarnessAdapter):
         return []
 
     def render(self, spec: AgentSpec, **board) -> str:
+        self.check_writer(spec)
         grant = self.grant_lines(spec) if self.granted(spec) else []
         front = "\n".join([*self.head(spec), *grant, *self.tail()])
         return f"---\n{front}\n---\n\n{spec.body}\n"
@@ -305,6 +419,7 @@ class JsonAdapter(HarnessAdapter):
     def render(self, spec: AgentSpec, *, name: str | None = None, **board) -> str:
         """``name`` is the agent name the harness shows; it defaults to the id. A board that
         names its agents by display name passes it here, never through ``spec.id``."""
+        self.check_writer(spec)
         obj = {"name": spec.id if name is None else name, "description": spec.summary,
                "prompt": spec.body}
         if self.granted(spec):
@@ -319,6 +434,7 @@ class CodexAdapter(HarnessAdapter):
                name: str | None = None, description: str | None = None, **board) -> str:
         """``name`` defaults to the id with underscores and ``description`` to the summary;
         a board whose Codex agents carry other names or descriptions passes them here."""
+        self.check_writer(spec)
         table, key = toml_feature(self.grant["field"])
         if spec.grants.get(self.harness):
             raise ProfileError(f"{spec.id}: {self.harness} names no capabilities")
@@ -383,6 +499,9 @@ def _grant_cell(grant: dict) -> str:
     text = f"`{field}`: {_code(grant['static_review'])}"
     extra = [t for t in grant["read_only_allowlist"] if t not in grant["static_review"]]
     text = f"{text}; also allowed: {_code(extra)}" if extra else text
+    text += f"; never a wildcard: {_code(wildcards(grant))} or any other `*` name"
+    if grant.get("server_groups"):
+        text += f" except one server's group {_code(grant['server_groups'])}"
     caps = grant.get("capabilities", {})
     if caps:
         text += "; capabilities a board may name: " + ", ".join(
@@ -408,17 +527,24 @@ def _skill_cell(export: dict) -> str:
     return f"not implemented (native: `{export['native_dir']}`)"
 
 
+def _writer_cell(writer: dict) -> str:
+    if writer["status"] == "supported":
+        return f"supported; a writer names {_code(writer['capabilities'])}"
+    return "unsupported: no writer adapter is generated or exported"
+
+
 def profiles_markdown(profiles: dict | None = None) -> str:
     """The generated block, markers included."""
     profiles = PROFILES if profiles is None else profiles
-    rows = ["| Harness | Adapter | Static-review grant | Forbidden keys | Skill export |",
-            "|---|---|---|---|---|"]
+    header = "| Harness | Adapter | Static-review grant | Forbidden keys | Skill export | Workspace writer |"
+    rows = [header, "|---|---|---|---|---|---|"]
     unverified = []
     for name, p in profiles.items():
         keys = _keys_cell(p)
         label = f"{name} (extends {p['extends']})" if p.get("extends") else name
         rows.append(f"| {label} | `{p['adapter']['file']}` | {_grant_cell(p['grant'])} | "
-                    f"{keys} | {_skill_cell(p['skill_export'])} |")
+                    f"{keys} | {_skill_cell(p['skill_export'])} | "
+                    f"{_writer_cell(p['workspace_writer'])} |")
         unverified += [f"- **{name}** `{f['id']}`: {f['claim']} ([source]({f['source']}))"
                        for f in p["facts"] if f["status"] == "unverified"]
     return "\n".join([DOC_BEGIN, "", *rows, "",

@@ -605,7 +605,13 @@ name = "b"
     #[test]
     fn resolve_existing_path_is_available() {
         let dir = tempfile::tempdir().unwrap();
-        let toml = format!("[[workspace]]\npath = \"{}\"\n", dir.path().display());
+        // Encode the path through the toml crate: a Windows path holds
+        // backslashes, which are escapes inside a hand-quoted basic string.
+        let path = dir.path().to_str().expect("tempdir path is UTF-8");
+        let toml = format!(
+            "[[workspace]]\npath = {}\n",
+            toml::Value::String(path.to_owned())
+        );
         let f = write_toml(&toml);
         let reg = match WorkspaceRegistry::load(f.path()).unwrap() {
             LoadResult::Loaded(r) => r,

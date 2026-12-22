@@ -2,7 +2,9 @@
 //! Not a Cargo target. Finite descendants only; no OS cleanup acceptance. The
 //! `output-descendant` mode alone leaves its descendant unjoined, on purpose.
 
-#![forbid(unsafe_code)]
+// deny, not forbid: `job_modes::disinherit_output` alone needs one Win32 call
+// (std's `CommandExt::inherit_handles` is nightly-only) and opts in locally.
+#![deny(unsafe_code)]
 
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
@@ -185,6 +187,31 @@ fn hold(limit: u64) -> Result<u8, String> {
     Ok(0)
 }
 
+// Waits until the test creates `name` in this process's cwd, polling every
+// 10 ms; fails after `limit` ms, so an unreleased helper is always finite.
+fn await_release(name: &str, limit: u64) -> Result<(), String> {
+    let start = Instant::now();
+    while !std::path::Path::new(name).exists() {
+        if start.elapsed() >= Duration::from_millis(limit) {
+            return Err(format!("{name} was never created"));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+// Root with no descendant that reports `waiting` on stdout, then exits 0 only
+// once the test creates `release` in its cwd: it cannot finish on its own
+// before the test decides, so a test can order events around it.
+fn release(limit: u64) -> Result<u8, String> {
+    let mut out = io::stdout().lock();
+    out.write_all(b"waiting\n")
+        .and_then(|_| out.flush())
+        .map_err(|e| e.to_string())?;
+    await_release("release", limit)?;
+    Ok(0)
+}
+
 // Root that starts an UNJOINED finite descendant inheriting stdout/stderr, then
 // lives `root` ms. `own` moves the descendant into its own process group (Unix
 // only), out of reach of a signal to the root's group.
@@ -216,13 +243,38 @@ fn descendant(arguments: &[OsString]) -> Result<u8, String> {
     }
     #[cfg(not(unix))]
     let _ = own_group;
+    let spawned = command.spawn().map_err(|error| error.to_string())?;
+    // Windows only: the descendant's pid, so a test can observe the Job Object
+    // stop reach it. On stderr, never stdout, which may carry protocol records;
+    // one write, so the holder's heartbeat dots can only precede or follow it.
+    #[cfg(windows)]
+    {
+        let record = format!("descendant {}\n", spawned.id());
+        let mut err = io::stderr().lock();
+        err.write_all(record.as_bytes())
+            .and_then(|_| err.flush())
+            .map_err(|e| e.to_string())?;
+    }
     // Deliberately not waited: dropping a std Child neither kills nor reaps it.
-    drop(command.spawn().map_err(|error| error.to_string())?);
+    drop(spawned);
     if !export {
         let mut out = io::stdout().lock();
         // The second record names this root, so a test can observe whether the
         // supervisor has reaped it.
+        #[cfg(not(windows))]
         let root_record = format!("root {}\n", std::process::id());
+        // Windows also reports this root's own stdout and stderr handle
+        // values, so a test can duplicate them out of the live root.
+        #[cfg(windows)]
+        let root_record = {
+            use std::os::windows::io::AsRawHandle;
+            format!(
+                "root {} stdout {} stderr {}\n",
+                std::process::id(),
+                out.as_raw_handle() as usize,
+                io::stderr().as_raw_handle() as usize
+            )
+        };
         out.write_all(b"descendant-started\n")
             .and_then(|_| out.write_all(root_record.as_bytes()))
             .and_then(|_| out.flush())
@@ -230,6 +282,170 @@ fn descendant(arguments: &[OsString]) -> Result<u8, String> {
     }
     std::thread::sleep(Duration::from_millis(root));
     Ok(0)
+}
+
+// Job Object fixtures. They only make sense where the engine owns a Job, so
+// every other platform rejects them before any process starts.
+#[cfg(windows)]
+mod job_modes {
+    use super::{await_release, hold, tree_record};
+    use std::io::{self, BufRead};
+    use std::process::{Command, Stdio};
+
+    // Root of a three-level tree that exits FIRST: it reports the PIDs of a
+    // live child and grandchild, then returns without waiting either one.
+    pub fn job_tree(limit: u64) -> Result<u8, String> {
+        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        let mut child = Command::new(executable)
+            .args(["job-child".to_owned(), limit.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        let child_pid = child.id();
+        let grandchild = (|| -> Result<u32, String> {
+            let stdout = child.stdout.take().ok_or("job child stdout missing")?;
+            let mut line = String::new();
+            io::BufReader::new(stdout)
+                .read_line(&mut line)
+                .map_err(|error| error.to_string())?;
+            line.trim()
+                .parse()
+                .map_err(|_| "invalid grandchild pid".to_owned())
+        })();
+        let grandchild = match grandchild {
+            Ok(pid) => pid,
+            Err(error) => {
+                // A failed observation must not leave a holder running unseen.
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        };
+        tree_record(format!(
+            "{{\"root\":{},\"child\":{child_pid},\"grandchild\":{grandchild}}}",
+            std::process::id()
+        ))?;
+        // Deliberately not waited: dropping a std Child neither kills nor
+        // reaps it, so this root exits while both descendants still hold.
+        drop(child);
+        Ok(0)
+    }
+
+    // This root's stdout and stderr are the engine's pipes, inherited, so
+    // they are inheritable here too, and std spawns every child with
+    // bInheritHandles: even a child whose stdio is all null would hold them
+    // open as stray handles. Clearing HANDLE_FLAG_INHERIT on both keeps them
+    // out of every later child; this process can still write to them.
+    #[allow(unsafe_code)]
+    fn disinherit_output() -> Result<(), String> {
+        use std::os::windows::io::AsRawHandle;
+        const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetHandleInformation(handle: *mut std::ffi::c_void, mask: u32, flags: u32) -> i32;
+        }
+        for handle in [io::stdout().as_raw_handle(), io::stderr().as_raw_handle()] {
+            // SAFETY: SetHandleInformation only reads its plain arguments; the
+            // handle is this process's own std handle, which stays open for
+            // the whole process, and only its inherit flag is changed.
+            if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
+                return Err(io::Error::last_os_error().to_string());
+            }
+        }
+        Ok(())
+    }
+
+    // Root that exits FIRST, on its own, leaving one held descendant that
+    // does not hold the engine's output pipes (null stdio, and the root's own
+    // pipe handles made non-inheritable first): the pipes reach EOF and the
+    // root is reaped while the descendant is alive. The root reports both
+    // PIDs, then exits only once the test creates `job-orphan-release` in its
+    // cwd, so the test can open both processes first; an unreleased root
+    // fails after `limit` ms.
+    pub fn job_orphan(limit: u64) -> Result<u8, String> {
+        disinherit_output()?;
+        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        let descendant = Command::new(executable)
+            .args(["output-hold".to_owned(), limit.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        tree_record(format!(
+            "{{\"root\":{},\"descendant\":{}}}",
+            std::process::id(),
+            descendant.id()
+        ))?;
+        // Deliberately not waited: dropping a std Child neither kills nor
+        // reaps it, so this root exits while the descendant still holds.
+        drop(descendant);
+        await_release("job-orphan-release", limit)?;
+        Ok(0)
+    }
+
+    // Internal middle level of `job-tree`: reports its own held child's PID.
+    pub fn job_child(limit: u64) -> Result<u8, String> {
+        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        let grandchild = Command::new(executable)
+            .args(["output-hold".to_owned(), limit.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        tree_record(grandchild.id().to_string())?;
+        drop(grandchild);
+        hold(limit)
+    }
+
+    // Attempts to leave the Job. std-only, so the flag has no named binding:
+    // 0x01000000 is CREATE_BREAKAWAY_FROM_JOB (Win32 process creation flags).
+    pub fn breakaway(limit: u64) -> Result<u8, String> {
+        use std::os::windows::process::CommandExt;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        let attempt = Command::new(executable)
+            .args(["output-hold".to_owned(), limit.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_BREAKAWAY_FROM_JOB)
+            .spawn();
+        // `root` is this process, so a test can tie the outcome to the engine
+        // job's membership rather than to an ambient job around the test.
+        let root = std::process::id();
+        let record = match attempt {
+            Ok(escaped) => {
+                let pid = escaped.id();
+                drop(escaped);
+                format!("{{\"breakaway\":\"spawned\",\"root\":{root},\"pid\":{pid}}}")
+            }
+            Err(error) => format!(
+                "{{\"breakaway\":\"denied\",\"root\":{root},\"code\":{}}}",
+                error.raw_os_error().unwrap_or(-1)
+            ),
+        };
+        tree_record(record)?;
+        hold(limit)
+    }
+}
+
+#[cfg(not(windows))]
+mod job_modes {
+    pub fn job_tree(_: u64) -> Result<u8, String> {
+        Err("windows-only helper mode".into())
+    }
+    pub fn job_orphan(_: u64) -> Result<u8, String> {
+        Err("windows-only helper mode".into())
+    }
+    pub fn job_child(_: u64) -> Result<u8, String> {
+        Err("windows-only helper mode".into())
+    }
+    pub fn breakaway(_: u64) -> Result<u8, String> {
+        Err("windows-only helper mode".into())
+    }
 }
 
 fn redaction_case(case: &str) -> Result<u8, String> {
@@ -303,8 +519,13 @@ fn run() -> Result<u8, String> {
         }
         "output-export" if arguments.len() == 2 => output_export(text(&arguments[1])?),
         "output-hold" if arguments.len() == 2 => hold(millis(&arguments[1])?),
+        "output-release" if arguments.len() == 2 => release(millis(&arguments[1])?),
         "output-descendant" if arguments.len() == 5 => descendant(&arguments),
         "output-redaction" if arguments.len() == 2 => redaction_case(text(&arguments[1])?),
+        "job-tree" if arguments.len() == 2 => job_modes::job_tree(millis(&arguments[1])?),
+        "job-child" if arguments.len() == 2 => job_modes::job_child(millis(&arguments[1])?),
+        "job-orphan" if arguments.len() == 2 => job_modes::job_orphan(millis(&arguments[1])?),
+        "breakaway" if arguments.len() == 2 => job_modes::breakaway(millis(&arguments[1])?),
         "output-marker" if arguments.len() == 1 => {
             std::fs::write("must-not-launch", b"launched").map_err(|e| e.to_string())?;
             Ok(0)

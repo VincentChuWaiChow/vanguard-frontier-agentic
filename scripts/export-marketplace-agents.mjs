@@ -13,6 +13,7 @@ import {
   skillExportDirs,
   skillResourceSchemes,
   skillExportNotices,
+  writerPlatforms,
 } from "./lib/harness-profiles.mjs";
 
 
@@ -134,7 +135,28 @@ function destinationRefusals(targetRoot, kind, skillDir = null) {
 // outside-root warning compares with are all resolved with it.
 const kernelRealpath = process.platform === "win32" ? fs.realpathSync : fs.realpathSync.native;
 
+// Why a path value cannot be resolved and bound as given, or null. path.resolve leaves a
+// drive-relative value ('C:foo') relative when that drive has no current directory in this
+// process (no '=C:' variable and a working directory on a share or spelled as a verbatim
+// or device path); Windows would then read it from the drive's root. A verbatim (\\?\) or device (\\.\) spelling is
+// refused on Windows: fs.realpathSync fails on it (EISDIR), and the drive-letter or UNC
+// spelling names the same directory.
+function unsupportedPath(value) {
+  const absolute = path.resolve(value);
+  if (!path.isAbsolute(absolute)) {
+    return `'${value}' is relative to drive ${path.parse(absolute).root}, which has no current directory in this process. ` +
+      "Give its full path and retry.";
+  }
+  if (process.platform === "win32" && /^\\\\[?.]\\/.test(absolute)) {
+    return `'${absolute}' is a verbatim (\\\\?\\) or device (\\\\.\\) path, which is not supported. ` +
+      "Use its drive-letter or UNC form and retry.";
+  }
+  return null;
+}
+
 function resolveDestinationRoot(requested, label = "use destination root") {
+  const unsupported = unsupportedPath(requested);
+  if (unsupported) throw new Error(`Refusing to ${label}: ${unsupported}`);
   const absolute = path.resolve(requested);
   const { root } = path.parse(absolute);
   const parts = absolute.slice(root.length).split(path.sep).filter(Boolean);
@@ -604,6 +626,8 @@ function harness() {
         // replaces the generic "not yet supported" fallback; every current profile ships
         // skills, so this is empty until a profile says otherwise.
         notices: skillExportNotices(profiles),
+        // Platforms whose every harness supports local workspace writers (HR-WRITE).
+        writers: writerPlatforms(profiles),
       };
     } catch (error) {
       const detail = error instanceof SyntaxError ? `not valid JSON (${error.message})` : error.message;
@@ -753,6 +777,9 @@ function parseArgs(argv) {
       throw applyError("PLAN_INVALID", `Refusing to read approved plan: '${process.cwd()}' leads to a directory whose path ` +
         "cannot be spelled as UTF-8 text, or it changed while it was resolved. Give the plan's absolute path or rename that directory.");
     }
+    // Refused here, in its own words: applyPlan reports a failure to read the plan as invalid.
+    const unsupported = unsupportedPath(file);
+    if (unsupported) throw applyError("PLAN_INVALID", `Refusing to read approved plan: ${unsupported}`);
     return { applyPlan: path.resolve(file) };
   }
   // Use Node.js built-in util.parseArgs (stable since v18.3, available in v22):
@@ -808,6 +835,10 @@ function parseArgs(argv) {
   if (v.agents !== undefined && (!v.agents.trim() || v.agents.split(",").some((id) => !id.trim()) || new Set(v.agents.split(",").map((id) => id.trim())).size !== v.agents.split(",").length)) {
     throw new Error("--agents requires non-empty, unique comma-separated agent ids.");
   }
+  // Before any planning or warning: a drive-relative --repo would otherwise be planned, and
+  // written, at the drive's root.
+  const unsupported = v.repo ? unsupportedPath(v.repo) : null;
+  if (unsupported) throw new Error(`Refusing to use destination root: ${unsupported}`);
 
   return {
     repo:          v.repo ? path.resolve(v.repo) : process.cwd(),
@@ -997,15 +1028,18 @@ function loadSkills(refuseLinks) {
       if (!validId(skill.name)) throw new Error(`Malformed skill directory name: ${skill.name}`);
       const metaFile = path.join(skillDir, "metadata.json");
       let skillProvider = provider.name;
+      let workspaceWriter = false;
       if (checkPath(metaFile, "file", "read skill metadata").exists) {
         const text = readSource(metaFile, true).bytes.toString("utf8");
         let meta = null;
         try { meta = JSON.parse(text); } catch { /* refused below, naming the file */ }
         if (!meta || typeof meta !== "object" || Array.isArray(meta) || (meta.provider !== undefined && !validId(meta.provider))) throw new Error(`Malformed skill metadata: ${metaFile}`);
         skillProvider = meta.provider || provider.name;
+        // The writer marker counts only as the literal `true` the generator writes.
+        workspaceWriter = meta.workspace_writer === true;
       }
       if (byName.has(skill.name)) throw new Error(`Duplicate skill name: ${skill.name}`);
-      byName.set(skill.name, { dir: skillDir, provider: skillProvider });
+      byName.set(skill.name, { dir: skillDir, provider: skillProvider, workspaceWriter });
     }
   }
   return byName;
@@ -1093,8 +1127,15 @@ function resolveCompanionSkills(selectedAgents, skillsByName, role, includeAll, 
         // A declared companion is the agent's own dependency, so it ships with the agent
         // whatever its provider. The provider scope gate keeps out skills nobody selected
         // (role.skills, the --all sweep and the name-stripping fallback below); an agent
-        // exported without a skill it declares would name a path that does not exist.
-        if (!meta) continue;
+        // exported without a skill it declares would name a path that does not exist,
+        // so a declared companion missing from disk stops the export (fail closed).
+        if (!meta) {
+          throw new Error(
+            `Agent ${agent.id} declares companion skill '${skillId}', which is not in skills/. ` +
+            `Restore the skill, or export with --no-skills to install the agent without it ` +
+            `(it then stops on its missing-skill sentence).`
+          );
+        }
         skillNames.add(skillId);
         if (selectedProvider && ![selectedProvider, "shared", "generic"].includes(meta.provider)) {
           crossProvider.push(`${agent.id} -> ${skillId} (${meta.provider})`);
@@ -1253,6 +1294,14 @@ function buildPlan(args, agents, byId, platform, notices) {
     }
   }
 
+  // Skills are loaded before selection, whatever --no-skills says: a local workspace writer
+  // is the agent whose companion skill carries the generator's writer marker (the marker
+  // lives on the skill so the catalog schema stays unchanged), so selection reads it.
+  const skillsByName = loadSkills(args.planJson || args.applying === true);
+  const isWriter = (agent) =>
+    agentCompanionSkills(agent).some((id) => skillsByName.get(id)?.workspaceWriter);
+  const writerPlatformSet = harness().writers;
+
   let selectedAgents;
   let selectedRole = null;
   if (args.role !== null) {
@@ -1297,13 +1346,21 @@ function buildPlan(args, agents, byId, platform, notices) {
     selectedAgents = keepSupported(roleAgents, platform, label, notices);
   } else if (args.provider || args.all) {
     // --all targets every catalog agent, and standalone --provider is --all filtered to
-    // that provider.
-    const scope = args.provider ? agents.filter((a) => a.provider === args.provider) : agents;
-    if (args.provider && scope.length === 0) {
+    // that provider. A local workspace writer is never part of a bulk selection: it is
+    // installed only when named with --agents or by a role that lists it.
+    const inProvider = args.provider ? agents.filter((a) => a.provider === args.provider) : agents;
+    if (args.provider && inProvider.length === 0) {
       throw new Error(`No agents found for --provider '${args.provider}'.`);
     }
     const label = args.provider ? `--provider ${args.provider}` : "--all";
-    selectedAgents = keepSupported(scope, platform, label, notices);
+    const writers = inProvider.filter(isWriter).map((a) => a.id);
+    if (writers.length > 0) {
+      notices.push(
+        `[vfa] ${label}: skipped ${writers.length} local workspace writer(s); name them with ` +
+        `--agents to install: ${writers.join(", ")}.\n`
+      );
+    }
+    selectedAgents = keepSupported(inProvider.filter((a) => !isWriter(a)), platform, label, notices);
   } else {
     selectedAgents = args.agents.map((agentId) => {
       const agent = byId.get(agentId);
@@ -1312,6 +1369,20 @@ function buildPlan(args, agents, byId, platform, notices) {
       }
       return agent;
     });
+  }
+
+  // A writer ships only where every harness of the platform supports writers (HR-WRITE),
+  // whichever selection named it; refuse rather than skip, so nobody believes it installed.
+  // The refusal is part of planning, so --dry-run and --plan-json refuse it as a real run does.
+  if (!writerPlatformSet.has(platform)) {
+    const refused = selectedAgents.filter(isWriter).map((a) => a.id);
+    if (refused.length > 0) {
+      throw new Error(
+        `Platform '${platform}' cannot enforce a local workspace writer's limits ` +
+        `(catalog/harness-profiles.json workspace_writer); refusing: ${refused.join(", ")}. ` +
+        `Supported: ${[...writerPlatformSet].join(", ") || "none"}.`
+      );
+    }
   }
 
   if (selectedAgents.length === 0) {
@@ -1326,16 +1397,28 @@ function buildPlan(args, agents, byId, platform, notices) {
   const operations = selectedAgents.flatMap((agent) =>
     buildDestinations(agent, platform).map((operation) => ({ ...operation, agent })));
   const skillsDestRoot = harness().skillDirs[platform];
-  let skillsByName = new Map();
   let skillNames = [];
   let orphans = [];
   let crossProvider = [];
   if (!args.noSkills && skillsDestRoot) {
-    skillsByName = loadSkills(args.planJson || args.applying === true);
     ({ skillNames, orphans, crossProvider } = resolveCompanionSkills(
       selectedAgents, skillsByName, selectedRole, args.all && !args.provider, args.provider ?? null,
       referencedSkills(selectedAgents, platform, skillsByName)
     ));
+    // A writer's skill carries its implementation contract and host policy; it never
+    // ships where a writer cannot, and a sweep (--all, role.skills) does not carry it.
+    const sweptWriterSkills = skillNames.filter((name) =>
+      skillsByName.get(name)?.workspaceWriter &&
+      !(writerPlatformSet.has(platform) && selectedAgents.some(
+        (agent) => isWriter(agent) && agentCompanionSkills(agent).includes(name)))
+    );
+    if (sweptWriterSkills.length > 0) {
+      skillNames = skillNames.filter((name) => !sweptWriterSkills.includes(name));
+      notices.push(
+        `[vfa] Not bundling ${sweptWriterSkills.length} local workspace writer skill(s) ` +
+        `without their writer agent on '${platform}': ${sweptWriterSkills.join(", ")}.\n`
+      );
+    }
   }
   // Skills this export bundles, by name, with the catalog path adapters spell. Empty
   // under --no-skills, so no reference is pointed at a skill that was not installed.

@@ -1,0 +1,10 @@
+[package]
+name = "report"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# report calls ledger_core::checksum, so it must ask for the feature itself rather than
+# relying on audit to enable it through workspace feature unification.
+ledger-core = { path = "../core", features = ["checksum"] }

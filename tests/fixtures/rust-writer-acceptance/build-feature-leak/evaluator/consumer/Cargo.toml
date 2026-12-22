@@ -1,0 +1,11 @@
+[package]
+name = "consumer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Standalone: an empty workspace table stops Cargo from adopting the replay root's workspace.
+[workspace]
+
+[dependencies]
+report = { path = "../crates/report" }

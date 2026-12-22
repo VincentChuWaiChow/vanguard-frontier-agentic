@@ -1,5 +1,4 @@
 //! Engine-only freshness and result-ordering contracts.
-#![cfg(unix)]
 use std::path::{Path, PathBuf};
 use vfa_engine::engine::catalog::{CatalogController, EntityId, SearchQuery};
 use vfa_engine::engine::session::{RefreshTrigger, SourceSession};
@@ -39,6 +38,41 @@ fn fixture() -> (tempfile::TempDir, PathBuf) {
     std::fs::write(path, serde_json::to_vec(&integrity).unwrap()).unwrap();
     (temp, root)
 }
+static WATCHER_LOG: std::sync::Mutex<Vec<u8>> = std::sync::Mutex::new(Vec::new());
+
+/// Captures the watcher's debug log and returns its current length. The
+/// notify callback runs on its own thread, so the subscriber is process-wide
+/// and the log interleaves every watch test running in this binary.
+fn watcher_log_start() -> usize {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        struct Capture;
+        impl std::io::Write for Capture {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                WATCHER_LOG.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_env_filter(tracing_subscriber::EnvFilter::new(
+                "vfa_engine::catalog::watcher=debug",
+            ))
+            .with_writer(|| Capture)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
+    });
+    WATCHER_LOG.lock().unwrap().len()
+}
+
+fn watcher_log_since(start: usize) -> String {
+    String::from_utf8_lossy(&WATCHER_LOG.lock().unwrap()[start..]).into_owned()
+}
+
 fn query(kind: CollectionKind, text: &str) -> SearchQuery {
     SearchQuery {
         collection: kind,
@@ -246,6 +280,35 @@ fn stable_selection_clears_on_filter_or_removal_and_cannot_authorize_stale_data(
     std::fs::write(root.join("catalog/agents.json"), "[]").unwrap();
     s.refresh(RefreshTrigger::Manual).unwrap();
     c.synchronize(&s);
+    assert!(c.selection(&s).is_none());
+}
+
+#[test]
+fn cleared_selection_stays_cleared_and_keeps_the_visible_result() {
+    let (_t, root) = fixture();
+    let mut s = SourceSession::new();
+    s.select(&root).unwrap();
+    let mut c = CatalogController::new();
+    let result = c
+        .request(&s, query(CollectionKind::Agents, ""))
+        .unwrap()
+        .execute();
+    assert!(c.accept(&s, result));
+    let id = EntityId {
+        collection: CollectionKind::Agents,
+        id: "alpha-agent".into(),
+    };
+    assert!(c.select(&s, id.clone()));
+    c.clear_selection();
+    assert!(c.selection(&s).is_none());
+    assert!(!c.selection_is_current(&s));
+    assert!(c.visible(&s).is_some_and(|r| r.entities().contains(&id)));
+    // A later result that still holds the entity does not bring it back.
+    let result = c
+        .request(&s, query(CollectionKind::Agents, ""))
+        .unwrap()
+        .execute();
+    assert!(c.accept(&s, result));
     assert!(c.selection(&s).is_none());
 }
 
@@ -907,7 +970,27 @@ fn optional_catalog_files_go_through_the_checked_reader() {
     let (t, root) = fixture();
     let outside = t.path().join("outside-workflows.json");
     std::fs::write(&outside, WORKFLOWS).unwrap();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, root.join("catalog/workflows.json")).unwrap();
+    // Windows: a file symbolic link where this account may create one,
+    // otherwise a junction (the only link it can make) under the same name.
+    #[cfg(windows)]
+    match std::os::windows::fs::symlink_file(&outside, root.join("catalog/workflows.json")) {
+        Ok(()) => {}
+        // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
+        Err(error) if error.raw_os_error() == Some(1314) => {
+            let directory = t.path().join("outside directory");
+            std::fs::create_dir(&directory).unwrap();
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(root.join("catalog/workflows.json"))
+                .arg(&directory)
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        Err(error) => panic!("cannot create the link: {error}"),
+    }
     let snapshot = SourceSession::new().select(&root).unwrap();
     assert!(snapshot.catalog().workflows.is_none());
     assert!(snapshot
@@ -923,7 +1006,9 @@ fn optional_catalog_files_go_through_the_checked_reader() {
         "the refusal is visible, not a silent absence"
     );
 
-    // A FIFO at any optional name must not block the load.
+    // A FIFO at any optional name must not block the load. Unix-only: needs a
+    // POSIX FIFO (`libc::mkfifo`), a Unix-only primitive.
+    #[cfg(unix)]
     for name in [
         "mods.json",
         "workflows.json",
@@ -970,25 +1055,116 @@ async fn unwatched_owner_waits_instead_of_resolving_next_change_at_once() {
     );
 }
 
+// Formerly `a_burst_of_catalog_writes_is_a_bounded_number_of_reloads`.
+//
+// The number of reloads while a burst is still in flight grows with how long
+// the writes take; no requirement bounds it and it is not asserted here. The
+// exact count for a queued burst is a unit test in src/engine/session.rs.
 #[tokio::test]
-async fn a_burst_of_catalog_writes_is_a_bounded_number_of_reloads() {
-    use std::time::Duration;
+async fn a_delivered_burst_of_catalog_writes_is_coalesced_and_the_last_write_is_seen() {
+    use std::time::{Duration, Instant};
     use tokio::time::timeout;
     use vfa_engine::engine::session::WatchedSourceSession;
-    let (_temp, root) = fixture();
+    const CLASSIFIED: &str = "watcher classified change";
+    const RESCAN: &str = "watcher full rescan requested";
+    // Below five queued events, draining one event per reload would still
+    // satisfy the bound below. All 51 names give far more; only a backend that
+    // reports a rescan instead of paths can come close.
+    const MIN_DELIVERED: usize = 5;
+    let (temp, root) = fixture();
+    // The log is process-wide: keep only the lines that name this checkout.
+    let checkout = temp.path().file_name().unwrap().to_str().unwrap();
+    let lines_since = |start: usize| -> Vec<String> {
+        watcher_log_since(start)
+            .lines()
+            .filter(|line| line.contains(checkout))
+            .map(str::to_owned)
+            .collect()
+    };
+    let delivered_in = |lines: &[String]| {
+        lines
+            .iter()
+            .filter(|line| line.contains(CLASSIFIED) || line.contains(RESCAN))
+            .count()
+    };
+    let log = watcher_log_start();
     let mut owner = WatchedSourceSession::new();
     owner.select(&root).await.unwrap();
-    for n in 0..50 {
-        std::fs::write(root.join(format!("catalog/burst-{n}.json")), "[]").unwrap();
+    let mut names: Vec<String> = (0..50).map(|n| format!("burst-{n}.json")).collect();
+    for name in &names {
+        std::fs::write(root.join("catalog").join(name), "[]").unwrap();
     }
+    std::fs::write(root.join("catalog/agents.json"), "[]").unwrap();
+    let last_write = watcher_log_start();
+    names.push("agents.json".into());
+
+    // Do not poll the owner until the burst is delivered. The deadline only
+    // bounds how long a dead watcher hangs. The wait must yield: the watcher's
+    // rescan worker runs on this runtime.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let delivered_at_start = loop {
+        let lines = lines_since(log);
+        let delivered = delivered_in(&lines);
+        let all_named = names.iter().all(|name| {
+            lines
+                .iter()
+                .any(|line| line.contains(CLASSIFIED) && line.contains(name.as_str()))
+        });
+        // A rescan stands for paths the backend could not name.
+        let rescanned = lines_since(last_write)
+            .iter()
+            .any(|line| line.contains(RESCAN));
+        if (all_named || rescanned) && delivered >= MIN_DELIVERED {
+            break delivered;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the burst was not delivered: reloads=0 (not polled yet) delivered={delivered} \
+             L0=unset (minimum {MIN_DELIVERED}); watcher log for this checkout:\n{}",
+            lines.join("\n")
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+
+    // The timeout is only this loop's exit, not a bound on the reloads.
     let mut reloads = 0;
     while let Ok(change) = timeout(Duration::from_secs(2), owner.next_change()).await {
-        change.unwrap().unwrap();
-        reloads += 1;
+        // A failed reload or a closed feed must report the counts and the log
+        // too: it cannot be reproduced on every host this test runs on.
+        match change {
+            Ok(Some(_)) => reloads += 1,
+            other => panic!(
+                "a reload of the delivered burst did not publish a snapshot: {:?}; \
+                 reloads={reloads} L0={delivered_at_start}; watcher log for this checkout:\n{}",
+                other.map(|snapshot| snapshot.map(|_| "snapshot")),
+                lines_since(log).join("\n")
+            ),
+        }
     }
+    let lines = lines_since(log);
+    let delivered = delivered_in(&lines);
+    let report = format!(
+        "reloads={reloads} delivered={delivered} L0={delivered_at_start}; \
+         watcher log for this checkout:\n{}",
+        lines.join("\n")
+    );
+    assert!(reloads >= 1, "no reload for a delivered burst: {report}");
+    // One reload takes everything queued. The callback logs an event before it
+    // sends it, so one logged event may miss that drain; every other reload
+    // needs an event logged after the loop started.
     assert!(
-        (1..=5).contains(&reloads),
-        "{reloads} full catalog reloads for one burst of 50 writes"
+        reloads <= delivered - delivered_at_start + 2,
+        "the delivered burst was not coalesced: {report}"
+    );
+    assert!(
+        owner
+            .session()
+            .snapshot()
+            .unwrap()
+            .catalog()
+            .agents
+            .is_empty(),
+        "the last write was not observed: {report}"
     );
     owner.shutdown().await.unwrap();
 }
@@ -1001,6 +1177,7 @@ async fn owned_watch_ignores_writes_outside_catalog_but_sees_the_package_marker(
     let (_temp, root) = fixture();
     std::fs::create_dir_all(root.join(".git")).unwrap();
     std::fs::create_dir_all(root.join("target/debug")).unwrap();
+    let log = watcher_log_start();
     let mut owner = WatchedSourceSession::new();
     owner.select(&root).await.unwrap();
     // FSEvents (macOS) can still report the fixture's own writes, made just
@@ -1018,7 +1195,9 @@ async fn owned_watch_ignores_writes_outside_catalog_but_sees_the_package_marker(
         timeout(Duration::from_millis(1500), owner.next_change())
             .await
             .is_err(),
-        "a write outside catalog/ reloaded the catalog"
+        "a write outside catalog/ reloaded the catalog under {}; watcher log since select:\n{}",
+        root.display(),
+        watcher_log_since(log)
     );
     std::fs::write(
         root.join("package.json"),
@@ -1030,6 +1209,14 @@ async fn owned_watch_ignores_writes_outside_catalog_but_sees_the_package_marker(
         .expect("a package marker change is still observed")
         .unwrap()
         .unwrap();
+    // Smoke check that the capture works: whatever delivered this change, a
+    // classified change or a rescan notice, was logged. The log is
+    // process-wide, so a concurrent watch test could also satisfy it.
+    let since = watcher_log_since(log);
+    assert!(
+        since.contains("watcher classified change") || since.contains("watcher rescan notice"),
+        "{since}"
+    );
     owner.shutdown().await.unwrap();
 }
 

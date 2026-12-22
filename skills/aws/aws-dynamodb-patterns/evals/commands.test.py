@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY_ARN = "arn:aws:kms:us-east-1:111122223333:key/00000000-0000-4000-8000-000000000000"
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 FAKE_AWS = '''#!/usr/bin/env python3
 import json,os,sys
 args=sys.argv[1:]
@@ -54,17 +56,17 @@ def service_action(args):
 def run_reference(name, missing=None):
     with tempfile.TemporaryDirectory(prefix="dynamodb-docs-") as directory:
         root = Path(directory)
-        (root / "aws").write_text(FAKE_AWS)
+        (root / "aws").write_text(FAKE_AWS, newline="\n")
         (root / "aws").chmod(0o700)
         (root / "assets").symlink_to(ROOT / "assets", target_is_directory=True)
-        env = {"PATH": f"{root}:{os.environ['PATH']}", "AWS_PROFILE": "offline-only",
+        env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "AWS_PROFILE": "offline-only",
                "AWS_REGION": "us-east-1", "TABLE_NAME": "OfflineOrders",
                "LSI_TABLE_NAME": "OfflineOrdersWithLSI", "KMS_KEY_ARN": KEY_ARN,
                "CALL_LOG": str(root / "calls.jsonl")}
         if missing:
             env.pop(missing)
         # All alternatives are executed ONLY against mocks to inspect argv.
-        result = subprocess.run(["bash", "-c", "\n".join(blocks(name, "bash"))],
+        result = subprocess.run([BASH, "-c", "\n".join(blocks(name, "bash"))],
                                 cwd=root, env=env, text=True, capture_output=True, timeout=15)
         log = root / "calls.jsonl"
         calls = [json.loads(s) for s in log.read_text().splitlines()] if log.exists() else []
@@ -75,8 +77,8 @@ class CommandsTests(unittest.TestCase):
     def test_all_bash_snippets_parse_and_are_targeted(self):
         for document in ("commands/aws-cli.md", "encryption.md"):
             with self.subTest(document=document):
-                syntax = subprocess.run(["bash", "-n"], input="\n".join(blocks(document, "bash")),
-                                        text=True, capture_output=True)
+                syntax = subprocess.run([BASH, "-n"], input="\n".join(blocks(document, "bash")).encode(),
+                                        capture_output=True)
                 self.assertEqual(syntax.returncode, 0, syntax.stderr)
                 result, calls = run_reference(document)
                 self.assertEqual(result.returncode, 0, result.stderr)

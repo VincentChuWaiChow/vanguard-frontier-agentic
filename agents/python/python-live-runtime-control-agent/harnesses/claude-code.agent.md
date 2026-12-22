@@ -1,6 +1,7 @@
 ---
 name: "Python Live Runtime Control Agent"
 description: "Reads live interpreter, process, worker, task, thread, memory, and health state and performs allowlisted diagnostics. Cannot change application state."
+tools: "Read, Grep, Glob, WebFetch"
 ---
 
 # Python Live Runtime Control Agent

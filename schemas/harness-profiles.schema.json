@@ -137,6 +137,21 @@
               "$ref": "#/$defs/names",
               "minItems": 1
             },
+            "wildcards": {
+              "$ref": "#/$defs/names",
+              "minItems": 1,
+              "description": "Selectors in the harness's tools field that grant more than one named tool (all tools, all built-in tools, all MCP tools). A runtime agent's list naming one is not explicit (HR-GRANT-RUNTIME); none may sit in read_only_allowlist or a capability. Optional, so earlier profiles stay valid; when absent, only * counts as a wildcard."
+            },
+            "server_groups": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[^{}*]*\\{server\\}[^{}*]*\\*?$"
+              },
+              "description": "Documented selectors for every tool of one named server, as templates with one {server} placeholder (a server name holds no *). Any other tool name holding * is a wildcard (HR-GRANT-RUNTIME). Optional; absent means no glob passes."
+            },
             "capabilities": {
               "type": "object",
               "description": "Named tool groups a board asks for by name (AgentSpec.grants); a static-review agent only for groups inside read_only_allowlist.",
@@ -186,6 +201,71 @@
         },
         "dispatch_tools": {
           "$ref": "#/$defs/names"
+        },
+        "workspace_writer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "reason"
+          ],
+          "description": "Whether a local workspace writer (an agent that edits files and runs a restricted test command in an authorized workspace) may ship on this harness. Fail closed: only 'supported' harnesses get a writer adapter, and the writer must name every capability listed here. reason names the facts behind the status.",
+          "properties": {
+            "status": {
+              "enum": [
+                "supported",
+                "unsupported"
+              ]
+            },
+            "capabilities": {
+              "$ref": "#/$defs/names",
+              "minItems": 1
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "marks": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The capability whose tools identify a writer in a shipped grant (HR-WRITE); one of capabilities."
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "supported"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "capabilities",
+                  "marks"
+                ]
+              },
+              "else": {
+                "allOf": [
+                  {
+                    "not": {
+                      "required": [
+                        "capabilities"
+                      ]
+                    }
+                  },
+                  {
+                    "not": {
+                      "required": [
+                        "marks"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         },
         "forbidden_keys": {
           "$ref": "#/$defs/names"

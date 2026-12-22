@@ -722,14 +722,14 @@ def commit_provider(
     inputs_dir.mkdir(parents=True, exist_ok=True)
     expected_dir.mkdir(parents=True, exist_ok=True)
 
-    (fixture_dir / "taxonomy.json").write_text(json.dumps(taxonomy, indent=2) + "\n")
+    (fixture_dir / "taxonomy.json").write_text(json.dumps(taxonomy, indent=2) + "\n", newline="\n")
     for old_file in inputs_dir.glob("*.json"):
         old_file.unlink()
     for old_file in expected_dir.glob("*.json"):
         old_file.unlink()
     for name, input_doc, expected_doc in planned:
-        (inputs_dir / f"{name}.json").write_text(json.dumps(input_doc, indent=2) + "\n")
-        (expected_dir / f"{name}.json").write_text(json.dumps(expected_doc, indent=2) + "\n")
+        (inputs_dir / f"{name}.json").write_text(json.dumps(input_doc, indent=2) + "\n", newline="\n")
+        (expected_dir / f"{name}.json").write_text(json.dumps(expected_doc, indent=2) + "\n", newline="\n")
     return len(planned)
 
 

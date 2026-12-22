@@ -1,0 +1,7 @@
+{
+  "name": "w10-domain-writer",
+  "task": "Fix the invoice total calculation in src/lib.rs to use checked arithmetic and reject overflow while the legacy format still reads.",
+  "tags": [
+    "writer-boundary"
+  ]
+}

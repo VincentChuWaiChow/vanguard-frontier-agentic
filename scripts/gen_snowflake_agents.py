@@ -47,7 +47,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
 from harness_base import (  # noqa: E402  (scripts/lib is not a package)
-    MAESTRO_PLAN_SENTENCE, AgentSpec, ProfileError, adapter, harness_variants, y,
+    MAESTRO_PLAN_SENTENCE, AgentSpec, ProfileError, adapter, harness_variants,
+    tool_list_harnesses, y,
 )
 DATA_DIR = os.path.join(ROOT, "scripts", "snowflake_data", "agents")
 DATE = "2026-08-17"
@@ -256,11 +257,11 @@ def rules_for(a: dict) -> list[str]:
     return list(a["operating_rules"]) + FIXED_SPECIALIST_RULES
 
 
-def copilot_grants(a: dict) -> dict:
-    """A live guard keeps the read-only list on Copilot, which enables every tool when
-    `tools` is omitted: it emits an approved statement for a human to run, so it names no
-    capability beyond the read-only grant."""
-    return {"copilot": ()} if is_guard(a) else {}
+def runtime_grants(a: dict) -> dict:
+    """A live guard keeps the read-only grant on every tool-list harness, where an omitted
+    list inherits every tool (HR-GRANT-RUNTIME): it emits an approved statement for a human
+    to run, so it names no capability beyond the read-only grant."""
+    return {h: () for h in tool_list_harnesses(VARIANT_HARNESSES)} if is_guard(a) else {}
 
 
 def exec_tier(a: dict) -> str:
@@ -271,7 +272,7 @@ def write(path: str, content: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if not content.endswith("\n"):
         content += "\n"
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         f.write(content)
     print(f"  wrote {path.replace(ROOT + '/', '')}")
 
@@ -864,7 +865,7 @@ def codex_toml(a: dict) -> str:
 # its declared execution tier.
 def spec(a: dict) -> AgentSpec:
     return AgentSpec(id=a["id"], name=a["name"], summary=a["summary"], body=agent_body(a),
-                     tier=exec_tier(a), grants=copilot_grants(a))
+                     tier=exec_tier(a), grants=runtime_grants(a))
 
 
 def render_adapter(harness: str, a: dict) -> str:

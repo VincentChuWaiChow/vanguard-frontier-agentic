@@ -1,0 +1,25 @@
+{
+  "id": "rust-domain-implementation",
+  "name": "rust-domain-implementation",
+  "version": "0.1.0",
+  "type": "skill",
+  "provider": "rust",
+  "harnesses": [
+    "claude-code"
+  ],
+  "summary": "Implements local Rust changes to domain types, monetary calculation, public API surface and serialization inside a workspace an authorized host names: integer minor-unit amounts with checked arithmetic, explicit rounding and overflow reported as an error, public API changes that keep existing callers compiling, and serialization that keeps reading legacy formats. Edits files and runs the host-allowed cargo commands; never publishes, contacts a live service, commits or deploys.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/std/primitive.i64.html",
+    "https://doc.rust-lang.org/reference/expressions/operator-expr.html",
+    "https://doc.rust-lang.org/reference/attributes/type_system.html",
+    "https://doc.rust-lang.org/cargo/reference/semver.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-test.html"
+  ],
+  "security_notes": "Local workspace writer (mutating-runtime, Claude Code only). Edits files inside the workspace an authorized host names and runs only the cargo commands the host policy in its companion skill allows; the adapter cannot narrow Bash, so the host enforces the command and path boundary. Never publishes a crate, contacts a live service, reads credentials, commits, pushes or deploys. Builds execute build scripts and procedural macros, so it works only in a disposable, credential-free, network-restricted copy. Its diff goes to a separate reviewer; it never approves its own work.",
+  "last_verified": "2026-12-08",
+  "path": "skills/rust/rust-domain-implementation",
+  "author": "github: VincentChuWaiChow",
+  "execution_tier": "sandbox-mutating",
+  "workspace_writer": true
+}

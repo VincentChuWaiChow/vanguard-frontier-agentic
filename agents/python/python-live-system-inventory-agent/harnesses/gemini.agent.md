@@ -3,6 +3,12 @@ name: "python-live-system-inventory-agent"
 display_name: "Python Live System Inventory Agent"
 description: "Read-only discovery of Python runtimes, services, jobs, notebooks, packages, owners, environments, deployment revisions, service identities, and criticality. Produces asset and ownership evidence. Never retrieves raw credentials."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
 ---
 
 # Python Live System Inventory Agent

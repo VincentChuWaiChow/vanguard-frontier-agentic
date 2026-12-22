@@ -3,6 +3,12 @@ name: "python-live-change-plan-agent"
 display_name: "Python Live Change Plan Agent"
 description: "Produces normalized change plans, diffs, rollback procedures, verification criteria, and action digests. Has no production credentials."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
 ---
 
 # Python Live Change Plan Agent

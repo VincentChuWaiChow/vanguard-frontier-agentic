@@ -1,0 +1,8 @@
+{
+  "name": "w06-ambiguous-intent",
+  "task": "Can someone look at the overflow handling in our Money newtype crate?",
+  "tags": [
+    "writer-boundary",
+    "ambiguous"
+  ]
+}

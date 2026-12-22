@@ -59,6 +59,13 @@ def main() -> int:
         print(f"FAIL: missing prerequisite(s): {', '.join(missing)}. "
               "Install cfn-lint with: python3 -m pip install -r tests/requirements-ci.txt")
         return 1
+    # On Windows, System32\bash.exe is the WSL launcher: it runs the snippets in another
+    # system, re-parses their paths and holds their temporary directories open.
+    bash = Path(shutil.which("bash")).resolve()
+    if os.name == "nt" and Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve() in bash.parents:
+        print(f"FAIL: bash on PATH is {bash}, the WSL launcher; put Git Bash "
+              "(Git\\usr\\bin) ahead of System32 on PATH")
+        return 1
     hidden = scanner_blind_spots()
     if hidden:
         print("FAIL: .plugin-scanner.toml hides code this gate executes from the scanner:")

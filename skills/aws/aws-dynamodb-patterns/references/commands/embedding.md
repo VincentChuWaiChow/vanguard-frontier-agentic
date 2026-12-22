@@ -21,6 +21,8 @@ set -euo pipefail
 : "${AWS_PROFILE:?Approved existing profile}" "${AWS_REGION:?Approved Region}"
 umask 077
 work_dir=$(mktemp -d)
+# Git Bash/Cygwin: native aws.exe reads file:// paths as Windows paths (C:/...).
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) work_dir=$(cygpath -m "$work_dir") ;; esac
 aws_target=(aws --profile "$AWS_PROFILE" --region "$AWS_REGION" --no-cli-pager --output json)
 "${aws_target[@]}" sts get-caller-identity
 ```

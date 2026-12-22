@@ -115,7 +115,12 @@ def walk_tree(tree: str) -> list[dict]:
     if not base.is_dir():
         raise AssertionError(f"missing tree: {tree}")
     files: list[dict] = []
-    for path in sorted(p for p in base.rglob("*") if p.is_file()):
+    # Case-sensitive order by path component, as PosixPath sorts: a WindowsPath
+    # sorts case-insensitively and would hash the same files in another order.
+    for path in sorted(
+        (p for p in base.rglob("*") if p.is_file()),
+        key=lambda p: p.relative_to(base).as_posix().split("/"),
+    ):
         if path.is_symlink():
             # Symlinks are followed by is_file() but their target may lie
             # outside the repo, producing a misleading integrity guarantee.
@@ -198,7 +203,7 @@ def main() -> int:
     rendered = render(current)
 
     if args.write:
-        MANIFEST.write_text(rendered, encoding="utf-8")
+        MANIFEST.write_text(rendered, encoding="utf-8", newline="\n")
         n_files = sum(len(t["files"]) for t in current["trees"]) + len(current["root_files"])
         print(
             f"OK: wrote {MANIFEST.relative_to(ROOT)} "

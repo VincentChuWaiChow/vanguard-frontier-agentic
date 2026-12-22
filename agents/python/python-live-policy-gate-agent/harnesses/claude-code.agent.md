@@ -1,6 +1,7 @@
 ---
 name: "Python Live Policy Gate Agent"
 description: "Evaluates machine-readable policies and control applicability against an action and its recorded inputs. Cannot create exceptions or approvals."
+tools: "Read, Grep, Glob, WebFetch"
 ---
 
 # Python Live Policy Gate Agent

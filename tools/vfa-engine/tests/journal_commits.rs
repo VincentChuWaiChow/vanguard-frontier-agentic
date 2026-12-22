@@ -948,12 +948,99 @@ fn interrupted_creation_does_not_poison_the_journal_path() {
         receipt
     );
     journal.close().unwrap();
-    assert_eq!(profile_files(&paths), ["operations.sqlite"]);
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
+        assert_eq!(profile_files(&paths), ["operations.sqlite"]);
         assert_eq!(fs::metadata(paths.journal()).unwrap().nlink(), 1);
     }
+    // Windows recognizes the second link as Unix does, by identity: volume
+    // serial number and 128-bit file identifier instead of device and inode.
+    // Only the staging name is removed; the store and its receipt remain.
+    #[cfg(windows)]
+    {
+        assert_eq!(profile_files(&paths), ["operations.sqlite"]);
+        let owner = Arc::new(ProfileOwner::acquire(paths.clone()).unwrap());
+        let journal = OperationJournal::open(owner).unwrap();
+        assert_eq!(
+            journal.event(OPERATION, 1).unwrap().unwrap().receipt,
+            receipt
+        );
+        journal.close().unwrap();
+    }
+}
+
+/// A link under the journal or rollback-journal name is refused before SQLite
+/// sees it, and nothing it names is created, played back or deleted. The link
+/// is a junction unless this account may create a file symbolic link.
+#[cfg(windows)]
+#[test]
+fn windows_linked_journal_or_sidecar_is_refused_as_found() {
+    fn junction(target: &Path, link: &Path) {
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+    fn link(target: &Path, link_path: &Path, directory: &Path) {
+        match std::os::windows::fs::symlink_file(target, link_path) {
+            Ok(()) => {}
+            // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
+            Err(error) if error.raw_os_error() == Some(1314) => junction(directory, link_path),
+            Err(error) => panic!("cannot create the link: {error}"),
+        }
+    }
+    let (_source_fixture, source, source_owner) = fixture();
+    OperationJournal::open(source_owner)
+        .unwrap()
+        .close()
+        .unwrap();
+
+    // The journal path itself.
+    let (fixture_dir, paths, owner) = fixture();
+    let elsewhere = fixture_dir.path().join("planted.sqlite");
+    fs::copy(source.journal(), &elsewhere).unwrap();
+    let directory = fixture_dir.path().join("planted directory");
+    fs::create_dir(&directory).unwrap();
+    link(&elsewhere, paths.journal(), &directory);
+    let planted = fs::read(&elsewhere).unwrap();
+    let refused = OperationJournal::open(owner).map(drop);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("journal must be a regular non-symlink file")),
+        "{refused:?}"
+    );
+    assert!(fs::symlink_metadata(paths.journal())
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read(&elsewhere).unwrap(), planted);
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
+
+    // The rollback journal beside a store that needs playback.
+    let (fixture_dir, paths, owner) = fixture();
+    crash_copy_with_hot_journal(source.journal(), paths.journal(), "SELECT 1;");
+    let sidecar = rollback_journal(paths.journal());
+    let moved = fixture_dir.path().join("planted-journal");
+    fs::rename(&sidecar, &moved).unwrap();
+    let directory = fixture_dir.path().join("planted directory");
+    fs::create_dir(&directory).unwrap();
+    link(&moved, &sidecar, &directory);
+    let database = fs::read(paths.journal()).unwrap();
+    let planted = fs::read(&moved).unwrap();
+    let refused = OperationJournal::open(owner).map(drop);
+    assert!(
+        matches!(&refused, Err(JournalError::InvalidStore(reason)) if reason.contains("rollback journal")),
+        "{refused:?}"
+    );
+    assert_eq!(fs::read(paths.journal()).unwrap(), database);
+    assert_eq!(fs::read(&moved).unwrap(), planted);
+    assert!(fs::symlink_metadata(&sidecar)
+        .unwrap()
+        .file_type()
+        .is_symlink());
 }
 
 /// Profile root for the re-executed child of the test below.
@@ -1409,11 +1496,40 @@ fn reads_see_one_snapshot_while_another_handle_commits() {
     writer.close().unwrap();
 }
 
+/// Set in the re-executed child of the test below.
+const IN_FLIGHT_CHILD: &str = "VFA_JOURNAL_IN_FLIGHT_CHILD";
+
 #[test]
 fn an_open_waits_for_a_journal_request_in_flight() {
     // An open closes descriptors of the store while it inspects it, and
     // close(2) drops every POSIX lock this process holds on it, SQLite's
     // included, so it must not run while a handle's request is in flight.
+    //
+    // The open fence is process-wide, so the opens of the other tests in this
+    // binary hold it too. Under that load the append below can still be
+    // waiting to enter its request when the open starts; the open then runs
+    // first, as the fence allows, and the order checked here proves nothing.
+    // That was seen on Windows, where opens are slower: the append returned
+    // more than the busy timeout after the open finished. A re-executed copy
+    // of this test runs alone, so its append is in flight before the open.
+    if std::env::var_os(IN_FLIGHT_CHILD).is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "an_open_waits_for_a_journal_request_in_flight",
+                "--test-threads=1",
+            ])
+            .env(IN_FLIGHT_CHILD, "1")
+            .output()
+            .unwrap();
+        let report = String::from_utf8_lossy(&child.stdout).into_owned()
+            + &String::from_utf8_lossy(&child.stderr);
+        assert!(
+            child.status.success() && report.contains("1 passed"),
+            "{report}"
+        );
+        return;
+    }
     let (_fixture, paths, owner) = fixture();
     let journal = OperationJournal::open(owner.clone()).unwrap();
     journal.append(event(1, OperationStatus::Running)).unwrap();

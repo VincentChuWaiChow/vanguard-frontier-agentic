@@ -116,7 +116,7 @@ def write(agent_dir: Path) -> None:
     for fname, text in render(agent_dir).items():
         path = agent_dir / "harnesses" / fname
         path.parent.mkdir(exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def stale(agent_dir: Path) -> list[Path]:

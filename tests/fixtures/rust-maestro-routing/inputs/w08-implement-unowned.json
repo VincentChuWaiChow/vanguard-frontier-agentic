@@ -1,0 +1,8 @@
+{
+  "name": "w08-implement-unowned",
+  "task": "Implement a GraphQL schema in this crate.",
+  "tags": [
+    "writer-boundary",
+    "negative"
+  ]
+}

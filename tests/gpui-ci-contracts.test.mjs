@@ -8,6 +8,7 @@ import test from "node:test";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tuiFile = ".github/workflows/vfa-tui-ci.yml";
 const desktopFile = ".github/workflows/gpui-desktop-ci.yml";
+const crossFile = ".github/workflows/cross-platform-ci.yml";
 const workflowTitle = "Desktop CI—not native acceptance";
 const title = "Desktop static contracts—not native acceptance";
 const compileTitle = "Desktop Linux x64 compile, lint, headless tests and cargo-deny—not native acceptance";
@@ -15,7 +16,8 @@ const checkoutPin = /^actions\/checkout@[0-9a-f]{40}$/;
 const manifest = "tools/vfa-desktop/Cargo.toml";
 // The compile job's commands, byte for byte: the numeric toolchain pin read from
 // rust-toolchain.toml (never stable/nightly), --locked builds and -D warnings.
-// native_smoke is test = false, which --all-targets skips, so it is linted by name.
+// native_smoke and performance are test = false, which --all-targets skips, so each
+// is linted by name.
 const toolchainCommand = `compiler=$(python3 -c 'import pathlib,sys,tomllib; print(tomllib.loads(pathlib.Path(sys.argv[1]).with_name("rust-toolchain.toml").read_text())["toolchain"]["channel"])' ${manifest}) && rustup toolchain install "$compiler" --profile minimal --component rustfmt,clippy && echo "compiler=$compiler" >> "$GITHUB_ENV"`;
 const compileCommands = [
   "sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev",
@@ -23,8 +25,14 @@ const compileCommands = [
   `cargo "+$compiler" fmt --manifest-path ${manifest} --check`,
   `cargo "+$compiler" clippy --manifest-path ${manifest} --locked --all-targets -- -D warnings`,
   `cargo "+$compiler" clippy --manifest-path ${manifest} --locked --test native_smoke -- -D warnings`,
+  `cargo "+$compiler" clippy --manifest-path ${manifest} --locked --test performance -- -D warnings`,
   `cargo "+$compiler" test --manifest-path ${manifest} --locked`,
 ];
+// The Desktop clippy steps of cross-platform-ci.yml, in that workflow's flag order.
+// performance.rs measures only on Windows, so its Windows half is linted there.
+const crossClippy = { name: "Clippy (all targets, committed lockfile)", run: `cargo "+$compiler" clippy --manifest-path ${manifest} --all-targets --locked -- -D warnings` };
+const crossPerformance = { name: "Clippy (performance by name, Windows only, not run)", if: "runner.os == 'Windows'",
+  run: `cargo "+$compiler" clippy --manifest-path ${manifest} --test performance --locked -- -D warnings` };
 // The pin of `action` in the TUI gate; the Desktop job must use the same SHA, so a
 // uniform Dependabot bump passes and a one-sided pin change does not.
 function tuiPin(tui, action) {
@@ -35,7 +43,9 @@ function tuiPin(tui, action) {
 // Protects ALL existing TUI permissions, concurrency, environment, job/step settings,
 // action names and command bytes. Full-SHA pin values (and their version comments)
 // are masked so a Dependabot bump still passes; an unpinned `uses:` changes the hash.
-const preservedTuiHash = "05660e1c0caf7719bc6569353d399c33b2980050a8476fa06c8b48bdc00ffe67";
+// Re-pinned deliberately once: the Gate publish dry-run now clears the stale registry
+// build of vfa-engine first (see the comment on that step in vfa-tui-ci.yml).
+const preservedTuiHash = "ba8d0e64de4a63aa3f6256f27ea3dd0cf8eea07793b8d5be817af8019df8ccfa";
 const maskPins = (text) => text.replace(/@[0-9a-f]{40}(?: +# \S+)?/g, "@<sha>");
 const sharedInputs = [
   "tools/vfa-engine/src/engine/mod.rs",
@@ -211,15 +221,34 @@ function grade(tui, desktop) {
     { name: "Format check", run: compileCommands[2] },
     { name: "Clippy (all targets, committed lockfile)", run: compileCommands[3] },
     { name: "Clippy (native_smoke by name, not run)", run: compileCommands[4] },
-    { name: "Headless tests (committed lockfile)", run: compileCommands[5] },
+    { name: "Clippy (performance by name, not run)", run: compileCommands[5] },
+    { name: "Headless tests (committed lockfile)", run: compileCommands[6] },
     { name: "License, advisory, ban, and source check (cargo deny)", uses: deny,
       with: { "manifest-path": manifest, "log-level": "warn", command: "check", arguments: "--all-features" } },
   ], "only the pinned checkout, prerequisites, toolchain, cache, fmt, clippy, test and cargo-deny steps are allowed");
+}
+// Only the performance lint of cross-platform-ci.yml's Desktop job is graded here,
+// not the rest of that workflow.
+const crossDesktopIf = "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true') }}";
+function gradeCross(text) {
+  const document = fields(linesOf(text.replace(/\r\n/g, "\n")), 0);
+  const job = fields(fields(document.get("jobs").body, 2).get("desktop").body, 4);
+  assert.ok(!job.has("continue-on-error"), "the Desktop job cannot continue on error");
+  // A step that is Windows only is skipped everywhere without a Windows leg.
+  assert.equal(job.get("if").value, crossDesktopIf, "the Desktop job must keep its condition");
+  assert.equal(job.get("runs-on").value, "${{ matrix.os }}", "the Desktop job must run on its matrix");
+  assert.equal(fields(fields(job.get("strategy").body, 6).get("matrix").body, 8).get("os").value, "[macos-latest, windows-latest]", "the Desktop matrix must keep its Windows leg");
+  assert.equal(fields(fields(job.get("defaults").body, 6).get("run").body, 8).get("shell").value, "bash", "the lint command is written for bash");
+  const steps = stepsOf(job.get("steps").body);
+  const clippy = steps.findIndex((step) => step.name === crossClippy.name);
+  assert.deepEqual(steps.slice(clippy, clippy + 2), [crossClippy, crossPerformance], "performance must be linted by name, on Windows only, right after the all-targets clippy");
+  assert.equal(steps.filter((step) => /performance/.test(step.run ?? "")).length, 1, "no other step may build or run performance");
 }
 
 // An autocrlf checkout reads as CRLF; every test below indexes LF text.
 const tui = fs.readFileSync(path.join(root, tuiFile), "utf8").replace(/\r\n/g, "\n");
 const desktop = fs.readFileSync(path.join(root, desktopFile), "utf8").replace(/\r\n/g, "\n");
+const cross = fs.readFileSync(path.join(root, crossFile), "utf8").replace(/\r\n/g, "\n");
 test("actual workflow filters cover shared consumers and preserve the static-only execution boundary", () => grade(tui, desktop));
 test("a Dependabot SHA bump keeps the contracts", () => {
   const bump = (text) => text.replace(/@[0-9a-f]{40}/g, `@${"1".repeat(40)}`);
@@ -227,6 +256,10 @@ test("a Dependabot SHA bump keeps the contracts", () => {
   grade(bump(tui), bump(desktop));
 });
 test("a CRLF checkout keeps the contracts", () => grade(tui.replace(/\n/g, "\r\n"), desktop.replace(/\n/g, "\r\n")));
+test("the cross-platform Desktop job lints performance by name on Windows only", () => {
+  gradeCross(cross);
+  gradeCross(cross.replace(/\n/g, "\r\n"));
+});
 
 function reject(name, change) {
   test(`negative mutation rejected: ${name}`, () => {
@@ -281,6 +314,11 @@ compileReject("native_smoke lint without --locked", "--locked --test native_smok
 compileReject("native_smoke folded into --all-targets", "--locked --test native_smoke", "--locked --all-targets --test native_smoke");
 compileReject("native_smoke run instead of linted", "clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke -- -D warnings", "test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke");
 compileReject("dropped native_smoke lint", /      - name: Clippy \(native_smoke by name, not run\)\n.*\n/, "");
+compileReject("performance lint without --locked", "--locked --test performance", "--test performance");
+compileReject("performance lint without -D warnings", "--test performance -- -D warnings", "--test performance");
+compileReject("performance folded into --all-targets", "--locked --test performance", "--locked --all-targets --test performance");
+compileReject("performance run instead of linted", "clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --test performance -- -D warnings", "test --manifest-path tools/vfa-desktop/Cargo.toml --locked --test performance");
+compileReject("dropped performance lint", /      - name: Clippy \(performance by name, not run\)\n.*\n/, "");
 compileReject("fmt without --check", `fmt --manifest-path ${manifest} --check`, `fmt --manifest-path ${manifest}`);
 compileReject("floating stable toolchain", 'rustup toolchain install "$compiler"', "rustup toolchain install stable");
 compileReject("hardcoded toolchain", 'cargo "+$compiler" test', 'cargo "+1.99.1" test');
@@ -299,3 +337,37 @@ compileReject("native acceptance label", `    name: ${compileTitle}`, "    name:
 reject("compile job upload step", (pair) => ({ ...pair, desktop: `${pair.desktop}\n      - uses: actions/upload-artifact@${"3".repeat(40)}\n        with:\n          path: tools/vfa-desktop/target\n` }));
 reject("compile job dropped cargo-deny", (pair) => ({ ...pair, desktop: pair.desktop.slice(0, pair.desktop.indexOf("      - name: License, advisory, ban, and source check (cargo deny)")) }));
 reject("third Desktop job", (pair) => ({ ...pair, desktop: `${pair.desktop}\n  native-acceptance:\n    name: Desktop native acceptance\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n` }));
+
+// Mutants of the Windows-only performance lint in cross-platform-ci.yml.
+function crossReject(name, from, to) {
+  test(`negative mutation rejected: cross-platform Desktop job ${name}`, () => {
+    const candidate = cross.replace(from, to);
+    assert.notEqual(candidate, cross, "inactive mutation");
+    assert.throws(() => gradeCross(candidate), assert.AssertionError);
+  });
+}
+// The engine-tui job has the same lines first, so these change the Desktop job only.
+function crossJobReject(name, from, to) {
+  test(`negative mutation rejected: cross-platform Desktop job ${name}`, () => {
+    const at = cross.indexOf("  desktop:\n");
+    assert.ok(at > 0, "the Desktop job must exist");
+    const candidate = cross.slice(0, at) + cross.slice(at).replace(from, to);
+    assert.notEqual(candidate, cross, "inactive mutation");
+    assert.throws(() => gradeCross(candidate), assert.AssertionError);
+  });
+}
+crossJobReject("without its Windows leg", "os: [macos-latest, windows-latest]", "os: [macos-latest]");
+crossJobReject("pinned to macOS", "    runs-on: ${{ matrix.os }}\n", "    runs-on: macos-latest\n");
+crossJobReject("never run", `    if: ${crossDesktopIf}\n`, "    if: false\n");
+crossJobReject("with a PowerShell default shell", "        shell: bash\n", "        shell: pwsh\n");
+crossJobReject("continue-on-error", "    timeout-minutes: 90\n", "    timeout-minutes: 90\n    continue-on-error: true\n");
+const windowsOnly = "        if: runner.os == 'Windows'\n";
+crossReject("performance lint without the Windows condition", windowsOnly, "");
+crossReject("performance lint on macOS", windowsOnly, "        if: runner.os == 'macOS'\n");
+crossReject("performance lint without --locked", "--test performance --locked", "--test performance");
+crossReject("performance lint without -D warnings", "--test performance --locked -- -D warnings", "--test performance --locked");
+crossReject("performance folded into --all-targets", "--test performance --locked", "--all-targets --test performance --locked");
+crossReject("performance run instead of linted", `clippy --manifest-path ${manifest} --test performance --locked -- -D warnings`, `test --manifest-path ${manifest} --test performance --locked`);
+crossReject("dropped performance lint", /      - name: Clippy \(performance by name, Windows only, not run\)\n.*\n.*\n/, "");
+crossReject("performance lint continue-on-error", windowsOnly, `${windowsOnly}        continue-on-error: true\n`);
+crossReject("extra step running performance", /$/, `\n      - name: Timing\n        run: cargo "+$compiler" test --release --manifest-path ${manifest} --locked --test performance\n`);

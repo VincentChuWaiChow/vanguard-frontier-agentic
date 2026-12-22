@@ -3,6 +3,13 @@ name: "python-live-job-control-agent"
 display_name: "Python Live Job Control Agent"
 description: "Operates distributed jobs and business automation. Requires technical and business idempotency, and separates process completion from business completion."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
+  - "run_shell_command"
 ---
 
 # Python Live Job Control Agent

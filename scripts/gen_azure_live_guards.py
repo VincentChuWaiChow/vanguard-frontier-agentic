@@ -373,7 +373,7 @@ def missing_documents(a: dict) -> list[str]:
 def write(rel: str, content: str) -> None:
     path = os.path.join(ROOT, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(content)
     print(f"  wrote {rel}")
 

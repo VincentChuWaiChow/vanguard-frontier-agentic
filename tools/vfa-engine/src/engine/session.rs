@@ -1,7 +1,9 @@
 //! Explicit checkout identity and session coordination, not execution authority.
 //!
-//! Native identity is currently implemented on Unix only. Other platforms fail
-//! explicitly instead of substituting path strings, sizes or timestamps.
+//! Native identity is implemented on Unix (device and inode) and on Windows
+//! (volume serial number and 128-bit file identifier, see `crate::fs_identity`).
+//! Other platforms fail explicitly instead of substituting path strings, sizes
+//! or timestamps.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Read;
@@ -13,6 +15,8 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use super::snapshot::CatalogSnapshot;
+#[cfg(windows)]
+use crate::fs_identity::NodeKind;
 use crate::persistence::operations::OperationStatus;
 
 /// Both causes use identical snapshot loading; watcher ownership is explicit.
@@ -331,14 +335,7 @@ impl WatchedSourceSession {
             return Ok(snapshot);
         }
         self.shutdown().await?;
-        // Watch catalog/ recursively and the root only for its package marker
-        // (non-recursive), never the whole checkout (.git, node_modules, target).
-        let root = snapshot.context().source().root();
-        let (watcher, events) = crate::catalog::watcher::spawn_watcher(
-            &root.join("catalog"),
-            Some(&root.join("package.json")),
-            &[],
-        )?;
+        let (watcher, events) = arm_source_watch(snapshot.context().source().root())?;
         self.watcher = Some(watcher);
         self.events = Some(events);
         self.watch_context = Some(snapshot.context().clone());
@@ -390,9 +387,30 @@ impl WatchedSourceSession {
     }
 }
 
+/// The one watch-root policy for a selected checkout, shared by
+/// `WatchedSourceSession` and the engine host's source watch: catalog/
+/// recursively and the root only for its package marker (non-recursive),
+/// never the whole checkout (.git, node_modules, target). Must run inside a
+/// Tokio runtime context: the watcher spawns its retry worker there.
+pub(crate) fn arm_source_watch(
+    root: &Path,
+) -> Result<
+    (
+        crate::catalog::watcher::WatcherHandle,
+        tokio::sync::mpsc::Receiver<crate::catalog::watcher::WatcherEvent>,
+    ),
+    crate::error::TuiError,
+> {
+    crate::catalog::watcher::spawn_watcher(
+        &root.join("catalog"),
+        Some(&root.join("package.json")),
+        &[],
+    )
+}
+
 // The shared watcher labels every notify failure `LogDestination`; name the
 // watched path and the OS reason without that misleading prefix.
-fn watcher_detail(error: &crate::error::TuiError) -> String {
+pub(crate) fn watcher_detail(error: &crate::error::TuiError) -> String {
     match error {
         crate::error::TuiError::LogDestination { path, reason } => format!("{path}: {reason}"),
         other => other.to_string(),
@@ -409,6 +427,7 @@ fn is_terminal(status: OperationStatus) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NativeFileId {
     Unix { device: u64, inode: u64 },
+    Windows { volume: u64, file: u128 },
 }
 
 /// Canonical native identity, retaining a directory handle through its lifetime.
@@ -432,7 +451,7 @@ impl SourceIdentity {
     /// Package identity and a real catalog directory are root markers; a missing
     /// individual collection is reported by snapshot loading, not hidden here.
     pub fn open(selected: &Path) -> Result<Self, SessionError> {
-        if !cfg!(unix) {
+        if !cfg!(any(unix, windows)) {
             return Err(SessionError::IdentityUnavailable);
         }
         if !selected.is_absolute() {
@@ -449,8 +468,18 @@ impl SourceIdentity {
             // canonical final component must still be the real directory.
             options.custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK);
         }
+        #[cfg(not(windows))]
         let directory = options
             .open(&root)
+            .map_err(|_| unavailable(&root, "cannot open selected directory"))?;
+        // The held handle refuses a reparse point of any tag and shares delete,
+        // so it does not stop the user renaming or deleting the checkout root
+        // itself. It does stop a rename of any ancestor directory of the root
+        // (os error 5) while it is open, which is as long as any clone of this
+        // identity lives: the current snapshot and every retained ContextTag.
+        // A Windows limitation; Unix has no such effect.
+        #[cfg(windows)]
+        let directory = crate::fs_identity::open_no_follow(&root, NodeKind::Directory)
             .map_err(|_| unavailable(&root, "cannot open selected directory"))?;
         let metadata = directory
             .metadata()
@@ -458,9 +487,14 @@ impl SourceIdentity {
         if !metadata.is_dir() {
             return Err(unavailable(&root, "selected source is not a directory"));
         }
+        #[cfg(not(windows))]
+        let native = native_id(&metadata)?;
+        #[cfg(windows)]
+        let native = native_id(&directory)
+            .map_err(|_| unavailable(&root, "cannot read native directory identity"))?;
         let identity = Self {
             root,
-            native: native_id(&metadata)?,
+            native,
             directory: Arc::new(directory),
         };
         identity.verify_current()?;
@@ -478,15 +512,26 @@ impl SourceIdentity {
     /// Revalidate observed native identity/markers. This is not an atomic
     /// filesystem transaction or a defense against malicious same-user races.
     pub fn verify_current(&self) -> Result<(), SessionError> {
+        #[cfg(not(windows))]
         let opened = self
             .directory
             .metadata()
             .map_err(|_| SessionError::SourceChanged)?;
+        #[cfg(not(windows))]
         let named = fs::symlink_metadata(&self.root).map_err(|_| SessionError::SourceChanged)?;
+        #[cfg(not(windows))]
         if !named.is_dir()
             || named.file_type().is_symlink()
             || native_id(&opened)? != self.native
             || native_id(&named)? != self.native
+        {
+            return Err(SessionError::SourceChanged);
+        }
+        // The held handle and the root re-opened no-follow by name must both
+        // still be the retained directory.
+        #[cfg(windows)]
+        if native_id(&self.directory).map_err(|_| SessionError::SourceChanged)? != self.native
+            || named_native_id(&self.root)? != self.native
         {
             return Err(SessionError::SourceChanged);
         }
@@ -508,8 +553,14 @@ impl SourceIdentity {
             return Err(unavailable(&catalog, "catalog must be a real directory"));
         }
         // Detect an observed root replacement during marker reads as well.
+        #[cfg(not(windows))]
         let named = fs::symlink_metadata(&self.root).map_err(|_| SessionError::SourceChanged)?;
+        #[cfg(not(windows))]
         if named.file_type().is_symlink() || native_id(&named)? != self.native {
+            return Err(SessionError::SourceChanged);
+        }
+        #[cfg(windows)]
+        if named_native_id(&self.root)? != self.native {
             return Err(SessionError::SourceChanged);
         }
         Ok(())
@@ -536,7 +587,13 @@ pub(crate) fn read_regular_file(path: &Path, max: usize) -> Result<Vec<u8>, Sess
     let mut waited = std::time::Duration::ZERO;
     let mut delay = std::time::Duration::from_millis(10);
     let file = loop {
-        match options.open(path) {
+        #[cfg(not(windows))]
+        let opened = options.open(path);
+        // No-follow: a reparse point of any tag or a directory is refused.
+        #[cfg(windows)]
+        let opened =
+            crate::fs_identity::open_no_follow(path, NodeKind::File).map_err(std::io::Error::from);
+        match opened {
             Err(error)
                 if error.kind() == std::io::ErrorKind::WouldBlock
                     && waited < std::time::Duration::from_secs(46) =>
@@ -580,7 +637,88 @@ fn native_id(metadata: &fs::Metadata) -> Result<NativeFileId, SessionError> {
     })
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn native_id(file: &File) -> Result<NativeFileId, crate::fs_identity::NoFollowError> {
+    crate::fs_identity::id_of(file).map(|id| NativeFileId::Windows {
+        volume: id.volume,
+        file: id.file,
+    })
+}
+
+/// Identity of the directory the root names now, opened without following a
+/// reparse point. A reparse point, a non-directory or any failure is a change.
+#[cfg(windows)]
+fn named_native_id(root: &Path) -> Result<NativeFileId, SessionError> {
+    crate::fs_identity::id_of_path_no_follow(root, NodeKind::Directory)
+        .map(|id| NativeFileId::Windows {
+            volume: id.volume,
+            file: id.file,
+        })
+        .map_err(|_| SessionError::SourceChanged)
+}
+
+#[cfg(not(any(unix, windows)))]
 fn native_id(_metadata: &fs::Metadata) -> Result<NativeFileId, SessionError> {
     Err(SessionError::IdentityUnavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::watcher::WatcherEvent;
+    use futures_util::FutureExt;
+
+    /// The burst is fully queued before the first poll and no notify backend
+    /// or clock is involved, so the reload count is exact.
+    #[tokio::test]
+    async fn a_queued_burst_is_exactly_one_reload_and_then_pending() {
+        const BURST: usize = 50;
+        let dir = tempfile::TempDir::new().unwrap();
+        let catalog = dir.path().join("catalog");
+        fs::create_dir(&catalog).unwrap();
+        fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
+        )
+        .unwrap();
+        fs::write(
+            catalog.join("agents.json"),
+            include_bytes!("../../tests/fixtures/compatibility/core/catalog/agents.json"),
+        )
+        .unwrap();
+        let mut session = SourceSession::new();
+        let first = session.select(dir.path()).unwrap();
+        assert_eq!(first.catalog().agents.len(), 3);
+        // `tx` outlives the pending check: a closed stream resolves to None.
+        let (tx, rx) = tokio::sync::mpsc::channel(256);
+        let mut owner = WatchedSourceSession {
+            session,
+            watcher: None,
+            events: Some(rx),
+            watch_context: Some(first.context().clone()),
+        };
+
+        fs::write(catalog.join("agents.json"), "[]").unwrap();
+        for n in 0..BURST {
+            tx.try_send(WatcherEvent::Catalog(
+                catalog.join(format!("burst-{n}.json")),
+            ))
+            .unwrap();
+        }
+        assert_eq!(tx.max_capacity() - tx.capacity(), BURST);
+
+        let reloaded = owner.next_change().await.unwrap().unwrap();
+        assert!(reloaded.catalog().agents.is_empty());
+        assert_eq!(reloaded.revision(), first.revision() + 1);
+        assert_eq!(
+            tx.max_capacity() - tx.capacity(),
+            0,
+            "events of the queued burst left behind by its one reload"
+        );
+        assert!(
+            owner.next_change().now_or_never().is_none(),
+            "a drained burst must not cause a second reload"
+        );
+        drop(tx);
+    }
 }

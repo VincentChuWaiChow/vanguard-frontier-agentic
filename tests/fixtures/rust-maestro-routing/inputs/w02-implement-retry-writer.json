@@ -1,0 +1,7 @@
+{
+  "name": "w02-implement-retry-writer",
+  "task": "Implement payload-bound retries with a durable operation record in this crate so a lost reply never debits twice.",
+  "tags": [
+    "writer-boundary"
+  ]
+}

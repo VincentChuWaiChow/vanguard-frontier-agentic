@@ -3,6 +3,12 @@ name: "python-live-control-evidence-agent"
 display_name: "Python Live Control Evidence Agent"
 description: "Collects, hashes, and stores control evidence in an approved destination and maps it to controls. Cannot approve or execute."
 kind: "local"
+tools:
+  - "read_file"
+  - "grep_search"
+  - "glob"
+  - "list_directory"
+  - "web_fetch"
 ---
 
 # Python Live Control Evidence Agent

@@ -246,3 +246,38 @@ preserve unrelated/uncommitted task5.2 work. Shared module/evidence diffs requir
 surgical staging and verification of the exact committed snapshot, not merely
 the mixed working tree. Recheck branch, identity, outgoing commits and remote
 before an ordinary fast-forward push; no force-push or publication scope expansion.
+
+## Note (2026-12-18): Windows native identity
+
+The statements above that Windows native identity fails closed and is
+unsupported were true at this task's earlier milestones and are kept as
+written. Since 2026-12-18, the engine has a Windows backend:
+`tools/vfa-engine/src/fs_identity.rs`.
+
+- Identity is the volume serial number plus the 128-bit identifier from
+  `GetFileInformationByHandleEx(FileIdInfo)`. The unstable std
+  `windows_by_handle` API is not used.
+- Every identity open is no-follow. It refuses any reparse point and shares
+  read, write and delete.
+- A selected checkout holds a handle to its root. Revalidation compares that
+  handle, and the root re-opened by name, with the identity taken at
+  selection.
+
+The session, catalog-session and identity tests run natively on the Windows 11
+reference host. Results, mutants and residuals are in
+evals/windows-native-continuation.md, "Windows native file identity (task
+3.1)".
+
+Decided interpretation: selecting a checkout through a junction is accepted as
+an alias, the same way the Unix tests accept a symlink alias. A link placed
+under the root's name after selection is refused.
+
+Open:
+
+- No CI runs these tests.
+- ReFS, FAT, exFAT and network shares were not tried.
+- The refusal of a file reparse point is not exercised on this host, which
+  lacks the symlink privilege.
+- Task 3.3 (SafeRoot) still fails closed on Windows.
+
+Task 3.1 stays unchecked.

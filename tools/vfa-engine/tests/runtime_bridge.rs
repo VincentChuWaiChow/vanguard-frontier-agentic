@@ -10,9 +10,11 @@ use std::thread;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use vfa_engine::engine::contracts::{
-    EngineError, ReportCompletion, ShutdownChoice, MAX_RETAINED_REQUESTS,
+    EngineError, ReportCompletion, ShutdownChoice, SourceWatchState, SourceWatchStatus,
+    MAX_RETAINED_REQUESTS,
 };
 use vfa_engine::engine::runtime::EngineHost;
+use vfa_engine::engine::session::SourceSession;
 use vfa_engine::headless::{ReportProducer, ReportRequest, ReportService};
 use vfa_engine::models::report::{OutputFormat, ReportType};
 
@@ -216,4 +218,62 @@ fn actual_terminal_report_retention_is_bounded_until_explicit_release() {
         assert!(client.outcome(id).unwrap().is_some());
         client.release(id).unwrap();
     }
+}
+
+/// Real notify on a real checkout, bounded: a catalog write advances the
+/// host's source watch sequence with no caller-side runtime. The feed is
+/// driven on its own thread so every wait here has a deadline; no sleep is
+/// used as proof.
+#[test]
+fn a_real_catalog_write_advances_the_source_watch_sequence() {
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+    let fixture = Fixture::new();
+    let context = SourceSession::new()
+        .select(&std::fs::canonicalize(&fixture.root).unwrap())
+        .unwrap()
+        .context()
+        .clone();
+    let (host, client) = EngineHost::start().unwrap();
+    let mut feed = client.source_changes();
+    let (observed, observations) = mpsc::channel::<SourceWatchState>();
+    let reader = thread::spawn(move || {
+        while let Some(state) = block_on(feed.next()) {
+            if observed.send(state).is_err() {
+                break;
+            }
+        }
+    });
+    let until = |bound: Duration, wanted: &dyn Fn(&SourceWatchState) -> bool| {
+        let deadline = Instant::now() + bound;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let state = observations
+                .recv_timeout(left)
+                .expect("a source watch observation within the bound");
+            if wanted(&state) {
+                return state;
+            }
+        }
+    };
+    client.watch_source(context.clone()).unwrap();
+    let armed = until(Duration::from_secs(10), &|state| {
+        state.status == SourceWatchStatus::Armed && state.context.as_ref() == Some(&context)
+    });
+    std::fs::write(fixture.root.join("catalog/agents.json"), "[]").unwrap();
+    let changed = until(Duration::from_secs(10), &|state| {
+        state.sequence > armed.sequence
+    });
+    assert_eq!(changed.context.as_ref(), Some(&context));
+    assert_eq!(changed.status, SourceWatchStatus::Armed);
+    block_on(client.request_shutdown(ShutdownChoice::Wait).wait()).unwrap();
+    host.join().unwrap();
+    // The supervisor returned: the feed ended after its last (Idle) value.
+    reader.join().unwrap();
+    let last = observations.try_iter().last();
+    assert_eq!(
+        last.map(|state| (state.context, state.status)),
+        Some((None, SourceWatchStatus::Idle))
+    );
+    assert_eq!(client.watch_source(context), Err(EngineError::Stopped));
 }

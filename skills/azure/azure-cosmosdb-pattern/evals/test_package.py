@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+BASH = shutil.which("bash")  # PATH's bash; Windows CreateProcess would try System32 (WSL) first
 
 
 def load(name):
@@ -282,13 +284,13 @@ print('{"provisioningState":"Succeeded"}')
 class FakeCLI(unittest.TestCase):
     def run_provision(self, lookup="absent", fail="", approval=True):
         with tempfile.TemporaryDirectory() as d:
-            directory = Path(d); fake = directory / "az"; fake.write_text(FAKE_AZ); fake.chmod(0o700)
+            directory = Path(d); fake = directory / "az"; fake.write_text(FAKE_AZ, newline="\n"); fake.chmod(0o700)
             log = directory / "log"
             env = os.environ.copy(); env.update(PATH=d + os.pathsep + env["PATH"], FAKE_LOG=str(log),
                 AZ_SUBSCRIPTION="sub-test", RESOURCE_GROUP="rg-test", ACCOUNT_NAME="cosmos-test",
                 LOCATION="eastus", FAKE_LOOKUP=lookup, FAKE_FAIL=fail,
                 APPROVED_TARGET_ID="/subscriptions/sub-test/resourceGroups/rg-test/providers/Microsoft.DocumentDB/databaseAccounts/" + ("cosmos-test" if approval else "wrong"))
-            result = subprocess.run(["bash", str(ROOT / "assets/provision.sh")], env=env,
+            result = subprocess.run([BASH, str(ROOT / "assets/provision.sh")], env=env,
                                     capture_output=True, text=True, timeout=5, cwd=d)
             calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
             return result, calls
@@ -339,11 +341,11 @@ class FakeCLI(unittest.TestCase):
         doc = (ROOT / "references/commands/restore/continuous-new-account.md").read_text()
         snippet = re.search(r"```bash\n(.*?)```", doc, re.S).group(1)
         with tempfile.TemporaryDirectory() as d:
-            directory = Path(d); fake = directory / "az"; fake.write_text(FAKE_AZ); fake.chmod(0o700)
+            directory = Path(d); fake = directory / "az"; fake.write_text(FAKE_AZ, newline="\n"); fake.chmod(0o700)
             env = os.environ.copy(); env.update(PATH=d + os.pathsep + env["PATH"], FAKE_LOG=str(directory / "log"),
                 AZ_SUBSCRIPTION="sub-test", TARGET_RESOURCE_GROUP="recovery-rg", SOURCE_ACCOUNT="source-cosmos",
                 TARGET_ACCOUNT="recovery-cosmos", LOCATION="eastus", RESTORE_TIMESTAMP="2026-11-08T08:30:00Z")
-            result = subprocess.run(["bash", "-euc", snippet], env=env, capture_output=True, text=True, timeout=5)
+            result = subprocess.run([BASH, "-euc", snippet], env=env, capture_output=True, text=True, timeout=5)
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = [json.loads(line) for line in (directory / "log").read_text().splitlines()]
             self.assertEqual(calls[0][:2], ["cosmosdb", "restore"])

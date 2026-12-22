@@ -349,7 +349,7 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
         report.issues.push("Integrity manifest is invalid, incomplete or unsupported (version 1 / sha256 required)".into());
         return report;
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     let reader = match SafeRoot::open(snapshot.context()) {
         Ok(reader) => reader,
         Err(issue) => {
@@ -357,7 +357,7 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
             return report;
         }
     };
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = max_file_bytes;
         report.issues.push(
@@ -366,7 +366,7 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
         );
         report
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         for entry in entries {
             let mut finding = FileFinding {
@@ -420,14 +420,14 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[derive(Debug)]
 enum FileReadError {
     Missing,
     Unavailable(String),
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 impl From<std::io::Error> for FileReadError {
     fn from(error: std::io::Error) -> Self {
         if error.kind() == std::io::ErrorKind::NotFound {
@@ -438,52 +438,21 @@ impl From<std::io::Error> for FileReadError {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 struct SafeRoot<'a> {
     file: std::fs::File,
     context: &'a ContextTag,
 }
 
-#[cfg(unix)]
-impl<'a> SafeRoot<'a> {
-    fn open(context: &'a ContextTag) -> Result<Self, String> {
-        use std::os::unix::fs::OpenOptionsExt;
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | libc::O_NONBLOCK | libc::O_CLOEXEC)
-            .open(context.source().root())
-            .map_err(|_| "Source directory cannot be safely opened".to_string())?;
-        let root = Self { file, context };
-        root.verify_named_identity()?;
-        Ok(root)
-    }
-    fn verify_named_identity(&self) -> Result<(), String> {
-        use super::session::NativeFileId;
-        use std::os::unix::fs::MetadataExt;
-        let same = |m: &std::fs::Metadata| {
-            m.is_dir()
-                && !m.file_type().is_symlink()
-                && NativeFileId::Unix {
-                    device: m.dev(),
-                    inode: m.ino(),
-                } == self.context.source().native_id()
-        };
-        let held = self
-            .file
-            .metadata()
-            .map_err(|_| "Cannot inspect held source identity".to_string())?;
-        let named = std::fs::symlink_metadata(self.context.source().root())
-            .map_err(|_| "Selected source directory is unavailable".to_string())?;
-        if same(&held) && same(&named) {
-            Ok(())
-        } else {
-            Err("Selected source directory no longer has captured native identity".into())
-        }
-    }
+/// Platform-neutral part: lexical path policy, the bounded read and hash, the
+/// before/after length and modification-time comparison, and the per-file
+/// named-identity recheck. Only `open`, `verify_named_identity` and
+/// `open_component` differ by platform.
+#[cfg(any(unix, windows))]
+impl SafeRoot<'_> {
     fn hash(&self, path: &str, limit: u64) -> Result<(String, u64), FileReadError> {
         use sha2::{Digest, Sha256};
         use std::io::Read;
-        use std::os::fd::{AsRawFd, FromRawFd};
         let unavailable = |message: &str| FileReadError::Unavailable(message.into());
         // Portable lexical policy: never silently normalize traversal, Windows
         // drives/backslashes or empty components into a different manifest path.
@@ -501,40 +470,11 @@ impl<'a> SafeRoot<'a> {
         self.verify_named_identity()
             .map_err(FileReadError::Unavailable)?;
         let components = path.split('/').collect::<Vec<_>>();
-        // Path resolution needs only search permission on a parent; O_PATH
-        // asks for no more. Elsewhere a parent is still opened for reading.
-        #[cfg(any(target_os = "linux", target_os = "android"))]
-        const SEARCH: libc::c_int = libc::O_PATH;
-        #[cfg(not(any(target_os = "linux", target_os = "android")))]
-        const SEARCH: libc::c_int = 0;
         let mut directory = None::<std::fs::File>;
         for (index, component) in components.iter().enumerate() {
-            let name = std::ffi::CString::new(*component)
-                .map_err(|_| unavailable("Manifest path contains NUL"))?;
             let parent = directory.as_ref().unwrap_or(&self.file);
             let final_component = index + 1 == components.len();
-            // O_NOCTTY: a tty at a listed path must never become the
-            // controlling terminal before the regular-file check rejects it.
-            let flags = libc::O_RDONLY
-                | libc::O_NOFOLLOW
-                | libc::O_NONBLOCK
-                | libc::O_NOCTTY
-                | libc::O_CLOEXEC
-                | if final_component {
-                    0
-                } else {
-                    libc::O_DIRECTORY | SEARCH
-                };
-            // SAFETY: parent owns a live descriptor through the call; name owns
-            // a NUL-terminated single component, no slash/parent traversal. Flags
-            // never create/write, so no variadic mode argument is required.
-            let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
-            if fd < 0 {
-                return Err(std::io::Error::last_os_error().into());
-            }
-            // SAFETY: successful openat returned a fresh owned fd; it has no
-            // other Rust owner. File closes it exactly once on all return paths.
-            let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+            let mut file = Self::open_component(parent, component, final_component)?;
             let before = file.metadata()?;
             if final_component {
                 if !before.is_file() {
@@ -588,7 +528,172 @@ impl<'a> SafeRoot<'a> {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(unix)]
+impl<'a> SafeRoot<'a> {
+    fn open(context: &'a ContextTag) -> Result<Self, String> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | libc::O_NONBLOCK | libc::O_CLOEXEC)
+            .open(context.source().root())
+            .map_err(|_| "Source directory cannot be safely opened".to_string())?;
+        let root = Self { file, context };
+        root.verify_named_identity()?;
+        Ok(root)
+    }
+    fn verify_named_identity(&self) -> Result<(), String> {
+        use super::session::NativeFileId;
+        use std::os::unix::fs::MetadataExt;
+        let same = |m: &std::fs::Metadata| {
+            m.is_dir()
+                && !m.file_type().is_symlink()
+                && NativeFileId::Unix {
+                    device: m.dev(),
+                    inode: m.ino(),
+                } == self.context.source().native_id()
+        };
+        let held = self
+            .file
+            .metadata()
+            .map_err(|_| "Cannot inspect held source identity".to_string())?;
+        let named = std::fs::symlink_metadata(self.context.source().root())
+            .map_err(|_| "Selected source directory is unavailable".to_string())?;
+        if same(&held) && same(&named) {
+            Ok(())
+        } else {
+            Err("Selected source directory no longer has captured native identity".into())
+        }
+    }
+    /// Opens one manifest path component relative to the held `parent`.
+    fn open_component(
+        parent: &std::fs::File,
+        component: &str,
+        final_component: bool,
+    ) -> Result<std::fs::File, FileReadError> {
+        use std::os::fd::{AsRawFd, FromRawFd};
+        let unavailable = |message: &str| FileReadError::Unavailable(message.into());
+        // Path resolution needs only search permission on a parent; O_PATH
+        // asks for no more. Elsewhere a parent is still opened for reading.
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        const SEARCH: libc::c_int = libc::O_PATH;
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        const SEARCH: libc::c_int = 0;
+        let name = std::ffi::CString::new(component)
+            .map_err(|_| unavailable("Manifest path contains NUL"))?;
+        // O_NOCTTY: a tty at a listed path must never become the
+        // controlling terminal before the regular-file check rejects it.
+        let flags = libc::O_RDONLY
+            | libc::O_NOFOLLOW
+            | libc::O_NONBLOCK
+            | libc::O_NOCTTY
+            | libc::O_CLOEXEC
+            | if final_component {
+                0
+            } else {
+                libc::O_DIRECTORY | SEARCH
+            };
+        // SAFETY: parent owns a live descriptor through the call; name owns
+        // a NUL-terminated single component, no slash/parent traversal. Flags
+        // never create/write, so no variadic mode argument is required.
+        let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        // SAFETY: successful openat returned a fresh owned fd; it has no
+        // other Rust owner. File closes it exactly once on all return paths.
+        Ok(unsafe { std::fs::File::from_raw_fd(fd) })
+    }
+}
+
+#[cfg(windows)]
+impl<'a> SafeRoot<'a> {
+    fn open(context: &'a ContextTag) -> Result<Self, String> {
+        use crate::fs_identity::{open_no_follow, NodeKind};
+        // No-follow, backup semantics, and a reparse point of any tag refused.
+        // Its FILE_READ_ATTRIBUTES access is enough to serve as RootDirectory
+        // of the handle-relative component opens (see fs_identity).
+        let file = open_no_follow(context.source().root(), NodeKind::Directory)
+            .map_err(|_| "Source directory cannot be safely opened".to_string())?;
+        let root = Self { file, context };
+        root.verify_named_identity()?;
+        Ok(root)
+    }
+    /// The held root handle and the root re-opened no-follow by name must both
+    /// be plain directories (no reparse point) with the captured identity.
+    fn verify_named_identity(&self) -> Result<(), String> {
+        use super::session::NativeFileId;
+        use crate::fs_identity::{check_opened, id_of, id_of_path_no_follow, NodeKind};
+        let same = |id: crate::fs_identity::WindowsFileId| {
+            NativeFileId::Windows {
+                volume: id.volume,
+                file: id.file,
+            } == self.context.source().native_id()
+        };
+        check_opened(&self.file, NodeKind::Directory)
+            .map_err(|_| "Cannot inspect held source identity".to_string())?;
+        let held =
+            id_of(&self.file).map_err(|_| "Cannot inspect held source identity".to_string())?;
+        let named = id_of_path_no_follow(self.context.source().root(), NodeKind::Directory)
+            .map_err(|_| "Selected source directory is unavailable".to_string())?;
+        if same(held) && same(named) {
+            Ok(())
+        } else {
+            Err("Selected source directory no longer has captured native identity".into())
+        }
+    }
+    /// Opens one manifest path component relative to the held `parent` with
+    /// NtCreateFile: no reparse point is followed or accepted, a parent must be
+    /// a directory and the final component a regular file.
+    fn open_component(
+        parent: &std::fs::File,
+        component: &str,
+        final_component: bool,
+    ) -> Result<std::fs::File, FileReadError> {
+        use crate::fs_identity::{open_child_no_follow, NoFollowError, NodeKind};
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+            FILE_ATTRIBUTE_RECALL_ON_OPEN,
+        };
+        let unavailable = |message: &str| FileReadError::Unavailable(message.into());
+        // Same message as the Unix backend; open_child_no_follow would also
+        // refuse the name, as InvalidInput.
+        if component.contains('\0') {
+            return Err(unavailable("Manifest path contains NUL"));
+        }
+        let kind = if final_component {
+            NodeKind::File
+        } else {
+            NodeKind::Directory
+        };
+        let file = open_child_no_follow(parent, component, kind).map_err(|error| match error {
+            NoFollowError::Io(error) => FileReadError::from(error),
+            NoFollowError::ReparsePoint => {
+                unavailable("Manifest path component is a reparse point")
+            }
+            NoFollowError::WrongKind(NodeKind::File) => {
+                unavailable("Manifest entry is not a regular file")
+            }
+            NoFollowError::WrongKind(NodeKind::Directory) => {
+                unavailable("Manifest parent is not a directory")
+            }
+            NoFollowError::UnusableIdentity => unavailable("File identity is not usable"),
+        })?;
+        if final_component {
+            // Data held only in remote storage (offline or a recall-on-access
+            // placeholder) is never recalled to be hashed: not observed here.
+            const NOT_LOCAL: u32 = FILE_ATTRIBUTE_OFFLINE
+                | FILE_ATTRIBUTE_RECALL_ON_OPEN
+                | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+            if file.metadata()?.file_attributes() & NOT_LOCAL != 0 {
+                return Err(unavailable("Manifest entry is not stored locally"));
+            }
+        }
+        Ok(file)
+    }
+}
+
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use super::FileReadError;
 

@@ -264,6 +264,11 @@ impl CatalogController {
         self.selection = Some((current, id));
         true
     }
+    /// Drop the selection, for an adapter whose operator left the view that
+    /// held it. Requests, sequences and the visible result are unchanged.
+    pub fn clear_selection(&mut self) {
+        self.selection = None;
+    }
     /// Fresh selection is necessary but never sufficient for future confirmation.
     pub fn selection_is_current(&self, session: &SourceSession) -> bool {
         self.selection.as_ref().is_some_and(|(s, _)| {

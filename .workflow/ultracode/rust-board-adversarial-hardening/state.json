@@ -1,0 +1,216 @@
+{
+  "title": "Rust board adversarial hardening",
+  "slug": "rust-board-adversarial-hardening",
+  "status": "complete",
+  "mode": "delegated",
+  "baseline_ref": "e43cd13bc70e043ae4a23beafe0cebe5d58ab00b",
+  "risk_level": "medium",
+  "eval_contract": {
+    "level": "targeted",
+    "path": "eval-contract.md",
+    "status": "ready"
+  },
+  "approval": {
+    "required": true,
+    "granted": true,
+    "notes": "The brief forbids commit and push without authorization. The run stopped and asked; the user then authorized commit and push to claude/busy-maxwell-ksnk54 in the conversation."
+  },
+  "delegation": {
+    "native_agent_available": true,
+    "native_agent_planned": true,
+    "native_agent_used": true,
+    "agent_count": 9,
+    "wave_count": 3,
+    "no_delegation_reason": "",
+    "notes": "Four Sonnet recon packets, one Haiku web fetch, two Opus refuters, two Sonnet scratchpad writers (maestro cases, run-record draft). None edited repository source."
+  },
+  "packets": [
+    {
+      "id": "01-traceability",
+      "status": "complete",
+      "owner": "read-only-agent",
+      "write_scope": [],
+      "result_path": "results/01-traceability.md"
+    },
+    {
+      "id": "02-roster-gaps",
+      "status": "complete",
+      "owner": "read-only-agent",
+      "write_scope": [],
+      "result_path": "results/02-roster-gaps.md"
+    },
+    {
+      "id": "03-perturbations",
+      "status": "complete",
+      "owner": "read-only-agent",
+      "write_scope": [],
+      "result_path": "results/03-perturbations.md"
+    },
+    {
+      "id": "04-context7",
+      "status": "complete",
+      "owner": "read-only-agent",
+      "write_scope": [],
+      "result_path": "results/04-context7.md"
+    },
+    {
+      "id": "05-refuter-1",
+      "status": "complete",
+      "owner": "read-only-agent",
+      "write_scope": [],
+      "result_path": "results/05-refuter-1.md"
+    },
+    {
+      "id": "06-refuter-2",
+      "status": "complete",
+      "owner": "read-only-agent",
+      "write_scope": [],
+      "result_path": "results/06-refuter-2.md"
+    }
+  ],
+  "verification": {
+    "status": "checked",
+    "checks": [
+      {
+        "name": "Rust board suite",
+        "command": "npm run validate:rust-board",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0; 36 tests (31 board, 5 model; 9 mutants killed across two provider modes); baseline was 28 tests"
+      },
+      {
+        "name": "Maestro routing",
+        "command": "npm run validate:maestro-routing",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0; 31 routing fixtures agree with the grader (4 new: 022 to 025)"
+      },
+      {
+        "name": "Install coverage",
+        "command": "npm run validate:install-coverage",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "Skill reference tests",
+        "command": "npm run test:skill-references",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "Skill references",
+        "command": "npm run validate:skill-references",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "Harness rules",
+        "command": "npm run validate:harness-rules",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "Board counts",
+        "command": "npm run validate:board-counts",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "README counts",
+        "command": "npm run validate:readme-counts",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "Asset integrity",
+        "command": "npm run validate:asset-integrity",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0; failed at the base commit (stale hashes for package.json and tests/requirements-ci.txt); fixed by the final refresh"
+      },
+      {
+        "name": "Links",
+        "command": "npm run validate:links",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "Model policy",
+        "command": "npm run model-policy:check",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "Spell lint",
+        "command": "npm run lint:spell",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0; codespell installed unpinned in this container"
+      },
+      {
+        "name": "Markdown lint",
+        "command": "npx --yes markdownlint-cli2 \"**/*.md\" \"#node_modules\"",
+        "required": true,
+        "status": "passed",
+        "evidence": "0 issues"
+      },
+      {
+        "name": "Whitespace check",
+        "command": "git diff --check",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0"
+      },
+      {
+        "name": "Generation idempotence",
+        "command": "two generator runs, compare trees",
+        "required": true,
+        "status": "passed",
+        "evidence": "identical trees"
+      },
+      {
+        "name": "Export probes",
+        "command": "vfa-export-agents (claude-code single agent, cursor, --no-skills)",
+        "required": true,
+        "status": "passed",
+        "evidence": "new topic exported with all ledger IDs resolving and no dangling links; cursor bundles the skill; --no-skills keeps the fail-closed sentence; repeated on the final tree"
+      },
+      {
+        "name": "Full validation",
+        "command": "npm run validate",
+        "required": true,
+        "status": "passed",
+        "evidence": "exit 0 on the final tree, after refuter-2 fixes and regeneration"
+      },
+      {
+        "name": "Model behaviour evals",
+        "command": "authorized harness",
+        "required": true,
+        "status": "skipped",
+        "evidence": "not run; no authorized harness; all eval cases remain not-run"
+      },
+      {
+        "name": "Business value comparison",
+        "command": "baseline reviewer comparison",
+        "required": false,
+        "status": "skipped",
+        "evidence": "not run; value unproven; no cost measured"
+      },
+      {
+        "name": "Refuter-2 result",
+        "command": "packet 06-refuter-2",
+        "required": true,
+        "status": "passed",
+        "evidence": "7 fixes confirmed; 4 should-fix and 4 nits, all fixed; surviving mutant reproduced, then killed"
+      }
+    ]
+  }
+}

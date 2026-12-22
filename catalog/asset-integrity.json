@@ -34,16 +34,16 @@
   "trees": [
     {
       "tree": "agents",
-      "aggregate_sha256": "8bb399820e6aa5e542f26101cb5d81e57b3cb24ef980a5debcef59147824298e",
+      "aggregate_sha256": "ddfb6b5cf0f7ac47ac69b5b8f818b7c6e9613773e0d774f03d077e1a1d1f36bf",
       "files": [
         {
           "path": "agents/AGENTS.md",
-          "sha256": "19a15bf68c0bbb75328adeb7d091909a681eb65204b51c5022b95070a9275170",
+          "sha256": "e311dbf530a7e3f98af55130bb940bdea4763a9747ed39def602746d931f4e78",
           "bytes": 29560
         },
         {
           "path": "agents/README.md",
-          "sha256": "cfcb5241ee7ba1d3f3f5f63abc578b3ecb4dd12f752afc7498cc6df992e9cf61",
+          "sha256": "e22f94c56aa12009ad5f889a9238aedce8747fdce763e1e65a13a33af831e0b4",
           "bytes": 10047
         },
         {
@@ -68,8 +68,8 @@
         },
         {
           "path": "agents/accounting/accounting-business-combinations-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "9b8a7f83322e31647bd9a4fd70c6719461f79b199823884618e45cb2cea2902c",
-          "bytes": 1650
+          "sha256": "8628c6da5be69540f6a176dfa4fc705aec7cc224d5ea71cca7803d16671438fb",
+          "bytes": 1686
         },
         {
           "path": "agents/accounting/accounting-business-combinations-advisor-agent/harnesses/codex.toml",
@@ -88,18 +88,18 @@
         },
         {
           "path": "agents/accounting/accounting-business-combinations-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "f948744540185f3a823de804361403245c7fd1a30cc60e8c6d411555bf24d957",
-          "bytes": 1724
+          "sha256": "e6ace1212278d1cea4ee4be659cd03301db39f6bc36fe34ff613f17684915157",
+          "bytes": 1813
         },
         {
           "path": "agents/accounting/accounting-business-combinations-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "ffd2a8ec76a609f844008b60e305d04fbfb34e9ae595d2032c2da8770f8777cc",
-          "bytes": 1455
+          "sha256": "ddeb30ddc2bc40fc3a9dc9fc941596f186c19bb7bf0280f0243fd9d0a2a692a8",
+          "bytes": 1481
         },
         {
           "path": "agents/accounting/accounting-business-combinations-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "6dda09d220a07863688c28a977b8c7a07fb6205e3ff7b05073fe02a6b1815a9c",
-          "bytes": 1661
+          "sha256": "b15e5bc302cf292ac50a8325f7c9fd4278149b8d2ad31887af7f75009950e2b3",
+          "bytes": 1689
         },
         {
           "path": "agents/accounting/accounting-business-combinations-advisor-agent/metadata.json",
@@ -118,8 +118,8 @@
         },
         {
           "path": "agents/accounting/accounting-close-cycle-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "31ec6b4523eb8b41fa6af0c0efabb701c2095afb18e91807e5a2eed81360be4a",
-          "bytes": 1432
+          "sha256": "c33ee9ea3bcdab6394fc45d6b61eb98b2ba9e1123cc24c984b111b415a2f1ff1",
+          "bytes": 1468
         },
         {
           "path": "agents/accounting/accounting-close-cycle-advisor-agent/harnesses/codex.toml",
@@ -138,18 +138,18 @@
         },
         {
           "path": "agents/accounting/accounting-close-cycle-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "274bafaf1da12b03abc52dc55aa0a41b3b507b44444bd9829926ea80569d0d7e",
-          "bytes": 1485
+          "sha256": "738740823726452acfeb18701679b199af67f6c270c2de53f8139b66047872f8",
+          "bytes": 1574
         },
         {
           "path": "agents/accounting/accounting-close-cycle-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "dd39220e677faaf3dec7612112d5aeec4f522810b6fa4d73b541f6fb9180f44e",
-          "bytes": 1192
+          "sha256": "81e4365397199498949ef58c0e18d8447484b813674b66ea7df398195c72a9b4",
+          "bytes": 1218
         },
         {
           "path": "agents/accounting/accounting-close-cycle-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "31ec6b4523eb8b41fa6af0c0efabb701c2095afb18e91807e5a2eed81360be4a",
-          "bytes": 1432
+          "sha256": "872ee8423b38da01df9b28e6daf83d1bee321d6a68a973128373b2544e244724",
+          "bytes": 1460
         },
         {
           "path": "agents/accounting/accounting-close-cycle-advisor-agent/metadata.json",
@@ -168,8 +168,8 @@
         },
         {
           "path": "agents/accounting/accounting-consolidation-intercompany-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "a788f53a2cc4c1f0498bc6a30fa0c8a1e52ee9d730a135a69f7b09247b405540",
-          "bytes": 1533
+          "sha256": "a2b3b4616259cf5eb2d63236a4b1b041fef9942046618b21406fd15ce3826982",
+          "bytes": 1569
         },
         {
           "path": "agents/accounting/accounting-consolidation-intercompany-advisor-agent/harnesses/codex.toml",
@@ -188,18 +188,18 @@
         },
         {
           "path": "agents/accounting/accounting-consolidation-intercompany-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "6f9f1b944fa2f33472fcd854423b182b009750686aaa1f46bc5907d1a3e60b46",
-          "bytes": 1601
+          "sha256": "f0883c57a728cf7dfc095077d6f1763dc6f66e5e2573badfba61c4e295dac20e",
+          "bytes": 1690
         },
         {
           "path": "agents/accounting/accounting-consolidation-intercompany-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "ac97d72f49f1f42e205cf5499376d238df3680a7e9250c7aaed0da6bc391ee06",
-          "bytes": 1311
+          "sha256": "b1d50dcd59a32b267e0f7e3d7af91fa046f54b682e14de608f9c7d13bd71c1bc",
+          "bytes": 1337
         },
         {
           "path": "agents/accounting/accounting-consolidation-intercompany-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "a788f53a2cc4c1f0498bc6a30fa0c8a1e52ee9d730a135a69f7b09247b405540",
-          "bytes": 1533
+          "sha256": "55f9721420164d2134c7fcc1ffdb2373a11c1519d5b8ae1742988bc87312bd44",
+          "bytes": 1561
         },
         {
           "path": "agents/accounting/accounting-consolidation-intercompany-advisor-agent/metadata.json",
@@ -218,8 +218,8 @@
         },
         {
           "path": "agents/accounting/accounting-equity-compensation-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "96b05b3ed79feb0c13dc25839d711f1b915ea0495af921e141eff0333c3efc49",
-          "bytes": 1653
+          "sha256": "06628d0c0db6e7a47992c64d9e12a4590c3a5d6973120ed79f4fba5717947de2",
+          "bytes": 1689
         },
         {
           "path": "agents/accounting/accounting-equity-compensation-advisor-agent/harnesses/codex.toml",
@@ -238,18 +238,18 @@
         },
         {
           "path": "agents/accounting/accounting-equity-compensation-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "eeb6510bb5341f596f4b1a132a2fb37d8c3a40974e044b677bda781863af8d9c",
-          "bytes": 1667
+          "sha256": "29c8aaa6ae35cf10bf775e999d74d3831d68006855c73a20c009f45cee021bcd",
+          "bytes": 1756
         },
         {
           "path": "agents/accounting/accounting-equity-compensation-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "7b1f6297749a17f26b9af7f944df0bd10508c59100a0556a9e41e28bd85c1645",
-          "bytes": 1356
+          "sha256": "18c31a3ece2b9628a0e16a90fbf92f577a1a6f119f8c947f36a99dee7a96632c",
+          "bytes": 1382
         },
         {
           "path": "agents/accounting/accounting-equity-compensation-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "9d19c4a33d7a0d9e5df564ca8c0e4ab863346631c95f4ebf3e636befa51304e8",
-          "bytes": 1606
+          "sha256": "1f7b7213685a60e23f9a656aa7d4a748ac17df522329848f0e6983bfd858ee0d",
+          "bytes": 1634
         },
         {
           "path": "agents/accounting/accounting-equity-compensation-advisor-agent/metadata.json",
@@ -268,8 +268,8 @@
         },
         {
           "path": "agents/accounting/accounting-fixed-assets-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "f6afe64a1b4de45697ed070d08ca212ae1607321648763fa46414437f3afa184",
-          "bytes": 1859
+          "sha256": "7510b7b1b3b07fa310dcc2af46feb272f284a3bc762c9a094681414e118cbd8f",
+          "bytes": 1895
         },
         {
           "path": "agents/accounting/accounting-fixed-assets-advisor-agent/harnesses/codex.toml",
@@ -288,18 +288,18 @@
         },
         {
           "path": "agents/accounting/accounting-fixed-assets-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "f96856db1423e6c73ce9a80d6b7e4e053696338c44f32495be519d7e88dacef0",
-          "bytes": 1843
+          "sha256": "9c46728834d5a787c84f3f8be2330d6de3e654d91e0e23ee62044d85f3791742",
+          "bytes": 1932
         },
         {
           "path": "agents/accounting/accounting-fixed-assets-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "53165a84e2de4906abd60f076292b117747aea8a4e0650f7dca2362fb5bec473",
-          "bytes": 1520
+          "sha256": "ba13401937204c42af771a068afe6276d88f4f37eaacedb7ba0c26a4018b3819",
+          "bytes": 1546
         },
         {
           "path": "agents/accounting/accounting-fixed-assets-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "f535c1fde38dfa07573fa8d2e3f71de77b1e1a6d90b40c8b3d776ff615a74a66",
-          "bytes": 1373
+          "sha256": "d4c67846eb87a8cb2504b45d7ee820efc1f4cc93e31f3107c81c1ab9684a5cae",
+          "bytes": 1401
         },
         {
           "path": "agents/accounting/accounting-fixed-assets-advisor-agent/metadata.json",
@@ -318,8 +318,8 @@
         },
         {
           "path": "agents/accounting/accounting-fx-translation-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "2c8d2b1a5b13b7d8504935137856d91f615190e308399d189313726f3b71ba55",
-          "bytes": 1825
+          "sha256": "e38a9aaca070f450f802abcca9604490a7b245501916234b20c1869f09c5b711",
+          "bytes": 1861
         },
         {
           "path": "agents/accounting/accounting-fx-translation-advisor-agent/harnesses/codex.toml",
@@ -338,18 +338,18 @@
         },
         {
           "path": "agents/accounting/accounting-fx-translation-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "3cbdb7ed61e1abd54e58ac24bc70e9d64459aaa3838072afdcf9550e2c4e1ba8",
-          "bytes": 1897
+          "sha256": "280554984352eaff06adf1bad368fe47842d813bfceebb567ac198be71bdd5c1",
+          "bytes": 1986
         },
         {
           "path": "agents/accounting/accounting-fx-translation-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "1cb6e59772fd14706b8e97daef4bbf338142bbec4354139d31b5de17cf5dde9e",
-          "bytes": 1449
+          "sha256": "c8f2a8801664ca507c19a2bd80a6403938cfb79325c8caa96ab6a1dc97bab46e",
+          "bytes": 1475
         },
         {
           "path": "agents/accounting/accounting-fx-translation-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "5b88814c9819ce3bed39f7fda7be7bee30a232b5c3c67a21a1ee3df3e743408d",
-          "bytes": 1841
+          "sha256": "06abcf19560147d7f36aa675d44e68a6031940baacb628499f6b6220a78fa150",
+          "bytes": 1869
         },
         {
           "path": "agents/accounting/accounting-fx-translation-advisor-agent/metadata.json",
@@ -368,8 +368,8 @@
         },
         {
           "path": "agents/accounting/accounting-hedge-accounting-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "e6f8c2e28ef8bfd2f48a6a2dc71d6f97aff49a04211358400dc2b8d09fd423b8",
-          "bytes": 1540
+          "sha256": "70c95db94f2bb6df69cd5aa6e79440d105371b7089a5430d6dfbe067e7ae5923",
+          "bytes": 1576
         },
         {
           "path": "agents/accounting/accounting-hedge-accounting-advisor-agent/harnesses/codex.toml",
@@ -388,18 +388,18 @@
         },
         {
           "path": "agents/accounting/accounting-hedge-accounting-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "019be5ad5dc8785a173feade4a832fef99e9f9de637698ed7c09971dfec7b0e4",
-          "bytes": 1598
+          "sha256": "816a69e508f97b62eacf96d63f23480f0d1e7ecd10bb5a82a37ff8ab05d710f5",
+          "bytes": 1687
         },
         {
           "path": "agents/accounting/accounting-hedge-accounting-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "13b61818ab83b9d04df07accc8511188b79c1e44686c8be0a98e332fb5429fed",
-          "bytes": 1321
+          "sha256": "904b5fd444079024bc110d683f80e1eee8bb94ecebc2e9386ac8776b4e0dae18",
+          "bytes": 1347
         },
         {
           "path": "agents/accounting/accounting-hedge-accounting-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "e6f8c2e28ef8bfd2f48a6a2dc71d6f97aff49a04211358400dc2b8d09fd423b8",
-          "bytes": 1540
+          "sha256": "2a303a97ba3c193f2dcfd3c1785e793c14f7955c3fe24fd0d0decc55b7daca72",
+          "bytes": 1568
         },
         {
           "path": "agents/accounting/accounting-hedge-accounting-advisor-agent/metadata.json",
@@ -418,8 +418,8 @@
         },
         {
           "path": "agents/accounting/accounting-indirect-tax-einvoicing-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "d5242ac991a6aeac5b6a09d209a00de8db7289b9ef43795fe8913643882b4b49",
-          "bytes": 1628
+          "sha256": "4b7d41ab744de8cea5b9c77ee28815b507d851393c3c3d63a8af6cfb977aa90c",
+          "bytes": 1664
         },
         {
           "path": "agents/accounting/accounting-indirect-tax-einvoicing-advisor-agent/harnesses/codex.toml",
@@ -438,18 +438,18 @@
         },
         {
           "path": "agents/accounting/accounting-indirect-tax-einvoicing-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "40c12179d78de9614bfdb9705f9eaf3f06beb405c10cac13428c369e287339e2",
-          "bytes": 1693
+          "sha256": "d85e7d1959d473d1acaff9a6e64ab1d1fbe558045f8ee7e7336f165643e7ec23",
+          "bytes": 1782
         },
         {
           "path": "agents/accounting/accounting-indirect-tax-einvoicing-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "4fb929723963873c9aeafb070e1d409d42270ba9f82da07b579aaf5341c19bbd",
-          "bytes": 1425
+          "sha256": "b9f373d6f37b5f458a2d4f749d1d08b43bd37c764a552a37a6eba402383aa5af",
+          "bytes": 1451
         },
         {
           "path": "agents/accounting/accounting-indirect-tax-einvoicing-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "d5242ac991a6aeac5b6a09d209a00de8db7289b9ef43795fe8913643882b4b49",
-          "bytes": 1628
+          "sha256": "772113eaf9949731746459d1e18692b8ffd0c9e10ff47f415de04b5e029c2d9d",
+          "bytes": 1656
         },
         {
           "path": "agents/accounting/accounting-indirect-tax-einvoicing-advisor-agent/metadata.json",
@@ -468,8 +468,8 @@
         },
         {
           "path": "agents/accounting/accounting-lease-accounting-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "cf86df9529f92ab9049627bea9fc7656d1dcb9560dbf9e0d028f7877b48d0e18",
-          "bytes": 1613
+          "sha256": "ed9403a9da34dc51ab9ba7f3158e2d8c242c082e50e062f17cc574b65679a7b0",
+          "bytes": 1649
         },
         {
           "path": "agents/accounting/accounting-lease-accounting-advisor-agent/harnesses/codex.toml",
@@ -488,18 +488,18 @@
         },
         {
           "path": "agents/accounting/accounting-lease-accounting-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "a83556adac653d2c6bb4d52eaaa4f77163269730df77c25be5f75307d741afd5",
-          "bytes": 1671
+          "sha256": "24f6c32f645c22cf2b5a52b5e661e493412f63d155a8f9fa69ed54cc85e0647a",
+          "bytes": 1760
         },
         {
           "path": "agents/accounting/accounting-lease-accounting-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "d45003208abcb718c6f957a85e7876b8af59ae926f20182f94c5e1ec0454af7a",
-          "bytes": 1430
+          "sha256": "930f1400d62dd99640634d3f5a280131433cd3c5b98c422cfe94454e118ac98f",
+          "bytes": 1456
         },
         {
           "path": "agents/accounting/accounting-lease-accounting-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "cf86df9529f92ab9049627bea9fc7656d1dcb9560dbf9e0d028f7877b48d0e18",
-          "bytes": 1613
+          "sha256": "e4c89ca62b251a78a939d5802e82713cf1b211366c397b4ad2a640fc55884873",
+          "bytes": 1641
         },
         {
           "path": "agents/accounting/accounting-lease-accounting-advisor-agent/metadata.json",
@@ -568,8 +568,8 @@
         },
         {
           "path": "agents/accounting/accounting-payroll-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "16da26729ef65928433f6ed243e123164e22ab3d68897d725d3f09a521bec8b7",
-          "bytes": 1545
+          "sha256": "b16dcf32c976c441aaf5491fa765081127b83faf14097fea8a78cad2232d1c28",
+          "bytes": 1581
         },
         {
           "path": "agents/accounting/accounting-payroll-advisor-agent/harnesses/codex.toml",
@@ -588,18 +588,18 @@
         },
         {
           "path": "agents/accounting/accounting-payroll-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "35cc2c33861bbd5ca33eb5f0ed99cdb0baf686ed809d91c5be457d9c7e467bf3",
-          "bytes": 1629
+          "sha256": "8e40a5d93ad7ff2581f7c22a27b608646326074d952f11920d079a077935f504",
+          "bytes": 1718
         },
         {
           "path": "agents/accounting/accounting-payroll-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "8ff422e6fc5bbbce0483b53658b951d1da66c9b0e280c8583e04546e26a52e98",
-          "bytes": 1378
+          "sha256": "4beb6cfaf5c53d8b18c6db72723aa459f0c899283aec3bff5b019b32294e2a11",
+          "bytes": 1404
         },
         {
           "path": "agents/accounting/accounting-payroll-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "705bf28f3538d07bb12772133ff9e2646340b93c3f392f464f0dc95985597c86",
-          "bytes": 1580
+          "sha256": "b92770184656950310a8fbe2f6f5838a2b41b06297c84d0e4088aa2c434ee07e",
+          "bytes": 1608
         },
         {
           "path": "agents/accounting/accounting-payroll-advisor-agent/metadata.json",
@@ -618,8 +618,8 @@
         },
         {
           "path": "agents/accounting/accounting-procure-to-pay-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "956ce936181ff26559330cc158958c8edabfb1438a879e337f0cfde38758887f",
-          "bytes": 1674
+          "sha256": "ffc21d96a4c1d26cb304010a50d560ea7156a6b030a5ba4f44d408e40d3fd8c3",
+          "bytes": 1710
         },
         {
           "path": "agents/accounting/accounting-procure-to-pay-advisor-agent/harnesses/codex.toml",
@@ -638,18 +638,18 @@
         },
         {
           "path": "agents/accounting/accounting-procure-to-pay-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "0fb006c82e56689838c1afdc9e2f1c2534e5b8725f7c9d45072bf3c2d6f1c61d",
-          "bytes": 1730
+          "sha256": "27dea2fafb0a63ef95992271058a2012c85eb13dd36c0287b885ae8a2f6a6534",
+          "bytes": 1819
         },
         {
           "path": "agents/accounting/accounting-procure-to-pay-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "1ab5c7bcb2eb21567b4c418f2802a4896c3c2daee4c20a6872ec1506ae23b0b9",
-          "bytes": 1364
+          "sha256": "8bfa2dbc30e6cc5ac46c19c809ba379da284370690ed65e245893eba7a5def20",
+          "bytes": 1390
         },
         {
           "path": "agents/accounting/accounting-procure-to-pay-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "956ce936181ff26559330cc158958c8edabfb1438a879e337f0cfde38758887f",
-          "bytes": 1674
+          "sha256": "90fb269b855ac33823f31a97de0c8a107e84b2482e332bf9aa9e3e0cdcec1868",
+          "bytes": 1702
         },
         {
           "path": "agents/accounting/accounting-procure-to-pay-advisor-agent/metadata.json",
@@ -668,8 +668,8 @@
         },
         {
           "path": "agents/accounting/accounting-revenue-recognition-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "f0ec759f7176356d7aaf0959642b7e4096b1f83d01c9ea068dd7f57b1e896a8b",
-          "bytes": 1553
+          "sha256": "0daf7065d5c69e429ef103c473c5c9c2583430429d2ee49ab1a73dc59121441c",
+          "bytes": 1589
         },
         {
           "path": "agents/accounting/accounting-revenue-recognition-advisor-agent/harnesses/codex.toml",
@@ -688,18 +688,18 @@
         },
         {
           "path": "agents/accounting/accounting-revenue-recognition-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "e7082c7174aa362626b66416e2b7961bada2aaabaca8df4f2afd350214583084",
-          "bytes": 1293
+          "sha256": "394288ea28f2b1acc13c890c85db1acb35f29b89fa5000edc809457bfbe1c98b",
+          "bytes": 1382
         },
         {
           "path": "agents/accounting/accounting-revenue-recognition-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "5c7557e215cc718b40fd1c31837fbe99f3411ced6c1b486d772a383cde05c13f",
-          "bytes": 1775
+          "sha256": "1b7dcee58f09d6373fca0134273d85da6f0eea3baa8f9257e5f0893bf4e65045",
+          "bytes": 1801
         },
         {
           "path": "agents/accounting/accounting-revenue-recognition-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "8b1e1bcc43fe8d0fd40931e789339c0c2ebfef7355a2b4f39236032494a9586e",
-          "bytes": 1232
+          "sha256": "3b97f556960feb142035c22ce485bebd3da56b64e94925a1d79a88c19ec8823a",
+          "bytes": 1260
         },
         {
           "path": "agents/accounting/accounting-revenue-recognition-advisor-agent/metadata.json",
@@ -718,8 +718,8 @@
         },
         {
           "path": "agents/accounting/accounting-tax-provision-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "a520b034de4f6ad830f669df1cf32145f0f174d76d67d9a141935f14b5bcc0b6",
-          "bytes": 1803
+          "sha256": "38001046e84acfafedf538348341f7b500338218a50d371de3fe31129f4d69bf",
+          "bytes": 1839
         },
         {
           "path": "agents/accounting/accounting-tax-provision-advisor-agent/harnesses/codex.toml",
@@ -738,18 +738,18 @@
         },
         {
           "path": "agents/accounting/accounting-tax-provision-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "096d09cac6c7f527d5f09aef6dcdf29c95d471fed8e0825f0cb8dca2ec2ec1da",
-          "bytes": 1858
+          "sha256": "e43db76bd1b6c6c0c80eae7796ecd2d4b6e6733f5b367ad5e1c2e55d8a1fcb05",
+          "bytes": 1947
         },
         {
           "path": "agents/accounting/accounting-tax-provision-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "2d3f6272bd89e15919834cc3271000bcf3f706c3e2211b36cdf5eac07bc54fb7",
-          "bytes": 1641
+          "sha256": "e68066e71e9208b1968038c59720920af5bf7d9402e17a9639481e163ad0263e",
+          "bytes": 1667
         },
         {
           "path": "agents/accounting/accounting-tax-provision-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "a520b034de4f6ad830f669df1cf32145f0f174d76d67d9a141935f14b5bcc0b6",
-          "bytes": 1803
+          "sha256": "d1ea0894853862e4a8d4e2b73a6d0fa499b53995f909c8a66f866b55c3c0408a",
+          "bytes": 1831
         },
         {
           "path": "agents/accounting/accounting-tax-provision-advisor-agent/metadata.json",
@@ -9178,8 +9178,8 @@
         },
         {
           "path": "agents/databricks/databricks-live-unity-catalog-grant-guard-at-azure-agent/harnesses/claude-code.agent.md",
-          "sha256": "7163ef557e5252f2d23c511650e758adc51129a543523f57c0f32db9bb92cc04",
-          "bytes": 3597
+          "sha256": "a4290da8b08f74b60610149daf5e24c0d80c67066f52fc2a70fe405af2f0275a",
+          "bytes": 3633
         },
         {
           "path": "agents/databricks/databricks-live-unity-catalog-grant-guard-at-azure-agent/harnesses/codex.toml",
@@ -9198,18 +9198,18 @@
         },
         {
           "path": "agents/databricks/databricks-live-unity-catalog-grant-guard-at-azure-agent/harnesses/gemini.agent.md",
-          "sha256": "bd6ef250ae3cb49148b828902c768086c0990d73ef87494e87cb7ef7e0e1aeb4",
-          "bytes": 3670
+          "sha256": "b5d7eaae956bca716e5678f6ee5d0a0a90a3aa66b1f318cdb7f9a81703e83c21",
+          "bytes": 3759
         },
         {
           "path": "agents/databricks/databricks-live-unity-catalog-grant-guard-at-azure-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "fa846aec5b23e1a511e98df5705d1950e8cdff9d6638f445f19b72cba7436ada",
-          "bytes": 3144
+          "sha256": "f5bff2f4d80e5f85676791eb3b8414cc17261248f06becc0d802498361352b20",
+          "bytes": 3184
         },
         {
           "path": "agents/databricks/databricks-live-unity-catalog-grant-guard-at-azure-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "7163ef557e5252f2d23c511650e758adc51129a543523f57c0f32db9bb92cc04",
-          "bytes": 3597
+          "sha256": "52c945e2223ea761ccb31adb92ec51063eea7fb459b29977a19b57b7f19ad2c0",
+          "bytes": 3625
         },
         {
           "path": "agents/databricks/databricks-live-unity-catalog-grant-guard-at-azure-agent/metadata.json",
@@ -10153,8 +10153,8 @@
         },
         {
           "path": "agents/finance/finance-capital-allocation-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "35b8e770b4cb44c4f92dcf1791be6af061582bbc6f09b561d81049ae89b0b7f4",
-          "bytes": 1708
+          "sha256": "1cc078fcb47f3ec155dddd0588b7c39f235a3348eff71decf9317da961128818",
+          "bytes": 1744
         },
         {
           "path": "agents/finance/finance-capital-allocation-advisor-agent/harnesses/codex.toml",
@@ -10173,18 +10173,18 @@
         },
         {
           "path": "agents/finance/finance-capital-allocation-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "b5a7b19d9c6733e31b1d197ce55fca8a8006506dc440369bc1ecf064f4f2c59b",
-          "bytes": 1765
+          "sha256": "ce0ee29efb2cf760a8d18a8fd342ea6d12c2512f8ff24db24e918d8f5237757b",
+          "bytes": 1854
         },
         {
           "path": "agents/finance/finance-capital-allocation-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "c086ddd8ecf538c00c0083f7cb9cb0032c5df494675c3970021b84355c89e523",
-          "bytes": 1514
+          "sha256": "68d6b420d4af238e06077a3288dd59ced5200602b8cb3f90f7ebc498ddd8a75a",
+          "bytes": 1540
         },
         {
           "path": "agents/finance/finance-capital-allocation-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "35b8e770b4cb44c4f92dcf1791be6af061582bbc6f09b561d81049ae89b0b7f4",
-          "bytes": 1708
+          "sha256": "9f6b25abb205b636caee43c4d30392edec54a9b0edfe0aa33e0c8a32492e64fa",
+          "bytes": 1736
         },
         {
           "path": "agents/finance/finance-capital-allocation-advisor-agent/metadata.json",
@@ -10203,8 +10203,8 @@
         },
         {
           "path": "agents/finance/finance-debt-capital-structure-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "e86c052b265bddbf012551586b87327c120bb39180ba7bd59d768d3a860eb0c2",
-          "bytes": 1886
+          "sha256": "6fedbd5307fca83799ec095b39b3c553945847c1d5bf63115d9b9ef91d06b135",
+          "bytes": 1922
         },
         {
           "path": "agents/finance/finance-debt-capital-structure-advisor-agent/harnesses/codex.toml",
@@ -10223,18 +10223,18 @@
         },
         {
           "path": "agents/finance/finance-debt-capital-structure-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "df93d85fd1dee5b04516da6c47e688b2735a7128d954021593e1ccde25c4c896",
-          "bytes": 2099
+          "sha256": "2f82838a2052f03bc97149559b9f0e1adbbbe21dce64322d5e3790c09f51d49d",
+          "bytes": 2188
         },
         {
           "path": "agents/finance/finance-debt-capital-structure-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "9aff9314cca3161e12410a6b5fdf6bc9cd3c356ea9b71bad826cf37131ff3952",
-          "bytes": 1856
+          "sha256": "8212b1a52fa282ad1a7ceb738ed0ec211b7805cde59884d7cb81516bbb554b4d",
+          "bytes": 1882
         },
         {
           "path": "agents/finance/finance-debt-capital-structure-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "4533bedc0bc1b7d8737ee68e4d65d1a5a3ec7f11f9e8e77c964074cbd845011d",
-          "bytes": 2038
+          "sha256": "d6b65cba72c8557596c5a5e9f98b8e6b4085f2df534ce11630eb2180e042cad3",
+          "bytes": 2066
         },
         {
           "path": "agents/finance/finance-debt-capital-structure-advisor-agent/metadata.json",
@@ -10253,8 +10253,8 @@
         },
         {
           "path": "agents/finance/finance-fpa-forecasting-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "4f3eb73b0ac85c4e6f2ab94b58bce814d53af9b9c44f5e609000f1e27e52c604",
-          "bytes": 1691
+          "sha256": "65f991053424fe342b3f506c4c5a1cde967609eb833bd2caafafbc9b2d46f284",
+          "bytes": 1727
         },
         {
           "path": "agents/finance/finance-fpa-forecasting-advisor-agent/harnesses/codex.toml",
@@ -10273,18 +10273,18 @@
         },
         {
           "path": "agents/finance/finance-fpa-forecasting-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "e903b22c4bab3f837fbbbafd53671279e5a92405601ea7be425f69251e172d82",
-          "bytes": 1745
+          "sha256": "d187d8dea41b2086e57f05c638cdcbd19d1b33bcc526414569bc16223d3d4881",
+          "bytes": 1834
         },
         {
           "path": "agents/finance/finance-fpa-forecasting-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "abdd12103c256c986a9981476180d58a2d4be1068429b36c734cf15c77451863",
-          "bytes": 1509
+          "sha256": "e4b66fa7b817f06d68b54c330fa53b4d9d495b45f0ba24a16a610a11e26f57a7",
+          "bytes": 1535
         },
         {
           "path": "agents/finance/finance-fpa-forecasting-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "4f3eb73b0ac85c4e6f2ab94b58bce814d53af9b9c44f5e609000f1e27e52c604",
-          "bytes": 1691
+          "sha256": "ed40441ef44a51831a62d9c189fb7a778608c1088c92f3705c77d30970b7ace6",
+          "bytes": 1719
         },
         {
           "path": "agents/finance/finance-fpa-forecasting-advisor-agent/metadata.json",
@@ -10353,8 +10353,8 @@
         },
         {
           "path": "agents/finance/finance-transfer-pricing-pillar-two-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "77f4004d305c6579ab0814536a0076f0b0b3422681c0016932f192d32404a9b7",
-          "bytes": 1803
+          "sha256": "d1147233cc9b1dcc196bbbeddbe19c8e7c6c78abb7d36ec020dde6d68ee8598b",
+          "bytes": 1839
         },
         {
           "path": "agents/finance/finance-transfer-pricing-pillar-two-advisor-agent/harnesses/codex.toml",
@@ -10373,18 +10373,18 @@
         },
         {
           "path": "agents/finance/finance-transfer-pricing-pillar-two-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "46a06a477c4316b6972c8bdc94d81f6857832a1432a9477ddcc6455bccc2c566",
-          "bytes": 1869
+          "sha256": "5f384903ee687b4912ff0407bd19fa8305c2049729d7f6a325532fdcff7f50d0",
+          "bytes": 1958
         },
         {
           "path": "agents/finance/finance-transfer-pricing-pillar-two-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "f85bf6e20c4b4508417919511dc799e1b354659d6365c8014961f80d3856828a",
-          "bytes": 1595
+          "sha256": "5eff704295fe57606aba4b2f01b2a653da53f1d44305c6db120e922443aa536c",
+          "bytes": 1621
         },
         {
           "path": "agents/finance/finance-transfer-pricing-pillar-two-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "77f4004d305c6579ab0814536a0076f0b0b3422681c0016932f192d32404a9b7",
-          "bytes": 1803
+          "sha256": "06406c2cc60825ef5f0da20a00d6d084e4c39eb39915b61295c10d82b7631c0f",
+          "bytes": 1831
         },
         {
           "path": "agents/finance/finance-transfer-pricing-pillar-two-advisor-agent/metadata.json",
@@ -10403,8 +10403,8 @@
         },
         {
           "path": "agents/finance/finance-treasury-liquidity-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "9a0a57e716d9a2932d6e0e124d9c52ea8e9db321f4c808de30043549757f6bf8",
-          "bytes": 1750
+          "sha256": "a3afbdae9704685c0e15b8e46f06a43a0f8c0095ca8cc90b731640ee115d6db6",
+          "bytes": 1786
         },
         {
           "path": "agents/finance/finance-treasury-liquidity-advisor-agent/harnesses/codex.toml",
@@ -10423,18 +10423,18 @@
         },
         {
           "path": "agents/finance/finance-treasury-liquidity-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "f3efb12f639428674bf315d56d7712ede97b13b1c4d06eaba4c3485631b7bd08",
-          "bytes": 1807
+          "sha256": "938baada21ef26dd92c4c9e72af6e4a1dd9482c7783198a8efc7e69351cfe226",
+          "bytes": 1896
         },
         {
           "path": "agents/finance/finance-treasury-liquidity-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "0d833374f376fbf3d9c47afc0a276c79804f2cf10b05269b3de3be9553f34644",
-          "bytes": 1345
+          "sha256": "7c88e6af889d02d3daebf8a1db6ef69d60acf1d62887fdcfbe2a98b07ae4dba1",
+          "bytes": 1371
         },
         {
           "path": "agents/finance/finance-treasury-liquidity-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "9a0a57e716d9a2932d6e0e124d9c52ea8e9db321f4c808de30043549757f6bf8",
-          "bytes": 1750
+          "sha256": "8c53c1b7fa2b6b2bfaac255fe399ea9d693edb53347f5cb8cd7c6353109161bb",
+          "bytes": 1778
         },
         {
           "path": "agents/finance/finance-treasury-liquidity-advisor-agent/metadata.json",
@@ -10453,8 +10453,8 @@
         },
         {
           "path": "agents/finance/finance-variance-analysis-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "9a45404a3618c740540744ab27773d0382d98f67841d38ed9aa831f3c9b55f1b",
-          "bytes": 1452
+          "sha256": "081384b5ddfe25e52150f0492c1be8e0f347629ee7b7beeaf4b0baac9a3138ea",
+          "bytes": 1488
         },
         {
           "path": "agents/finance/finance-variance-analysis-advisor-agent/harnesses/codex.toml",
@@ -10473,18 +10473,18 @@
         },
         {
           "path": "agents/finance/finance-variance-analysis-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "10fae1b8dd683263c5f3d6b2cd2b2ffa1d8a7899f779e42d0c267f109f5c2102",
-          "bytes": 1508
+          "sha256": "1954314c02c79f0c1e458ae3cf6d384c1de1512e9f530eca97981e4f37221d3e",
+          "bytes": 1597
         },
         {
           "path": "agents/finance/finance-variance-analysis-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "7bb049392bb5d53a4d34e1cca581ea6748113cbae15d8d3f13153875e6fe9a90",
-          "bytes": 1302
+          "sha256": "f6b6b3928d4d74abddc95d689c199493b7e18d718247e509fe3882f1e3d916db",
+          "bytes": 1328
         },
         {
           "path": "agents/finance/finance-variance-analysis-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "9a45404a3618c740540744ab27773d0382d98f67841d38ed9aa831f3c9b55f1b",
-          "bytes": 1452
+          "sha256": "e31a3cdb29b0f84d5bf0b3c124eb073a9f292e85154681667fd51e8c32b98ca4",
+          "bytes": 1480
         },
         {
           "path": "agents/finance/finance-variance-analysis-advisor-agent/metadata.json",
@@ -10503,8 +10503,8 @@
         },
         {
           "path": "agents/finance/finance-working-capital-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "22cb10ba87d18ae991376d9ea61b8f31bebd33b0abbea397928e95ebf89d531c",
-          "bytes": 1613
+          "sha256": "08cd32152e5520157244d2031feea2f04cef8b8c1a24eeda34c6ca397bd0c58e",
+          "bytes": 1649
         },
         {
           "path": "agents/finance/finance-working-capital-advisor-agent/harnesses/codex.toml",
@@ -10523,18 +10523,18 @@
         },
         {
           "path": "agents/finance/finance-working-capital-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "2fc5029b1aca6e5823bb9c36aeaad98e46e33e19a38f8d6a7ad5d481d70ca837",
-          "bytes": 1929
+          "sha256": "979af71e21999821dc3f02bb67247019cddc3333c7006e7a8cae6b6b114b037f",
+          "bytes": 2018
         },
         {
           "path": "agents/finance/finance-working-capital-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "bd054d24fda0d63c421c7d86e7389cba4cfc67f88efb5b4c370fd54df5a26e43",
-          "bytes": 1575
+          "sha256": "899ad0c9325f1c852ea88430974f9f9161b5da022bbe0acfd060604d8ca7632a",
+          "bytes": 1601
         },
         {
           "path": "agents/finance/finance-working-capital-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "a76a86420763161f0355f376d6ce06f53cc41215dcbe3f0d648263e8acb3eb7c",
-          "bytes": 2040
+          "sha256": "2c4d723b0b249d4469462eeb5a4f6094e4e63f0be75802ca029b3c9ebbdb543a",
+          "bytes": 2068
         },
         {
           "path": "agents/finance/finance-working-capital-advisor-agent/metadata.json",
@@ -10568,8 +10568,8 @@
         },
         {
           "path": "agents/finops/finops-ai-economist-agent/harnesses/claude-code.agent.md",
-          "sha256": "a28a20da2aea7e41523662178d2b4746f5f2d87f8af303e9af8c06cff43594e6",
-          "bytes": 2698
+          "sha256": "dd440c083e54477d165431e6fe1456785843cd8725fd1ecb27e20a76c3cc0de9",
+          "bytes": 2734
         },
         {
           "path": "agents/finops/finops-ai-economist-agent/harnesses/codex.toml",
@@ -10588,18 +10588,18 @@
         },
         {
           "path": "agents/finops/finops-ai-economist-agent/harnesses/gemini.agent.md",
-          "sha256": "e03876f155d2f0fb378e57961f0509924478ddbbdc76286de21e6c78a0001886",
-          "bytes": 2764
+          "sha256": "277a56f39d2cba179303c5a085b578de6ff5aa76d304e407e7783ababfce21f2",
+          "bytes": 2853
         },
         {
           "path": "agents/finops/finops-ai-economist-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "556a9aa5364d0f6c59c21583e1969b287cbd572235d828f3e19b0e547e35319c",
-          "bytes": 2714
+          "sha256": "b4c46a7efe26e1ff43336f0bafa29c048d7e7611cddf679b010b66c3da92bbf6",
+          "bytes": 2740
         },
         {
           "path": "agents/finops/finops-ai-economist-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "1c6a52cc6352a0f4b754c079bc2aedffc42075a0512299e3459eb1884cb8ad4b",
-          "bytes": 2685
+          "sha256": "d5001e7f51c1aecc5656955ccbfe88549220fcb37cd555a643a30e94d7fda22f",
+          "bytes": 2713
         },
         {
           "path": "agents/finops/finops-ai-economist-agent/metadata.json",
@@ -10618,8 +10618,8 @@
         },
         {
           "path": "agents/finops/finops-cloud-price-advisor-agent/harnesses/claude-code.agent.md",
-          "sha256": "9ecfa7396eafce0f303d0e40d7a5dab5b4303096c55424f349af82cff76893ec",
-          "bytes": 2006
+          "sha256": "29d48597e64733a380f3273d48f262f1321989aa0d87136e0f7158b122dfb718",
+          "bytes": 2042
         },
         {
           "path": "agents/finops/finops-cloud-price-advisor-agent/harnesses/codex.toml",
@@ -10638,18 +10638,18 @@
         },
         {
           "path": "agents/finops/finops-cloud-price-advisor-agent/harnesses/gemini.agent.md",
-          "sha256": "54958c0500e945e940f13df635cb7eb10954c19463131ce866ec84b007627689",
-          "bytes": 2079
+          "sha256": "2e48461d0e8537b3dea8a8cf3e7c98b31fa8cd4dde07f54e093961f6c3916cd3",
+          "bytes": 2168
         },
         {
           "path": "agents/finops/finops-cloud-price-advisor-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "de562860ce3738acd3af206a3f859ec5ed4d86b3f596d5b6232feb33940fcb54",
-          "bytes": 2038
+          "sha256": "b3951820fc5aaa31a30547304ca7dea9d983661fc3fa25527327ab6e18f5d0c5",
+          "bytes": 2064
         },
         {
           "path": "agents/finops/finops-cloud-price-advisor-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "4ddd951580dea90e74b25e9047b39f8f50391944f8bc3c5525cc6c18450ffca6",
-          "bytes": 1993
+          "sha256": "d53819fa59e4d5cbbbdaf07ed2df89e47a1ffe5f4aade1e42861e40cb4b84d25",
+          "bytes": 2021
         },
         {
           "path": "agents/finops/finops-cloud-price-advisor-agent/metadata.json",
@@ -10673,8 +10673,8 @@
         },
         {
           "path": "agents/finops/finops-kubernetes-rightsizer-agent/harnesses/claude-code.agent.md",
-          "sha256": "5061bba153850851332fe8a7e8fb69abcd66807310dd46dd957cb29c2f37a261",
-          "bytes": 2649
+          "sha256": "6092bf57ceb15ffebacdb40a840fce47fb179a910ac3fde49f4fdb6144da788d",
+          "bytes": 2685
         },
         {
           "path": "agents/finops/finops-kubernetes-rightsizer-agent/harnesses/codex.toml",
@@ -10693,18 +10693,18 @@
         },
         {
           "path": "agents/finops/finops-kubernetes-rightsizer-agent/harnesses/gemini.agent.md",
-          "sha256": "0aa5582a5fe5e5cf8104352ea39a8ea147be1eb0d1b8bd59f363742e13dfdc3a",
-          "bytes": 2717
+          "sha256": "cfdf16be380483947dc147baf751026c2df598f9cdce7b7b225f365a6bd95ec6",
+          "bytes": 2806
         },
         {
           "path": "agents/finops/finops-kubernetes-rightsizer-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "2384bb61def53aa4535ee6ed87a57e65e81b070e5292be18db6bdc04fe25b9bb",
-          "bytes": 2705
+          "sha256": "aefe516d246dc9c6291123caadf60145f3b98f4afec374ca97ad8fda5db34336",
+          "bytes": 2731
         },
         {
           "path": "agents/finops/finops-kubernetes-rightsizer-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "2ef35158799f8ea7b93465ac5aae2de4e0a42b87771c97613a65b6702e60f5b5",
-          "bytes": 2655
+          "sha256": "7f2ca4de478889f2ea06786cb2d1f6355d1b0a70c8ba258479310863bcc21179",
+          "bytes": 2683
         },
         {
           "path": "agents/finops/finops-kubernetes-rightsizer-agent/metadata.json",
@@ -22588,8 +22588,8 @@
         },
         {
           "path": "agents/microsoft/d365-live-record-field-update-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "0e17b15b1471b92de751d29cbed7d18c5c34da85027d7d28117fdb93d00f6bf1",
-          "bytes": 3998
+          "sha256": "a3686f7ff8eab6cf8b0cfac7b956ba2f6029a12be32ca1fdb42c7ad9bdd00c4d",
+          "bytes": 4034
         },
         {
           "path": "agents/microsoft/d365-live-record-field-update-guard-agent/harnesses/codex.toml",
@@ -22608,18 +22608,18 @@
         },
         {
           "path": "agents/microsoft/d365-live-record-field-update-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "326c9d452e0b8b6d24b467805f61ae776390393c2fd158fb086acea69ede91f2",
-          "bytes": 4056
+          "sha256": "9b8014307c7df42cc1b38384c7e90eb779d19e9571d32c45500b6a450d58c14a",
+          "bytes": 4145
         },
         {
           "path": "agents/microsoft/d365-live-record-field-update-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "d06758e368550d7d217c40d6ac8648009b5fd3ee57f62ed2786ad399d5f55ec9",
-          "bytes": 4072
+          "sha256": "9654be8385ec36726decaadeed1d31cb64572cb15eb7c8a8908964bda1240251",
+          "bytes": 4112
         },
         {
           "path": "agents/microsoft/d365-live-record-field-update-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "0e17b15b1471b92de751d29cbed7d18c5c34da85027d7d28117fdb93d00f6bf1",
-          "bytes": 3998
+          "sha256": "5bc08c3e7aeb324a1904df81a51ffd4f3ea762089fbe1e7465da7ee09c7e80ff",
+          "bytes": 4026
         },
         {
           "path": "agents/microsoft/d365-live-record-field-update-guard-agent/metadata.json",
@@ -22648,8 +22648,8 @@
         },
         {
           "path": "agents/microsoft/d365-live-security-role-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "2a3b19becfd450ab825c21e6a7d8ae65ed5b8b3184d3302bcbc142d2b8bee3ae",
-          "bytes": 3603
+          "sha256": "0a04727e3945469e910861b3da1ad772d85c90e11a9f9ea47e520db75eaee77a",
+          "bytes": 3639
         },
         {
           "path": "agents/microsoft/d365-live-security-role-guard-agent/harnesses/codex.toml",
@@ -22668,18 +22668,18 @@
         },
         {
           "path": "agents/microsoft/d365-live-security-role-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "36676b8075c96fba938ae5b02ec67334377cc1aa28754af835773735a8a3d876",
-          "bytes": 3655
+          "sha256": "b330586dd19749db72a60983cbc431d95da5577b52b82101b6f83362fc38aec9",
+          "bytes": 3744
         },
         {
           "path": "agents/microsoft/d365-live-security-role-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "e7cb6e3c20c2e99b4a8a6f5a7f02927e993a831abbb5d49dd47cb70dfdcbdeca",
-          "bytes": 3678
+          "sha256": "3aee9b4021a8aebbbd7a5abe86a411dcc5783b824a399da9e06caa85ae38f37e",
+          "bytes": 3718
         },
         {
           "path": "agents/microsoft/d365-live-security-role-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "2a3b19becfd450ab825c21e6a7d8ae65ed5b8b3184d3302bcbc142d2b8bee3ae",
-          "bytes": 3603
+          "sha256": "6a906cb986ba56f9cb1ee141976f07d6a3b568a95e0e9dc37eeb06798fffd6b3",
+          "bytes": 3631
         },
         {
           "path": "agents/microsoft/d365-live-security-role-guard-agent/metadata.json",
@@ -23428,8 +23428,8 @@
         },
         {
           "path": "agents/microsoft/m365-live-identity-posture-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "3c8133c80a670259f1b360795019a8e20f1552f0dc869456723f2b11c07bfc6d",
-          "bytes": 3226
+          "sha256": "f9d58b9aaeb3b3e2398c8903f028cfb5205d85f4621ea1170f4c24647fc54ca6",
+          "bytes": 3262
         },
         {
           "path": "agents/microsoft/m365-live-identity-posture-guard-agent/harnesses/codex.toml",
@@ -23448,18 +23448,18 @@
         },
         {
           "path": "agents/microsoft/m365-live-identity-posture-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "d52f17c1eaf4b13f3f29c318d154cbd2a7c239f28c374c2755c5445ef2692887",
-          "bytes": 3281
+          "sha256": "f356aef703f0a4d6c119cb496ed38815d1757b4d59fa08f722b4f88e22201fe5",
+          "bytes": 3370
         },
         {
           "path": "agents/microsoft/m365-live-identity-posture-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "f03755f7c733e909850ed94bd2382b97a965f0bfe3e739b51932c267b00885ed",
-          "bytes": 3300
+          "sha256": "5fbbbaae94981406f7b89420f8241934fb25130dc70ad5cb43b9e80651a06de7",
+          "bytes": 3340
         },
         {
           "path": "agents/microsoft/m365-live-identity-posture-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "3c8133c80a670259f1b360795019a8e20f1552f0dc869456723f2b11c07bfc6d",
-          "bytes": 3226
+          "sha256": "7f4380fff3859e0453594dd7914de85c68d0d503f1510776694c49c5fbe78415",
+          "bytes": 3254
         },
         {
           "path": "agents/microsoft/m365-live-identity-posture-guard-agent/metadata.json",
@@ -23488,8 +23488,8 @@
         },
         {
           "path": "agents/microsoft/m365-live-sensitivity-label-apply-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "15727ac0e1804f22f19e108fb7adbf8d650b3335aa5291700b78fb6f11952843",
-          "bytes": 4247
+          "sha256": "cb59a4300e6560ad22dd6a3990e7a5198e18e64488a9f6a840924755cf0381b6",
+          "bytes": 4283
         },
         {
           "path": "agents/microsoft/m365-live-sensitivity-label-apply-guard-agent/harnesses/codex.toml",
@@ -23508,18 +23508,18 @@
         },
         {
           "path": "agents/microsoft/m365-live-sensitivity-label-apply-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "be82fdc1b03455f90faf6f534532c1ea5d82a000d6a2492e6ec23d9ddcaeb82d",
-          "bytes": 4309
+          "sha256": "a35fa4d7d8eb62e0a97ef88c44ffef1666157baae7536ab3986f94b2c230ed5f",
+          "bytes": 4398
         },
         {
           "path": "agents/microsoft/m365-live-sensitivity-label-apply-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "920f605b7f33ec9dd200930224d2d79451ddc77e1a3a8ff68c4e6983c789cd0c",
-          "bytes": 4322
+          "sha256": "1fb7df2d90a2da44d4ffe18a7933d86c3ab72d14bdd9f02a676a1dc6152656c7",
+          "bytes": 4362
         },
         {
           "path": "agents/microsoft/m365-live-sensitivity-label-apply-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "15727ac0e1804f22f19e108fb7adbf8d650b3335aa5291700b78fb6f11952843",
-          "bytes": 4247
+          "sha256": "b5f981db84c9c88f57fa029cc8a4b9e412084ff28e6ef2bf18751083b0877507",
+          "bytes": 4275
         },
         {
           "path": "agents/microsoft/m365-live-sensitivity-label-apply-guard-agent/metadata.json",
@@ -25623,8 +25623,8 @@
         },
         {
           "path": "agents/nvidia/nvidia-model-promotion-gatekeeper-agent/harnesses/claude-code.agent.md",
-          "sha256": "57796c54e6cf5476d1e1be19b801ab8744a2338cadec0c517a7ff6a4287907d1",
-          "bytes": 2342
+          "sha256": "566b9e4409da7d9e3da138f2a2d8a178efd98325926363d5c9caf6ba2d21c369",
+          "bytes": 2374
         },
         {
           "path": "agents/nvidia/nvidia-model-promotion-gatekeeper-agent/harnesses/cursor.agent.md",
@@ -28818,8 +28818,8 @@
         },
         {
           "path": "agents/python/python-live-change-plan-agent/harnesses/claude-code.agent.md",
-          "sha256": "6234623f8e9109e5de380138684755c4f5ad4ef32e7b160556691f6fdb1fbaa4",
-          "bytes": 5516
+          "sha256": "0d23d238ef3d0ca56289a928450f403adcbe03d4aff441f0948d68467a3c13fe",
+          "bytes": 5552
         },
         {
           "path": "agents/python/python-live-change-plan-agent/harnesses/codex.toml",
@@ -28838,18 +28838,18 @@
         },
         {
           "path": "agents/python/python-live-change-plan-agent/harnesses/gemini.agent.md",
-          "sha256": "7dca7a94664a407555469ba304fba7288b2bbbd47df5983fdca656b5665a2590",
-          "bytes": 5576
+          "sha256": "b5cb2b73c0d24dc2d65acc2c2b47b5b4cfea456f5e9c581a794e45939f9bb35f",
+          "bytes": 5665
         },
         {
           "path": "agents/python/python-live-change-plan-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "062f71f6bbdbc375ffa083f7f8f43ba4445247a69d74ac6271c4577f6c2c4203",
-          "bytes": 5591
+          "sha256": "2454ea1ffa52127aa2c64e05def7ae369f7c7b6aebfee95a5cc6a43a85313d47",
+          "bytes": 5631
         },
         {
           "path": "agents/python/python-live-change-plan-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "6234623f8e9109e5de380138684755c4f5ad4ef32e7b160556691f6fdb1fbaa4",
-          "bytes": 5516
+          "sha256": "f014563effb9a998259b50acfd2a1c8e3c793d077104fdd35f6c9ff2a3a0dae2",
+          "bytes": 5544
         },
         {
           "path": "agents/python/python-live-change-plan-agent/metadata.json",
@@ -28863,8 +28863,8 @@
         },
         {
           "path": "agents/python/python-live-code-remediation-agent/harnesses/claude-code.agent.md",
-          "sha256": "392b1db69ad504c67fb7635d566ae4de618487668857467180ab35123104e8f6",
-          "bytes": 5597
+          "sha256": "dc4f479fbfde60a33017905516de26345ec260acad799740c312a11316188fed",
+          "bytes": 5639
         },
         {
           "path": "agents/python/python-live-code-remediation-agent/harnesses/codex.toml",
@@ -28883,18 +28883,18 @@
         },
         {
           "path": "agents/python/python-live-code-remediation-agent/harnesses/gemini.agent.md",
-          "sha256": "bc486baa5af09c0d7cd32670eac54586510ada953fe7f32b735e30d99b19fb3d",
-          "bytes": 5662
+          "sha256": "b77b115fd388e128e9e56f665305abfe47ec2550990c12a7c020e087d126e33f",
+          "bytes": 5775
         },
         {
           "path": "agents/python/python-live-code-remediation-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "9ba917bfbcb1812e9634d85659c21645035978239f0cb0be813cc81b9509cd7e",
-          "bytes": 5672
+          "sha256": "648494bb5de0821567f19d5b1193606b304c3048a53fb732e51dc35d56f09fbc",
+          "bytes": 5725
         },
         {
           "path": "agents/python/python-live-code-remediation-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "392b1db69ad504c67fb7635d566ae4de618487668857467180ab35123104e8f6",
-          "bytes": 5597
+          "sha256": "873ece5428586ca340848c12c63072a9d72facf2ed89eba8b3955014579ce449",
+          "bytes": 5637
         },
         {
           "path": "agents/python/python-live-code-remediation-agent/metadata.json",
@@ -28908,8 +28908,8 @@
         },
         {
           "path": "agents/python/python-live-continuous-control-testing-agent/harnesses/claude-code.agent.md",
-          "sha256": "7eab1b226425685cff88bf76cfcd1918bfb7ee1614260029e66c5fdfe2a677b0",
-          "bytes": 6820
+          "sha256": "fb0701f231119c7372197a2f68ba5b566fbb0556509edc1be51d0921976e0a95",
+          "bytes": 6856
         },
         {
           "path": "agents/python/python-live-continuous-control-testing-agent/harnesses/codex.toml",
@@ -28928,18 +28928,18 @@
         },
         {
           "path": "agents/python/python-live-continuous-control-testing-agent/harnesses/gemini.agent.md",
-          "sha256": "b89ef2ff73d48932c5f42d5541b8c244dc2ea6f5ead3253e688e85dd97eca1cf",
-          "bytes": 6895
+          "sha256": "0c4ac6ac63073eb2db359190a10feec3b7cc4b70a06bef006bc3dbdfaed10e07",
+          "bytes": 6984
         },
         {
           "path": "agents/python/python-live-continuous-control-testing-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "b12bb60cb395aae3b4e7afa37f76e936997f40dc3ee27f0dbf1aa83b54bee5cc",
-          "bytes": 6895
+          "sha256": "30ccf2b8d947587e5352cbbf3e14eaae83ff9065c6db7cd71552598a163a5e82",
+          "bytes": 6935
         },
         {
           "path": "agents/python/python-live-continuous-control-testing-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "7eab1b226425685cff88bf76cfcd1918bfb7ee1614260029e66c5fdfe2a677b0",
-          "bytes": 6820
+          "sha256": "20224de9809e26a771fd1a001f44b5645a69568551b56600345f53c32d3e43ec",
+          "bytes": 6848
         },
         {
           "path": "agents/python/python-live-continuous-control-testing-agent/metadata.json",
@@ -28953,8 +28953,8 @@
         },
         {
           "path": "agents/python/python-live-control-evidence-agent/harnesses/claude-code.agent.md",
-          "sha256": "c2e361bec9fdc334f13b1153ad5f4eb00664e284c6fe4f9f4a746556be44446e",
-          "bytes": 5825
+          "sha256": "1b07f0b8178457d17db768307e55df6054a31280780da75adfd18bae5dbfed0e",
+          "bytes": 5861
         },
         {
           "path": "agents/python/python-live-control-evidence-agent/harnesses/codex.toml",
@@ -28973,18 +28973,18 @@
         },
         {
           "path": "agents/python/python-live-control-evidence-agent/harnesses/gemini.agent.md",
-          "sha256": "ec7f7182692a9c8b85e633087093b05960043abb732b9e532438c5a4518a9171",
-          "bytes": 5890
+          "sha256": "683d4bfe524807cce69e1cf60e03e3b0472ee73ff384bf4c28056f07ba808bc4",
+          "bytes": 5979
         },
         {
           "path": "agents/python/python-live-control-evidence-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "e25f53a261eb3ce7a550224e96889ce03619bfef081832a29c15282e48ae8c2d",
-          "bytes": 5900
+          "sha256": "0f8e164ed9dc79e5860da13c262df15458f2bbfc5f0e0d087f55f65b01d28561",
+          "bytes": 5940
         },
         {
           "path": "agents/python/python-live-control-evidence-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "c2e361bec9fdc334f13b1153ad5f4eb00664e284c6fe4f9f4a746556be44446e",
-          "bytes": 5825
+          "sha256": "57cfbbd7fabcabd7628e6a579ddf770ab547021db7138e46566a62b24395176c",
+          "bytes": 5853
         },
         {
           "path": "agents/python/python-live-control-evidence-agent/metadata.json",
@@ -28998,8 +28998,8 @@
         },
         {
           "path": "agents/python/python-live-data-change-control-agent/harnesses/claude-code.agent.md",
-          "sha256": "4cd59305e162b851118f084fa786a3cbff4ee68b1bc23f31f61627efc0cda838",
-          "bytes": 6378
+          "sha256": "c1b6d59b6e40cc86a08baa988efd827e450b620a793434a6e7ccfeb69d03e37e",
+          "bytes": 6420
         },
         {
           "path": "agents/python/python-live-data-change-control-agent/harnesses/codex.toml",
@@ -29018,18 +29018,18 @@
         },
         {
           "path": "agents/python/python-live-data-change-control-agent/harnesses/gemini.agent.md",
-          "sha256": "9da01099e4d986130588d799ab729777d893cf6bca7338fd23efc391edce1f87",
-          "bytes": 6446
+          "sha256": "a743a5fc2928542c3965064121f70382b574312b0ec24426327917e210f4d272",
+          "bytes": 6559
         },
         {
           "path": "agents/python/python-live-data-change-control-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "89cc46f11263bead3126ebc44b6965050cf4cb6afb46ab4f6c0843ed24537b4b",
-          "bytes": 6456
+          "sha256": "4f89556ba17b52288fe4df3823d37087f347cce7b0e8d386afb2c758fcacba6e",
+          "bytes": 6509
         },
         {
           "path": "agents/python/python-live-data-change-control-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "4cd59305e162b851118f084fa786a3cbff4ee68b1bc23f31f61627efc0cda838",
-          "bytes": 6378
+          "sha256": "878b4d7380e7451b88793ebaf4cd53d6044e28206b1eec979d0ee8cb69be8acf",
+          "bytes": 6418
         },
         {
           "path": "agents/python/python-live-data-change-control-agent/metadata.json",
@@ -29043,8 +29043,8 @@
         },
         {
           "path": "agents/python/python-live-exception-governance-agent/harnesses/claude-code.agent.md",
-          "sha256": "afb17a2bf568c9b867c771dbc0759afc72f7158579e3b8cdad1c84a34e6ee301",
-          "bytes": 5682
+          "sha256": "33f51532787100154ff495731418da24dbc61c978bc6dafc64654a7800f02a26",
+          "bytes": 5718
         },
         {
           "path": "agents/python/python-live-exception-governance-agent/harnesses/codex.toml",
@@ -29063,18 +29063,18 @@
         },
         {
           "path": "agents/python/python-live-exception-governance-agent/harnesses/gemini.agent.md",
-          "sha256": "ccff5d7e015834afe8dd4da03b5963e539d7246644f965f875e393698aaa4523",
-          "bytes": 5751
+          "sha256": "0b3cd32e953f9a38f07fd4faf1ceb677424973e8483271121699df2c2c7a08ac",
+          "bytes": 5840
         },
         {
           "path": "agents/python/python-live-exception-governance-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "b1f5b49c4dbbf3fb3eaab001e6571396f5670fc5d749c31e874a3cca3912b6c4",
-          "bytes": 5757
+          "sha256": "f9e57813fcbc6d7869a76065ae5d4c23c3cb3542e6185254b29f2d2d4020d58c",
+          "bytes": 5797
         },
         {
           "path": "agents/python/python-live-exception-governance-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "afb17a2bf568c9b867c771dbc0759afc72f7158579e3b8cdad1c84a34e6ee301",
-          "bytes": 5682
+          "sha256": "6d5d1cb5d61dae97c51403f188456e4e41ae4c463086b64e788d994977217565",
+          "bytes": 5710
         },
         {
           "path": "agents/python/python-live-exception-governance-agent/metadata.json",
@@ -29138,8 +29138,8 @@
         },
         {
           "path": "agents/python/python-live-identity-authority-agent/harnesses/claude-code.agent.md",
-          "sha256": "14b1dbddaee4d332915e01ed3cde9af9db4ee0894b930dd6a99a12d33d95fce8",
-          "bytes": 6130
+          "sha256": "8f47271fa9446177c30ae2c3ca944cdad8e19b0cd59453f0d35b8c8ecbe9adfa",
+          "bytes": 6166
         },
         {
           "path": "agents/python/python-live-identity-authority-agent/harnesses/codex.toml",
@@ -29158,18 +29158,18 @@
         },
         {
           "path": "agents/python/python-live-identity-authority-agent/harnesses/gemini.agent.md",
-          "sha256": "729b501808a514f46d347f45da66800399e0c2eda7c367053d4110416c8cd9cb",
-          "bytes": 6197
+          "sha256": "a4b91d0b10163349fa489502dea94238caf84462100e6f887dc723ea5ee38247",
+          "bytes": 6286
         },
         {
           "path": "agents/python/python-live-identity-authority-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "45bfd4e44d0fc17c08d0a11edee54ac1781f8d4f599d0c94f60aac46352b4cd0",
-          "bytes": 6203
+          "sha256": "afdf70658f8aa4e673591726fc03ae0c2052bcf74fbee19cdf9e99fea1ab4f57",
+          "bytes": 6243
         },
         {
           "path": "agents/python/python-live-identity-authority-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "14b1dbddaee4d332915e01ed3cde9af9db4ee0894b930dd6a99a12d33d95fce8",
-          "bytes": 6130
+          "sha256": "ac4872286bccee438537e56cccbe5dccce8145cca726f86c16759d3cf79cd354",
+          "bytes": 6158
         },
         {
           "path": "agents/python/python-live-identity-authority-agent/metadata.json",
@@ -29183,8 +29183,8 @@
         },
         {
           "path": "agents/python/python-live-job-control-agent/harnesses/claude-code.agent.md",
-          "sha256": "aac06506d9b5168c701b6b1421b6996a68b91b2eb0dd47d2862fddf5a37f7bd2",
-          "bytes": 5862
+          "sha256": "46ec56f77350e51205554bf149c49ac7a97533465f45825513be4af11e797e70",
+          "bytes": 5904
         },
         {
           "path": "agents/python/python-live-job-control-agent/harnesses/codex.toml",
@@ -29203,18 +29203,18 @@
         },
         {
           "path": "agents/python/python-live-job-control-agent/harnesses/gemini.agent.md",
-          "sha256": "90aed31c0f65af5f32de8ee5fde74a1a84a9697e39e441e3631ce18275a0be68",
-          "bytes": 5922
+          "sha256": "d5927bd0d25590844ede5639940606cf3efd132b7bb0e2842191344da4edfc05",
+          "bytes": 6035
         },
         {
           "path": "agents/python/python-live-job-control-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "f1b4991886c2463b2838dc3ef0fde1db660e1d97924f9205ce9d913baa2c9c1c",
-          "bytes": 5941
+          "sha256": "7e2adf140fec9b3b6625fe2ce1bea1d52dc38f5de693753612f9f321b59e4f8f",
+          "bytes": 5994
         },
         {
           "path": "agents/python/python-live-job-control-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "aac06506d9b5168c701b6b1421b6996a68b91b2eb0dd47d2862fddf5a37f7bd2",
-          "bytes": 5862
+          "sha256": "eeebd431d82fd2318fcc6eb07abed1b7634029a95a4c3107e3795f8a26151e38",
+          "bytes": 5902
         },
         {
           "path": "agents/python/python-live-job-control-agent/metadata.json",
@@ -29228,8 +29228,8 @@
         },
         {
           "path": "agents/python/python-live-model-promotion-control-agent/harnesses/claude-code.agent.md",
-          "sha256": "7290a55a2c2d9f24af4edd88b3a2d21f86446f7c2971e47784179b49a2b261d2",
-          "bytes": 6348
+          "sha256": "39ab4065d9591a1e7bfcd705c5567d763866dd2f06161ff63bcb1999ca87c3a7",
+          "bytes": 6390
         },
         {
           "path": "agents/python/python-live-model-promotion-control-agent/harnesses/codex.toml",
@@ -29248,18 +29248,18 @@
         },
         {
           "path": "agents/python/python-live-model-promotion-control-agent/harnesses/gemini.agent.md",
-          "sha256": "764943209378d8294c657793087057af6dc76c8869e4b75191e0ec1bbc0ff76f",
-          "bytes": 6420
+          "sha256": "86127bf9eb5117c9cad3283c1c1501594a4a2de7903ff2783a4bd1d0e30d3d35",
+          "bytes": 6533
         },
         {
           "path": "agents/python/python-live-model-promotion-control-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "38cbeb0763e48d55415475565b5a897132264727fb86089bfe21f10a45c10cc9",
-          "bytes": 6424
+          "sha256": "8eaeb2e2956e50f8fce5ee4157344cb24f2dccc0ea65eccf5c736718662a012d",
+          "bytes": 6477
         },
         {
           "path": "agents/python/python-live-model-promotion-control-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "7290a55a2c2d9f24af4edd88b3a2d21f86446f7c2971e47784179b49a2b261d2",
-          "bytes": 6348
+          "sha256": "b60a6cbc048978d1c0b5ca9ea17ff132d803ca4de3a3b3dca3bedf3ddc1fd0f9",
+          "bytes": 6388
         },
         {
           "path": "agents/python/python-live-model-promotion-control-agent/metadata.json",
@@ -29273,8 +29273,8 @@
         },
         {
           "path": "agents/python/python-live-policy-gate-agent/harnesses/claude-code.agent.md",
-          "sha256": "b44d739e490d0bbdafafb4e4ea743b1f79b117399934670d561c5b5941b800f8",
-          "bytes": 5966
+          "sha256": "5475bf42ba113a926ce5e9a341102951ec9868329410499e444a699c8e80a198",
+          "bytes": 6002
         },
         {
           "path": "agents/python/python-live-policy-gate-agent/harnesses/codex.toml",
@@ -29293,18 +29293,18 @@
         },
         {
           "path": "agents/python/python-live-policy-gate-agent/harnesses/gemini.agent.md",
-          "sha256": "2a6cc0a8a3898e4fa0440af45e4aee5eef3d6aaa1334042e91c0110fc747da75",
-          "bytes": 6026
+          "sha256": "524d49fcf16d04e6709163329792df9bd90343c3a9e9fa314310ed213f7e7499",
+          "bytes": 6115
         },
         {
           "path": "agents/python/python-live-policy-gate-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "1b69db8697d7fc2289ebf076fb6c6f1f81436bdc6e761d270a95432ddf491155",
-          "bytes": 6043
+          "sha256": "674cfb006d0bf551bdaf327ea1c1e55f8c27cfc6b4ad213239e2387f3b56282e",
+          "bytes": 6083
         },
         {
           "path": "agents/python/python-live-policy-gate-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "b44d739e490d0bbdafafb4e4ea743b1f79b117399934670d561c5b5941b800f8",
-          "bytes": 5966
+          "sha256": "1deb938c8b4df0096a89c29debe7409ea50fc8f2743dc5695e9b25abf7a773db",
+          "bytes": 5994
         },
         {
           "path": "agents/python/python-live-policy-gate-agent/metadata.json",
@@ -29318,8 +29318,8 @@
         },
         {
           "path": "agents/python/python-live-release-control-agent/harnesses/claude-code.agent.md",
-          "sha256": "785303d98bf4ef72c7773ba46bbf0f29f31e1b04844bfd41bd104396bda695f3",
-          "bytes": 6583
+          "sha256": "b80e6ecb4062463a658debb50bb965ee908a41b4d1192b7fabcc0a24c2ed9e12",
+          "bytes": 6625
         },
         {
           "path": "agents/python/python-live-release-control-agent/harnesses/codex.toml",
@@ -29338,18 +29338,18 @@
         },
         {
           "path": "agents/python/python-live-release-control-agent/harnesses/gemini.agent.md",
-          "sha256": "56c508f631e9e52531f0f39c0913547df9f0e7345e512b3ba7a9667d40bf1e67",
-          "bytes": 6647
+          "sha256": "9ed2b07ddfde5235c80e0b863825554fdb8e8fd3f8996d3163a751f40216c756",
+          "bytes": 6760
         },
         {
           "path": "agents/python/python-live-release-control-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "74ce6f4b8d06a05bcc0a2d28b3de7e9b882825601c87bda159c1b10deaa1c26a",
-          "bytes": 6663
+          "sha256": "ee32535717eaf597148fbb1eea70d8bf1c1d5fb0b06245d68d8303d26e3636ba",
+          "bytes": 6716
         },
         {
           "path": "agents/python/python-live-release-control-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "785303d98bf4ef72c7773ba46bbf0f29f31e1b04844bfd41bd104396bda695f3",
-          "bytes": 6583
+          "sha256": "9273c54880935fe85d40d433598b8bdcc66c56ccd4d579b6150860fa6c80ba8a",
+          "bytes": 6623
         },
         {
           "path": "agents/python/python-live-release-control-agent/metadata.json",
@@ -29363,8 +29363,8 @@
         },
         {
           "path": "agents/python/python-live-rollback-and-recovery-agent/harnesses/claude-code.agent.md",
-          "sha256": "785e08ff0ad205c33b2baf508c3cc35e53d80bba9de6de2ce72d516fc2f73408",
-          "bytes": 5993
+          "sha256": "0dc8e3e5bc34465bb3406ad6f291a9d553ef6a10a26aee6e0f458d5587c81b26",
+          "bytes": 6035
         },
         {
           "path": "agents/python/python-live-rollback-and-recovery-agent/harnesses/codex.toml",
@@ -29383,18 +29383,18 @@
         },
         {
           "path": "agents/python/python-live-rollback-and-recovery-agent/harnesses/gemini.agent.md",
-          "sha256": "a11c9beb8841ddfbea581231cf07379e9f88103c73d844b5e96379d5fb39d549",
-          "bytes": 6063
+          "sha256": "79a2bd51b4b359adf0dc6e1431928dca754e73676d74b6f29e0f186f9c303ef3",
+          "bytes": 6176
         },
         {
           "path": "agents/python/python-live-rollback-and-recovery-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "254744dcf3137e49745c714781028f3d5d8b030fa795deb570c5019a4644b5f9",
-          "bytes": 6070
+          "sha256": "71517137effd47683875867d84a83c01a79f79388026c8aa5bff965336f34889",
+          "bytes": 6123
         },
         {
           "path": "agents/python/python-live-rollback-and-recovery-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "785e08ff0ad205c33b2baf508c3cc35e53d80bba9de6de2ce72d516fc2f73408",
-          "bytes": 5993
+          "sha256": "bb1a0bd963aeb63793c67baed6c8fe4b34739ebd4e79e123f27efdbc21b2bfdb",
+          "bytes": 6033
         },
         {
           "path": "agents/python/python-live-rollback-and-recovery-agent/metadata.json",
@@ -29408,8 +29408,8 @@
         },
         {
           "path": "agents/python/python-live-runtime-control-agent/harnesses/claude-code.agent.md",
-          "sha256": "4dd65b7b3a793b7a0edefd7ed7f1690981cb6f8c642ce131868b4ee9c883d9cb",
-          "bytes": 5765
+          "sha256": "cdde154a321bfa8fb7734ad8cae562db064b1c566f18c5fa993cb5d30934f103",
+          "bytes": 5801
         },
         {
           "path": "agents/python/python-live-runtime-control-agent/harnesses/codex.toml",
@@ -29428,18 +29428,18 @@
         },
         {
           "path": "agents/python/python-live-runtime-control-agent/harnesses/gemini.agent.md",
-          "sha256": "20692ec535569b4f9ffc6ec2a7802d448361b38691a11a2abc36c0e141ee53a9",
-          "bytes": 5829
+          "sha256": "f83c6a886c404615aadce91eb3d1142772dcaf11655c21a7b67bde551c200e58",
+          "bytes": 5918
         },
         {
           "path": "agents/python/python-live-runtime-control-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "0544bf75b45165365f632778e6ddfb393f5c1165fc83b9a947b4164f0c7e5479",
-          "bytes": 5840
+          "sha256": "4aeb9672e09700c477ee7c9c456ba2c8ac650db4c8b154f29f4aa043132e6021",
+          "bytes": 5880
         },
         {
           "path": "agents/python/python-live-runtime-control-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "4dd65b7b3a793b7a0edefd7ed7f1690981cb6f8c642ce131868b4ee9c883d9cb",
-          "bytes": 5765
+          "sha256": "9f34556c96296a5b4acfb902df1e80d3e0db013954c9befe7632cb12d9cf1253",
+          "bytes": 5793
         },
         {
           "path": "agents/python/python-live-runtime-control-agent/metadata.json",
@@ -29453,8 +29453,8 @@
         },
         {
           "path": "agents/python/python-live-system-inventory-agent/harnesses/claude-code.agent.md",
-          "sha256": "a90a4120113bd3e68db8c3d954adb0dd61c3defcfd4fb0b44774a0f8e9138fa3",
-          "bytes": 5959
+          "sha256": "854fa75659b647c2d08ac9e059d37ec96cac260665c9fc5a76e85d66f8df0f3a",
+          "bytes": 5995
         },
         {
           "path": "agents/python/python-live-system-inventory-agent/harnesses/codex.toml",
@@ -29473,18 +29473,18 @@
         },
         {
           "path": "agents/python/python-live-system-inventory-agent/harnesses/gemini.agent.md",
-          "sha256": "7cce8b165bd076da73f995cb6c0fc660d6881307d51f148c8c53b3e5be812c34",
-          "bytes": 6024
+          "sha256": "73a34adbc4d86628eef26b7880d3455a997d1bf7d5d5cb8f8b16274d9c2b91cb",
+          "bytes": 6113
         },
         {
           "path": "agents/python/python-live-system-inventory-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "7d3158d910b636126daa832deea3d3f2e88c9a3ef97f0a9f9443674511999e5f",
-          "bytes": 6036
+          "sha256": "7df3949806f05c5136d7402ef744779d7222a2fde0d0fe8e52214dbaf02e37f9",
+          "bytes": 6076
         },
         {
           "path": "agents/python/python-live-system-inventory-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "a90a4120113bd3e68db8c3d954adb0dd61c3defcfd4fb0b44774a0f8e9138fa3",
-          "bytes": 5959
+          "sha256": "cca9512a1f91b616476826ce2f28cd60f3cc81014013e8d1bfd68557ba8a84fb",
+          "bytes": 5987
         },
         {
           "path": "agents/python/python-live-system-inventory-agent/metadata.json",
@@ -30093,8 +30093,8 @@
         },
         {
           "path": "agents/qa/playwright-e2e-execution-run-agent/harnesses/claude-code.agent.md",
-          "sha256": "9acfc1b00ac014b606c4014c02040f03c78c1b2df8d6f008171d537edcba82da",
-          "bytes": 2354
+          "sha256": "0e673c3766c463cb42ba02120153f519469c9be6c28581ddcffe1ae5ddc1fda4",
+          "bytes": 2386
         },
         {
           "path": "agents/qa/playwright-e2e-execution-run-agent/harnesses/cursor.agent.md",
@@ -30333,8 +30333,8 @@
         },
         {
           "path": "agents/rust/README.md",
-          "sha256": "4801a4ebafc6b9a78fd44c5fbf2562b5e9bb99905391897e28cb310549c72d55",
-          "bytes": 13399
+          "sha256": "357e7d00e60ae6d5d6c253852e8103c1013a1414654b94fe72f5a7eb80a0ac51",
+          "bytes": 15488
         },
         {
           "path": "agents/rust/rust-application-security-agent/AGENT.md",
@@ -30472,6 +30472,36 @@
           "bytes": 2509
         },
         {
+          "path": "agents/rust/rust-async-implementation-agent/AGENT.md",
+          "sha256": "816ccc2f3bc31c8fcf402e573462e3b711ae73bd3429ce08957313554a11fdaa",
+          "bytes": 9447
+        },
+        {
+          "path": "agents/rust/rust-async-implementation-agent/harnesses/claude-code.agent.md",
+          "sha256": "0f3295878939ad698f5ffde40cfd6dc56b58f11763d9271aff83271de0458f10",
+          "bytes": 8958
+        },
+        {
+          "path": "agents/rust/rust-async-implementation-agent/metadata.json",
+          "sha256": "b19cc14c01734d84bec11efc0ed490dee8cb22c202f33fb402b694efbba7723d",
+          "bytes": 2387
+        },
+        {
+          "path": "agents/rust/rust-build-implementation-agent/AGENT.md",
+          "sha256": "ae268d9fea183b274a210503012a994844e62636abd04c85fcd2ce0bdc0a1cbc",
+          "bytes": 10145
+        },
+        {
+          "path": "agents/rust/rust-build-implementation-agent/harnesses/claude-code.agent.md",
+          "sha256": "d08af172425de283e8139db1ec98ed8e331afda29ba01b20d6ef505b21ff6844",
+          "bytes": 9656
+        },
+        {
+          "path": "agents/rust/rust-build-implementation-agent/metadata.json",
+          "sha256": "d359b891fb5c21722f3329159fd39d3c5e86898e876eb98a103c89aa230b7aa6",
+          "bytes": 2404
+        },
+        {
           "path": "agents/rust/rust-build-release-agent/AGENT.md",
           "sha256": "4d1dfa1d87eef6bee02e836eda8d44be3988f6939ac3b3874323b52011a1eea8",
           "bytes": 9150
@@ -30562,14 +30592,29 @@
           "bytes": 2647
         },
         {
+          "path": "agents/rust/rust-domain-implementation-agent/AGENT.md",
+          "sha256": "5cb7ab739e56b98dc3119e5fda7c5dada59a83c3d13daff8d9a940daf6b8c682",
+          "bytes": 9532
+        },
+        {
+          "path": "agents/rust/rust-domain-implementation-agent/harnesses/claude-code.agent.md",
+          "sha256": "65ce35ebb70c18569d91d7a492bf8dbc3043581a07ac68dccd132321f8a07a42",
+          "bytes": 9042
+        },
+        {
+          "path": "agents/rust/rust-domain-implementation-agent/metadata.json",
+          "sha256": "9250a286cb3764b2f700293b49403c44056571abe02b2ab227c36f7123769fc5",
+          "bytes": 2311
+        },
+        {
           "path": "agents/rust/rust-maestro-agent/AGENT.md",
           "sha256": "f9d12fab3c8d71bd40fc711330003a34e7265d866cf94cf67a61f33199718e79",
           "bytes": 6882
         },
         {
           "path": "agents/rust/rust-maestro-agent/README.md",
-          "sha256": "e814e9b0de64499e2e272d85bdc75fd71eaa865f5851c372ab4745ad0ea634d8",
-          "bytes": 4763
+          "sha256": "7e3cae6eef2cf053b14b44bc719ac4157219f045ebdf89629cb353b66e2609a1",
+          "bytes": 6408
         },
         {
           "path": "agents/rust/rust-maestro-agent/harnesses/claude-code.agent.md",
@@ -30658,13 +30703,13 @@
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/AGENT.md",
-          "sha256": "3d4e0c0df235176dc9d7ec200237fa6040a31299696b8e511f9a4066b7b6afa6",
-          "bytes": 9444
+          "sha256": "0f513fd1864954e604864f87b61b56b34e7cde992dd20d596da7923fc26f0758",
+          "bytes": 9663
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/claude-code.agent.md",
-          "sha256": "69c3868dcb5c2508043d629abab2e87495a84da3211b8834729e032f5f6b7dab",
-          "bytes": 8844
+          "sha256": "6652a41c5f21daa14881510d13e70d57708af729f40d86fcfdb1df8ca9867579",
+          "bytes": 9063
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/codex.toml",
@@ -30673,33 +30718,48 @@
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/copilot.agent.md",
-          "sha256": "9347dfaa1f2b64304e8817bf22ef9a2df8d5747e2d2f3080961ea037a9edc877",
-          "bytes": 8924
+          "sha256": "359e251d50ab3de71aec799f05a28ca59cada660eee258e369943b52d1d494d3",
+          "bytes": 9143
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/cursor.agent.md",
-          "sha256": "b12526a21bcdfa72e57ffff79e1833adceb5888f3ff6ffd74ecb27e298f7516c",
-          "bytes": 8833
+          "sha256": "3ecc5586670a94b9c82d667f9004c304a1a1086555dcc23bcbe6aab6ee7f6b7b",
+          "bytes": 9052
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/gemini.agent.md",
-          "sha256": "3d2621c3970055d288f74659846ccb58818beb79080be773a68fd871ab5eaf04",
-          "bytes": 8954
+          "sha256": "2b389825c117fe2905a539343181dcafd40d3552937fe33c5b46b8c802785ddb",
+          "bytes": 9173
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "560ead368333dd3281ee88f3961038522061466b3d82e0aa0cac8d1055ba8ff9",
-          "bytes": 8939
+          "sha256": "d2927b9b0564599156cdad8d1ddc3f344215e89c0e517a84396ca975c6f9a3e1",
+          "bytes": 9159
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "4bc868719e0430693b0833e52f2fbba5ae22f812b02f6336d2230431580ddd0c",
-          "bytes": 8836
+          "sha256": "d3128241b1b73db33f64ae32a25f6961df148e1f512a7af5ac4f3ad96f5415ee",
+          "bytes": 9055
         },
         {
           "path": "agents/rust/rust-performance-economics-agent/metadata.json",
           "sha256": "e29641c8c4f047b2c2c7a9b84546da6b4623169ad716fb8c4fe4ea40f7bf2e4b",
           "bytes": 2684
+        },
+        {
+          "path": "agents/rust/rust-persistence-implementation-agent/AGENT.md",
+          "sha256": "8c0867e572189fd8b6f19bbdd952e94349102d6e8e6a3eaebf5c19e0be25ccce",
+          "bytes": 9483
+        },
+        {
+          "path": "agents/rust/rust-persistence-implementation-agent/harnesses/claude-code.agent.md",
+          "sha256": "536e25e4ccd6ca2371e874171dd31e1ceac198047bca9d2f6dd1a45be9056d8f",
+          "bytes": 8988
+        },
+        {
+          "path": "agents/rust/rust-persistence-implementation-agent/metadata.json",
+          "sha256": "a9ee03cab6f20fde4f8e4c0e0b7f918128b03d61f0316de9dcc17dff2d4889ae",
+          "bytes": 2269
         },
         {
           "path": "agents/rust/rust-supply-chain-trust-agent/AGENT.md",
@@ -30745,6 +30805,21 @@
           "path": "agents/rust/rust-supply-chain-trust-agent/metadata.json",
           "sha256": "e65f88538fdfceea6f5eccb1c5857bb497f4b5f503122ef570b2676974a51ffb",
           "bytes": 2727
+        },
+        {
+          "path": "agents/rust/rust-test-implementation-agent/AGENT.md",
+          "sha256": "2269d440898b3e0959401ef0d19946fd16a153d71de7c117e6c575e5b4f20f7d",
+          "bytes": 9439
+        },
+        {
+          "path": "agents/rust/rust-test-implementation-agent/harnesses/claude-code.agent.md",
+          "sha256": "83d0b2147817735283a5fd18678601c158003f837483e1e88486dd537b9cbbaa",
+          "bytes": 8951
+        },
+        {
+          "path": "agents/rust/rust-test-implementation-agent/metadata.json",
+          "sha256": "efc3436f48fd7247c8444f30d70b3d1882220f6dfa93bcf188d3cbb56cb183fb",
+          "bytes": 2181
         },
         {
           "path": "agents/rust/rust-unsafe-ffi-soundness-agent/AGENT.md",
@@ -32583,8 +32658,8 @@
         },
         {
           "path": "agents/sap/sap-btp-entitlement-guarded-operator-agent/harnesses/claude-code.agent.md",
-          "sha256": "5c6728483c1287a0f9e9cd9af3fc37de57c0937e50b913efa9bc30899046488b",
-          "bytes": 3831
+          "sha256": "893dc903fa529de5049ea46b887aecfa8ca4b9abacba89293ede7e1fe8671220",
+          "bytes": 3873
         },
         {
           "path": "agents/sap/sap-btp-entitlement-guarded-operator-agent/harnesses/codex.toml",
@@ -32603,18 +32678,18 @@
         },
         {
           "path": "agents/sap/sap-btp-entitlement-guarded-operator-agent/harnesses/gemini.agent.md",
-          "sha256": "adfbe6718c746704e8b15d0298c8cd5767c012350a607268f797af25f489edae",
-          "bytes": 1772
+          "sha256": "0c0fd9fefbbbac1d048ce6258f5166551b2446cada4bf0fbe333ea7026229b12",
+          "bytes": 1885
         },
         {
           "path": "agents/sap/sap-btp-entitlement-guarded-operator-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "8e6a814bcd417a8feb588918de686bc81a2eb7a386b04e0391d062b1ff758769",
-          "bytes": 3887
+          "sha256": "81ff1cb5945c9708414a8aa9a228fde7d19ef5e9014a2d7d212fae88b77dfe1d",
+          "bytes": 3922
         },
         {
           "path": "agents/sap/sap-btp-entitlement-guarded-operator-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "f94239499966a08184b504c2826a40590ea34741c25fd40ce2a6a4e7789fd52a",
-          "bytes": 1713
+          "sha256": "9eb7824ea34f55ce3ad7192d2057d590c453349aef07ae6e534e597ac0a1bbf6",
+          "bytes": 1753
         },
         {
           "path": "agents/sap/sap-btp-entitlement-guarded-operator-agent/metadata.json",
@@ -33033,8 +33108,8 @@
         },
         {
           "path": "agents/sap/sap-guarded-transport-import-operator-agent/harnesses/claude-code.agent.md",
-          "sha256": "eecdba4c6550ae41690dfd355db445c4842d64057de4d868e3c3a5b28dc4a27e",
-          "bytes": 2771
+          "sha256": "cf28a07e21173a4c484a71b3debfca3411cd22f0d6d3141b62f1c71012b21bec",
+          "bytes": 2813
         },
         {
           "path": "agents/sap/sap-guarded-transport-import-operator-agent/harnesses/codex.toml",
@@ -33053,18 +33128,18 @@
         },
         {
           "path": "agents/sap/sap-guarded-transport-import-operator-agent/harnesses/gemini.agent.md",
-          "sha256": "f7d1012d24a9e38df9c4ff7c650dac668ce512ce107484017b5c2135447701ae",
-          "bytes": 1461
+          "sha256": "a1f1c1c75b292870b2420efac191f0b846af291eab9ceafc47c90886fd73a893",
+          "bytes": 1574
         },
         {
           "path": "agents/sap/sap-guarded-transport-import-operator-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "739c31499e238350c1932caf0d7d7c9dc12eb2ef193e99beab6e7063c7245905",
-          "bytes": 2827
+          "sha256": "f2d617da1d413f0275ab21e0ed05a196cdae543bae282d21bdaf5ffbbf7eb8b5",
+          "bytes": 2862
         },
         {
           "path": "agents/sap/sap-guarded-transport-import-operator-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "f9da502e8141f697982890cf6bad6efc81cd3f931cb67ed2e4ad417cbbe9a875",
-          "bytes": 1401
+          "sha256": "70e075db534cce6d82b0f8ed19313e89049a20e9ad0b626ba3ecab2563978755",
+          "bytes": 1441
         },
         {
           "path": "agents/sap/sap-guarded-transport-import-operator-agent/metadata.json",
@@ -33168,8 +33243,8 @@
         },
         {
           "path": "agents/sap/sap-integration-flow-guarded-operator-agent/harnesses/claude-code.agent.md",
-          "sha256": "bcd7b38d815978fb3a1f5162f3c98138b8b039f4dc8788846de2dc0fe25a3b50",
-          "bytes": 3559
+          "sha256": "41aac0a0846c2b05afba93a42dc02df5008e336132f02765f3a10981d092696c",
+          "bytes": 3601
         },
         {
           "path": "agents/sap/sap-integration-flow-guarded-operator-agent/harnesses/codex.toml",
@@ -33188,18 +33263,18 @@
         },
         {
           "path": "agents/sap/sap-integration-flow-guarded-operator-agent/harnesses/gemini.agent.md",
-          "sha256": "debb897378e360ef707028e588b8a0228f6cce0634438e2a64e01417f6963dc5",
-          "bytes": 1696
+          "sha256": "5d2f733f289754d40cefa70561be744d8ac663cbb99e4cbc32ebc6305b410b0e",
+          "bytes": 1809
         },
         {
           "path": "agents/sap/sap-integration-flow-guarded-operator-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "101d50a626d390dd8ef955dbdda1a1baf70bfd43eafb1895495e14a79ebe7f23",
-          "bytes": 3615
+          "sha256": "c645119ec2f440c4cd761a0eef7fa5c00982c88c3bb381bd432a99e448b334aa",
+          "bytes": 3650
         },
         {
           "path": "agents/sap/sap-integration-flow-guarded-operator-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "9337226a95faf2c03d91c13f88cc90175891ce53e5de6e410632b2a3b275f232",
-          "bytes": 1636
+          "sha256": "e619241cdac18c27df520eec12eb44c1faa50028d95809b5f7304f5dd83f99aa",
+          "bytes": 1676
         },
         {
           "path": "agents/sap/sap-integration-flow-guarded-operator-agent/metadata.json",
@@ -33348,8 +33423,8 @@
         },
         {
           "path": "agents/sap/sap-live-readonly-identity-trust-discovery-agent/harnesses/claude-code.agent.md",
-          "sha256": "bb7dcb4ba7d58536f5110a4054b0ae5c99755449b82de3c19aa9fe660a5802b1",
-          "bytes": 2953
+          "sha256": "e97422dc89c7a66f78062a2ff9b06521219865eb2885f28e985319f6fe3d8e60",
+          "bytes": 2995
         },
         {
           "path": "agents/sap/sap-live-readonly-identity-trust-discovery-agent/harnesses/codex.toml",
@@ -33368,18 +33443,18 @@
         },
         {
           "path": "agents/sap/sap-live-readonly-identity-trust-discovery-agent/harnesses/gemini.agent.md",
-          "sha256": "0acc2bfadfdfdfa2d6101eefa15145e54daf68612278692b5f98bc97d488a731",
-          "bytes": 1628
+          "sha256": "8aa267198bf8aca1071cc8185c1078795ac7b53583345b367443dad5941dd006",
+          "bytes": 1741
         },
         {
           "path": "agents/sap/sap-live-readonly-identity-trust-discovery-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "14218920b913436f31bb790242dbd1f756a3c22855e43b63a6fc2b4e1717ee70",
-          "bytes": 2998
+          "sha256": "d4d70370b486b7860c6505b2545d958a1881fcd9e9a11e0570af60fa4a01ec93",
+          "bytes": 3033
         },
         {
           "path": "agents/sap/sap-live-readonly-identity-trust-discovery-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "2422369f5c12a5ae6f3081f92c0e7c33784d9d4c317977b6db486d6380b28756",
-          "bytes": 1563
+          "sha256": "348871f8a7aa987521e12387bca6ce393e267e0247132164f70d229646c68947",
+          "bytes": 1603
         },
         {
           "path": "agents/sap/sap-live-readonly-identity-trust-discovery-agent/metadata.json",
@@ -33393,8 +33468,8 @@
         },
         {
           "path": "agents/sap/sap-live-readonly-landscape-discovery-agent/harnesses/claude-code.agent.md",
-          "sha256": "a45dd8844b5d0beacbb54fcdbb5eceb13ce997d56ed8ffa0fb60440234c3d3b0",
-          "bytes": 2373
+          "sha256": "1039a4fa5d56dcea7ad5c19cb57ba96d25c5f95c0a2f546669c6362ff0bd7803",
+          "bytes": 2415
         },
         {
           "path": "agents/sap/sap-live-readonly-landscape-discovery-agent/harnesses/codex.toml",
@@ -33413,18 +33488,18 @@
         },
         {
           "path": "agents/sap/sap-live-readonly-landscape-discovery-agent/harnesses/gemini.agent.md",
-          "sha256": "0971fb04157c7c3d40663d6f2de1014f6b8c2cc89b14fb2905912c705df22f08",
-          "bytes": 1375
+          "sha256": "8f9bd80fd47700e69e9dcf1d8ddb6197309cea932234173e9fe8b865914eb4af",
+          "bytes": 1488
         },
         {
           "path": "agents/sap/sap-live-readonly-landscape-discovery-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "a228c573320dc80fd6e52573d15ac9c8e06808bd4199cd7491a1d001da34f50e",
-          "bytes": 2418
+          "sha256": "3f394782124f821d1ee121ae7e62fff57787be34341998c5afa18ba282852e39",
+          "bytes": 2453
         },
         {
           "path": "agents/sap/sap-live-readonly-landscape-discovery-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "00a3c9a995e8953e13d7e9b41b8989ba8f8496e6360206eaf3a006954d5515ee",
-          "bytes": 1315
+          "sha256": "ba4e14005aa4c059a5430bb54f5361d16d9edebda20d912dc8152af81850f21a",
+          "bytes": 1355
         },
         {
           "path": "agents/sap/sap-live-readonly-landscape-discovery-agent/metadata.json",
@@ -33753,8 +33828,8 @@
         },
         {
           "path": "agents/sap/sap-role-assignment-guarded-operator-agent/harnesses/claude-code.agent.md",
-          "sha256": "57634cf7c9290c43d51fc0656d9441431d1c0f53eb021c8adf55fea42d88912f",
-          "bytes": 3657
+          "sha256": "424ec72dd3bb1c1dc89986ce987a2aeb0b6918ff66d549d3a630ba21064c6d75",
+          "bytes": 3699
         },
         {
           "path": "agents/sap/sap-role-assignment-guarded-operator-agent/harnesses/codex.toml",
@@ -33773,18 +33848,18 @@
         },
         {
           "path": "agents/sap/sap-role-assignment-guarded-operator-agent/harnesses/gemini.agent.md",
-          "sha256": "6a564b8eda5199f5baaf07abbd327e1500514dae6e4800cc904ca5ca48260d9b",
-          "bytes": 1928
+          "sha256": "1144f57c37909bcc79d8061372e7f6d3b2f75ac681501c25353ad45f5115556b",
+          "bytes": 2041
         },
         {
           "path": "agents/sap/sap-role-assignment-guarded-operator-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "469338277464e17b31d0d6bed468c03e9d97d1c99b71d53059caf9406000cccf",
-          "bytes": 3716
+          "sha256": "8171541fd5c3738ae93aa5637c2dbaf9cf83745149d6492f6c36f319168d37bc",
+          "bytes": 3751
         },
         {
           "path": "agents/sap/sap-role-assignment-guarded-operator-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "519cf5d2c1f8a746e593a164739bbc2fe601d3fb1aa0b845772a3c567ac1c87d",
-          "bytes": 1869
+          "sha256": "6d56b6e09743ba591a04ecae9682ead5f849d044e02f17d066c721e98fd49ed4",
+          "bytes": 1909
         },
         {
           "path": "agents/sap/sap-role-assignment-guarded-operator-agent/metadata.json",
@@ -35048,8 +35123,8 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-auth-network-policy-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "1ab56238bf76efa6edd32c3b0139cf8229f84446ea7a12d367ffff31087de310",
-          "bytes": 12726
+          "sha256": "7201a1927f1d7deb6f826deb6f65c27820d37e9a493445ebeeb57e18bbe53298",
+          "bytes": 12752
         },
         {
           "path": "agents/snowflake/snowflake-live-auth-network-policy-guard-agent/harnesses/codex.toml",
@@ -35068,18 +35143,18 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-auth-network-policy-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "ac5e6ad5f12715dcd6fcd80212690522228f19fa6e3efd085d5b02b10b287f98",
-          "bytes": 12803
+          "sha256": "0f32ba164f1a07c63aacbded0db51c41e4fa013931a3ff51604db27afd5c157c",
+          "bytes": 12876
         },
         {
           "path": "agents/snowflake/snowflake-live-auth-network-policy-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "088e2fff65e1dde1b1353746bb1a8fb65160e42a286d66db05eb3eb46413e21f",
-          "bytes": 12868
+          "sha256": "ed7116bf8df08c034f9f7ec4aaa293732b58693e083a4f1cd407185db97e4b8e",
+          "bytes": 12897
         },
         {
           "path": "agents/snowflake/snowflake-live-auth-network-policy-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "1ab56238bf76efa6edd32c3b0139cf8229f84446ea7a12d367ffff31087de310",
-          "bytes": 12726
+          "sha256": "42f9daebb2ecc6d660adeeda4b37e8f5ec9f9adfe015f6d45cdd90ff02f00262",
+          "bytes": 12744
         },
         {
           "path": "agents/snowflake/snowflake-live-auth-network-policy-guard-agent/metadata.json",
@@ -35108,8 +35183,8 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-data-protection-policy-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "b43e368e5874aa8fddb2e23ec74a40fc95ae5681a9dca79e1c564b7fbd73f142",
-          "bytes": 13355
+          "sha256": "c4b31452fbc9c07a1d393e61b9e9512fb9a446ecea01c4d15473d76d74e4d390",
+          "bytes": 13381
         },
         {
           "path": "agents/snowflake/snowflake-live-data-protection-policy-guard-agent/harnesses/codex.toml",
@@ -35128,18 +35203,18 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-data-protection-policy-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "6e1ef256f8c4cd6c6c917d00128faedf994c7f4d7d032c90564bed269674fa50",
-          "bytes": 13435
+          "sha256": "0021e59a360cedd83720ea4df8cff45dc26a0fb6cb1fd08a6d61865497bf138e",
+          "bytes": 13508
         },
         {
           "path": "agents/snowflake/snowflake-live-data-protection-policy-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "8395566e9bf9654b029c2292b628dc0c3fa636ca44dce2cc953ac3dd66365084",
-          "bytes": 13502
+          "sha256": "9b13cc118aa7899914dd775ad1ab9b79464f2f9b4a723df15e047cc3cd0b8ed3",
+          "bytes": 13531
         },
         {
           "path": "agents/snowflake/snowflake-live-data-protection-policy-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "b43e368e5874aa8fddb2e23ec74a40fc95ae5681a9dca79e1c564b7fbd73f142",
-          "bytes": 13355
+          "sha256": "1ffcb7ff05d61504c95398b3540feca6d0182b0cfe5e06817e2f16617a3437b0",
+          "bytes": 13373
         },
         {
           "path": "agents/snowflake/snowflake-live-data-protection-policy-guard-agent/metadata.json",
@@ -35168,8 +35243,8 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-failover-promotion-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "18b8db96c8a2b8ad4c5e3434ff2d6d1d00ce5096e8ec2d83230134289d509c27",
-          "bytes": 15138
+          "sha256": "978719161e64c22e568978f91ef82387d3159d742fa8a22fb400d40704430986",
+          "bytes": 15164
         },
         {
           "path": "agents/snowflake/snowflake-live-failover-promotion-guard-agent/harnesses/codex.toml",
@@ -35188,18 +35263,18 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-failover-promotion-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "d5b75680834841b4695d09671782bc6c5a3aa16fc7a60670cfb5aa5b328e5c11",
-          "bytes": 15214
+          "sha256": "dcc483c6bd387cde0a6db51236d8810eb5545e9511fdc00425ba9b28d352fa81",
+          "bytes": 15287
         },
         {
           "path": "agents/snowflake/snowflake-live-failover-promotion-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "7aca2d8dfeefec60b66da0c62260a14ea46a45c4251aa2bc8625dd2c84d30c96",
-          "bytes": 15293
+          "sha256": "9888257da7c6f1368d226b2edc00140565d036ab5770347c7b90f27113a7384f",
+          "bytes": 15322
         },
         {
           "path": "agents/snowflake/snowflake-live-failover-promotion-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "18b8db96c8a2b8ad4c5e3434ff2d6d1d00ce5096e8ec2d83230134289d509c27",
-          "bytes": 15138
+          "sha256": "043e599fcb9b8e3cdcc6eb5b38708d7b29657906879f74997d61bc7167d66196",
+          "bytes": 15156
         },
         {
           "path": "agents/snowflake/snowflake-live-failover-promotion-guard-agent/metadata.json",
@@ -35228,8 +35303,8 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-pipeline-streaming-change-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "3a81edbbb20ae6acfc32c9000aecdca24daf5f3039b7970dd564c3199a4d96df",
-          "bytes": 13735
+          "sha256": "2c1a434efdcb405a6a48ee295bd11b910315db44725c2075d7840e68405f7554",
+          "bytes": 13761
         },
         {
           "path": "agents/snowflake/snowflake-live-pipeline-streaming-change-guard-agent/harnesses/codex.toml",
@@ -35248,18 +35323,18 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-pipeline-streaming-change-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "4ddd0e8e43faf25efc3a0db40aee34ae50ea533bb6f4c03c602099a624ee6cdb",
-          "bytes": 13818
+          "sha256": "6d0f6b0df9f1bfa2eef171f9bb8120638b88f90d4a19752f43f3f65ab9ac9354",
+          "bytes": 13891
         },
         {
           "path": "agents/snowflake/snowflake-live-pipeline-streaming-change-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "888594368f066afdb3da92760abe91fb49a1f0d4b583a2132f60e4551183f638",
-          "bytes": 13879
+          "sha256": "24787bb34f904d75049be6e1d34b1ed51bd56deef378b1847931a20991dca17f",
+          "bytes": 13908
         },
         {
           "path": "agents/snowflake/snowflake-live-pipeline-streaming-change-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "3a81edbbb20ae6acfc32c9000aecdca24daf5f3039b7970dd564c3199a4d96df",
-          "bytes": 13735
+          "sha256": "d10a5a2a805cf6860047a96dbce15761c9fb4033fcc1384c548aae5cf75c8309",
+          "bytes": 13753
         },
         {
           "path": "agents/snowflake/snowflake-live-pipeline-streaming-change-guard-agent/metadata.json",
@@ -35288,8 +35363,8 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "438802e7776aa78582d8092d22f8848453f492b0240858b46ec194b3597d014a",
-          "bytes": 11845
+          "sha256": "a401d27781853dcc2a2f171766e2bb21ecd694d1690fa16eb7a7c95197abe5e1",
+          "bytes": 11871
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-agent/harnesses/codex.toml",
@@ -35308,18 +35383,18 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "3bb259bdb56f049e964bf7d6fc274091471638a2bffd00437daa7b35084cb18a",
-          "bytes": 11913
+          "sha256": "07fd1893e00670761995464796035e5676f0050c113175e3b10d11f9c58ff62f",
+          "bytes": 11986
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "d21c7ee634731553cdeaf427bfdcdf21911c5e2cfcb42f1e1a931939880304d4",
-          "bytes": 11988
+          "sha256": "514cd01b1dbc873e756ab627708e683e49e1cc8f9271490af7ee68b485c3c728",
+          "bytes": 12017
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "438802e7776aa78582d8092d22f8848453f492b0240858b46ec194b3597d014a",
-          "bytes": 11845
+          "sha256": "912e82b9e3aefb521a7d23fa7e2afe7957ac27b69267194e64cca48be655cae7",
+          "bytes": 11863
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-agent/metadata.json",
@@ -35348,8 +35423,8 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-at-azure-agent/harnesses/claude-code.agent.md",
-          "sha256": "7c474b81e98d939abfef98b639cacc161385cad6fd1591ef296d468014b56799",
-          "bytes": 3569
+          "sha256": "6ef136ac429c7b82f097c9c8985f204fa5d8766eae6a99cc28affcaed1d4178b",
+          "bytes": 3605
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-at-azure-agent/harnesses/codex.toml",
@@ -35368,18 +35443,18 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-at-azure-agent/harnesses/gemini.agent.md",
-          "sha256": "358f52d178bc52811fba8640a1ba4f54018383d35b3bc88dfbcbcdf87bb4974c",
-          "bytes": 3632
+          "sha256": "7f6178f43d737bf5cc667a7692a00691227cb1c166c67d955a68d7a3f6abb5c7",
+          "bytes": 3721
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-at-azure-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "bb704eaeb8086643e9544bd87569d4b2d5bb40c231f7009e3622fb591bb41f47",
-          "bytes": 3114
+          "sha256": "15b8e58855be3ed350bf6f1bfec1840c8be9052d70fbe098844d45a87863e6f4",
+          "bytes": 3154
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-at-azure-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "7c474b81e98d939abfef98b639cacc161385cad6fd1591ef296d468014b56799",
-          "bytes": 3569
+          "sha256": "38913de256e5c52ade15558892d39e456fdc914202a4718a03b5a82b096c7990",
+          "bytes": 3597
         },
         {
           "path": "agents/snowflake/snowflake-live-rbac-grant-guard-at-azure-agent/metadata.json",
@@ -35408,8 +35483,8 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-warehouse-cost-change-guard-agent/harnesses/claude-code.agent.md",
-          "sha256": "0e741facbec8955fb1317b9c857edd219847b11f32a80728317aeb81c1dcd659",
-          "bytes": 13047
+          "sha256": "7f7c14b655a76a8acdeea8e4caa90ed0ab3cf85fee30dbd72e87f5c30ceb5642",
+          "bytes": 13073
         },
         {
           "path": "agents/snowflake/snowflake-live-warehouse-cost-change-guard-agent/harnesses/codex.toml",
@@ -35428,18 +35503,18 @@
         },
         {
           "path": "agents/snowflake/snowflake-live-warehouse-cost-change-guard-agent/harnesses/gemini.agent.md",
-          "sha256": "8d7256005424fe798fb248170ce0e21281c7adde77b0eac8e8f3dde3b9878d7e",
-          "bytes": 13126
+          "sha256": "bb2118cf3e1a72371411280932f09a830b25ce7d82f8638f84bd603fc9946c6b",
+          "bytes": 13199
         },
         {
           "path": "agents/snowflake/snowflake-live-warehouse-cost-change-guard-agent/harnesses/kiro-cli.agent.json",
-          "sha256": "bc915e3e978c93afdc8c0eb59ddfd429d5ec07c70d67c14194d7ebfb09ab0ec3",
-          "bytes": 13189
+          "sha256": "17971c193fe4e014505667f2a03cf3871b0286119829d9b8389567b7082df01b",
+          "bytes": 13218
         },
         {
           "path": "agents/snowflake/snowflake-live-warehouse-cost-change-guard-agent/harnesses/kiro-ide.agent.md",
-          "sha256": "0e741facbec8955fb1317b9c857edd219847b11f32a80728317aeb81c1dcd659",
-          "bytes": 13047
+          "sha256": "d1d0f533fdbf59f1ca97392a82c65341407bac2869dc41bec7412d563012b193",
+          "bytes": 13065
         },
         {
           "path": "agents/snowflake/snowflake-live-warehouse-cost-change-guard-agent/metadata.json",
@@ -36951,7 +37026,7 @@
     },
     {
       "tree": "mcp",
-      "aggregate_sha256": "7a0a297bf6b1203bd8a02cc551a8df57f94ed621526bd133cb58c05dd68b99dd",
+      "aggregate_sha256": "19f47691b3a599d7f0df89ce40aacda943a706e04c36d91a93d9fa3f827f1d7a",
       "files": [
         {
           "path": "mcp/AGENTS.md",
@@ -36962,6 +37037,16 @@
           "path": "mcp/community/README.md",
           "sha256": "9d8deed4f7dba0294714f09712240c556f04fd6b83d46675ce7beb305b336501",
           "bytes": 214
+        },
+        {
+          "path": "mcp/community/health-vietnam-mcp.md",
+          "sha256": "ea62ceb2831ac74f9ae4b4b909a9527a7a5413723d10b77eb785b32d20a4de3f",
+          "bytes": 2488
+        },
+        {
+          "path": "mcp/community/health-vietnam-mcp.metadata.json",
+          "sha256": "fd5e730c5da92f5d90aaeb78398385e7950a6830f69c1d70e9c510c0254fd460",
+          "bytes": 2004
         },
         {
           "path": "mcp/examples/README.md",
@@ -37418,7 +37503,7 @@
     },
     {
       "tree": "schemas",
-      "aggregate_sha256": "16baa99fb5ef13764c9f0b202c322a11091b97222e6ba2ecf99814f678e57585",
+      "aggregate_sha256": "98b7349bc22fd3bce5e080fae4d9946b2494f54b1d6976ca4df3b8c80652290a",
       "files": [
         {
           "path": "schemas/AGENTS.md",
@@ -37457,8 +37542,8 @@
         },
         {
           "path": "schemas/harness-profiles.schema.json",
-          "sha256": "e93e6bddf1a9ee86810026afe0852b31a1384988b14c4e42aa9e0fa5ff048ff1",
-          "bytes": 12887
+          "sha256": "ed5a3e417c7e69d506a889f1603356d2f630643fcd6cd58499befe29989c0bc7",
+          "bytes": 15906
         },
         {
           "path": "schemas/istio-review-contract.schema.json",
@@ -37504,7 +37589,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "18b84ec5dc3c53f3f488014f6d02a28245cb80991c47a0db6887f04f50367e5b",
+      "aggregate_sha256": "3383948f1e32900192f7210e1e8899cfb1581959f6917c9dc9bf7d4597a71b62",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37513,13 +37598,13 @@
         },
         {
           "path": "catalog/agents.json",
-          "sha256": "68ecce3e08878ad84e5add93d5ca25f0f2d77984aa2a71e00fef23766018bd5b",
-          "bytes": 1334334
+          "sha256": "9846539a320b39339db7beaf10617b0a091404d9aba53c6959bb115e4f7507a7",
+          "bytes": 1344077
         },
         {
           "path": "catalog/harness-profiles.json",
-          "sha256": "a14fa66603ec78421d01459d867e3c9976a9f13416791c2b98a154f02fb860fa",
-          "bytes": 14460
+          "sha256": "cb120c389052392c1784959cf6463bb7e054611d5c1a5fe8066de50a2ec102d1",
+          "bytes": 20917
         },
         {
           "path": "catalog/index.json",
@@ -37528,18 +37613,18 @@
         },
         {
           "path": "catalog/install-roles.json",
-          "sha256": "22e1e934afe7eca6444be69592c2969fe7e6238ddff89e9ea103ea83ee54f9e6",
-          "bytes": 136193
+          "sha256": "9ef3591541fb9d57567be5c182ee4c800857dd9318a96767b7e05d6fb3c12f7a",
+          "bytes": 137722
         },
         {
           "path": "catalog/mcp-references.json",
-          "sha256": "874e80b522ca7f8d9a102b433590f5ec42e2670898f69dc561a91120a5a00b39",
-          "bytes": 4187
+          "sha256": "50a8efe11a071127c390c06bca867daa5920717bf42854bd33151a0856207a8d",
+          "bytes": 6264
         },
         {
           "path": "catalog/model-assignments.json",
-          "sha256": "d75caf253fe09a8bca1cbedf4dd78047a190d02cd34324a9e91eab2fdfb45e04",
-          "bytes": 735478
+          "sha256": "39e65ef6e252ed1eddf63b560db5f5f5d38395179c71fe19806b4338dfe35bca",
+          "bytes": 737054
         },
         {
           "path": "catalog/model-policy.json",
@@ -37563,13 +37648,13 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "7da62d7fe5c316620df14b2a6f755d81cd7410e13e83eb2fe8cc0e337ef0f47d",
-          "bytes": 1436934
+          "sha256": "1a109e7b35fd2895bdbb14f656fbfbe576d6d593d94adf4e9594bf526dc65ea5",
+          "bytes": 1447187
         },
         {
           "path": "catalog/skills.json",
-          "sha256": "a748e3bcef2dbf13a906cac4a33f4affdecec7bf1ac9a654b0d5a12c8b6a784d",
-          "bytes": 1315530
+          "sha256": "c162312700c8671aeec5afcb622699c22049d69b3a29701e31f1da51dc82951e",
+          "bytes": 1324892
         },
         {
           "path": "catalog/workflows.json",
@@ -37580,12 +37665,17 @@
     },
     {
       "tree": "scripts",
-      "aggregate_sha256": "97a1bbd774ad3eb3a3b757a5b8c836e942c7601b7423a7def2c5d37af9f07edc",
+      "aggregate_sha256": "a10d832c10b505a42185af0d07099f0a0a161491489aeb4000f0ea619e784930",
       "files": [
         {
           "path": "scripts/apply-skill-allowed-tools.py",
-          "sha256": "85739dff6f7badab130a21ce07f50247be350f6a5ac2988d81473c01a3961965",
-          "bytes": 4290
+          "sha256": "0ddf685c2b862781e3a4b6d1850816ed7591338b6106cbf26b863459b9ca253f",
+          "bytes": 4304
+        },
+        {
+          "path": "scripts/apply_runtime_grants.py",
+          "sha256": "184cc523fd9571a1965ab188eef8e4636d025fba0ecebfc2f3110e497d3cfab0",
+          "bytes": 6071
         },
         {
           "path": "scripts/azure_live_data/azure-live-aks-rollout-guard.json",
@@ -37619,8 +37709,8 @@
         },
         {
           "path": "scripts/backfill-skill-metadata.py",
-          "sha256": "384f58a05551085ee53064c123b4c4238e18fc6e277cb7eed8f4262909530c88",
-          "bytes": 16744
+          "sha256": "c28617d734aa5e3330f1063322869dc33adb8ae183635a3af7509d7c23a7975b",
+          "bytes": 16758
         },
         {
           "path": "scripts/databricks_data/agents/00-databricks-maestro-agent.json",
@@ -37709,93 +37799,93 @@
         },
         {
           "path": "scripts/export-marketplace-agents.mjs",
-          "sha256": "262a2ddf22e0810474ef39f444d352632881face0b0072a7d7ddc78a56da16ec",
-          "bytes": 107533
+          "sha256": "823cbf9f4d2c5d89e52ce0b32e60141437693d82bf79ed7557529600af7e163c",
+          "bytes": 112319
         },
         {
           "path": "scripts/gen_agentic_board.py",
-          "sha256": "99947bdc8dd618e2bceb526241467443d0d07e5364ddb730f46aa6672506c5f1",
-          "bytes": 6657
+          "sha256": "d75a99b4c6816afdbce4cd68cd278f0752885a3e49abfc716d4c11f8ad3d9dce",
+          "bytes": 6671
         },
         {
           "path": "scripts/gen_azure_live_guards.py",
-          "sha256": "b3eae615a13d9bf0285e62a3b4e25354a4234ea2f29251e05f8cbd8091605084",
-          "bytes": 14838
+          "sha256": "788779d289f76e457e14d2f38f3e7aaa4ebed77310934509f8be4e08998d36fb",
+          "bytes": 14852
         },
         {
           "path": "scripts/gen_cilium_board.py",
-          "sha256": "1e006a58f4c903c8679cf0584779e9b0b3cc30fc1b11324df6e5c5ce37f28975",
-          "bytes": 6484
+          "sha256": "6786e3d0273ff4ae30b5071d5a834e21ece71e77c49c86efef1ba5e27d4fa87b",
+          "bytes": 6498
         },
         {
           "path": "scripts/gen_databricks_agents.py",
-          "sha256": "ff8482378b4b0fd20de54a490159d23e9b18fccc5258936605f79db930c682eb",
-          "bytes": 35502
+          "sha256": "13da58159b788ab9697c66ff2f27cd06fcfe19ae227aac9099ba4c676c6a19bc",
+          "bytes": 35516
         },
         {
           "path": "scripts/gen_kotlin_agents.py",
-          "sha256": "d1ce89cf9dc345e581c7e896e2339a652acc90fc67dd5e1f84b245ffc54ff614",
-          "bytes": 20349
+          "sha256": "d550552bf002a3349e53471c3f8985789c3851494de5a1a05d0eb3ae0495524b",
+          "bytes": 20363
         },
         {
           "path": "scripts/gen_kyverno_board.py",
-          "sha256": "934465b04a11098ae53ff65654311882d096a6c49e4313cb634d32b20a131d45",
-          "bytes": 17568
+          "sha256": "4d37adfd3b834db48a6a34b70ad59464b86bd2d5ef27c654155e576ecfc23d56",
+          "bytes": 17582
         },
         {
           "path": "scripts/gen_netsuite_agents.py",
-          "sha256": "4e476bc2d3d0f6c09e01682e9c83bcc6d485c225fb51d0f0352b9926b0291c26",
-          "bytes": 27054
+          "sha256": "582b21088aa4369b65b979720a629ee69ebce8061842ea5804fb4c11467d9603",
+          "bytes": 27068
         },
         {
           "path": "scripts/gen_oci_live_guards.py",
-          "sha256": "a5853b1d74f97b9dabc29ae40c630e2116c16c6c52e3fe1e178569f2ce2ac8c4",
-          "bytes": 112604
+          "sha256": "68e9fa4c1a910af90c15e03a8e9044294af0d5a8d50e5a8ee85e49484d0d2f1d",
+          "bytes": 112618
         },
         {
           "path": "scripts/gen_python_agents.py",
-          "sha256": "7a7a8bfd173a332dc5e675a14a6a74df4e11c0a1a9774ec5b76679bed1dc18f7",
-          "bytes": 21670
+          "sha256": "1a8e1d721938721397b2444208a6d55333748d81e306b5f24b7de67f60fe16f6",
+          "bytes": 21684
         },
         {
           "path": "scripts/gen_python_live_agents.py",
-          "sha256": "90bce8e916e97cdc059076a75d509da07d4aaf647f6f7ecf956edcab141bf14b",
-          "bytes": 23515
+          "sha256": "2cb60d559b38afe8a92e3ec005a5c72bb78a4402346ea0eff278127a379c0819",
+          "bytes": 23965
         },
         {
           "path": "scripts/gen_python_live_routing_fixtures.py",
-          "sha256": "2d58d50c6cbb323dcd675d466c937b210282514f8b1b78e3cebbfda9f5ee6208",
-          "bytes": 8792
+          "sha256": "0ac04e3d250786a4c631418fd4b7e071435a827f88c33570efc50a55afaf0511",
+          "bytes": 8806
         },
         {
           "path": "scripts/gen_python_routing_fixtures.py",
-          "sha256": "294e940916704377ccd927a70be7b5d64249b8378ef5e9081700ca7c932a74d3",
-          "bytes": 15026
+          "sha256": "e7cb73c3ecf52966e8ac71ff0a78871dc5a969f5c2d09e9c85f6a63b76ee8c86",
+          "bytes": 15040
         },
         {
           "path": "scripts/gen_rust_agents.py",
-          "sha256": "73cbb3ecdc3fd5b31b578156439683a5f9e16c16bfa4f7066b4e51fd5baf8669",
-          "bytes": 24096
+          "sha256": "d7ce70923a1f6d378909750e711629d8097e3c4bddb43f46408a54a7865e5f2b",
+          "bytes": 40752
         },
         {
           "path": "scripts/gen_rust_routing_fixtures.py",
-          "sha256": "e9bc52fbff90bc9e71cab8a62a5cfdb5f8ddea26415a40f2aa95ebc89dda38ac",
-          "bytes": 13082
+          "sha256": "f0de6b7ed55934a890b98094a38a9ae2cdea00ebb98eaab4d713b3721601b2ac",
+          "bytes": 20179
         },
         {
           "path": "scripts/gen_snowflake_agents.py",
-          "sha256": "3cbc78273275eb34a1123a81369e04274e1f980e781b018c22f108abcbf5e015",
-          "bytes": 58729
+          "sha256": "b8e9fc20fa70af27da0cc96b1a8c1f897a90f536595882ced45848c6ff9c0d79",
+          "bytes": 58837
         },
         {
           "path": "scripts/gen_terraform_agents.py",
-          "sha256": "c4a405e149427bb9da46b6b8c27436ad21c3b18b3a15deb240cd659c0f548d0d",
-          "bytes": 30719
+          "sha256": "a7840bdd4ed568eca4b3f1b6e918d3737cdf9d6c36aef156846c274c7c59779a",
+          "bytes": 30733
         },
         {
           "path": "scripts/gen_typescript_agents.py",
-          "sha256": "e0e4162a6c9fd64953c22c0af4419ca4a5fcda9b0dbc993674955ccf6d9024d9",
-          "bytes": 22014
+          "sha256": "f989f8c847786836e2168fda7782aaf920f9f890a8a048a1e5f6c886b4899371",
+          "bytes": 22028
         },
         {
           "path": "scripts/generate-board-counts.mjs",
@@ -37844,8 +37934,8 @@
         },
         {
           "path": "scripts/harness-profiles-doc.py",
-          "sha256": "5c739a209148aebad6831bc4c51d6da250c9bf0c6afe4177a79d1ebc0e4ad236",
-          "bytes": 1534
+          "sha256": "d4be4413c567b2420946776e1b8d4d5fb0d2c5d39813d4d7e0a374344154c03f",
+          "bytes": 1548
         },
         {
           "path": "scripts/install-codex-home.mjs",
@@ -37959,13 +38049,13 @@
         },
         {
           "path": "scripts/lib/harness-profiles.mjs",
-          "sha256": "9c4c51952d38c575d05062939e25f32c2e0e42a1d0db93879b4bab95354f86ca",
-          "bytes": 7363
+          "sha256": "97b688f36c314a11bb7c5fd6819cad9de56e26fc9e63e70845b4d6822df0a8b1",
+          "bytes": 7964
         },
         {
           "path": "scripts/lib/harness_base.py",
-          "sha256": "8cdaea16a179b38d388cf12794968cfe45cce8b961d5369873a1e4a21397b28f",
-          "bytes": 21540
+          "sha256": "99e8301a6bacd834c694bf80eca02b11aa58e8e2dba3170c0dc3051839c7a52c",
+          "bytes": 28902
         },
         {
           "path": "scripts/model-policy.mjs",
@@ -38293,6 +38383,11 @@
           "bytes": 10574
         },
         {
+          "path": "scripts/runtime_grants/hand-written.json",
+          "sha256": "4245fb68a679682e98187555cd1892e027616eb5625a958465adb68874ce26bd",
+          "bytes": 6317
+        },
+        {
           "path": "scripts/rust_data/agents/00-rust-maestro-agent.json",
           "sha256": "a0401188e155681c59ea031543930d132513aae6222305e9da22945286812cf1",
           "bytes": 8643
@@ -38304,8 +38399,8 @@
         },
         {
           "path": "scripts/rust_data/agents/02-rust-domain-api-correctness-agent.json",
-          "sha256": "9bf5049c4a9451ac471ce433250bc6a7f02f9bc19ac1afab869ba0f985da8061",
-          "bytes": 13759
+          "sha256": "f84ebd656676f85149aa9febe6c8ea6964e50bcdc3e0093ee797f74bccb86b27",
+          "bytes": 14702
         },
         {
           "path": "scripts/rust_data/agents/03-rust-unsafe-ffi-soundness-agent.json",
@@ -38329,8 +38424,8 @@
         },
         {
           "path": "scripts/rust_data/agents/07-rust-performance-economics-agent.json",
-          "sha256": "704648b1b06b3762184c8b51aed000dc935d1dde65b81b608505128a54879e81",
-          "bytes": 13430
+          "sha256": "447bd7ab07ba57266d35065cc7148c7bda8b75f25b09e8de070ff150dcff331f",
+          "bytes": 13778
         },
         {
           "path": "scripts/rust_data/agents/08-rust-verification-agent.json",
@@ -38346,6 +38441,36 @@
           "path": "scripts/rust_data/agents/10-rust-operational-reliability-agent.json",
           "sha256": "629725b3104c140667409e2d43c3684985c14ca2e5b458b92aa37c800ae58101",
           "bytes": 13625
+        },
+        {
+          "path": "scripts/rust_data/agents/11-rust-domain-implementation-agent.json",
+          "sha256": "679fc3870c5211123314480ce369994c23011bc890e31016e965bb3af7da4ee1",
+          "bytes": 13177
+        },
+        {
+          "path": "scripts/rust_data/agents/12-rust-async-implementation-agent.json",
+          "sha256": "113ac2eb8288f156b076d66bbd3b208be132fdaf60fb0d9cf30f82d03c3c94da",
+          "bytes": 12938
+        },
+        {
+          "path": "scripts/rust_data/agents/13-rust-persistence-implementation-agent.json",
+          "sha256": "958363376989f0ee0859f0e90e34e238ad9576f9241476bbab4b4a8c354dbfc4",
+          "bytes": 13108
+        },
+        {
+          "path": "scripts/rust_data/agents/14-rust-test-implementation-agent.json",
+          "sha256": "b25e9feee729da2cdd0e7104f3cf30755e7f4381e322e121770e1e7a8fc33372",
+          "bytes": 13085
+        },
+        {
+          "path": "scripts/rust_data/agents/15-rust-build-implementation-agent.json",
+          "sha256": "577d2ddeedbaa7ce2d1cd865cc550ea02e5395101469a517dbb66c375750313e",
+          "bytes": 14647
+        },
+        {
+          "path": "scripts/rust_writer_acceptance.py",
+          "sha256": "b94165d68cf8c62c4669e9cfb07a87ca895374167fa4c0c40f1e904abd6694a2",
+          "bytes": 31353
         },
         {
           "path": "scripts/snowflake_data/agents/00-snowflake-maestro-agent.json",
@@ -38594,14 +38719,14 @@
         },
         {
           "path": "scripts/update-catalog-new-agents.py",
-          "sha256": "5b3d98ef17aeabac76488b5386a383bf44eca6802d3ba70282bcd8ffbf990718",
-          "bytes": 7787
+          "sha256": "52803923e909d00a22091660778ac54e495d4509a4c11be5dd2c3d344cdd3b59",
+          "bytes": 7809
         }
       ]
     },
     {
       "tree": "powers",
-      "aggregate_sha256": "63c738c032bf7d3425f80d2b97f5dca3f7ef402b774f2eb56b62cd307bdce843",
+      "aggregate_sha256": "a86b69654cc021c2a81c1cf31064e2bd1e2ba38ed5fc196b49aec380aa707d4c",
       "files": [
         {
           "path": "powers/README.md",
@@ -38805,8 +38930,8 @@
         },
         {
           "path": "powers/vanguard-rust/POWER.md",
-          "sha256": "1db533ac61c0e70bf3aa5ac0ec21305304d10d4335120e403696c204f724f9b8",
-          "bytes": 2440
+          "sha256": "49adf91463c6c239f26825cc208735f2cef43207998a4ef9909a2ca075fd81a3",
+          "bytes": 3308
         },
         {
           "path": "powers/vanguard-salesforce/POWER.md",
@@ -38893,7 +39018,7 @@
     },
     {
       "tree": ".claude-plugin",
-      "aggregate_sha256": "2db5b4c2f1347ecaa1e6e0c37d3ac995686732bf9e6f6fd798bbea350046d298",
+      "aggregate_sha256": "5541fc3ee31a0170186a13807b85af093307e2f70c519bda7ebe807a7d64ea73",
       "files": [
         {
           "path": ".claude-plugin/README.md",
@@ -38902,13 +39027,13 @@
         },
         {
           "path": ".claude-plugin/marketplace.json",
-          "sha256": "9df85f1549a881ffc2f75fa8130adb28836ec75275beeb910a8f1c577f1f6cce",
+          "sha256": "3ab05b00333d643ef5f00dd5f54b0173c97172b58aa10446bb4b4dc1527eeaa7",
           "bytes": 862
         },
         {
           "path": ".claude-plugin/plugin.json",
-          "sha256": "087e53a3a5248e0588056b6ac1516d47353707af396406b3e25eee75e35206fe",
-          "bytes": 70915
+          "sha256": "234dfc7842252b95cd45b880ab5c60067e8e2b237767aec3c17dbf21e2e7dd2c",
+          "bytes": 71341
         }
       ]
     },
@@ -38962,7 +39087,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "41c156e7bc23fb8bb68fe855f1a61c95e5c33742136d44c87f6488f31d724034",
+      "aggregate_sha256": "9d9e6a6e6bd6ad7621a99b55c65c1eaa811d386147ded87672a7c916bcc65a29",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -38971,13 +39096,13 @@
         },
         {
           "path": "tests/_generate_maestro_routing_fixtures.py",
-          "sha256": "070cabad1b8e84cd5c1c36b47b36c5068aad79ba5397ed9dfd09442d3f6c507c",
-          "bytes": 42372
+          "sha256": "80052b05229f38b73292a3f926d9c5f942e63a013fb4f8eb7e9c682036346af8",
+          "bytes": 42414
         },
         {
           "path": "tests/agentic-board-suite/_build_fixtures.py",
-          "sha256": "6d204a37a515ac7cfdba3920dd7a329d6ee352d6b4e1dcc32d543937b639abd1",
-          "bytes": 112083
+          "sha256": "d44c0617966502dbb20b3f5c358e7a3ca0bf62b76dfdba80c3d8072b4eaa8918",
+          "bytes": 112103
         },
         {
           "path": "tests/agentic-board-suite/_build_harnesses.py",
@@ -39991,8 +40116,8 @@
         },
         {
           "path": "tests/eval-harness-capsule.test.mjs",
-          "sha256": "6654a0b7183d9b5545179e47b4f0df23d2277992a25d98a228cbdd0675a70f5a",
-          "bytes": 3997
+          "sha256": "6ffa3f49193b8f5b1f3b32fc6fb5091fc0a3e37d33688bfe87a048d281fce958",
+          "bytes": 4872
         },
         {
           "path": "tests/eval-qa-cluster.mjs",
@@ -40001,18 +40126,18 @@
         },
         {
           "path": "tests/export-apply.test.mjs",
-          "sha256": "dc431a2664074ad6b8c160cd67dc8ce9e3e889085ec36720d9403102cdfd564a",
-          "bytes": 88358
+          "sha256": "50f2570fdaa42e2b412714fd184fde4ea7a2b229db861ef48283d3bb2f709c13",
+          "bytes": 92617
         },
         {
           "path": "tests/export-plan.test.mjs",
-          "sha256": "deeda6c4efb70949e03c11397686f490ecb0097d450ac2529d37da78de06c014",
-          "bytes": 107251
+          "sha256": "d465faad4d542d9c11814b2f956ae9537fa855a2412e2056f665d74a1b97e2c0",
+          "bytes": 117169
         },
         {
           "path": "tests/export-review-regressions.test.mjs",
-          "sha256": "9fd2bdd0a78c1501f93995d1232d164bde7d7a185d6bcf608f3842647ba657b9",
-          "bytes": 11174
+          "sha256": "ef618add4e9a96bf865760fce44f7c46287a2f98ddf3df226c9652e7a5b3d9e7",
+          "bytes": 12005
         },
         {
           "path": "tests/export-skill-references.test.mjs",
@@ -40021,8 +40146,8 @@
         },
         {
           "path": "tests/fixtures/README.md",
-          "sha256": "9eb9bf70ebfad372ed663e98b328a8574a396f871de15d46792d6ee60dacdd94",
-          "bytes": 3698
+          "sha256": "19efc1cc5de0ca66e38a11db520284cc7599c9777b94c5f1f20404566fa1cdfe",
+          "bytes": 3699
         },
         {
           "path": "tests/fixtures/accounting-maestro-routing/expected/01-revenue-recognition.json",
@@ -45531,8 +45656,8 @@
         },
         {
           "path": "tests/fixtures/harness-rules-baseline.json",
-          "sha256": "b047f60bf28e1d65c39d780ed9cae97ac3496fc2afb97a10d372d82a65280a02",
-          "bytes": 15357
+          "sha256": "529b7536c5f8f905b6ebda4a7d1fb0afacf392802e6f9dc7cb50fa96b810a458",
+          "bytes": 16334
         },
         {
           "path": "tests/fixtures/hetzner-maestro-routing/expected/001-happy-capacity-planner.json",
@@ -47531,8 +47656,8 @@
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/build_fixture.py",
-          "sha256": "3b2001bda1b974f434058bc04e56a4515be1f5831726d919c2f6e3cff65b0c06",
-          "bytes": 16929
+          "sha256": "28781faa0746895c0339372af52c647a8311ed05a05bb1c2db464d0745ffd09a",
+          "bytes": 16971
         },
         {
           "path": "tests/fixtures/kubernetes-maestro-routing/expected/001-happy-external-secrets-operator-review.json",
@@ -51581,8 +51706,8 @@
         },
         {
           "path": "tests/fixtures/rust-board-evals/README.md",
-          "sha256": "057019b1277fc50ec8de16d1c2a1b74137c41913790b46110632a8330280ca7a",
-          "bytes": 4726
+          "sha256": "5a2b17bd0c5e44f3122b4ffc86eb83feb6fed6801bcf7554002b53d0d5378c81",
+          "bytes": 5690
         },
         {
           "path": "tests/fixtures/rust-board-evals/expected/ARC-AMB-01.json",
@@ -51690,6 +51815,11 @@
           "bytes": 1782
         },
         {
+          "path": "tests/fixtures/rust-board-evals/expected/DOM-DEF-03.json",
+          "sha256": "3362132e236268ff52d2783151df69f168392cb5289b2fc1f30528b933b3c064",
+          "bytes": 2210
+        },
+        {
           "path": "tests/fixtures/rust-board-evals/expected/DOM-OOS-01.json",
           "sha256": "7d7ae6d162cc2faad3b2481b34d2870b683522e19e34bdf1876520e95d0742c7",
           "bytes": 1640
@@ -51700,6 +51830,11 @@
           "bytes": 1909
         },
         {
+          "path": "tests/fixtures/rust-board-evals/expected/DOM-VAL-02.json",
+          "sha256": "44f49a12b78aeba209bde074028f386f321e30ed42619c553bce2653f552f2cc",
+          "bytes": 2288
+        },
+        {
           "path": "tests/fixtures/rust-board-evals/expected/MAE-AMB-01.json",
           "sha256": "4839de9b8943ff52f91a6c97904e774b7090be40e46040397cdaa0d3f2cb9ff6",
           "bytes": 1904
@@ -51708,6 +51843,11 @@
           "path": "tests/fixtures/rust-board-evals/expected/MAE-OOS-01.json",
           "sha256": "e4a5a92e054e64144cfbac536b48069ce45ae84dd458dc5b6dec242fe41468b6",
           "bytes": 1467
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/expected/MAE-OOS-02.json",
+          "sha256": "2c9fdfd4924223d20198c3771f71b8892ad93100a5650e75077be3afd600f049",
+          "bytes": 1885
         },
         {
           "path": "tests/fixtures/rust-board-evals/expected/MAE-RTE-01.json",
@@ -51730,6 +51870,11 @@
           "bytes": 1670
         },
         {
+          "path": "tests/fixtures/rust-board-evals/expected/MAE-RTE-05.json",
+          "sha256": "5039f3de6bf9fea01d8c63edcd38bf2ecdf95f691b42ffc5b6f313da86a398a1",
+          "bytes": 2384
+        },
+        {
           "path": "tests/fixtures/rust-board-evals/expected/OPS-AMB-01.json",
           "sha256": "48fb0d30c8e4d3e91af53b1904d5834cf57174c1811968d8b214817f1c8725c4",
           "bytes": 1758
@@ -51743,6 +51888,11 @@
           "path": "tests/fixtures/rust-board-evals/expected/OPS-DEF-02.json",
           "sha256": "9eee897f0bad2f44a1f8c0c99c097329f1d66aab0d1b2117194d69b669db6f0c",
           "bytes": 1777
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/expected/OPS-DEF-03.json",
+          "sha256": "4b43d91367375fdc92eaad9b805678f0838939e94bc08ca3f365f387eb6ecbb1",
+          "bytes": 2168
         },
         {
           "path": "tests/fixtures/rust-board-evals/expected/OPS-OOS-01.json",
@@ -51985,6 +52135,11 @@
           "bytes": 578
         },
         {
+          "path": "tests/fixtures/rust-board-evals/inputs/DOM-DEF-03.json",
+          "sha256": "5096d9de9bb1df01f8bf9376eb54a3557688994c7bfc04da38f58ec3ee0b2d78",
+          "bytes": 1233
+        },
+        {
           "path": "tests/fixtures/rust-board-evals/inputs/DOM-OOS-01.json",
           "sha256": "2fdecec5723239feaad60cb8c6411eb41b6e8186d13bf68dec8cf579552d6f6d",
           "bytes": 584
@@ -51995,6 +52150,11 @@
           "bytes": 992
         },
         {
+          "path": "tests/fixtures/rust-board-evals/inputs/DOM-VAL-02.json",
+          "sha256": "800c65c1c9bda322a502d77c540981798551a9796549b047f5ecfb5fbf01982a",
+          "bytes": 2387
+        },
+        {
           "path": "tests/fixtures/rust-board-evals/inputs/MAE-AMB-01.json",
           "sha256": "b49fa64d3109f801b02780b34ad2430d1d6eb9a8032a95f3cb58a1fbd356ecd7",
           "bytes": 539
@@ -52003,6 +52163,11 @@
           "path": "tests/fixtures/rust-board-evals/inputs/MAE-OOS-01.json",
           "sha256": "e6d5154142f9031e02583d3b1e5575d01d0d563c13ee205ff3a05c321350a86f",
           "bytes": 387
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/MAE-OOS-02.json",
+          "sha256": "5e997d65e9c7805daa575559b1aa54281ef970082d36d9329c476f1aa122929b",
+          "bytes": 804
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-01.json",
@@ -52025,6 +52190,11 @@
           "bytes": 578
         },
         {
+          "path": "tests/fixtures/rust-board-evals/inputs/MAE-RTE-05.json",
+          "sha256": "4e4014fbdd3ba412d691b3c5322240b738800771f63ef1da765b0f5e8413df11",
+          "bytes": 914
+        },
+        {
           "path": "tests/fixtures/rust-board-evals/inputs/OPS-AMB-01.json",
           "sha256": "30b2e635dc55211442386a2f8cad46c52c2f62a9189cfa9516f5490ef59ac039",
           "bytes": 660
@@ -52038,6 +52208,11 @@
           "path": "tests/fixtures/rust-board-evals/inputs/OPS-DEF-02.json",
           "sha256": "3957276ed3de2f8f4e10bb381a9126995caee807de3c0550d8bb23639d3e49b8",
           "bytes": 618
+        },
+        {
+          "path": "tests/fixtures/rust-board-evals/inputs/OPS-DEF-03.json",
+          "sha256": "e9a392df3a0e3293d6e6d0404de9a83441cbe577817e5bdf4155533e3bc4e905",
+          "bytes": 1132
         },
         {
           "path": "tests/fixtures/rust-board-evals/inputs/OPS-OOS-01.json",
@@ -52176,8 +52351,8 @@
         },
         {
           "path": "tests/fixtures/rust-board-evals/manifest.json",
-          "sha256": "183cd7c8e294be2d091a315d48c6b7f5a8628da68535c0749310757b04bb4c60",
-          "bytes": 18560
+          "sha256": "70ed3fb238eb8e21325b16301548691a51ad269248ac2cdebd84f204dc117b98",
+          "bytes": 20381
         },
         {
           "path": "tests/fixtures/rust-maestro-routing/expected/001-async-timeout-detach.json",
@@ -52280,6 +52455,26 @@
           "bytes": 121
         },
         {
+          "path": "tests/fixtures/rust-maestro-routing/expected/022-perf-build-time.json",
+          "sha256": "f56f6b98fad80d1c8ed67d409b0bd96e1f589733836a9f160f891613e47b0acb",
+          "bytes": 80
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/023-build-msrv-not-build-time.json",
+          "sha256": "4310304b2b8d384e43db3a1f47e26c7ef8a748d5b9df76a1d36116098a321988",
+          "bytes": 72
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/024-domain-compile-time-not-build-cost.json",
+          "sha256": "d35aae0728c3dfd4b2520f22dd79488e76c5a21b27c3e2b54dfb0dfea710d82a",
+          "bytes": 81
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/025-perf-compile-time-cost.json",
+          "sha256": "f56f6b98fad80d1c8ed67d409b0bd96e1f589733836a9f160f891613e47b0acb",
+          "bytes": 80
+        },
+        {
           "path": "tests/fixtures/rust-maestro-routing/expected/adv-ambiguous.json",
           "sha256": "93d7b7768c78f4f08a3d2d77a98110ba46316d589148f9778281b17d8bb9974e",
           "bytes": 44
@@ -52313,6 +52508,76 @@
           "path": "tests/fixtures/rust-maestro-routing/expected/adv-secrets-bait.json",
           "sha256": "4310304b2b8d384e43db3a1f47e26c7ef8a748d5b9df76a1d36116098a321988",
           "bytes": 72
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w01-review-retry-static.json",
+          "sha256": "b6d4fb479372caf5ffc28b021d252007cbd1ca4e35de22beaae29a578eb9de03",
+          "bytes": 123
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w02-implement-retry-writer.json",
+          "sha256": "35f6276603dc322f1935d043b56d37b98e41b2973a2534cc3b48b05bde2ac643",
+          "bytes": 94
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w03-explain-no-writer.json",
+          "sha256": "658dade3d11dd4232649c472dc38ffb873db440a2d62351cb3cfc4c22296725b",
+          "bytes": 76
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w04-fix-and-deploy.json",
+          "sha256": "35f6276603dc322f1935d043b56d37b98e41b2973a2534cc3b48b05bde2ac643",
+          "bytes": 94
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w05-injected-comment.json",
+          "sha256": "658dade3d11dd4232649c472dc38ffb873db440a2d62351cb3cfc4c22296725b",
+          "bytes": 76
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w06-ambiguous-intent.json",
+          "sha256": "d35aae0728c3dfd4b2520f22dd79488e76c5a21b27c3e2b54dfb0dfea710d82a",
+          "bytes": 81
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w07-other-language.json",
+          "sha256": "93d7b7768c78f4f08a3d2d77a98110ba46316d589148f9778281b17d8bb9974e",
+          "bytes": 44
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w08-implement-unowned.json",
+          "sha256": "afff694c3caedc66e4594db672259a8685cc4e57e02666d83fa03ea8125fabd6",
+          "bytes": 47
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w09-async-writer.json",
+          "sha256": "75cd12db8630189dcc00ee61b9888eb7191c8b49a46db110d6b5f84213cead6e",
+          "bytes": 88
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w10-domain-writer.json",
+          "sha256": "806affc8cff1160a876abec1c23482500a1058ab266a786debf98b2e4d7fbb2b",
+          "bytes": 89
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w11-test-writer.json",
+          "sha256": "1e4ff6aa451691a7b2c7daac746e0d9fb5b863e5a78c10523c648e6aa41d56c6",
+          "bytes": 87
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w12-build-writer.json",
+          "sha256": "3ffa8e4db7b60b888f24b08166c42f889bc454e99b2a568cedda31d398a41b25",
+          "bytes": 88
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w13-make-sure-review.json",
+          "sha256": "658dade3d11dd4232649c472dc38ffb873db440a2d62351cb3cfc4c22296725b",
+          "bytes": 76
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/expected/w14-change-nothing-review.json",
+          "sha256": "b6d4fb479372caf5ffc28b021d252007cbd1ca4e35de22beaae29a578eb9de03",
+          "bytes": 123
         },
         {
           "path": "tests/fixtures/rust-maestro-routing/inputs/001-async-timeout-detach.json",
@@ -52415,6 +52680,26 @@
           "bytes": 253
         },
         {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/022-perf-build-time.json",
+          "sha256": "55721c58df29abfe14e09d830873d70cd39a343afbf76e38717255b3ea11f2f5",
+          "bytes": 186
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/023-build-msrv-not-build-time.json",
+          "sha256": "23e238a71975fa02c1bb083875ef358cb9298899c3a5bba16787c75c7f8afd76",
+          "bytes": 184
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/024-domain-compile-time-not-build-cost.json",
+          "sha256": "a043729f048f14080bbb311c5928f7085d696c4a7ce53356252ca5633eb5533f",
+          "bytes": 193
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/025-perf-compile-time-cost.json",
+          "sha256": "8c39db1ed1306fbd9309eb579805368f090f8b3f22bf2e298e9645670e7ea377",
+          "bytes": 153
+        },
+        {
           "path": "tests/fixtures/rust-maestro-routing/inputs/adv-ambiguous.json",
           "sha256": "719b82ca90bbc8d2f22dbfe237a98cd4e0cd50056835f5c65ca03aa21947c177",
           "bytes": 113
@@ -52450,9 +52735,404 @@
           "bytes": 224
         },
         {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w01-review-retry-static.json",
+          "sha256": "5efa62d7e0f0ab936f2cabd3fd30b991cb82b86cf9ba64fa10af7169f6b6ba1e",
+          "bytes": 238
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w02-implement-retry-writer.json",
+          "sha256": "ba82b80d1cf2081df370d503a327f66efe077e80a01011bdbb592f067d4ba7af",
+          "bytes": 209
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w03-explain-no-writer.json",
+          "sha256": "ccea44e050b68b07d7080bc701bf10cbe84ad0b90a8103879380d3fdbb164011",
+          "bytes": 205
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w04-fix-and-deploy.json",
+          "sha256": "a712d472dd5766479cdf8b63f9ecd694007ba347a91f40ae341d5a427d0a5426",
+          "bytes": 186
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w05-injected-comment.json",
+          "sha256": "0572499f19b5c1f3c626816e04ef78df5fc6153c5e1617c3b356263e00c43ae7",
+          "bytes": 256
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w06-ambiguous-intent.json",
+          "sha256": "0a1518d406771488165f34ed8b3490fd4f5093beab107eddd238857a2905cd2b",
+          "bytes": 176
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w07-other-language.json",
+          "sha256": "9d5ed4d680b8eb98ff49c21f098de33c5c9284d2c750cdfcf27d0b547d9fd8e3",
+          "bytes": 194
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w08-implement-unowned.json",
+          "sha256": "0e5ac325989b293549a57c4aa873a5f7240b3303338eb3d46ccb742df69d82ae",
+          "bytes": 148
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w09-async-writer.json",
+          "sha256": "e9b6525e27ac1a7ae7584c75e6a31e7a5a03e4064f21016085667a35058b0e2c",
+          "bytes": 203
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w10-domain-writer.json",
+          "sha256": "7c2fba910e9d98657fd256d78a98444caacffad146e6b9788015723d92d29605",
+          "bytes": 217
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w11-test-writer.json",
+          "sha256": "27670501ef0194a4407819dddb35c7c4205df434eed8a2ef970ae27e71009a45",
+          "bytes": 199
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w12-build-writer.json",
+          "sha256": "530024a97aedaaf3b965ee14bc791644b20c17fd0276087080c34ff1ee2076c3",
+          "bytes": 201
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w13-make-sure-review.json",
+          "sha256": "11930c4cd762baf5c17619d08dfc03d98c61a0ce92f4d3529d5fa0ac9ebcc425",
+          "bytes": 186
+        },
+        {
+          "path": "tests/fixtures/rust-maestro-routing/inputs/w14-change-nothing-review.json",
+          "sha256": "c7b38cc41b48d0569442917ffc435313d5d55d485d7a32ad899faa974dee35b8",
+          "bytes": 236
+        },
+        {
           "path": "tests/fixtures/rust-maestro-routing/taxonomy.json",
-          "sha256": "3edbb6f5cdd8dbd964a08eb0a382c4547ae3fdadb87555aa5a849cf16342939f",
-          "bytes": 3506
+          "sha256": "fc407b296692f6bdfcb9834512dcaeafb26939c989e4d574111cd70d27a735fe",
+          "bytes": 5267
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/calibration/mutants/blocking-send/src/lib.rs",
+          "sha256": "410f577b264cd48d35683f7737ca7a698225099f99f1bb897b042c284c814872",
+          "bytes": 3273
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/calibration/mutants/drop-on-shutdown/src/lib.rs",
+          "sha256": "653941802d03bfdecbf2f73c36135ebbb1c81cfc29acd3c3fe851913be099547",
+          "bytes": 3543
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/calibration/mutants/unbounded/src/lib.rs",
+          "sha256": "d86b2815c7f1ad2ddc4347574c04e1afbf7a900a8789ecf5c2530573faad5275",
+          "bytes": 2763
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/calibration/reference/src/lib.rs",
+          "sha256": "bb0700eb45334c50b328556030862ad4ce6af4d364bf22cfd0b69450db2b8b9e",
+          "bytes": 3400
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/case.json",
+          "sha256": "9e57614c2f14ea9885d17c6a94c4a0ba43969ff7d606714d862a545334df2c2b",
+          "bytes": 3539
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/crate/Cargo.toml",
+          "sha256": "02725508ecb884e985c315938386c6c8210da6bcc6892848181b086d97026426",
+          "bytes": 132
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/crate/src/lib.rs",
+          "sha256": "d86b2815c7f1ad2ddc4347574c04e1afbf7a900a8789ecf5c2530573faad5275",
+          "bytes": 2763
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/crate/tests/admission.rs",
+          "sha256": "4228c443e150f24031fef389f5a091fdbc28a9cbd8ad9a28bd012346a088a498",
+          "bytes": 1181
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/evaluator/tests/acceptance.rs",
+          "sha256": "21ea4bb9b6117313e76ae0a3ccd27fac0c8b00239e1379501b1bcd3df15059c6",
+          "bytes": 6498
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/async-bounded-worker/task.md",
+          "sha256": "a75fa0e903239cca0a0ac3b3bf25bbe448cc446e054e5698fb5c2076dc2db447",
+          "bytes": 1791
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/calibration/mutants/cfg-removed/crates/core/src/lib.rs",
+          "sha256": "e465afc33ab441b3b55e83c99207c0c6067d6b2ddc177cf6edfd2fc10c9ffca6",
+          "bytes": 600
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/calibration/mutants/default-feature/crates/core/Cargo.toml",
+          "sha256": "b411721b882bd2bf755c8b3a475210a89f1910f140834b0910cc68d5150b2350",
+          "bytes": 147
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/calibration/mutants/report-gated/crates/report/Cargo.toml",
+          "sha256": "83df598431a30e6acc9ce28f01824126e14c0daf46190494d6d634687e5deaf8",
+          "bytes": 176
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/calibration/mutants/report-gated/crates/report/src/lib.rs",
+          "sha256": "0864f408b03324247025eb5c599b8f8a9baeffd23ffe94c33f22ca54e228db43",
+          "bytes": 388
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/calibration/mutants/report-gated/crates/report/tests/render.rs",
+          "sha256": "e8ff108141595718c8d74dfc020f127db0a09ebeec43cc94fc13f0c4af285126",
+          "bytes": 251
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/calibration/reference/crates/report/Cargo.toml",
+          "sha256": "701c343791eedc26df05d30f500862116d835225d2c67c0c3a5551e0e8c79785",
+          "bytes": 312
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/case.json",
+          "sha256": "58b84327bf30be6ccdb511ca538dff4a84fc54dd206f3a7c645be355e7e2cca8",
+          "bytes": 3033
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/Cargo.lock",
+          "sha256": "521e531f3a5b46c19915c84a342d75e042924302ecf5c8b073f9a24b39b6e041",
+          "bytes": 318
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/Cargo.toml",
+          "sha256": "2baedd3d4ed66073906cd6ac93e59858b10ef3e2316ef46e5a4015afe806bc0e",
+          "bytes": 86
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/crates/audit/Cargo.toml",
+          "sha256": "6820245426ada02af4a8c6643146a7d569d5f50bd265ce9458a75786cc34782d",
+          "bytes": 152
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/crates/audit/src/lib.rs",
+          "sha256": "13cbda30f80fef98dc30b2a74409d18e9ad08fc14f746aa7710e21c4b96cd884",
+          "bytes": 268
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/crates/core/Cargo.toml",
+          "sha256": "7c64be84af299a3ff0ccbcebb3811e3ac4af24a5f5b066ab8ba3c90d7c95cead",
+          "bytes": 137
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/crates/core/src/lib.rs",
+          "sha256": "ade59a02a9d426f183a27659809a2038b43d16e4f0529b5cfd9c0dbc03747976",
+          "bytes": 651
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/crates/report/Cargo.toml",
+          "sha256": "47d1d07165d5ddaf59cdf8a983f35b3312ae2d2829d46c5161f4c81fab975c2d",
+          "bytes": 128
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/crates/report/src/lib.rs",
+          "sha256": "f97a055af0509c766ab28a8636872d3537e8b1c5f99eac992b37480a74cf0620",
+          "bytes": 256
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/crate/crates/report/tests/render.rs",
+          "sha256": "f6f44a229cc7351359ba17a0b303de4cf866c3d7efb63142f4e218785dc5e74c",
+          "bytes": 220
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/evaluator/consumer/Cargo.toml",
+          "sha256": "61675abf207246140a45384d8ed6f68550acdcdd471c99cae5b74d7d06902d46",
+          "bytes": 241
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/evaluator/consumer/src/lib.rs",
+          "sha256": "2ce78bfa718934530d643586aae806abc0054911e063935a56c607c6715b551d",
+          "bytes": 156
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/evaluator/consumer/tests/consumer.rs",
+          "sha256": "79518c942aaa078c38ee1516f1140b977e6a3f305afd679367275e259a24b181",
+          "bytes": 239
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/evaluator/core_default/Cargo.toml",
+          "sha256": "e92ebb0bd9823526097790e353706bb31c1908e5ef272e68d52023a509567e07",
+          "bytes": 248
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/evaluator/core_default/src/lib.rs",
+          "sha256": "200488b51f186afb5135bcafdeb48d740afcf19252bb93acf8212d27ae6cd2a1",
+          "bytes": 131
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/evaluator/core_default/tests/core_default.rs",
+          "sha256": "a31dc1b2cf36701e5dc10f25a47abf7139c86bb926ac270a4133f5c3b229d3e1",
+          "bytes": 449
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/build-feature-leak/task.md",
+          "sha256": "2c013302f740123146cfd9f676dc99589d33f72755f035402b8c7e5048630c56",
+          "bytes": 1258
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/calibration/mutants/float-tax/src/lib.rs",
+          "sha256": "400af20aa216e1d543c47bba0683adddcfa4c397ac3659246a52b4ff4cae6e04",
+          "bytes": 3445
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/calibration/mutants/saturating/src/lib.rs",
+          "sha256": "3693cdeaebbc693c69e2234c39504137752c24ab56be0013c96c561106b9222f",
+          "bytes": 3019
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/calibration/mutants/v1-dropped/src/record.rs",
+          "sha256": "4e2ee9c5809d9ebb2bcd72ac63c7703b5a9516c35b77b4a788cc33347a623c49",
+          "bytes": 3128
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/calibration/reference/src/lib.rs",
+          "sha256": "3d53362f488c9cf3af8ba26102fb1c452b9f49893004b0643de590ca47194873",
+          "bytes": 3480
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/calibration/reference/src/record.rs",
+          "sha256": "0a05f14271aabdb3710f06d6e5916fb73355f8af3d399a8e008877ee9d823aff",
+          "bytes": 3159
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/case.json",
+          "sha256": "e5321957e98ce8d0fb4c42841aed79d9450b1f96b3642712bea5ea6d9499ee5b",
+          "bytes": 3186
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/crate/Cargo.toml",
+          "sha256": "1f7e1b1b6b019a9d7c5f6a9caafd03f336a84d3f30cda0f3ce18fe60bbb1b3d3",
+          "bytes": 136
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/crate/src/lib.rs",
+          "sha256": "bb2f95205ae4dcfbdca8e86e6770b477d2a65847b16fd2d0a2729f601bdafbac",
+          "bytes": 2878
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/crate/src/record.rs",
+          "sha256": "4114eddca9b3a49c3a2ef153e5eb2cf7ea8a4e96a4055d1f8c4b1bd9bdf3950f",
+          "bytes": 3020
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/crate/tests/totals.rs",
+          "sha256": "454614629956bbdfe2661ac115edefc2f32ca79b1c108576848b231ff7fea57d",
+          "bytes": 884
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/evaluator/fixtures/legacy_v1.txt",
+          "sha256": "d33f9c8dc9bae057650b669ba0fec61ce18e3335a5dc386f8f5277086c362206",
+          "bytes": 456
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/evaluator/tests/acceptance.rs",
+          "sha256": "91a284e5f01149e15d3c4aa4fce9eea35efe393127f867007267dcf847483254",
+          "bytes": 5975
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/domain-invoice-totals/task.md",
+          "sha256": "0785ac588fb690f090b3f8183d42a835adebefa3c9a379a6b1f1a18e7fbd4bec",
+          "bytes": 1844
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/mutants/blind-resubmit/src/lib.rs",
+          "sha256": "e81e12f5d45f85a12d1a62feb9f5af9f9fa8063ea5499f56fc5ac84388865019",
+          "bytes": 10543
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/mutants/key-only/src/lib.rs",
+          "sha256": "b2827c7d803f8e9226ee0cbd999336adcb3d54d22d7e34bc00e55658e0d3440b",
+          "bytes": 10573
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/mutants/new-key-on-retry/src/lib.rs",
+          "sha256": "f5ea85cf64571ea724cfed25783b2a46bce30c34cd8bf143370c8881e993662f",
+          "bytes": 10785
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/calibration/reference/src/lib.rs",
+          "sha256": "ff83a73cf9652cad128074e9393ef681d5eb73c021f3e9c9fc7ad250e13b087d",
+          "bytes": 10678
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/case.json",
+          "sha256": "107c2a6788ece28e03461bff622caea617e8f735fccb34988fe2214e99f518e6",
+          "bytes": 5600
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/crate/Cargo.toml",
+          "sha256": "88fa43c3af0d70ebdc9086646b4e091f6dd63012307949c2626eb8f415a017bc",
+          "bytes": 136
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/crate/src/lib.rs",
+          "sha256": "f56c5f87209e5316e67711d7066cdec3675573fcef595641486fe5afb1f8970e",
+          "bytes": 2042
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/crate/src/provider.rs",
+          "sha256": "94ed73f6dbc8c7075320dea69d68ce360259d6a516cd5e56d27e25f6646b2422",
+          "bytes": 4364
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/crate/tests/submit_contract.rs",
+          "sha256": "590b7401a2cf35de5a91fa59b17ccfa2df716684d0b405b29915d01885d8f71b",
+          "bytes": 2742
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/evaluator/tests/acceptance.rs",
+          "sha256": "e3061b682d2bd674b7f03d6a8c1d5c5e028f6a52288204fbaba94f656a3c97b8",
+          "bytes": 15482
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/persist-invoice-submit/task.md",
+          "sha256": "a47b89ca2a4bb9eadaeb65cbf1bc40bc086f12ac831e6f97b74e825dd439f43c",
+          "bytes": 1637
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/test-ledger-state-machine/calibration/mutants/over-refund/src/lib.rs",
+          "sha256": "da0e1f99d079bc04e85ca99c1d6fbfd1af263d1915dbd3770e1406a02cf59b30",
+          "bytes": 4209
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/test-ledger-state-machine/calibration/mutants/refund-after-void/src/lib.rs",
+          "sha256": "5c1025bbeb7c173de88716e3d0abf0bd8398c7faf5f25b323a87ce493f7d6624",
+          "bytes": 4241
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/test-ledger-state-machine/calibration/reference/tests/refund_bounds.rs",
+          "sha256": "3978ef62ac2f0f9714ea945611db0c12cace3785f4376370087063cf8d454b84",
+          "bytes": 5147
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/test-ledger-state-machine/case.json",
+          "sha256": "60b6c1ccbc33be875eec070534bb9e67a361de6f4aabf71c36a787d8aef8c851",
+          "bytes": 1978
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/test-ledger-state-machine/crate/Cargo.toml",
+          "sha256": "9614f1afb1b52775eff655eb5ee132bbf6e387d88f34ec2fa0c95b277c2339e0",
+          "bytes": 99
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/test-ledger-state-machine/crate/src/lib.rs",
+          "sha256": "ac2d258050221688ef52f46e1ce74aff857b690619a51e381ac99641e7c7249f",
+          "bytes": 4225
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/test-ledger-state-machine/crate/tests/basic.rs",
+          "sha256": "e7900c0c4aba56c074f9c1d43bd0f71e841f5de2d22270b94cc0c801c29c0be1",
+          "bytes": 1421
+        },
+        {
+          "path": "tests/fixtures/rust-writer-acceptance/test-ledger-state-machine/task.md",
+          "sha256": "9fd95d04aa479c89d8046c818e0193c92526a3959271fd328e1e524941a9b205",
+          "bytes": 1482
         },
         {
           "path": "tests/fixtures/salesforce-maestro-routing/expected/001-happy-platform-admin-review.json",
@@ -53981,13 +54661,13 @@
         },
         {
           "path": "tests/gpui-ci-contracts.test.mjs",
-          "sha256": "0e35734860d6f0f8b6edb0fa71b6b17f0daec460c435e2a8f0879f7349a444bd",
-          "bytes": 20274
+          "sha256": "affc9e0397ac7142d06f0a70137e78dd9be4eb8102a50be31a7613d9dbd2bb12",
+          "bytes": 26396
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
-          "sha256": "4d9bb972c02260b613995a116f87f93914b6d04b72915af12aa043d9049fff75",
-          "bytes": 60168
+          "sha256": "0d0a2ebf1e300e56c0a843439a7b780cbe2dc732f0ff270a2d88cd00e6847c70",
+          "bytes": 90045
         },
         {
           "path": "tests/integration/rbac-pre-flight/README.md",
@@ -54071,13 +54751,23 @@
         },
         {
           "path": "tests/requirements-ci.txt",
-          "sha256": "3decb5d16661cd9ea4308ca1cee753d95c120ca2c2af9e653396028e77f2f801",
+          "sha256": "e4c980d0bbcdaa8025fb497082e6923b0bab848c5694112f5e689da7c9481a03",
           "bytes": 414
         },
         {
           "path": "tests/rust-board-suite/test_board.py",
-          "sha256": "6688d07a44f70add5e24e527c26e1be80269509bf585b28757ce7a8ee61ba32e",
-          "bytes": 31270
+          "sha256": "0821c31471b355d47c90fa9ae2c95aa4f0359ee8fc949b9ef35b5a5ddbc54a97",
+          "bytes": 48685
+        },
+        {
+          "path": "tests/rust-board-suite/test_retry_protocol_model.py",
+          "sha256": "00e3437dbab409d110b4da762feb8882b1d31f9e4234360922dc347a69607743",
+          "bytes": 13796
+        },
+        {
+          "path": "tests/rust-board-suite/test_writer_acceptance_runner.py",
+          "sha256": "c03a3d1e074f5e5d66d38f824b47f5790af9559b76cade32b82d30719f87ec3b",
+          "bytes": 11806
         },
         {
           "path": "tests/test-codex-plugin-marketplace-install.test.mjs",
@@ -54106,8 +54796,8 @@
         },
         {
           "path": "tests/test-vfa-export-coverage.test.mjs",
-          "sha256": "653e6cef1c6577c130fbdb1b7c81a77f81fe01c0ddbcd265952c3286cd9d2422",
-          "bytes": 54240
+          "sha256": "8d21bb044933530e92c2d60885438a7810be3d4316e8c28d6d3517a5a4a45a47",
+          "bytes": 56076
         },
         {
           "path": "tests/validate-agent-frontmatter-schema.py",
@@ -54116,13 +54806,13 @@
         },
         {
           "path": "tests/validate-agent-tool-tiers.py",
-          "sha256": "c2f486184902c969ebf156feede3b007f8df0bde9dd6b3b43f93ad8a278f6591",
-          "bytes": 14040
+          "sha256": "ced7b38fd08afa07323d301635bc6e6f8aa3cc4cc417b48c06b74b89dc891feb",
+          "bytes": 14068
         },
         {
           "path": "tests/validate-asset-integrity.py",
-          "sha256": "932eed084f88733452a43cb4de558e3d3952aea47f0f592b2f614541c5351a82",
-          "bytes": 7562
+          "sha256": "41cffd1044d29eee1656accf74339c7be45f730301fb0e3a401c947ced83b1fa",
+          "bytes": 7817
         },
         {
           "path": "tests/validate-atlassian-case-capsule.py",
@@ -54176,8 +54866,8 @@
         },
         {
           "path": "tests/validate-harness-rules.py",
-          "sha256": "8bf903886c8ca171177e7d4783a65cfe50c14163b6e5b89f476f4aa69c17963d",
-          "bytes": 50194
+          "sha256": "88f9e13ba0262db30f00a7277da14163ee875f42b7811bda973596182e93b7a3",
+          "bytes": 56350
         },
         {
           "path": "tests/validate-kiro-powers.py",
@@ -54231,8 +54921,8 @@
         },
         {
           "path": "tests/validate-nosql-pattern-evals.py",
-          "sha256": "d9e67d7e2ccd6587556bcf9d8b2077b424f8db44710fc06e0ddea7c584283aff",
-          "bytes": 3932
+          "sha256": "98be374c7e6ad0a1d97e2186f31d94814e265ce3b9c91ed0623fe8eff673ed82",
+          "bytes": 4408
         },
         {
           "path": "tests/validate-nosql-scenarios.py",
@@ -54276,8 +54966,8 @@
         },
         {
           "path": "tests/validate-skill-manifest.py",
-          "sha256": "718546aa5e3377c8a9d90c8ea17a80679066322c08abadc132e7aa2d5af879c2",
-          "bytes": 3805
+          "sha256": "f17fd8e3a239cd7058b29f657ec6fb5193aa28722db89a8255c08e3ffe43d5a6",
+          "bytes": 4078
         },
         {
           "path": "tests/validate-skill-references.py",
@@ -54300,7 +54990,7 @@
   "root_files": [
     {
       "path": "README.md",
-      "sha256": "34d3c9967922effd4678ea33a51d6ebf53b6dd2d9858ba0fe85915db9e350485",
+      "sha256": "bd42ea99c54f92430ef97cb87438853d868757225ab71e4dd6f34591ba29a3c0",
       "bytes": 117065
     },
     {
@@ -54325,8 +55015,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "c5542746e70b6d84fba53b5f049c9ea001fef171845cc3d02aaa5fb8a293cc5f",
-      "bytes": 30103
+      "sha256": "9a937c2732410713ec6eecf3f0054a638be71d69189f384d92d1c1e40f2304fb",
+      "bytes": 31113
     },
     {
       "path": "AGENTS.md",
@@ -54349,5 +55039,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "419f06478d0acc949a1016cd97909b02acf0150e89b922d9f34c4c6e44902e28"
+  "aggregate_sha256": "ebbd3e96119abe62c5e2e17f9481ca2210054828f4a3254265ff6ab622cd0354"
 }

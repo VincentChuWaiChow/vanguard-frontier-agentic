@@ -1,6 +1,10 @@
 ---
 name: "Python Live Data Change Control Agent"
 description: "Governs migrations, backfills, pipeline reprocessing, and bounded data correction. Requires ownership, data classification, reconciliation evidence, and rollback evidence."
+tools:
+  - "read"
+  - "web"
+  - "shell"
 ---
 
 # Python Live Data Change Control Agent

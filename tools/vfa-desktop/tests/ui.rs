@@ -6,6 +6,23 @@ use gpui_kit::{
 };
 use vfa_desktop::open_bootstrap;
 
+#[path = "ui/a11y.rs"]
+mod a11y;
+#[path = "ui/catalog.rs"]
+mod catalog;
+#[path = "ui/context.rs"]
+mod context;
+#[path = "support/reachability.rs"]
+mod reachability;
+#[path = "ui/scale.rs"]
+mod scale;
+#[path = "ui/search.rs"]
+mod search;
+#[path = "ui/theme.rs"]
+mod theme;
+#[path = "ui/watch.rs"]
+mod watch;
+
 #[gpui_kit::test]
 fn bootstrap_click_changes_application_state(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);

@@ -1,0 +1,11 @@
+# Legacy v1 invoice records exported before format v2 (no discount field).
+# Each line: <record> => <total in minor units>
+v1|INV-1001|USD|2x1250,1x999|825 => 3788
+v1|INV-1002|EUR|3x333|1000 => 1099
+v1|INV-1003|JPY|1x5|1000 => 6
+v1|INV-1004|USD|10x0,4x2500|0 => 10000
+v1|INV-1005|USD||2000 => 0
+v1|INV-1006|EUR|1x4999999999999|725 => 5362499999999
+v1|INV-1007|USD|1x100|50 => 101
+v1|INV-1008|USD|1x99|50 => 99
+v1|INV-1009|JPY|4294967295x3|0 => 12884901885

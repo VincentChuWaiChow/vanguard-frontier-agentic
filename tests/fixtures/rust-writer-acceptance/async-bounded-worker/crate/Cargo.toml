@@ -1,0 +1,10 @@
+[package]
+name = "job_worker"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.72"
+publish = false
+
+[dependencies]
+
+[workspace]

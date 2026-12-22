@@ -11,6 +11,9 @@ use vfa_engine::subprocess::SubprocessExecutor;
 
 #[path = "support/fixture_dir.rs"]
 mod fixture_dir;
+#[cfg(windows)]
+#[path = "support/windows_process.rs"]
+mod windows_process;
 
 /// The compiled helper is published once per helper source under the Cargo
 /// target directory; only its path is static, so nothing is leaked per run.
@@ -78,7 +81,11 @@ async fn dual_64m_unterminated_pipes_drain_without_consumers() {
         assert_eq!(s.truncated_records, 1);
         assert_eq!(s.truncated_bytes, 67108864 - 4096);
     }
+    #[cfg(unix)]
     assert!(!c.descendant_cleanup_verified);
+    // Windows observes the job empty on every completion.
+    #[cfg(windows)]
+    assert!(c.descendant_cleanup_verified && c.io_error.is_none());
     let b = h.budget();
     assert_eq!(b.limit, 8388608);
     assert_eq!(RAW_BUDGET, b.limit);
@@ -182,7 +189,11 @@ async fn cancelled_wait_observer_and_explicit_stop_reap_root() {
     assert_eq!(c.stop_reason, Some(StopReason::Requested));
     assert!(c.root_wait_observed);
     assert!(c.stdout.eof && c.stderr.eof);
+    #[cfg(unix)]
     assert!(!c.descendant_cleanup_verified);
+    // The stop terminates the job, which is then observed empty.
+    #[cfg(windows)]
+    assert!(c.descendant_cleanup_verified && c.io_error.is_none());
     assert!(Arc::ptr_eq(&c, &completed(&mut h).await));
 }
 #[tokio::test]
@@ -304,7 +315,12 @@ async fn timeout_stops_a_pipe_holding_descendant_after_the_root_exits() {
     // descendant. Windows has no process group here; only the grace bounds it.
     #[cfg(unix)]
     assert!(c.stdout.eof && c.stderr.eof);
+    #[cfg(unix)]
     assert!(!c.descendant_cleanup_verified);
+    // The timeout's job stop reaches the descendant and the job is then
+    // observed empty.
+    #[cfg(windows)]
+    assert!(c.descendant_cleanup_verified && c.io_error.is_none());
 }
 #[tokio::test]
 async fn requested_stop_reaches_a_live_root_and_its_descendant() {
@@ -345,12 +361,21 @@ async fn stop_grace_bounds_wait_when_a_descendant_escapes_the_group() {
     .await
     .unwrap();
     drop(h.take_stdout());
+    #[cfg(unix)]
     drop(h.take_stderr());
+    #[cfg(windows)]
+    let descendant = windows_job::descendant(&mut h).await;
     let c = bounded_completion(&mut h).await;
     assert_eq!(c.stop_reason, Some(StopReason::Timeout));
     assert!(c.root_reaped);
     // The abandoned pipes never reported EOF, and the stats say so.
+    #[cfg(unix)]
     assert!(!c.stdout.eof && !c.stderr.eof);
+    // Windows has no process group to escape: `own` is a no-op there, the
+    // descendant stays in the root's Job Object, and the timeout's job stop
+    // kills it, so both pipes reach EOF and the job is observed empty.
+    #[cfg(windows)]
+    windows_job::assert_job_stop_reached(&c, &descendant);
 }
 /// Kernel state of `pid` (`'Z'` for an unreaped zombie), or None once the pid
 /// is gone.
@@ -439,13 +464,25 @@ async fn export_is_incomplete_when_stdout_ends_without_eof() {
     .await
     .unwrap();
     drop(h.take_stdout());
+    #[cfg(unix)]
     drop(h.take_stderr());
+    #[cfg(windows)]
+    let descendant = windows_job::descendant(&mut h).await;
     let c = bounded_completion(&mut h).await;
     assert_eq!(c.exit_code, Some(0));
+    #[cfg(unix)]
     assert!(!c.stdout.eof);
     assert!(c.export().unwrap().summary().is_some());
+    #[cfg(unix)]
     assert_eq!(c.protocol_error, Some(ProtocolError::Incomplete));
     assert_eq!(c.stop_reason, Some(StopReason::Timeout));
+    // On Windows the descendant cannot escape the root's Job Object, so the
+    // timeout's job stop kills it and stdout reaches EOF. The completion still
+    // reports the timeout, never a plain completion; whether a timed-out run
+    // with a complete protocol is acceptable is task 2.4's decision, so the
+    // protocol verdict is deliberately not pinned here.
+    #[cfg(windows)]
+    windows_job::assert_job_stop_reached(&c, &descendant);
 }
 #[tokio::test]
 async fn redacted_truncation_describes_the_projection_the_record_carries() {
@@ -481,5 +518,41 @@ async fn redacted_truncation_describes_the_projection_the_record_carries() {
                 assert!(!record.truncated);
             }
         }
+    }
+}
+/// Windows observation of the bounded path's Job Object stop: the
+/// `output-descendant` helper reports its descendant's pid on stderr there.
+#[cfg(windows)]
+mod windows_job {
+    use super::windows_process;
+    use std::os::windows::io::OwnedHandle;
+    use vfa_engine::subprocess::bounded::{BoundedOutputHandle, OutputCompletion, OutputRecord};
+    use vfa_engine::subprocess::windows::JOB_EMPTY_BOUND;
+
+    /// Opens the descendant the helper reports on stderr; the stderr
+    /// receiver is consumed here and dropped afterwards.
+    pub async fn descendant(handle: &mut BoundedOutputHandle) -> OwnedHandle {
+        let mut stderr = handle.take_stderr().unwrap();
+        windows_process::open_reported_descendant(&mut stderr, OutputRecord::text).await
+    }
+
+    /// The Windows contract after a bounded stop or timeout: the job stop
+    /// reached the pipe-holding descendant, so both pipes reached EOF, the job
+    /// was observed empty (no JobStop/JobDrain failure), and the descendant is
+    /// observed gone within JOB_EMPTY_BOUND.
+    pub fn assert_job_stop_reached(c: &OutputCompletion, descendant: &OwnedHandle) {
+        assert!(
+            c.stdout.eof && c.stderr.eof,
+            "the job stop must reach the descendant, so both pipes reach EOF"
+        );
+        assert_eq!(
+            c.io_error, None,
+            "the job must be stopped and observed empty"
+        );
+        assert!(c.descendant_cleanup_verified);
+        assert!(
+            windows_process::exited_within(descendant, JOB_EMPTY_BOUND),
+            "the descendant must be observed gone within JOB_EMPTY_BOUND"
+        );
     }
 }

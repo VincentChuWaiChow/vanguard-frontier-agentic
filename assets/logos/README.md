@@ -7,6 +7,8 @@ marketplace materials.
 
 ```text
 assets/logos/
+├── vanguard-frontier-agentic-logo.png
+├── vanguard-frontier-agentic-logo.svg
 ├── cloud/
 │   ├── aws/
 │   │   ├── aws-cdnlogo.png
@@ -23,6 +25,15 @@ assets/logos/
         ├── oracle.png
         └── oracle.svg
 ```
+
+## Project Logo
+
+- `vanguard-frontier-agentic-logo.png` — the original 759×768 project logo.
+  The large sizes of the Desktop's Windows icon (`tools/vfa-desktop/brand/vfa.ico`)
+  are drawn from it.
+- `vanguard-frontier-agentic-logo.svg` — a vector trace of the PNG without its
+  footer line, 759×718. It is a traced approximation: fine detail and the
+  background texture differ slightly from the PNG.
 
 ## Category Rules
 

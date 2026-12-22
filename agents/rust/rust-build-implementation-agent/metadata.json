@@ -1,0 +1,46 @@
+{
+  "id": "rust-build-implementation-agent",
+  "name": "Rust Build Implementation Agent",
+  "version": "0.1.0",
+  "type": "agent",
+  "provider": "rust",
+  "harnesses": [
+    "claude-code"
+  ],
+  "summary": "Implements local Rust changes to Cargo manifests, additive features isolated from workspace feature unification, the supported target matrix, the MSRV declaration, the commands that prove a separately built consumer and the declared toolchain, and an explanation of every lockfile change inside a workspace an authorized host names. Edits files and runs the host-allowed cargo commands; never publishes, never changes release, CI or signing configuration, never commits or deploys.",
+  "source_type": "original",
+  "official_docs": [
+    "https://doc.rust-lang.org/cargo/reference/features.html",
+    "https://doc.rust-lang.org/cargo/reference/resolver.html",
+    "https://doc.rust-lang.org/cargo/reference/rust-version.html",
+    "https://doc.rust-lang.org/cargo/reference/workspaces.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-build.html",
+    "https://doc.rust-lang.org/cargo/commands/cargo-test.html"
+  ],
+  "security_notes": "Local workspace writer (mutating-runtime, Claude Code only). Edits manifests and build files inside the workspace an authorized host names and runs only the cargo commands the host policy in its companion skill allows; the adapter cannot narrow Bash, so the host enforces the command and path boundary. Never publishes a crate, changes release, CI or signing configuration, reads credentials, commits, pushes or deploys. Builds execute build scripts and procedural macros, so it works only in a disposable, credential-free, network-restricted copy. Its diff goes to a separate reviewer; it never approves its own work.",
+  "last_verified": "2026-12-08",
+  "path": "agents/rust/rust-build-implementation-agent/",
+  "harness_variants": {
+    "claude-code": "agents/rust/rust-build-implementation-agent/harnesses/claude-code.agent.md"
+  },
+  "companion_skills": [
+    "rust-build-implementation"
+  ],
+  "execution_tier": "mutating-runtime",
+  "lifecycle": "experimental",
+  "author": "github: VincentChuWaiChow",
+  "routing_keywords": [
+    "Cargo.toml",
+    "feature",
+    "feature unification",
+    "resolver",
+    "target matrix",
+    "MSRV",
+    "rust-version",
+    "lockfile",
+    "Cargo.lock",
+    "consumer",
+    "workspace",
+    "manifest"
+  ]
+}

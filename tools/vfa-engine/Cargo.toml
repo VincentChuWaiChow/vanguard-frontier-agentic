@@ -40,7 +40,7 @@ thiserror = "2"
 anyhow = "1"
 nucleo-matcher = "0.3"
 uuid = { version = "1", features = ["v4"] }
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 notify-debouncer-full = "0.8"
 toml = "1.1"
 sha2 = "0.11"
@@ -53,6 +53,14 @@ dirs-next = "=2.0.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Win32_Security because CreateJobObjectW takes a SECURITY_ATTRIBUTES pointer (and NtCreateFile is gated on it); 0.61.2 is already in both consumer locks.
+# Win32_Security_Authorization for the SDDL conversions that give new profile directories an owner-only DACL in src/engine/profile.rs.
+# Win32_Storage_FileSystem for GetFileInformationByHandleEx (FileIdInfo, FileAttributeTagInfo) and GetFileType in src/fs_identity.rs.
+# Wdk_Foundation, Wdk_Storage_FileSystem and Win32_System_IO (with Win32_Security and Win32_Storage_FileSystem) gate
+# NtCreateFile, OBJECT_ATTRIBUTES and IO_STATUS_BLOCK for the handle-relative child open in src/fs_identity.rs.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
 
 [dev-dependencies]
 proptest = "1"
