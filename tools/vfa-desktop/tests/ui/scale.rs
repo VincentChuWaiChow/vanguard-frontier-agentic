@@ -11,7 +11,14 @@
 //!   Root applies as the window's rem size, in a 1280x800 logical window.
 //!
 //! A sweep then covers a grid of logical window sizes and rem sizes, in the
-//! agents and providers views, at windows at least 25 rems tall.
+//! agents and providers views, at windows at least 25 rems tall, at scale
+//! factors 1.0, 1.5 and 2.0. The scale factor changes only device-pixel
+//! rounding here; the sweep would also catch layout code that mixes device
+//! and logical pixels.
+//!
+//! Text widths are the test platform's (0.6 em a character), not a real
+//! font's. The native `reflow` scenario (tests/native_smoke.rs) judges the
+//! same controls with real fonts, through tests/support/reachability.rs.
 //!
 //! Assertions use element IDs and the window's own layout facts, never pixel
 //! literals for control positions.
@@ -40,222 +47,25 @@
 //!   operability walk also reaches `refresh-note`, `list-updating`, a list
 //!   row and `entity-title`.
 
-use std::collections::HashMap;
-
 use gpui_kit::component::theme::Theme;
-use gpui_kit::test::{TestEventExt as _, TestWindowExt};
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, Entity, InputEvent as _, Pixels, ScrollDelta, ScrollEvent,
-    SharedString, Size, TestAppContext, Window, point, px, size,
+    AnyWindowHandle, Bounds, Entity, Pixels, SharedString, Size, TestAppContext, Window, px, size,
 };
 use vfa_desktop::app::DesktopApp;
 use vfa_desktop::catalog::Collection;
 
 use super::catalog::{loaded, text_of};
 use super::context::{checkout, look, open};
+use crate::reachability::{
+    self, Control, EDGE, Home, Intrinsic, Kind, LONG_NAME, button_widths, control, critical,
+    describe, inside, region, unusable,
+};
 
-/// Bound for every scroll loop: far more wheel steps than the content needs.
-const SCROLL_BOUND: usize = 60;
-/// One wheel step, in logical pixels.
-const WHEEL_STEP: f32 = 40.;
-/// Layout arithmetic is f32; an edge flush with the viewport may round past it.
-const EDGE: f32 = 0.5;
-/// A field or select narrower than this shows too little of its value.
-const MIN_FIELD_WIDTH: f32 = 120.;
-/// The list, the details pane and a list row are at least this wide; the
-/// list and the details pane at least `MIN_PANE_HEIGHT` tall.
-const MIN_PANE: f32 = 160.;
-const MIN_PANE_HEIGHT: f32 = 96.;
 /// A window wide enough that no control is constrained, for intrinsic widths.
 const UNCONSTRAINED: (f32, f32) = (3840., 2400.);
-/// A folder name long enough to overflow the context bar at every size
-/// tested, short enough for Windows' 260-character path limit.
-const LONG_NAME: &str = "a checkout folder whose name keeps going and going so that \
-                         its path is wider than the context bar at 200 percent 東京";
 
-/// Where a control lives, which decides the region it must fit in.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Home {
-    /// The context bar above the surfaces; it has no scroll container.
-    Bar,
-    /// `context-main`, the vertical scroll container beside the navigation.
-    Main,
-}
-
-/// What usable means for a control.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
-    Field,
-    Button,
-    Pane,
-    Row,
-    Text,
-}
-
-#[derive(Clone, Debug)]
-struct Control {
-    id: SharedString,
-    home: Home,
-    kind: Kind,
-}
-
-fn control(id: impl Into<SharedString>, home: Home, kind: Kind) -> Control {
-    Control {
-        id: id.into(),
-        home,
-        kind,
-    }
-}
-
-fn critical(loaded: bool) -> Vec<Control> {
-    let mut controls = vec![
-        control("checkout-path-input", Home::Bar, Kind::Field),
-        control("load-checkout", Home::Bar, Kind::Button),
-        control("choose-checkout", Home::Bar, Kind::Button),
-        control("checkout-status", Home::Bar, Kind::Text),
-    ];
-    if !loaded {
-        controls.push(control("checkout-notice", Home::Main, Kind::Text));
-        return controls;
-    }
-    controls.extend([
-        control("refresh-catalog", Home::Main, Kind::Button),
-        control("catalog-search", Home::Main, Kind::Field),
-        control("filter-provider", Home::Main, Kind::Field),
-        control("filter-harness", Home::Main, Kind::Field),
-        control("clear-filters", Home::Main, Kind::Button),
-    ]);
-    controls.extend(
-        Collection::ALL
-            .iter()
-            .map(|c| control(format!("collection-{}", c.key()), Home::Main, Kind::Button)),
-    );
-    controls.push(control("entity-list-region", Home::Main, Kind::Pane));
-    controls.push(control("entity-details", Home::Main, Kind::Pane));
-    controls
-}
-
-/// Each button's width in an unconstrained window at the current text size.
-type Intrinsic = HashMap<SharedString, Pixels>;
-
-/// Elements of `context-main` whose left edge is its content edge; the
-/// gutter between that edge and the region's left edge is `context-main`'s
-/// own padding, over no nested scroll container.
-const CONTENT_EDGE: [&str; 2] = ["checkout-notice", "context-identity"];
-
-fn contains(outer: Bounds<Pixels>, inner: Bounds<Pixels>) -> bool {
-    let edge = px(EDGE);
-    inner.size.width > px(0.)
-        && inner.size.height > px(0.)
-        && inner.origin.x >= outer.origin.x - edge
-        && inner.origin.y >= outer.origin.y - edge
-        && inner.origin.x + inner.size.width <= outer.origin.x + outer.size.width + edge
-        && inner.origin.y + inner.size.height <= outer.origin.y + outer.size.height + edge
-}
-
-/// The region a control must fit in, from the window's own layout: the bar
-/// spans the viewport above the navigation; the main area spans the
-/// viewport right of and below the navigation's edges.
-fn region(window: &Window, home: Home) -> Bounds<Pixels> {
-    let viewport = window.viewport_size();
-    let nav = window.find("surface-nav").bounds();
-    match home {
-        Home::Bar => Bounds::new(point(px(0.), px(0.)), size(viewport.width, nav.origin.y)),
-        Home::Main => {
-            let left = nav.origin.x + nav.size.width;
-            Bounds::new(
-                point(left, nav.origin.y),
-                size(viewport.width - left, viewport.height - nav.origin.y),
-            )
-        }
-    }
-}
-
-/// Visible and wholly inside its region in the last completed frame.
-fn inside(window: &Window, control: &Control) -> bool {
-    let target = window.find(control.id.clone());
-    target.visible() && contains(region(window, control.home), target.bounds())
-}
-
-/// Why a control in view is not usable, by its kind; `None` when it is.
-fn unusable(window: &Window, control: &Control, intrinsic: &Intrinsic) -> Option<String> {
-    let bounds = window.find(control.id.clone()).bounds().size;
-    match control.kind {
-        Kind::Field if bounds.width < px(MIN_FIELD_WIDTH) => Some(format!(
-            "a field narrower than {MIN_FIELD_WIDTH} px: {:?}",
-            bounds.width
-        )),
-        Kind::Button => match intrinsic.get(&control.id) {
-            None => Some("no intrinsic width was measured".into()),
-            Some(&width) if (bounds.width - width).abs() > px(EDGE) => Some(format!(
-                "a button squeezed from its intrinsic width {width:?} to {:?}",
-                bounds.width
-            )),
-            Some(_) => None,
-        },
-        Kind::Pane if bounds.width < px(MIN_PANE) || bounds.height < px(MIN_PANE_HEIGHT) => Some(
-            format!("a pane smaller than {MIN_PANE}x{MIN_PANE_HEIGHT} px: {bounds:?}"),
-        ),
-        Kind::Row if bounds.width < px(MIN_PANE) => Some(format!(
-            "a row narrower than {MIN_PANE} px: {:?}",
-            bounds.width
-        )),
-        _ => None,
-    }
-}
-
-fn describe(window: &Window, control: &Control) -> String {
-    let target = window.find(control.id.clone());
-    format!(
-        "{}: bounds {:?}, visible {}, region {:?}, viewport {:?}, rem {:?}",
-        control.id,
-        target.bounds(),
-        target.visible(),
-        region(window, control.home),
-        window.viewport_size(),
-        window.rem_size()
-    )
-}
-
-/// One wheel step over `context-main`'s left padding, the gutter between
-/// the region's edge and the content's edge, so the wheel reaches
-/// `context-main` and no nested scroll container (the list, the details).
-/// A real pointer move and wheel event through GPUI's dispatch, as Kit's
-/// `scroll` helper sends them, aimed at a position instead of an element.
-fn wheel_main(window: &mut Window, delta: f32, cx: &mut App) -> Result<(), String> {
-    let main = region(window, Home::Main);
-    let Some(content) = CONTENT_EDGE
-        .iter()
-        .find_map(|id| window.try_find(SharedString::from(*id)))
-    else {
-        return Err("no content edge in context-main".into());
-    };
-    let gutter = content.bounds().origin.x - main.origin.x;
-    if gutter <= px(1.) {
-        return Err(format!("context-main has no left padding: {gutter:?}"));
-    }
-    let position = point(
-        main.origin.x + gutter / 2.,
-        main.origin.y + main.size.height / 2.,
-    );
-    window.pointer_move(position, None, cx);
-    window.dispatch_event(
-        ScrollEvent {
-            position,
-            delta: ScrollDelta::Pixels(point(px(0.), px(delta))),
-            modifiers: window.modifiers(),
-            ..Default::default()
-        }
-        .to_platform_input(),
-        cx,
-    );
-    window.render_frame(cx);
-    Ok(())
-}
-
-/// Brings a control wholly into view, wheel-scrolling `context-main` for a
-/// main-area control, then checks it is usable. `Err` names the control,
-/// its bounds and its region.
+/// [`reachability::reach`] in this window, from a freshly drawn frame.
 fn reach(
     cx: &mut TestAppContext,
     handle: AnyWindowHandle,
@@ -263,53 +73,7 @@ fn reach(
     intrinsic: &Intrinsic,
 ) -> Result<(), String> {
     look(cx, handle, |window, cx| {
-        for _ in 0..SCROLL_BOUND {
-            window.render_frame(cx);
-            if inside(window, control) {
-                return match unusable(window, control, intrinsic) {
-                    None => Ok(()),
-                    Some(why) => Err(format!("in view but {why}: {}", describe(window, control))),
-                };
-            }
-            if control.home == Home::Bar {
-                return Err(format!(
-                    "a context-bar control has no scroll container: {}",
-                    describe(window, control)
-                ));
-            }
-            let main = region(window, Home::Main);
-            let target = window.find(control.id.clone()).bounds();
-            let edge = px(EDGE);
-            if target.origin.x < main.origin.x - edge
-                || target.origin.x + target.size.width > main.origin.x + main.size.width + edge
-            {
-                return Err(format!(
-                    "outside horizontally, and context-main scrolls only vertically: {}",
-                    describe(window, control)
-                ));
-            }
-            // Wheel down (negative y) moves content up, toward a control
-            // below: by the distance that brings it into view, at least one
-            // step.
-            let below = target.origin.y + target.size.height - (main.origin.y + main.size.height);
-            let delta = if below > px(0.) {
-                -(below / px(1.)).max(WHEEL_STEP)
-            } else {
-                ((main.origin.y - target.origin.y) / px(1.)).max(WHEEL_STEP)
-            };
-            wheel_main(window, delta, cx)
-                .map_err(|why| format!("{why}: {}", describe(window, control)))?;
-            if window.find(control.id.clone()).bounds().origin == target.origin {
-                return Err(format!(
-                    "scrolling context-main did not move it: {}",
-                    describe(window, control)
-                ));
-            }
-        }
-        Err(format!(
-            "not reachable within {SCROLL_BOUND} wheel steps: {}",
-            describe(window, control)
-        ))
+        reachability::reach(window, cx, control, intrinsic).map(|_| ())
     })
 }
 
@@ -341,17 +105,7 @@ fn intrinsic(cx: &mut TestAppContext, handle: AnyWindowHandle, loaded: bool) -> 
     let before = viewport(cx, handle);
     cx.simulate_window_resize(handle, size(px(UNCONSTRAINED.0), px(UNCONSTRAINED.1)));
     assert_viewport(cx, handle, UNCONSTRAINED.0, UNCONSTRAINED.1);
-    let widths = look(cx, handle, |window, _| {
-        critical(loaded)
-            .into_iter()
-            .filter(|c| c.kind == Kind::Button)
-            .map(|c| {
-                let width = window.find(c.id.clone()).bounds().size.width;
-                assert!(width > px(0.), "{} has a width when unconstrained", c.id);
-                (c.id, width)
-            })
-            .collect()
-    });
+    let widths = look(cx, handle, |window, _| button_widths(window, loaded));
     cx.simulate_window_resize(handle, before);
     assert_eq!(viewport(cx, handle), before, "the viewport is restored");
     widths
@@ -710,6 +464,8 @@ fn a_loaded_catalog_stays_reachable_and_operable_at_200_percent_text(cx: &mut Te
     assert_catalog_operable(cx, handle, &view, &widths);
 }
 
+/// The sweep's scale factors: 1.0, the Windows reference host's 1.5, and 2.0.
+const SWEEP_SCALES: [f32; 3] = [1.0, 1.5, 2.0];
 /// The sweep's logical window sizes and rem sizes. The grid includes
 /// 830x480, 830x500 and 850x480, where the providers view's three-line
 /// filter bar once clipped the side-by-side list and details.
@@ -760,62 +516,76 @@ fn seen(cx: &mut TestAppContext, handle: AnyWindowHandle) -> Seen {
     })
 }
 
-/// Over a grid of logical window sizes and rem sizes, in the agents view
-/// with a selection and in the providers view (its filter note adds a
-/// line), every critical control is reachable and usable. The grid must
-/// include a side-by-side layout that overflows `context-main` and a
-/// wrapped path row, so both paths are exercised.
+/// Over a grid of scale factors, logical window sizes and rem sizes, in the
+/// agents view with a selection and in the providers view (its filter note
+/// adds a line), every critical control is reachable and usable. At every
+/// scale factor the grid must include a side-by-side layout that overflows
+/// `context-main` and a wrapped path row, so both paths are exercised.
 #[gpui_kit::test]
 fn every_critical_control_stays_reachable_across_window_and_text_sizes(cx: &mut TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (handle, view) = loaded(cx, checkout(temp.path(), LONG_NAME));
-    assert_scale(cx, handle, 1.0);
-    let (mut cases, mut overflowed, mut wrapped) = (0, 0, 0);
+    let mut counts = Vec::new();
     let mut missed = Vec::new();
-    for rem_px in SWEEP_REMS {
-        set_rem(cx, handle, rem_px);
-        for collection in [Collection::Agents, Collection::Providers] {
-            super::catalog::show(cx, &view, collection);
-            if collection == Collection::Agents {
-                view.update(cx, |app, cx| app.select_entity("Beta-agent", cx));
-                cx.run_until_parked();
-            }
-            let widths = intrinsic(cx, handle, true);
-            for height in SWEEP_HEIGHTS {
-                if height < rem_px * SWEEP_MIN_HEIGHT_REMS {
-                    continue;
+    for scale in SWEEP_SCALES {
+        assert_scale(cx, handle, scale);
+        let (mut cases, mut overflowed, mut wrapped) = (0, 0, 0);
+        for rem_px in SWEEP_REMS {
+            set_rem(cx, handle, rem_px);
+            for collection in [Collection::Agents, Collection::Providers] {
+                super::catalog::show(cx, &view, collection);
+                if collection == Collection::Agents {
+                    view.update(cx, |app, cx| app.select_entity("Beta-agent", cx));
+                    cx.run_until_parked();
                 }
-                for width in SWEEP_WIDTHS {
-                    cases += 1;
-                    cx.simulate_window_resize(handle, size(px(width), px(height)));
-                    assert_viewport(cx, handle, width, height);
-                    let facts = seen(cx, handle);
-                    overflowed += usize::from(facts.side_by_side_overflow);
-                    wrapped += usize::from(facts.path_row_wrapped);
-                    missed.extend(
-                        unreachable(cx, handle, true, &widths)
-                            .into_iter()
-                            .map(|miss| {
+                let widths = intrinsic(cx, handle, true);
+                for height in SWEEP_HEIGHTS {
+                    if height < rem_px * SWEEP_MIN_HEIGHT_REMS {
+                        continue;
+                    }
+                    for width in SWEEP_WIDTHS {
+                        cases += 1;
+                        cx.simulate_window_resize(handle, size(px(width), px(height)));
+                        assert_viewport(cx, handle, width, height);
+                        assert_eq!(
+                            look(cx, handle, |window, _| window.scale_factor()),
+                            scale,
+                            "the case is laid out at the sweep's scale factor"
+                        );
+                        let facts = seen(cx, handle);
+                        overflowed += usize::from(facts.side_by_side_overflow);
+                        wrapped += usize::from(facts.path_row_wrapped);
+                        missed.extend(unreachable(cx, handle, true, &widths).into_iter().map(
+                            |miss| {
                                 format!(
-                                    "{width}x{height}, rem {rem_px}, {}: {miss}",
+                                    "scale {scale}, {width}x{height}, rem {rem_px}, {}: {miss}",
                                     collection.key()
                                 )
-                            }),
-                    );
+                            },
+                        ));
+                    }
                 }
             }
         }
+        counts.push((scale, cases, overflowed, wrapped));
     }
     assert!(
         missed.is_empty(),
-        "over {cases} cases, unreachable: {missed:#?}"
+        "over (scale, cases, overflowed, wrapped) {counts:?}, unreachable: {missed:#?}"
     );
-    assert_eq!(cases, 120, "the sweep's case count");
-    assert!(
-        overflowed > 0,
-        "no case overflowed the side-by-side surface"
-    );
-    assert!(wrapped > 0, "no case wrapped the path row");
+    for (scale, cases, overflowed, wrapped) in &counts {
+        assert_eq!(*cases, 120, "the sweep's case count at scale {scale}");
+        assert!(
+            *overflowed > 0,
+            "no case overflowed the side-by-side surface at scale {scale}"
+        );
+        assert!(
+            *wrapped > 0,
+            "no case wrapped the path row at scale {scale}"
+        );
+    }
+    let total: i32 = counts.iter().map(|(_, cases, ..)| cases).sum();
+    assert_eq!(total, 360, "the sweep's case count over every scale factor");
 }
 
 /// When the path field and its buttons do not fit on one line, Load path and

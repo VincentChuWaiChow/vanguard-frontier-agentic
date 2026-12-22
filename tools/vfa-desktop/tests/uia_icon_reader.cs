@@ -1,10 +1,15 @@
 // Read-only window-icon reader for tests/uia_probe.ps1 (native_smoke's a11y
-// scenario). It reads the large and the small class icon of one window and icon
-// resource 1 of one executable at each of the two sizes, and compares their
-// colour and mask pixels. Every handle it creates is released; the class icons
-// belong to the window class and are never destroyed. It
+// and app_launch scenarios). It reads the large and the small class icon of one
+// window and icon resource 1 of one executable at each of the two sizes, and
+// compares their colour and mask pixels. Every handle it creates is released;
+// the class icons belong to the window class and are never destroyed. It
 // sends no message and no input to the window.
+//
+// For app_launch it also compares every image of that icon resource with an
+// .ico file, and finds the top-level windows of one process ID (at the end).
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 
 public sealed class VfaIconReading {
@@ -28,6 +33,16 @@ public sealed class VfaIconReading {
     public int SmallScaledFromSize;
 }
 
+// Every image of an executable's icon resource 1 against an .ico file.
+public sealed class VfaIconImages {
+    // The sizes each directory lists, in its order.
+    public int[] StoredSizes;
+    public int[] ReferenceSizes;
+    // For each stored size, the pixels whose colour or mask differs; -1 when
+    // the two images do not both have exactly that size.
+    public int[] DifferentPixels;
+}
+
 public static class VfaIconReader {
     const int GCLP_HICON = -14;
     const int GCLP_HICONSM = -34;
@@ -36,6 +51,8 @@ public static class VfaIconReader {
     static readonly int[] SourceSizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
     const uint LOAD_LIBRARY_AS_DATAFILE = 0x2;
     const uint LOAD_LIBRARY_AS_IMAGE_RESOURCE = 0x20;
+    const uint LR_LOADFROMFILE = 0x10;
+    const int RT_GROUP_ICON = 14;
 
     [StructLayout(LayoutKind.Sequential)]
     struct ICONINFO {
@@ -75,6 +92,7 @@ public static class VfaIconReader {
     [DllImport("user32.dll")] static extern IntPtr GetClassLongPtrW(IntPtr window, int index);
     [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
     [DllImport("user32.dll")] static extern IntPtr LoadImageW(IntPtr module, IntPtr name, uint type, int cx, int cy, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "LoadImageW")] static extern IntPtr LoadImageFile(IntPtr module, string path, uint type, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern IntPtr CopyImage(IntPtr image, uint type, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -84,6 +102,10 @@ public static class VfaIconReader {
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryExW(string path, IntPtr file, uint flags);
     [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
+    [DllImport("kernel32.dll")] static extern IntPtr FindResourceW(IntPtr module, IntPtr name, IntPtr type);
+    [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
+    [DllImport("kernel32.dll")] static extern IntPtr LockResource(IntPtr data);
+    [DllImport("kernel32.dll")] static extern uint SizeofResource(IntPtr module, IntPtr resource);
 
     static byte[] Pixels(IntPtr dc, IntPtr bitmap, out int width, out int height) {
         BITMAP header;
@@ -182,17 +204,83 @@ public static class VfaIconReader {
         }
     }
 
+    // Mapped as data: none of the executable's code runs.
+    static IntPtr MapAsData(string executable) {
+        IntPtr module = LoadLibraryExW(executable, IntPtr.Zero,
+            LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+        if (module == IntPtr.Zero) {
+            throw new InvalidOperationException("cannot map the application executable");
+        }
+        return module;
+    }
+
+    // The sizes an icon directory lists. A file's entries are 16 bytes long, a
+    // group resource's 14; both start with the width, where 0 means 256.
+    static int[] Sizes(byte[] directory, int entry) {
+        if (directory.Length < 6 || BitConverter.ToUInt16(directory, 0) != 0
+            || BitConverter.ToUInt16(directory, 2) != 1) {
+            throw new InvalidOperationException("not an icon directory");
+        }
+        int[] sizes = new int[BitConverter.ToUInt16(directory, 4)];
+        if (directory.Length < 6 + sizes.Length * entry) {
+            throw new InvalidOperationException("the icon directory is truncated");
+        }
+        for (int i = 0; i < sizes.Length; i++) {
+            int width = directory[6 + i * entry];
+            sizes[i] = width == 0 ? 256 : width;
+        }
+        return sizes;
+    }
+
+    static byte[] GroupDirectory(IntPtr module) {
+        IntPtr found = FindResourceW(module, new IntPtr(1), new IntPtr(RT_GROUP_ICON));
+        IntPtr data = found == IntPtr.Zero ? IntPtr.Zero : LockResource(LoadResource(module, found));
+        if (data == IntPtr.Zero) {
+            throw new InvalidOperationException("the application executable has no icon resource 1");
+        }
+        byte[] bytes = new byte[SizeofResource(module, found)];
+        Marshal.Copy(data, bytes, 0, bytes.Length);
+        return bytes;
+    }
+
+    // Every image the resource lists, loaded at its own size by Windows from
+    // the mapped executable and from the file, and compared here in memory.
+    public static VfaIconImages CompareImages(string executable, string reference) {
+        VfaIconImages images = new VfaIconImages();
+        images.ReferenceSizes = Sizes(File.ReadAllBytes(reference), 16);
+        IntPtr module = MapAsData(executable);
+        try {
+            images.StoredSizes = Sizes(GroupDirectory(module), 14);
+            images.DifferentPixels = new int[images.StoredSizes.Length];
+            for (int i = 0; i < images.StoredSizes.Length; i++) {
+                int size = images.StoredSizes[i];
+                IntPtr wanted = LoadImageFile(IntPtr.Zero, reference, IMAGE_ICON, size, size,
+                    LR_LOADFROMFILE);
+                if (wanted == IntPtr.Zero) {
+                    throw new InvalidOperationException("cannot load a reference icon image");
+                }
+                try {
+                    int width, height;
+                    byte[] shown = Image(wanted, out width, out height);
+                    images.DifferentPixels[i] = width == size && height == size
+                        ? DifferentPixels(module, shown, width, height, 0) : -1;
+                } finally {
+                    DestroyIcon(wanted);
+                }
+            }
+        } finally {
+            FreeLibrary(module);
+        }
+        return images;
+    }
+
     public static VfaIconReading Read(IntPtr window, string executable) {
         VfaIconReading reading = new VfaIconReading();
         IntPtr classIcon = GetClassLongPtrW(window, GCLP_HICON);
         IntPtr smallIcon = GetClassLongPtrW(window, GCLP_HICONSM);
         reading.ClassIcon = classIcon != IntPtr.Zero;
         reading.SmallClassIcon = smallIcon != IntPtr.Zero;
-        IntPtr module = LoadLibraryExW(executable, IntPtr.Zero,
-            LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
-        if (module == IntPtr.Zero) {
-            throw new InvalidOperationException("cannot map the application executable");
-        }
+        IntPtr module = MapAsData(executable);
         try {
             int width, height;
             if (reading.ClassIcon) {
@@ -223,5 +311,29 @@ public static class VfaIconReader {
             FreeLibrary(module);
         }
         return reading;
+    }
+}
+
+// The top-level windows of one process ID. Of every other window only the
+// owning process ID is asked for; nothing is sent to any window.
+public static class VfaWindowFinder {
+    delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+
+    // Hidden ones, such as an input method's helper windows, only on request.
+    public static long[] Find(int process, bool hiddenToo) {
+        List<long> found = new List<long>();
+        bool complete = EnumWindows(delegate(IntPtr window, IntPtr parameter) {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner == (uint)process && (hiddenToo || IsWindowVisible(window))) {
+                found.Add(window.ToInt64());
+            }
+            return true;
+        }, IntPtr.Zero);
+        if (!complete) { throw new InvalidOperationException("cannot list the top-level windows"); }
+        return found.ToArray();
     }
 }

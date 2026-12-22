@@ -1,7 +1,9 @@
 //! Explicit real-window probes: the bootstrap, the foreground bridge, the
 //! shell's checkout picker, the catalog's search, filters and refresh and, on
 //! Windows only, native process admission and worker shutdown. Every other
-//! admission or worker-shutdown target fails closed.
+//! admission or worker-shutdown target fails closed. `app_launch` alone starts
+//! the shipped application binary; every other scenario's child builds its own
+//! application inside this test binary.
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -14,10 +16,10 @@ use std::{
     cell::RefCell,
     ffi::OsString,
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     pin::pin,
-    process::{Command, Stdio},
+    process::{Child, ChildStdin, Command, ExitStatus, Stdio},
     rc::Rc,
     sync::{Arc, mpsc},
     task::{Context, Poll, Waker},
@@ -51,6 +53,9 @@ use vfa_engine::{
 #[rustfmt::skip]
 #[path = "../../vfa-engine/tests/support/fixture_dir.rs"]
 mod fixture_dir;
+
+#[path = "support/reachability.rs"]
+mod reachability;
 
 /// R14.4: cancel-to-terminal bound, also the slack allowed after a timeout.
 const CANCEL_BOUND: Duration = Duration::from_secs(10);
@@ -2083,6 +2088,8 @@ fn catalog_watch_failures(value: &Value, _child_ms: f64) -> Vec<String> {
     failed
 }
 
+/// The application binary Cargo built for this test.
+const APPLICATION: &str = env!("CARGO_BIN_EXE_vfa-desktop");
 const A11Y_TITLE: &str = "Vanguard Frontier Agentic";
 /// How long the child holds its window open for the external reader.
 const A11Y_HOLD: Duration = Duration::from_secs(25);
@@ -2293,6 +2300,26 @@ fn redact(value: &mut Value, secrets: &[(String, &str)]) {
     }
 }
 
+/// The in-box Windows PowerShell running uia_probe.ps1, output piped.
+fn uia_command() -> Result<Command, String> {
+    let script: Vec<u8> = include_str!("uia_probe.ps1")
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?)
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let mut command = Command::new(shell);
+    command
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive"])
+        // PowerShell would otherwise read its whole standard input first.
+        .args(["-InputFormat", "None", "-EncodedCommand"])
+        .arg(base64(&script))
+        .env("VFA_UIA_ICON_READER", include_str!("uia_icon_reader.cs"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    Ok(command)
+}
+
 /// Read the child's window through Windows UI Automation, read-only, with
 /// the in-box Windows PowerShell. The reader validates the process identity
 /// and window ownership itself and aborts on any mismatch; the parent checks
@@ -2305,20 +2332,7 @@ fn uia_read(child: u32, ready: &Value, executable: &Path) -> Result<Value, Strin
         .as_i64()
         .filter(|hwnd| *hwnd != 0)
         .ok_or("no window handle reported")?;
-    let script: Vec<u8> = include_str!("uia_probe.ps1")
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?)
-        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    let mut reader = Command::new(shell)
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-EncodedCommand",
-        ])
-        .arg(base64(&script))
+    let mut reader = uia_command()?
         .env("VFA_UIA_PID", child.to_string())
         .env("VFA_UIA_PARENT", std::process::id().to_string())
         .env("VFA_UIA_HWND", hwnd.to_string())
@@ -2326,11 +2340,8 @@ fn uia_read(child: u32, ready: &Value, executable: &Path) -> Result<Value, Strin
         .env("VFA_UIA_EXE", executable)
         // The application binary Cargo built for this test: its icon
         // resource 1 is what the window should carry.
-        .env("VFA_UIA_ICON_EXE", env!("CARGO_BIN_EXE_vfa-desktop"))
-        .env("VFA_UIA_ICON_READER", include_str!("uia_icon_reader.cs"))
+        .env("VFA_UIA_ICON_EXE", APPLICATION)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Cannot start the UIA reader: {e}"))?;
     let collect = |mut pipe: Box<dyn Read + Send>| {
@@ -2369,41 +2380,15 @@ fn uia_read(child: u32, ready: &Value, executable: &Path) -> Result<Value, Strin
     Ok(value)
 }
 
-/// The parent alone judges what assistive technology can reach.
-fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
-    let steps = &value["a11y_steps"];
-    let uia = &value["uia"];
+/// What every reading of a window has to show, whichever process owns it: the
+/// validated identity, GPUI's window class and the project's window icon.
+fn window_failures(uia: &Value) -> Vec<String> {
     let mut failed = Vec::new();
     let mut expect = |what: &str, ok: bool| {
         if !ok {
             failed.push(what.to_string());
         }
     };
-    expect("load_status is CURRENT", steps["load_status"] == "CURRENT");
-    expect("root is canonical", steps["root_is_canonical"] == true);
-    expect(
-        "selection is alpha-agent",
-        steps["selection"] == "alpha-agent",
-    );
-    expect(
-        "path field focused at launch",
-        steps["path_focused_at_launch"] == true,
-    );
-    expect("Enter started a load", steps["loading_after_enter"] == true);
-    expect(
-        "path field keeps focus while loading",
-        steps["path_focused_while_loading"] == true,
-    );
-    expect(
-        "path field keeps focus after the load",
-        steps["path_focused_after_load"] == true,
-    );
-    expect(
-        "held_ms inside the run",
-        steps["held_ms"]
-            .as_f64()
-            .is_some_and(|t| (0.0..=child_ms).contains(&t)),
-    );
     expect(
         "the UIA reader reported no error",
         uia.get("error").is_none(),
@@ -2451,9 +2436,49 @@ fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
     );
     // Whether the small icon's pixels equal the binary's own image of that
     // size is recorded (small_matches_application_icon), not judged: at 150%
-    // Windows made the 24 px class icon by scaling the 48 px image, not from
-    // the 24 px one. small_scaled_from_size and small_source_different_pixels
+    // Windows made the 24 px class icon of the a11y child's window by scaling
+    // the 48 px image, not from the 24 px one, while the window of the shipped
+    // binary (app_launch) carries the 24 px image itself. Why they differ is
+    // not known. small_scaled_from_size and small_source_different_pixels
     // record which image reproduces it exactly. No tolerance stands in.
+    failed
+}
+
+/// The parent alone judges what assistive technology can reach.
+fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
+    let steps = &value["a11y_steps"];
+    let uia = &value["uia"];
+    let mut failed = window_failures(uia);
+    let mut expect = |what: &str, ok: bool| {
+        if !ok {
+            failed.push(what.to_string());
+        }
+    };
+    expect("load_status is CURRENT", steps["load_status"] == "CURRENT");
+    expect("root is canonical", steps["root_is_canonical"] == true);
+    expect(
+        "selection is alpha-agent",
+        steps["selection"] == "alpha-agent",
+    );
+    expect(
+        "path field focused at launch",
+        steps["path_focused_at_launch"] == true,
+    );
+    expect("Enter started a load", steps["loading_after_enter"] == true);
+    expect(
+        "path field keeps focus while loading",
+        steps["path_focused_while_loading"] == true,
+    );
+    expect(
+        "path field keeps focus after the load",
+        steps["path_focused_after_load"] == true,
+    );
+    expect(
+        "held_ms inside the run",
+        steps["held_ms"]
+            .as_f64()
+            .is_some_and(|t| (0.0..=child_ms).contains(&t)),
+    );
     let nodes = uia["nodes"].as_array().cloned().unwrap_or_default();
     let of = |kind: &str| -> Vec<&Value> {
         nodes
@@ -2534,6 +2559,272 @@ fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
                 && focused[0]["name"] == "Checkout folder path",
         );
     }
+    failed
+}
+
+/// The icon file the application binary is built with.
+const BRAND_ICON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/brand/vfa.ico");
+/// Its image sizes (tests/brand_icon.rs draws them).
+const BRAND_ICON_SIZES: [u64; 9] = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+/// The empty start as assistive technology names it (tests/ui/context.rs and
+/// the a11y scenario). The reader polls until all of these are there; the
+/// parent then judges them one by one.
+const EMPTY_START: [(&str, &str); 7] = [
+    ("Edit", "Checkout folder path"),
+    ("Button", "Load path"),
+    ("Button", "Choose folder…"),
+    ("Text", "Checkout: none selected"),
+    ("StatusBar", "Status: NOT_CONFIGURED"),
+    (
+        "StatusBar",
+        "No checkout selected. Choose a folder to load its catalog.",
+    ),
+    ("Text", "Catalog, current surface"),
+];
+/// The reader's own start-up, before the application is started.
+const LAUNCH_WARM: Duration = Duration::from_secs(20);
+/// How long the reader polls for the empty start, and its pause between polls.
+/// The first start of a freshly linked binary took 15.9 s on a busy host.
+const LAUNCH_POLL: Duration = Duration::from_secs(40);
+const LAUNCH_PAUSE: Duration = Duration::from_millis(50);
+/// The rest of the reading (the icons), after the polls.
+const LAUNCH_READ: Duration = Duration::from_secs(10);
+/// How long a killed application may take to end, and the reader to answer
+/// and end after it.
+const LAUNCH_STOP: Duration = Duration::from_secs(5);
+
+fn app_launch_unsupported(backend: &str) -> String {
+    format!(
+        "--scenario app_launch is not implemented on the {backend} target: it finds and reads \
+         the shipped application's window through Win32 and Windows UI Automation and runs only \
+         with --backend windows on Windows; it is not a PASS anywhere else"
+    )
+}
+
+/// A process this harness started. It is killed and reaped when dropped, so
+/// no way out of this program leaves it running, short of this program itself
+/// being terminated.
+struct OwnedProcess(Child);
+
+impl Drop for OwnedProcess {
+    fn drop(&mut self) {
+        // Both do nothing for a process already waited for.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl OwnedProcess {
+    /// Wait for the end within `bound`; `None` while it still runs.
+    fn ended(&mut self, bound: Duration) -> Result<Option<ExitStatus>, String> {
+        let started = Instant::now();
+        loop {
+            let status = self.0.try_wait().map_err(|e| e.to_string())?;
+            if status.is_some() || started.elapsed() >= bound {
+                return Ok(status);
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// uia_probe.ps1 in its app_launch form, started before the application so
+/// that PowerShell's own start-up stays out of the time sample. Each line of
+/// its output is stamped with this process's clock as it arrives.
+struct LaunchReader {
+    process: OwnedProcess,
+    input: ChildStdin,
+    lines: mpsc::Receiver<(Instant, String)>,
+}
+
+impl LaunchReader {
+    fn start() -> Result<Self, String> {
+        let expected: Vec<String> = EMPTY_START
+            .iter()
+            .map(|(kind, name)| format!("{kind}\t{name}"))
+            .collect();
+        let mut process = OwnedProcess(
+            uia_command()?
+                .env("VFA_UIA_LAUNCH", "1")
+                .env("VFA_UIA_PARENT", std::process::id().to_string())
+                .env("VFA_UIA_TITLE", A11Y_TITLE)
+                .env("VFA_UIA_EXE", APPLICATION)
+                .env("VFA_UIA_ICON_EXE", APPLICATION)
+                .env("VFA_UIA_ICON_FILE", BRAND_ICON)
+                .env("VFA_UIA_EXPECT", expected.join("\n"))
+                .env("VFA_UIA_WAIT_MS", LAUNCH_POLL.as_millis().to_string())
+                .env("VFA_UIA_PAUSE_MS", LAUNCH_PAUSE.as_millis().to_string())
+                .stdin(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|e| format!("Cannot start the UIA reader: {e}"))?,
+        );
+        let input = process.0.stdin.take().ok_or("no reader stdin")?;
+        let output = process.0.stdout.take().ok_or("no reader stdout")?;
+        let (sender, lines) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(output).lines().map_while(Result::ok) {
+                if sender.send((Instant::now(), line)).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut reader = Self {
+            process,
+            input,
+            lines,
+        };
+        let (_, warm) = reader.line(LAUNCH_WARM)?;
+        if warm["stage"] != "warm" {
+            return Err(format!("The UIA reader did not start: {}", warm["error"]));
+        }
+        Ok(reader)
+    }
+
+    fn line(&mut self, bound: Duration) -> Result<(Instant, Value), String> {
+        let (at, line) = self
+            .lines
+            .recv_timeout(bound)
+            .map_err(|_| "The UIA reader did not answer in time".to_string())?;
+        let value = serde_json::from_str(&line).map_err(|_| "The UIA reader sent no JSON")?;
+        Ok((at, value))
+    }
+
+    fn tell(&mut self, line: &str) -> Result<(), String> {
+        writeln!(self.input, "{line}").map_err(|e| format!("Cannot tell the UIA reader: {e}"))
+    }
+
+    /// The reading, and when the reader first saw the whole empty start.
+    fn read(&mut self, process: u32) -> Result<(Option<Instant>, Value), String> {
+        self.tell(&process.to_string())?;
+        let (at, first) = self.line(LAUNCH_POLL + LAUNCH_READ)?;
+        if first["stage"] != "readable" {
+            return Ok((None, first));
+        }
+        Ok((Some(at), self.line(LAUNCH_READ)?.1))
+    }
+
+    /// The windows the ended process still owns, and the reader's exit code.
+    fn finish(mut self) -> Result<(Value, Option<i32>), String> {
+        // A reader that aborted is gone and takes no more input.
+        let left = match self.tell("stopped") {
+            Ok(()) => self
+                .line(LAUNCH_STOP)
+                .map_or(Value::Null, |(_, value)| value["windows_left"].clone()),
+            Err(_) => Value::Null,
+        };
+        let status = self.process.ended(LAUNCH_STOP)?;
+        Ok((left, status.and_then(|status| status.code())))
+    }
+}
+
+/// Read the launched application's window, then end the process this harness
+/// started. `started` was taken just before the process was.
+fn observe_launch(
+    application: &mut OwnedProcess,
+    mut reader: LaunchReader,
+    started: Instant,
+) -> Result<(ExitStatus, Value), String> {
+    let (readable, mut uia) = reader
+        .read(application.0.id())
+        .unwrap_or_else(|error| (None, json!({ "error": error })));
+    let running = application
+        .0
+        .try_wait()
+        .map_err(|e| e.to_string())?
+        .is_none();
+    // TerminateProcess, through std: the window is sent nothing.
+    application.0.kill().map_err(|e| e.to_string())?;
+    let status = application.ended(LAUNCH_STOP)?;
+    let (windows_left, reader_exit_code) = reader.finish()?;
+    uia["reader_exit_code"] = json!(reader_exit_code);
+    let focus = uia["nodes"]
+        .as_array()
+        .map(|nodes| nodes.iter().any(|node| node["focus"] == true));
+    let value = json!({
+        "app_launch": {
+            "application_sha256": file_digest(Path::new(APPLICATION))?,
+            "brand_icon_sha256": file_digest(Path::new(BRAND_ICON))?,
+            "running_until_stopped": running,
+            "ended_after_kill": status.is_some(),
+            "windows_left": windows_left,
+            // What UIA reports of keyboard focus; no foreground call is made.
+            // false does not show that the window was in the background: a11y
+            // has seen UIA report no focus in an active window.
+            "keyboard_focus_reported": focus,
+            "readable_after_spawn_ms": readable.map(|at| ms(at - started)),
+            "poll_pause_ms": ms(LAUNCH_PAUSE),
+            "time_is": "one debug-profile sample of an empty start, from just before the spawn \
+                        to the arrival of the reader's first poll that held the whole empty \
+                        start: an upper bound, recorded and not judged, NOT an R14.2 measurement",
+        },
+        "uia": uia,
+    });
+    // Reaped here if it outlived the bound; the record above then says so.
+    let status = match status {
+        Some(status) => status,
+        None => {
+            application.0.kill().map_err(|e| e.to_string())?;
+            application.0.wait().map_err(|e| e.to_string())?
+        }
+    };
+    Ok((status, value))
+}
+
+/// The parent judges the shipped application's window from outside it.
+fn app_launch_failures(value: &Value, _elapsed_ms: f64) -> Vec<String> {
+    let launch = &value["app_launch"];
+    let uia = &value["uia"];
+    let mut failed = window_failures(uia);
+    let mut expect = |what: &str, ok: bool| {
+        if !ok {
+            failed.push(what.to_string());
+        }
+    };
+    let nodes = uia["nodes"].as_array().cloned().unwrap_or_default();
+    for (kind, name) in EMPTY_START {
+        let kind_name = format!("ControlType.{kind}");
+        expect(
+            &format!("{kind} named {name}, enabled"),
+            nodes.iter().any(|node| {
+                node["type"] == kind_name.as_str()
+                    && node["name"] == name
+                    && node["enabled"] == true
+            }),
+        );
+    }
+    // What only a loaded checkout shows.
+    expect(
+        "no catalog is shown",
+        !nodes.is_empty()
+            && !nodes.iter().any(|node| {
+                ["Tab", "TabItem", "List", "ListItem"]
+                    .iter()
+                    .any(|kind| node["type"] == format!("ControlType.{kind}"))
+            }),
+    );
+    let images = &uia["icon_images"];
+    expect(
+        "the application binary stores the nine sizes of brand/vfa.ico",
+        images["stored_sizes"] == json!(BRAND_ICON_SIZES)
+            && images["reference_sizes"] == json!(BRAND_ICON_SIZES),
+    );
+    expect(
+        "every stored icon image equals brand/vfa.ico at its size",
+        images["different_pixels"] == json!(BRAND_ICON_SIZES.map(|_| 0)),
+    );
+    expect(
+        "the application ran until it was stopped",
+        launch["running_until_stopped"] == true,
+    );
+    expect(
+        "the application ended when killed",
+        launch["ended_after_kill"] == true,
+    );
+    expect(
+        "no window of the ended process remains",
+        launch["windows_left"] == 0,
+    );
     failed
 }
 
@@ -3362,7 +3653,7 @@ fn publish_screenshots(
 }
 
 /// The two captures of the appearance scenario, in order: pass A in the mode
-/// Kit takes from the OS, pass B in the other one.
+/// the application takes from the OS, pass B in the other one.
 const APPEARANCE_PASSES: [(&str, f32, f32); 2] = [
     ("appearance-os", 1280., 800.),
     ("appearance-other", 1280., 800.),
@@ -3460,7 +3751,8 @@ async fn appearance_steps(
     quiet(cx, &view).await?;
     view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
     quiet(cx, &view).await?;
-    // Pass A: the mode set by the child's sync call before the window opened.
+    // Pass A: the mode set by vfa_desktop::init. Its observer has already run
+    // once for this window, so the child records the mode before it opened too.
     let first = capture_measured(cx, handle, &view, os, secrets, output, measure)?;
 
     // Pass B: the same window, redrawn in the other mode.
@@ -3474,12 +3766,44 @@ async fn appearance_steps(
     act(handle, cx, |window, cx| window.render_frame(cx))?;
     quiet(cx, &view).await?;
     let second = capture_measured(cx, handle, &view, other, secrets, output, measure)?;
-    Ok((handle, json!({ "appearance_passes": [first, second] })))
+
+    // The observer: GPUI reports the appearance of every window it opens to that
+    // window's observers, by the function a live OS change reaches. A second
+    // window therefore runs the application's observer, and the first window
+    // has to follow. The OS value itself does not change. Only the mode and
+    // the sidebar are read; no image is kept.
+    let opened = cx.update(|cx| {
+        let options = WindowOptions {
+            focus: false,
+            ..Default::default()
+        };
+        vfa_desktop::open_bootstrap(cx, options)
+    })?;
+    opened
+        .0
+        .update(cx, |_, window, _| window.remove_window())
+        .map_err(|error| error.to_string())?;
+    act(handle, cx, |window, cx| window.render_frame(cx))?;
+    quiet(cx, &view).await?;
+    let followed = handle
+        .update(cx, |_, window, cx| {
+            window.render_frame(cx);
+            let raw = window
+                .render_to_image()
+                .map_err(|e| format!("render_to_image: {e}"))?;
+            measure(&raw, window, cx)
+        })
+        .map_err(|error| error.to_string())??;
+    Ok((
+        handle,
+        json!({ "appearance_passes": [first, second], "observer": followed }),
+    ))
 }
 
 /// The shell drawn in both of Kit's default modes in one real window, shown
-/// without activation and captured in process as the screenshots are. The
-/// images stay in the evidence directory; nothing is published.
+/// without activation and captured in process as the screenshots are, after
+/// the initialisation `vfa_desktop::run` itself calls. The images stay in the
+/// evidence directory; nothing is published.
 fn appearance_child(backend: String, output: PathBuf) -> Result<(), String> {
     if backend != "windows" || !compatible_host(&backend) {
         return Err(appearance_unsupported(&backend));
@@ -3506,13 +3830,17 @@ fn appearance_child(backend: String, output: PathBuf) -> Result<(), String> {
         .with_assets(vfa_desktop::assets::DesktopAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
-            gpui_kit::init(cx);
-            // The same call as vfa_desktop::run(), not that call itself.
-            gpui_kit::component::theme::Theme::sync_system_appearance(None, cx);
+            vfa_desktop::init(cx);
+            // Before any window: the observer has not run yet.
+            let startup = json!({
+                "os_appearance": format!("{:?}", cx.window_appearance()),
+                "theme_mode": gpui_kit::component::theme::Theme::global(cx).mode.name(),
+            });
             *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
                 let result = async {
                     let (handle, mut value) =
                         appearance_steps(cx, &saved, &secrets, &sink, &client).await?;
+                    value["startup"] = startup;
                     let stopped = client.request_shutdown(ShutdownChoice::Wait).wait().await;
                     value["shutdown_ok"] = json!(stopped.is_ok());
                     let (owner, finish) = joining.borrow_mut().take().ok_or("single host join")?;
@@ -3536,8 +3864,28 @@ fn appearance_child(backend: String, output: PathBuf) -> Result<(), String> {
     )
 }
 
-/// The parent alone judges the two modes: the mode follows the OS and then
-/// is the other one, and the drawn sidebar is as light or dark as it says.
+/// The theme mode name an OS appearance asks for.
+fn followed_mode(appearance: &Value) -> Option<&'static str> {
+    match appearance.as_str() {
+        Some("Light" | "VibrantLight") => Some("light"),
+        Some("Dark" | "VibrantDark") => Some("dark"),
+        _ => None,
+    }
+}
+
+/// Whether the measured sidebar is as light or dark as the theme mode says.
+fn sidebar_agrees(measured: &Value) -> bool {
+    let bound = |edge: &str| measured["sidebar"][edge].as_f64();
+    match measured["theme_mode"].as_str() {
+        Some("light") => bound("darkest").is_some_and(|l| l > LIGHT_LUMINANCE_ABOVE),
+        Some("dark") => bound("lightest").is_some_and(|l| l < DARK_LUMINANCE_BELOW),
+        _ => false,
+    }
+}
+
+/// The parent alone judges the modes: the mode follows the OS at startup and
+/// in pass A, is the other one in pass B, follows the OS again once the
+/// observer ran, and the drawn sidebar is as light or dark as it says.
 fn appearance_failures(value: &Value, _child_ms: f64) -> Vec<String> {
     let mut failed = Vec::new();
     let mut expect = |what: String, ok: bool| {
@@ -3557,15 +3905,26 @@ fn appearance_failures(value: &Value, _child_ms: f64) -> Vec<String> {
             .collect::<Vec<_>>()
             == APPEARANCE_PASSES.map(|(name, ..)| Some(name)),
     );
+    let startup = followed_mode(&value["startup"]["os_appearance"]);
+    expect(
+        "appearance-os: theme mode is the OS appearance's before a window opens".into(),
+        startup.is_some() && value["startup"]["theme_mode"].as_str() == startup,
+    );
+    let observer = &value["observer"];
+    let reported = followed_mode(&observer["os_appearance"]);
+    expect(
+        "observer: theme mode is the OS appearance's again".into(),
+        reported.is_some() && observer["theme_mode"].as_str() == reported,
+    );
+    expect(
+        "observer: drawn sidebar agrees with the theme mode".into(),
+        sidebar_agrees(observer),
+    );
     for (index, pass) in passes.iter().enumerate() {
         let name = pass["view"].as_str().unwrap_or("?");
         let check = |what: &str| format!("{name}: {what}");
         let measured = &pass["measured"];
-        let followed = match measured["os_appearance"].as_str() {
-            Some("Light" | "VibrantLight") => Some("light"),
-            Some("Dark" | "VibrantDark") => Some("dark"),
-            _ => None,
-        };
+        let followed = followed_mode(&measured["os_appearance"]);
         expect(check("OS appearance known"), followed.is_some());
         let (what, wanted) = match (index, followed) {
             (0, mode) => ("theme mode is the OS appearance's", mode),
@@ -3575,15 +3934,9 @@ fn appearance_failures(value: &Value, _child_ms: f64) -> Vec<String> {
         };
         let mode = measured["theme_mode"].as_str();
         expect(check(what), wanted.is_some() && mode == wanted);
-        let darkest = measured["sidebar"]["darkest"].as_f64();
-        let lightest = measured["sidebar"]["lightest"].as_f64();
         expect(
             check("drawn sidebar agrees with the theme mode"),
-            match mode {
-                Some("light") => darkest.is_some_and(|l| l > LIGHT_LUMINANCE_ABOVE),
-                Some("dark") => lightest.is_some_and(|l| l < DARK_LUMINANCE_BELOW),
-                _ => false,
-            },
+            sidebar_agrees(measured),
         );
         expect(check("written"), pass["written"] == true);
         expect(check("masks verified"), pass["masks_verified"] == true);
@@ -3645,20 +3998,19 @@ fn appearance_failures(value: &Value, _child_ms: f64) -> Vec<String> {
     failed
 }
 
-/// The parent's own look at the written images: each matches its recorded
-/// digest and holds no secret. Nothing is copied anywhere.
-fn check_appearance_images(
-    observation: &Value,
+/// The parent's own look at the images the captures of `appearance` and
+/// `reflow` wrote: each matches its recorded digest and holds no secret.
+/// Nothing is copied anywhere.
+fn check_unpublished_images<'a>(
+    captures: impl IntoIterator<Item = &'a Value>,
     record: &Path,
     secrets: &[String],
 ) -> Result<Value, String> {
-    let passes = observation["appearance_passes"]
-        .as_array()
-        .ok_or("no appearance passes")?;
-    for pass in passes {
+    let mut checked = 0;
+    for pass in captures {
         let (Some(file), Some(sha)) = (pass["png_file"].as_str(), pass["png_sha256"].as_str())
         else {
-            return Err("a pass has no written image".into());
+            return Err("a capture has no written image".into());
         };
         let bytes = fs::read(record.with_file_name(file)).map_err(|e| e.to_string())?;
         if digest(&bytes) != sha {
@@ -3667,8 +4019,481 @@ fn check_appearance_images(
         if bytes_hold_secret(&bytes, secrets) {
             return Err(format!("{file} holds a secret"));
         }
+        checked += 1;
     }
-    Ok(json!({ "published": false, "checked": passes.len() }))
+    if checked == 0 {
+        return Err("no captures".into());
+    }
+    Ok(json!({ "published": false, "checked": checked }))
+}
+
+/// The layouts the reflow scenario judges: name, logical size and rem size.
+/// The second and third are R13.6's two readings that this host allows. The
+/// last is no 200% geometry: it keeps the list and details side by side in a
+/// window too short for them, the one layout the others do not reach.
+const REFLOW_CASES: [(&str, f32, f32, f32); 4] = [
+    ("reflow-default", 1280., 800., 16.),
+    ("reflow-doubled-text", 1280., 800., 32.),
+    ("reflow-640x400", 640., 400., 16.),
+    ("reflow-short", 860., 360., 16.),
+];
+/// Two real windows wider than every judged one. A button's width is its
+/// intrinsic width when both give the same.
+const REFLOW_WIDE: [(f32, f32); 2] = [(1440., 800.), (1600., 800.)];
+/// The rem sizes of [`REFLOW_CASES`], each measured in both wide windows.
+const REFLOW_REMS: [f32; 2] = [16., 32.];
+/// The row clicked last, and the title the details then show.
+const REFLOW_ROW: (&str, &str, &str) = ("row-agents-Beta-agent", "Beta-agent", "Beta");
+
+fn reflow_unsupported(backend: &str) -> String {
+    format!(
+        "--scenario reflow is not implemented on the {backend} target: it judges real windows \
+         with Windows text metrics and GPUI's in-process render_to_image, which this snapshot \
+         implements for Windows; it runs only with --backend windows on Windows and is not a \
+         PASS anywhere else"
+    )
+}
+
+/// The loaded shell in a window of `logical` size, with one agent selected
+/// and the theme's font size at `rem`, which Kit's Root applies as the
+/// window's rem size. The text size is set last, so nothing the application's
+/// appearance observer reloads for a new window can undo it.
+async fn reflow_window(
+    cx: &mut AsyncApp,
+    logical: (f32, f32),
+    rem: f32,
+    saved: &Path,
+    client: &EngineClient,
+) -> Result<(AnyWindowHandle, Entity<DesktopApp>), String> {
+    let (handle, view) = open_screen(cx, logical, Some(saved.to_path_buf()), client)?;
+    settled(cx, &view).await?;
+    armed(cx, handle).await?;
+    quiet(cx, &view).await?;
+    view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
+    quiet(cx, &view).await?;
+    set_text_size(cx, handle, rem)?;
+    Ok((handle, view))
+}
+
+fn set_text_size(cx: &mut AsyncApp, handle: AnyWindowHandle, rem: f32) -> Result<(), String> {
+    cx.update(|cx| {
+        gpui_kit::component::theme::Theme::global_mut(cx).font_size = gpui_kit::px(rem);
+        cx.refresh_windows();
+    });
+    act(handle, cx, |window, cx| window.render_frame(cx))
+}
+
+/// The window's own geometry in its last drawn frame.
+fn reflow_facts(window: &Window) -> Value {
+    let viewport = window.viewport_size();
+    json!({
+        "viewport": [f32::from(viewport.width), f32::from(viewport.height)],
+        "scale_factor": window.scale_factor(),
+        "rem": f32::from(window.rem_size()),
+        "window_active": window.is_window_active(),
+        "backend": backend_of(window),
+    })
+}
+
+fn logical_rect(bounds: gpui_kit::Bounds<gpui_kit::Pixels>) -> [f32; 4] {
+    [
+        f32::from(bounds.origin.x),
+        f32::from(bounds.origin.y),
+        f32::from(bounds.size.width),
+        f32::from(bounds.size.height),
+    ]
+}
+
+/// A recorded `[x, y, width, height]` rectangle in logical pixels.
+fn rect_of(value: &Value) -> Option<[f64; 4]> {
+    let side = |index: usize| value[index].as_f64();
+    Some([side(0)?, side(1)?, side(2)?, side(3)?])
+}
+
+/// Whether `inner` lies wholly in `outer`, to the edge tolerance the shared
+/// predicates use.
+fn rect_inside(inner: [f64; 4], outer: [f64; 4]) -> bool {
+    let edge = f64::from(reachability::EDGE);
+    inner[0] >= outer[0] - edge
+        && inner[1] >= outer[1] - edge
+        && inner[0] + inner[2] <= outer[0] + outer[2] + edge
+        && inner[1] + inner[3] <= outer[1] + outer[3] + edge
+}
+
+/// Brings one control into view, by wheel events when it is not already
+/// there, and records where it was, what that took and why it failed.
+fn reach_recorded(
+    window: &mut Window,
+    cx: &mut App,
+    control: &reachability::Control,
+    intrinsic: &reachability::Intrinsic,
+) -> Value {
+    let before = window.find(control.id.clone()).bounds();
+    let reached = reachability::reach(window, cx, control, intrinsic);
+    json!({
+        "id": control.id.as_ref(),
+        "home": format!("{:?}", control.home),
+        "kind": format!("{:?}", control.kind),
+        "intrinsic_width": intrinsic.get(&control.id).map(|width| f32::from(*width)),
+        "before": logical_rect(before),
+        "wheel_steps": reached.as_ref().ok(),
+        "reached": logical_rect(window.find(control.id.clone()).bounds()),
+        "problem": reached.err(),
+    })
+}
+
+/// Every critical control, in one foreground turn: first those in view with
+/// the main area at its top, as the window opens, then the rest, each after
+/// the wheel events that bring it into view.
+fn judge_reflow(
+    window: &mut Window,
+    cx: &mut App,
+    intrinsic: &reachability::Intrinsic,
+) -> Result<Value, String> {
+    window.render_frame(cx);
+    let facts = reflow_facts(window);
+    let main = logical_rect(reachability::region(window, reachability::Home::Main));
+    let controls = reachability::critical(true);
+    let (seen, hidden): (Vec<_>, Vec<_>) = controls
+        .iter()
+        .partition(|control| reachability::inside(window, control));
+    let list = window.find("entity-list-region").bounds();
+    let details = window.find("entity-details").bounds();
+    let mut records = Vec::new();
+    for control in seen.into_iter().chain(hidden) {
+        records.push(reach_recorded(window, cx, control, intrinsic));
+    }
+    Ok(json!({
+        "facts": facts,
+        "main_region": main,
+        "side_by_side": list.origin.y == details.origin.y,
+        "controls": records,
+    }))
+}
+
+/// One wide window: each button's width at every judged rem size.
+async fn reflow_widths(
+    cx: &mut AsyncApp,
+    logical: (f32, f32),
+    saved: &Path,
+    client: &EngineClient,
+) -> Result<(Vec<reachability::Intrinsic>, Value), String> {
+    let (handle, _) = reflow_window(cx, logical, REFLOW_REMS[0], saved, client).await?;
+    let mut widths = Vec::new();
+    let mut records = Vec::new();
+    for rem in REFLOW_REMS {
+        set_text_size(cx, handle, rem)?;
+        let (measured, facts) = handle
+            .update(cx, |_, window, cx| {
+                window.render_frame(cx);
+                (
+                    reachability::button_widths(window, true),
+                    reflow_facts(window),
+                )
+            })
+            .map_err(|error| error.to_string())?;
+        let shown: serde_json::Map<String, Value> = measured
+            .iter()
+            .map(|(id, width)| (id.to_string(), json!(f32::from(*width))))
+            .collect();
+        records.push(json!({ "facts": facts, "button_widths": shown }));
+        widths.push(measured);
+    }
+    close_screen(handle, cx)?;
+    Ok((
+        widths,
+        json!({ "requested_logical": [logical.0, logical.1], "rems": records }),
+    ))
+}
+
+async fn reflow_steps(
+    cx: &mut AsyncApp,
+    saved: &Path,
+    secrets: &[String],
+    output: &Path,
+    client: &EngineClient,
+) -> Result<(AnyWindowHandle, Value), String> {
+    brand_mark_loaded(cx).await?;
+    // The intrinsic widths come from separate windows: GPUI's own
+    // Window::resize calls SetWindowPos without SWP_NOACTIVATE on Windows,
+    // which would activate the window.
+    let mut wide = Vec::new();
+    let mut intrinsic = Vec::new();
+    for logical in REFLOW_WIDE {
+        let (widths, record) = reflow_widths(cx, logical, saved, client).await?;
+        intrinsic = widths;
+        wide.push(record);
+    }
+    let mut cases = Vec::new();
+    let mut last = None;
+    for (name, width, height, rem) in REFLOW_CASES {
+        if let Some(handle) = last.take() {
+            close_screen(handle, cx)?;
+        }
+        let (handle, view) = reflow_window(cx, (width, height), rem, saved, client).await?;
+        last = Some(handle);
+        let widths = REFLOW_REMS
+            .iter()
+            .position(|measured| *measured == rem)
+            .and_then(|index| intrinsic.get(index))
+            .ok_or("no intrinsic widths at this rem size")?;
+        let screen = (name, width, height);
+        let capture = capture_view(cx, handle, &view, screen, secrets, output)?;
+        let mut case = handle
+            .update(cx, |_, window, cx| judge_reflow(window, cx, widths))
+            .map_err(|error| error.to_string())??;
+        // The list takes a pointer selection where it was reached, and the
+        // details then show it. A row out of reach is recorded, not clicked.
+        let main =
+            |id: &'static str, kind| reachability::control(id, reachability::Home::Main, kind);
+        let row = main(REFLOW_ROW.0, reachability::Kind::Row);
+        case["row"] = handle
+            .update(cx, |_, window, cx| {
+                let record = reach_recorded(window, cx, &row, widths);
+                if record["problem"].is_null() {
+                    window.click(row.id.clone(), cx);
+                }
+                record
+            })
+            .map_err(|error| error.to_string())?;
+        quiet(cx, &view).await?;
+        case["selected"] = view.update(cx, |app, _| {
+            json!(app.browser().selected().map(|selected| selected.id.clone()))
+        });
+        let title = main("entity-title", reachability::Kind::Text);
+        case["title"] = handle
+            .update(cx, |_, window, cx| {
+                window.render_frame(cx);
+                let mut record = reach_recorded(window, cx, &title, widths);
+                record["text"] = json!(window.find("entity-title").label());
+                record
+            })
+            .map_err(|error| error.to_string())?;
+        case["case"] = json!(name);
+        case["capture"] = capture;
+        cases.push(case);
+    }
+    Ok((
+        last.ok_or("no reflow window")?,
+        json!({ "reflow_wide": wide, "reflow_cases": cases }),
+    ))
+}
+
+/// The shell's critical controls in real windows with real text metrics:
+/// at the default size, with doubled text, and in the logical space a 200%
+/// UI scale would leave. Shown without activation, driven by GPUI dispatch
+/// only; the images stay in the evidence directory.
+fn reflow_child(backend: String, output: PathBuf) -> Result<(), String> {
+    if backend != "windows" || !compatible_host(&backend) {
+        return Err(reflow_unsupported(&backend));
+    }
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let saved = shell_checkout(temp.path(), reachability::LONG_NAME)?;
+    let root = fs::canonicalize(&saved).map_err(|e| e.to_string())?;
+    let secrets = screenshot_secrets(&[&saved, &root]);
+    let foreground = thread::current().id();
+    let OwnedHost {
+        client,
+        owner,
+        finish,
+    } = own_host()?;
+    let observation: Observation = Rc::default();
+    let captured = observation.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    let sink = output.clone();
+    // As in catalog_watch: the owner moves into the run once; a failure
+    // before the join leaves the host to the owner's Cancel on drop.
+    let joining = Rc::new(RefCell::new(Some((owner, finish))));
+    gpui_kit::application()
+        .with_assets(vfa_desktop::assets::DesktopAssets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            vfa_desktop::init(cx);
+            *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                let result = async {
+                    let (handle, mut value) =
+                        reflow_steps(cx, &saved, &secrets, &sink, &client).await?;
+                    let stopped = client.request_shutdown(ShutdownChoice::Wait).wait().await;
+                    value["shutdown_ok"] = json!(stopped.is_ok());
+                    let (owner, finish) = joining.borrow_mut().take().ok_or("single host join")?;
+                    let joined = join_off_foreground(owner, finish, foreground, cx).await?;
+                    value["engine_host_joined_off_foreground"] = json!(true);
+                    value["join_owner_thread"] = json!(format!("{joined:?}"));
+                    close_after_frame(handle, cx, backend, value, captured.clone())
+                }
+                .await;
+                if let Err(error) = result {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.update(|cx| cx.quit());
+                }
+            }));
+        });
+    drop(temp);
+    write_observation(
+        observation,
+        &output,
+        "Event loop returned without a reflow record",
+    )
+}
+
+/// Whether the window had the geometry the case asks for: the viewport
+/// within one device pixel, the rem size, and the same display scale as
+/// every other window. A window Windows clamped is refused here.
+fn reflow_geometry(facts: &Value, logical: (f32, f32), rem: f32, scale: Option<f64>) -> bool {
+    let Some(scale) = scale.filter(|scale| *scale > 0.) else {
+        return false;
+    };
+    facts["scale_factor"].as_f64() == Some(scale)
+        && facts["rem"].as_f64() == Some(f64::from(rem))
+        && [logical.0, logical.1]
+            .iter()
+            .enumerate()
+            .all(|(i, wanted)| {
+                facts["viewport"][i]
+                    .as_f64()
+                    .is_some_and(|size| (size - f64::from(*wanted)).abs() <= 1. / scale)
+            })
+}
+
+/// The child decides reachability and usability with the shared predicates.
+/// The parent judges the recorded facts: each window's geometry, intrinsic
+/// widths two wide windows agree on, no critical control without its record
+/// or with a problem, each control's recorded rectangle inside its region,
+/// the wheel guards and the row click.
+fn reflow_failures(value: &Value, _child_ms: f64) -> Vec<String> {
+    let mut failed = Vec::new();
+    let mut expect = |what: String, ok: bool| {
+        if !ok {
+            failed.push(what);
+        }
+    };
+    let array = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let critical = reachability::critical(true);
+    let buttons: Vec<&str> = critical
+        .iter()
+        .filter(|c| c.kind == reachability::Kind::Button)
+        .map(|c| c.id.as_ref())
+        .collect();
+    let wide = array(&value["reflow_wide"]);
+    let scale = wide
+        .first()
+        .and_then(|window| window["rems"][0]["facts"]["scale_factor"].as_f64());
+    expect("two wide windows".into(), wide.len() == REFLOW_WIDE.len());
+    for (window, logical) in wide.iter().zip(REFLOW_WIDE) {
+        for (index, rem) in REFLOW_REMS.into_iter().enumerate() {
+            expect(
+                format!("wide {}x{}, rem {rem}: geometry", logical.0, logical.1),
+                reflow_geometry(&window["rems"][index]["facts"], logical, rem, scale),
+            );
+        }
+    }
+    for (index, rem) in REFLOW_REMS.into_iter().enumerate() {
+        for id in &buttons {
+            let widths: Vec<f64> = wide
+                .iter()
+                .filter_map(|window| window["rems"][index]["button_widths"][*id].as_f64())
+                .collect();
+            expect(
+                format!("{id}, rem {rem}: the same width in both wide windows, got {widths:?}"),
+                widths.len() == REFLOW_WIDE.len()
+                    && widths[0] > 0.
+                    && widths
+                        .iter()
+                        .all(|width| (width - widths[0]).abs() <= f64::from(reachability::EDGE)),
+            );
+        }
+    }
+    let cases = array(&value["reflow_cases"]);
+    expect(
+        "four cases in order".into(),
+        cases.iter().map(|c| c["case"].as_str()).collect::<Vec<_>>()
+            == REFLOW_CASES.map(|(name, ..)| Some(name)),
+    );
+    for (case, (name, width, height, rem)) in cases.iter().zip(REFLOW_CASES) {
+        let check = |what: &str| format!("{name}: {what}");
+        expect(
+            check("viewport, rem and display scale as asked"),
+            reflow_geometry(&case["facts"], (width, height), rem, scale),
+        );
+        let controls = array(&case["controls"]);
+        let mut recorded: Vec<&str> = controls.iter().filter_map(|c| c["id"].as_str()).collect();
+        let mut wanted: Vec<&str> = critical.iter().map(|c| c.id.as_ref()).collect();
+        recorded.sort_unstable();
+        wanted.sort_unstable();
+        expect(
+            check("every critical control judged once"),
+            recorded == wanted,
+        );
+        for control in controls.iter().chain([&case["row"], &case["title"]]) {
+            let id = control["id"].as_str().unwrap_or("?");
+            let problem = control["problem"].as_str().unwrap_or("no outcome recorded");
+            expect(
+                check(&format!("{id} not reachable or not usable: {problem}")),
+                control["problem"].is_null() && control["wheel_steps"].is_u64(),
+            );
+            // The child's own verdict is not taken alone: the rectangle it
+            // recorded must lie in the main area, or for a bar control in
+            // the viewport.
+            let region = if control["home"] == "Main" {
+                rect_of(&case["main_region"])
+            } else {
+                let viewport = &case["facts"]["viewport"];
+                match (viewport[0].as_f64(), viewport[1].as_f64()) {
+                    (Some(width), Some(height)) => Some([0., 0., width, height]),
+                    _ => None,
+                }
+            };
+            expect(
+                check(&format!("{id} recorded inside its region")),
+                match (rect_of(&control["reached"]), region) {
+                    (Some(at), Some(region)) => rect_inside(at, region),
+                    _ => false,
+                },
+            );
+        }
+        // As the headless test asks at 1280x800; the smaller windows and the
+        // doubled text must need the wheel, or scrolling was never judged.
+        let scrolled = controls
+            .iter()
+            .filter(|c| c["wheel_steps"].as_u64().is_some_and(|steps| steps > 0))
+            .count();
+        if name == "reflow-default" {
+            expect(check("every control in view unscrolled"), scrolled == 0);
+        } else {
+            expect(check("some control reached by scrolling"), scrolled > 0);
+        }
+        if name == "reflow-short" {
+            expect(
+                check("list and details side by side"),
+                case["side_by_side"] == true,
+            );
+        }
+        expect(
+            check("the clicked row is selected"),
+            case["selected"] == REFLOW_ROW.1,
+        );
+        expect(
+            check("the details show the clicked row"),
+            case["title"]["text"] == REFLOW_ROW.2,
+        );
+        let capture = &case["capture"];
+        expect(check("image written"), capture["written"] == true);
+        expect(check("masks verified"), capture["masks_verified"] == true);
+        expect(
+            check("PNG free of secrets"),
+            capture["png_secret_free"] == true,
+        );
+    }
+    expect(
+        "Wait shutdown acknowledged".into(),
+        value["shutdown_ok"] == true,
+    );
+    expect(
+        "engine host joined off the foreground".into(),
+        value["engine_host_joined_off_foreground"] == true,
+    );
+    failed
 }
 
 fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
@@ -3775,6 +4600,7 @@ fn run() -> Result<(), String> {
             "a11y" => a11y_child(backend, output),
             "screenshots" => screenshots_child(backend, output),
             "appearance" => appearance_child(backend, output),
+            "reflow" => reflow_child(backend, output),
             _ => Err("Unsupported native child scenario".into()),
         };
     }
@@ -3806,10 +4632,12 @@ fn run() -> Result<(), String> {
             | "a11y"
             | "screenshots"
             | "appearance"
+            | "reflow"
+            | "app_launch"
     ) {
         return Err(
             "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown, shell, \
-             catalog, catalog_watch, a11y, screenshots or appearance"
+             catalog, catalog_watch, a11y, screenshots, appearance, reflow or app_launch"
                 .into(),
         );
     }
@@ -3832,6 +4660,12 @@ fn run() -> Result<(), String> {
     }
     if scenario == "appearance" && backend != "windows" {
         return Err(appearance_unsupported(&backend));
+    }
+    if scenario == "reflow" && backend != "windows" {
+        return Err(reflow_unsupported(&backend));
+    }
+    if scenario == "app_launch" && backend != "windows" {
+        return Err(app_launch_unsupported(&backend));
     }
     if !compatible_host(&backend) {
         return Err(
@@ -3867,8 +4701,14 @@ fn run() -> Result<(), String> {
         "admission" | "catalog" | "catalog_watch" => 30,
         "a11y" => 40,
         "screenshots" => 60,
-        // One window and two captures, against three windows and four.
+        // Two captures, a third frame read and a briefly opened second
+        // window, against three windows and four captures.
         "appearance" => 45,
+        // Six windows, one after the other, and four captures.
+        "reflow" => 60,
+        // Counted from the application's start, not the reader's, and equal to
+        // the sum of the scenario's own bounds. Measured: 3 to 18 s.
+        "app_launch" => 75,
         _ => 10,
     });
     let prefix = format!("{scenario}-{backend}-{}-{stamp}", std::process::id());
@@ -3879,14 +4719,33 @@ fn run() -> Result<(), String> {
         .open(directory.join(format!("{prefix}.log")))
         .map_err(|e| e.to_string())?;
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut command = Command::new(&executable);
+    // app_launch only: the shipped binary with no arguments, in an unrelated
+    // empty directory, and a reader that is already waiting for it.
+    let mut launch = match scenario.as_str() {
+        "app_launch" => Some((
+            tempfile::tempdir().map_err(|e| e.to_string())?,
+            LaunchReader::start()?,
+        )),
+        _ => None,
+    };
+    let mut command = match &launch {
+        Some((directory, _)) => {
+            let mut command = Command::new(APPLICATION);
+            command.current_dir(directory.path());
+            command
+        }
+        None => {
+            let mut command = Command::new(&executable);
+            command.args([
+                OsString::from("--native-child"),
+                OsString::from(&scenario),
+                OsString::from(&backend),
+                record.as_os_str().to_owned(),
+            ]);
+            command
+        }
+    };
     command
-        .args([
-            OsString::from("--native-child"),
-            OsString::from(&scenario),
-            OsString::from(&backend),
-            record.as_os_str().to_owned(),
-        ])
         .stdin(Stdio::null())
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log);
@@ -3898,14 +4757,25 @@ fn run() -> Result<(), String> {
         command.env_remove("DISPLAY");
     }
     let started = Instant::now();
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("Cannot launch native probe: {e}"))?;
+    let mut owned = OwnedProcess(
+        command
+            .spawn()
+            .map_err(|e| format!("Cannot launch native probe: {e}"))?,
+    );
+    let mut launched: Option<Value> = None;
     let mut timed_out = false;
     // a11y only: the UIA reading of the held window, and what to redact.
     let mut uia: Option<Value> = None;
     let mut redactions: Vec<(String, &str)> = Vec::new();
     let status = loop {
+        if let Some((_directory, reader)) = launch.take() {
+            // Bounded by its own steps.
+            let (status, value) = observe_launch(&mut owned, reader, started)?;
+            timed_out = started.elapsed() >= budget;
+            launched = Some(value);
+            break status;
+        }
+        let child = &mut owned.0;
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             break status;
         }
@@ -3942,6 +4812,18 @@ fn run() -> Result<(), String> {
     let mut observation = fs::read(&record)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    if let Some(mut value) = launched {
+        let secrets = screenshot_secrets(&[Path::new(APPLICATION), Path::new(BRAND_ICON)]);
+        redact(
+            &mut value,
+            &secrets
+                .iter()
+                .map(|secret| (secret.clone(), "<redacted>"))
+                .collect::<Vec<_>>(),
+        );
+        write_new(&record, &value)?;
+        observation = Some(value);
+    }
     if scenario == "a11y" {
         let _ = fs::remove_file(release_path(&record));
         if let Some(observation) = observation.as_mut() {
@@ -3954,7 +4836,7 @@ fn run() -> Result<(), String> {
     // The images are checked again here; only screenshots publishes them.
     let screen_secrets = screenshot_secrets(&[]);
     let mut published = None;
-    if matches!(scenario.as_str(), "screenshots" | "appearance")
+    if matches!(scenario.as_str(), "screenshots" | "appearance" | "reflow")
         && let Some(observation) = observation.as_mut()
     {
         redact(
@@ -3974,6 +4856,8 @@ fn run() -> Result<(), String> {
         "a11y" => Some(a11y_failures),
         "screenshots" => Some(screenshots_failures),
         "appearance" => Some(appearance_failures),
+        "reflow" => Some(reflow_failures),
+        "app_launch" => Some(app_launch_failures),
         _ => None,
     };
     let failed_checks = judge.map(|judge| {
@@ -3982,8 +4866,9 @@ fn run() -> Result<(), String> {
             |value| judge(value, child_ms),
         )
     });
-    let passed = !timed_out
-        && status.success()
+    // The shipped application records nothing and is ended by a kill, so its
+    // checks above are all there is; every other child reports its own frame.
+    let child_reported = status.success()
         && observation.as_ref().is_some_and(|value| {
             value["observed_backend"] == backend
                 && value["native_frame_progress_observed"] == true
@@ -3997,7 +4882,9 @@ fn run() -> Result<(), String> {
                     || (value["foreground_report_delivered"] == true
                         && value["runtime_stopped"] == true
                         && value["engine_host_joined_off_foreground"] == true))
-        })
+        });
+    let passed = !timed_out
+        && (child_reported || scenario == "app_launch")
         && failed_checks.as_ref().is_none_or(Vec::is_empty);
     let mut passed = passed;
     if passed && scenario == "screenshots" {
@@ -4012,7 +4899,25 @@ fn run() -> Result<(), String> {
         let checked = observation
             .as_ref()
             .ok_or_else(|| "no appearance record".to_string())
-            .and_then(|value| check_appearance_images(value, &record, &screen_secrets));
+            .and_then(|value| {
+                let passes = value["appearance_passes"].as_array().into_iter().flatten();
+                check_unpublished_images(passes, &record, &screen_secrets)
+            });
+        passed = checked.is_ok();
+        published = Some(checked.unwrap_or_else(|error| json!({ "error": error })));
+    }
+    if passed && scenario == "reflow" {
+        let checked = observation
+            .as_ref()
+            .ok_or_else(|| "no reflow record".to_string())
+            .and_then(|value| {
+                let cases = value["reflow_cases"].as_array().into_iter().flatten();
+                check_unpublished_images(
+                    cases.map(|case| &case["capture"]),
+                    &record,
+                    &screen_secrets,
+                )
+            });
         passed = checked.is_ok();
         published = Some(checked.unwrap_or_else(|error| json!({ "error": error })));
     }
@@ -4091,20 +4996,61 @@ fn run() -> Result<(), String> {
         }
         "appearance" => {
             "Windows only: the loaded shell in one real window shown without activation, captured \
-             in process with GPUI's render_to_image in the mode Kit takes from the OS appearance \
-             (pass A) and in the other mode (pass B); no OS input, foreground change, clipboard, \
-             screen read or system setting; path elements are masked as in the screenshots \
-             scenario and the images stay in the evidence directory, unpublished; the theme mode \
+             in process with GPUI's render_to_image in the mode the application takes from the OS \
+             appearance (pass A) and in the other mode (pass B), then read once more, with no \
+             image kept, after the application's appearance observer ran again; no OS input, \
+             foreground change, clipboard, screen read or system setting; path elements are \
+             masked as in the screenshots scenario and the images stay in the evidence directory, unpublished; the theme mode \
              is judged against the OS appearance, and an empty sidebar stretch of the raw frame \
              against absolute luminance bounds; the sidebar mark is compared in both modes with \
              the tolerances of the screenshots scenario; this is GPUI's own frame, not the \
-             compositor's output; pass A checks Kit's own sync call made by the probe, so the \
-             application's startup sync in src/lib.rs is NOT tested; pass B is an in-process \
-             override, so an OS set to the other appearance was not observed (on a Dark host: no \
-             OS set to Light) and no live appearance change was; text contrast is NOT measured: \
+             compositor's output; the child calls vfa_desktop::init, the function the shipped \
+             run() calls, so its startup sync and observer are exercised, but NOT run() itself, \
+             the call to init inside it or the shipped process; pass B is an in-process override, \
+             so an OS set to the other appearance was not observed (on a Dark host: no OS set to \
+             Light, where a mode fixed to Dark would pass); the observer runs again because \
+             GPUI reports the appearance of a second window as it opens, so NO live OS change, \
+             and no OS notification of one, was observed; text contrast is NOT measured: \
              the shell's raw text exposes no observable rectangles; hover and focus-ring states are \
              not captured as such, and a ring the path field may show is not judged; not R13.8 \
              acceptance"
+        }
+        "reflow" => {
+            "Windows only: the loaded shell with one agent selected, in real windows shown without \
+             activation at the host's own display scale (recorded; 150% on the reference host, \
+             NOT 200%), laid out with GPUI's real DirectWrite text metrics: 1280x800 logical at \
+             the default rem, 1280x800 with the rem doubled, 640x400 (what a 200% UI scale \
+             leaves of 1280x800) and 860x360, a short side-by-side layout that is not a 200% \
+             geometry; every control tests/ui/scale.rs calls critical must be wholly inside its \
+             region or be brought there by GPUI-dispatched wheel events on the main area, and be \
+             usable by kind, with the predicates scale.rs uses; a button's intrinsic width is the \
+             width it has in two wider real windows that must agree, so a button cut to the same \
+             width at every window size is not noticed; doubled text is a rem override in \
+             process, NOT the Windows text-size setting and NOT a DPI change; the facts are \
+             GPUI's own layout and its own frame, captured in process and never read from the \
+             screen, not the compositor's output; only one list row is clicked, so the other \
+             controls are shown to be reachable, not to work; a control partly clipped by a \
+             container nested inside the main area is not noticed, and overlap and overpainting \
+             are not judged; Agents only, with a loaded checkout; self-reported by the child; no OS input, foreground change, clipboard, \
+             screen read or system setting; NOT R13.6 acceptance"
+        }
+        "app_launch" => {
+            "Windows only: the application binary Cargo built for this test (debug profile, not a \
+             package) started with no arguments in an unrelated empty directory; whether its entry \
+             point run() reached its empty start in a real window is judged from outside the \
+             process by an in-box Windows PowerShell that finds the window by the launched process ID, \
+             validates the process ID, parent process, executable, window handle and title and \
+             aborts on any mismatch, then reads the UI Automation tree read-only; UIA tree \
+             evidence only, not keyboard or screen-reader acceptance (R13.7); the harness sends \
+             no input and no window message of its own and does nothing to the foreground, but \
+             the launched window activates like any application launch; the theme and pixels of \
+             that window are not observed, because out-of-process pixel reads are refused; the \
+             class icon and the icon images stored in the binary are compared in memory, not what \
+             Windows draws in the title bar or the taskbar; no checkout can be loaded without \
+             input, and the empty start does not show whether the engine host started; the end is \
+             a kill (TerminateProcess), so closing the window and the application's own shutdown \
+             through the shipped binary stay unverified; the time is one recorded sample, an \
+             upper bound, not an R14.2 measurement; not a packaged launch (V10)"
         }
         _ => {
             "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"
