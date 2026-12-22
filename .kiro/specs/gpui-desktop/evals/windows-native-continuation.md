@@ -1137,3 +1137,351 @@ evals/task-6.3-windows.md, "Owner decisions, second set, and fifth round
   no. The headless suite passed once on the change (110 tests).
 - Windows only. macOS stays deferred; WSL is not native Linux. R13.7 stays
   UNVERIFIED. No task box changes.
+
+## Sixth round on 1.100.1 (2026-12-22)
+
+The three unbuilt native admission scenarios of task 2.6 are built (the
+missing-prerequisite one only as a missing executable), the focus line is
+read in a drawn Dark frame, new Windows cases cover task 2.1, task 2.4 and
+R12.4, and every step of the final gate run passed. This is not acceptance:
+no task box changes, and each row touched here stays partial or unverified.
+The limits of each item are listed with it.
+
+Windows 11 reference host at 150%, OS appearance Dark, Desktop compiler
+1.100.1, not elevated. Delegated agents produced the work, with one
+independent refuter per change; the orchestrator read their reports and the
+diff, and a gate runner ran the gates.
+
+### A. Native admission (task 2.6)
+
+Built in `tools/vfa-desktop/tests/native_smoke.rs`,
+`--scenario admission --backend windows`. These are the increment plan's
+root-first-exit, inherited-job and missing-prerequisite scenarios, the last
+one only as a missing executable.
+
+A run now has six steps: wait-shutdown, timeout, prelaunch-cancel,
+missing-executable, root-first-exit, cancel-shutdown. Then the whole child
+runs a second time inside a kill-on-close job that the parent harness owns
+(inherited-job), and all six steps must pass again.
+
+What the new cases check:
+
+- missing-executable: a path that never existed is refused by
+  `ProgramSpec::resolve` ("executable: NotFound") and never reaches the
+  bridge. A copy of the helper deleted after admission is started through
+  the bridge and delivers terminal `LaunchFailed`, with every process fact
+  null, no streams and no marker file, within the 10 s bound. The same
+  engine host then serves the next two steps. This covers only the
+  missing-executable reading of "missing prerequisites" in check C5: a
+  missing renderer or toolchain is not produced.
+- root-first-exit: the helper's job-orphan mode. The child opens both
+  processes and sees both alive before it releases the root. Terminal
+  `Exited { code: Some(0) }`, no cancel, root reaped, root wait observed,
+  descendant cleanup verified. At delivery the OS reports both ended: root
+  exit code 0, and descendant exit code equal to the engine's
+  `JOB_TERMINATE_EXIT_CODE` (0x56464102), so the descendant was stopped
+  through the job.
+- inherited-job: the child waits at a stdin gate until the parent has
+  assigned it to the job. The parent checks: not in the job before
+  assignment, in it at the gate, 1 live member at the gate, a peak of at
+  least 2 (3 observed), 0 within 5 s of the child's exit, child exit code
+  0, no timeout, and the record's process ID equal to the contained
+  child's.
+
+Runs: PASS twice by the implementer (`%TEMP%\vfa-win-bootstrap-20261222-q`
+and `-q2`; 6,449 ms and 7,171 ms for both children) and once more by the
+gate runner on the later tree
+(`%TEMP%\vfa-win-bootstrap-20261222-t-admission`). Measured:
+missing-executable elapsed 0.21 to 0.30 ms; root-first-exit release to
+delivery 22.8 to 32.9 ms; cancel to terminal 1.96 ms (direct) and 1.70 ms
+(nested) in run 1.
+
+Mutants, each FAIL with named checks and restored (`cmp`):
+
+| Mutant | Checks that failed |
+| --- | --- |
+| The root outlives the descendant | "root-first-exit: descendant_alive_before_release" and "root-first-exit: descendant_os_exit_code", while the engine's own terminal and cleanup flags still looked good |
+| The executable exists | eight missing-executable checks |
+| The `job.assign` call removed | "inherited-job: child_in_job_at_gate", "inherited-job: active_at_gate" and the peak check |
+
+Limits:
+
+- Step facts are still self-reported by the child. The OS liveness and exit
+  codes are asked and recorded by the child.
+- There is no independent process census of the first run.
+- The nested run's member count is sampled about every 20 ms and does not
+  identify processes.
+- The child's own `IsProcessInJob` answer was true in both runs (an ambient
+  job surrounds the test on this host), so it is a necessary condition only.
+- That every engine job is nested follows from the job's no-breakaway limit
+  and is not observed per process.
+- "0 live members after the child exits" does not test the engine's own
+  cleanup, because closing the engine's kill-on-close jobs also empties
+  them.
+- The non-Windows stub of the new code was not compiled for Linux or macOS
+  locally.
+- One local Win32 extern block (`OpenProcess`, `WaitForSingleObject`,
+  `GetExitCodeProcess`, `GetCurrentProcess`, `IsProcessInJob`); no new
+  dependency.
+
+### B. Focus line in a drawn Dark frame
+
+Built in `tools/vfa-desktop/tests/native_smoke.rs`, scenarios `screenshots`
+and `appearance`, for the owner's second focus fix. `appearance` now reads
+the focus line of both buttons ("choose-checkout", "clear-filters") in a
+drawn Dark frame. Until now Dark was known by colour arithmetic only; this
+supersedes "Dark by colour arithmetic" wherever the records say it.
+
+Both scenarios also read each button at rest, before Tab, and the parent
+judges "<id>: no ring color on its left and top edges at rest". That check
+was added after the refuter showed that a border always in the ring colour
+would have passed.
+
+Recorded pixels at 150%, as outside / line / inside, identical on the left
+and top edges. The ring is [115,115,115] in both modes.
+
+| Mode (scenario), button | At rest | Focused |
+| --- | --- | --- |
+| Light (`screenshots`), choose-checkout | [229,229,229] [23,23,23] [23,23,23] | [229,229,229] [115,115,115] [23,23,23] |
+| Light (`screenshots`), clear-filters | [255,255,255] three times | [255,255,255] [115,115,115] [255,255,255] |
+| Dark (`appearance`), choose-checkout | [38,38,38] [250,250,250] [250,250,250] | [38,38,38] [115,115,115] [250,250,250] |
+| Dark (`appearance`), clear-filters | [10,10,10] three times | [10,10,10] [115,115,115] [10,10,10] |
+
+Dark contrast, computed from those recorded pixels: the choose-checkout
+line is 4.54:1 against the button fill and 3.19:1 against the outside
+background; clear-filters is 4.18:1. They equal the earlier arithmetic. The
+line is one device pixel wide in the recorded strips; thickness and
+contrast are recorded, not judged. The toolkit's soft band is 1.76:1 for
+choose-checkout and 1.85:1 for clear-filters, from the same recorded pixels.
+
+Mutants on `src/app.rs`, each restored byte-identical:
+
+| Mutant | Only failing check of `appearance` |
+| --- | --- |
+| Border removed from choose-checkout | "choose-checkout: the Dark theme's ring color is drawn on its left and top edges when focused" |
+| Border removed from clear-filters | the same check for clear-filters |
+| clear-filters border always in the ring colour | "clear-filters: no ring color on its left and top edges at rest" |
+
+Final runs by the gate runner: `appearance`, `screenshots` and `reflow`
+PASS (`%TEMP%\vfa-win-bootstrap-20261222-t-appearance`, `-t-screenshots`,
+`-t-reflow`). The published screenshots were not regenerated.
+
+Limits:
+
+- Only the middle of the left and top edges is read.
+- The at-rest check looks only for the ring colour, so a border always
+  visible in another colour would pass.
+- A pointer over the button fails the check; that fail-closed path was not
+  exercised.
+- This is GPUI's own frame, not the compositor's output.
+- Dark is the OS's own mode here. The path that sets Dark in process on a
+  Light host was not run.
+- The two at-rest mutants were not run against `screenshots`.
+
+### C. Engine process cases (task 2.1, R12.3)
+
+Built in `tools/vfa-engine/tests/support/process_cases.rs`, shared by
+`tools/vfa-engine/tests/process_contracts.rs` and
+`tools/vfa-desktop/tests/process_contracts.rs`.
+
+- `windows_unpaired_surrogate_executable_launches_but_json_fails`: the
+  helper copied as `native-executable-<0xD800>.exe` keeps its exact native
+  path in `ProgramSpec` and launches (exit 37, empty output), and `to_json`
+  refuses it as `Unrepresentable` for the executable. A name with the
+  surrogate after ".exe" is refused as `NotExecutable`. This closes "An
+  unpaired-surrogate executable name is not covered".
+- `windows_drive_relative_paths_are_refused`: `C:..\..\name` spellings of
+  the real helper and working directory, which Windows itself resolves to
+  the real objects, are refused by `ProgramSpec::resolve` with
+  `RelativePath` for the matching field.
+- `windows_unc_paths_keep_their_identity_and_launch`:
+  `\\localhost\C$\...` as the executable, as the working directory and as
+  both is admitted. The stored path stays UNC in canonical verbatim form
+  (`\\?\UNC\...`), not the caller's spelling; JSON carries it unchanged;
+  the std `Command`'s `get_program` and `get_current_dir` are the UNC
+  forms; the launch exits 0 and the file the child writes is found through
+  the drive-letter path. It skips only when the helper is not on a
+  drive-letter path or the share root is unreachable; a path below a
+  reachable root that does not exist fails the test (probed).
+
+The last two close "Unverified: drive-relative and UNC forms in the
+ProgramSpec launch itself" for the local administrative share and the
+current drive only.
+
+Nine mutants (test subjects and, in a scratch copy, engine lines) each
+failed the matching assertion.
+
+Limits:
+
+- The cases launch through `ProgramSpec::command()` and std, not through
+  the suspended Job launcher.
+- No second drive, no remote server or real network share, and no rooted
+  path without a drive letter.
+- libtest has no skipped status, so a skipped case counts as passed and the
+  SKIP line on the real stderr is the only signal. No SKIP was printed on
+  this host.
+
+### D. Abandoned pipe on Windows (task 2.4)
+
+Built in `tools/vfa-engine/tests/process_contracts.rs`,
+`windows_pipes_held_outside_the_job_are_abandoned_and_unverified`. This
+closes "the abandoned-pipe path is untested on Windows".
+
+No process can leave the engine's job, so the test process itself holds
+copies of the root's stdout and stderr write ends, made with one unsafe
+`DuplicateHandle` block in test code (authorized by the orchestrator; no
+dependency change; the helper's root record now also prints its two handle
+values).
+
+- Held run: stop reason `Timeout`, neither pipe reports EOF,
+  `descendant_cleanup_verified` false, `io_error` None, root reaped, root
+  and descendant both gone, elapsed at least the timeout plus the stop
+  grace.
+- Control in the same test (copies closed before the timeout): both EOF,
+  verified true.
+
+Expected values come from the engine contract
+(`tools/vfa-engine/src/subprocess/bounded.rs` and the engine README), and
+the observation agreed.
+
+One instrumented run while the timeout was 5 s: control 5.14 s, held 7.06 s
+(5 s plus the 2 s grace). The orchestrator then raised the test's timeout to
+10 s for loaded hosts and added an assertion that the root is still alive
+before its handles are copied.
+
+Mutants: with the copies dropped before the wait, the EOF assertion fails;
+with that assertion also removed, the "cleanup unverified" assertion fails
+alone.
+
+Limits:
+
+- The holder is the test process, not an escaped process.
+- Both pipes are always held together, so a single held pipe is not
+  covered. By reading, a mutant of the engine's verdict expression from
+  "not both done" to "neither done" would survive.
+- The elapsed lower bound includes launch time.
+- One host.
+
+### E. Startup diagnostic on Windows (task 1.4, R12.4)
+
+Built in `tools/vfa-desktop/tests/startup.rs`, test
+`non_interactive_window_station_is_a_startup_diagnostic_not_a_headless_run`,
+with a change in `tools/vfa-desktop/src/lib.rs`. It is the first Windows
+case for R12.4.
+
+The test creates an unnamed, non-interactive window station and one desktop
+on it (no administrator rights; the test process's own station is switched
+only for the `CreateDesktopW` call and restored at once; no desktop switch)
+and starts the built `vfa-desktop.exe` there with `CreateProcessW` and
+`STARTUPINFOW.lpDesktop`.
+
+Result: the application exits by itself with code 1, and its stderr is
+"Cannot open the native desktop window: cannot open windows while headless.
+The Desktop needs an interactive Windows desktop session with a working
+display." Start to exit was 127.9 ms and 128.5 ms, and 2.03 s on the first
+run after a rebuild. No visible top-level window of that process was seen on
+the test's own desktop (polled about every 20 ms by process ID).
+
+Product change: on Windows only, `run()` in `src/lib.rs` appends the
+sentence "The Desktop needs an interactive Windows desktop session with a
+working display." to every window-open failure. It is tested for the
+headless cause only; the Linux and macOS texts are unchanged.
+
+Mutants, each FAIL and restored:
+
+| Mutant | Failure |
+| --- | --- |
+| `run()` drops the stored window error | exit code 0 instead of 1 |
+| The guidance sentence removed | the stderr assertion |
+| The child started without the named desktop | "the child opened a window on this desktop, so it is not on the new station" |
+
+Finding: switching the test process's station around
+`std::process::Command::spawn` did not place the child on the new station;
+it opened its window on the interactive desktop (seen once, on the first
+version of the test, which killed it). Hence `CreateProcessW` with
+`lpDesktop`.
+
+Control: in three development runs the same launch on the test's own desktop
+opened a window (seen after 848.2, 516.5 and 577.2 ms) and wrote nothing to
+stderr. The orchestrator then removed the control from the committed test:
+it opens a real application window that can take the focus (the owner's
+ruling forbids touching the foreground) and would have opened a native
+window in the ordinary, blocking Windows CI job. The committed test
+therefore has no control and shows no window.
+
+During development, windows of the launched application appeared briefly on
+the interactive desktop (the three control runs, the first version of the
+test and one mutant). Each was a child that the test started and killed. No
+input was sent and no window was brought forward by test code; whether a
+window took the focus was not observed.
+
+If Windows refuses the station, the test writes a SKIP line to the process's
+real stderr and still counts as passed (path not exercised).
+
+Still UNVERIFIED for R12.4 on Windows:
+
+- A DirectX/DXGI device creation failure. By reading the pinned toolkit
+  source, GPUI panics there before the Desktop's code runs; this was not
+  produced.
+- No monitor, and renderer creation failure.
+- The test has not yet been observed on a hosted CI runner, where the
+  ordinary Desktop job will run it.
+
+Context7 (the repository's rule for library API claims): std `Command`
+`get_program`/`get_current_dir` are corroborated; the `DuplicateHandle` and
+`OpenProcess` parameter shapes are corroborated from the `windows` crate's
+documentation (the engine uses `windows-sys`). GPUI's headless start on a
+non-interactive window station is uncorroborated by Context7 (it has no
+index for 0.3.12 and served 0.3.4, without such a snippet) and rests on the
+pinned source and this run.
+
+### F. Review and gates
+
+One independent refuter per change, one pass. Findings applied once: the
+at-rest reading (B); the UNC skip narrowed to the share root; honest wording
+of the skip helper; the spelling handed to the OS asserted; SKIP lines
+written to the real stderr; the startup control removed; README
+contradictions about the desktop session and the nested jobs corrected; the
+abandoned-pipe timeout raised to 10 s and the root pinned before
+duplication. Not applied, recorded as limits: a single-held-pipe run; a
+title check on windows.
+
+Gate runner on the tree before the orchestrator's last small edits:
+
+- Desktop `fmt`, `check` and the three `clippy` gates exit 0.
+- Desktop headless tests: 114 passed, 0 failed (lib 4, `brand_icon` 3,
+  `bridge` 9, `engine_contracts` 7, `process_contracts` 8, `startup` 1,
+  `ui` 82).
+- Engine and TUI `cargo test`: 1,552 passed, 0 failed, 1 ignored.
+- Native `admission`, `appearance`, `screenshots` and `reflow` PASS on one
+  binary.
+- markdownlint 0 issues; both lock files, `src/app.rs` and
+  `tools/vfa-engine/src` unchanged.
+
+The last edits after that touched `tests/startup.rs`, a comment in
+`src/lib.rs`, README text and the engine test files, not `native_smoke.rs`.
+The affected gates were then run once more. Final gate run: all steps
+passed, each run once.
+
+| Final gate run step | Result |
+| --- | --- |
+| Desktop on 1.100.1: `fmt --check` | exit 0 |
+| Desktop `clippy --locked --all-targets -- -D warnings` | exit 0 |
+| Desktop `test --locked --test startup -- --nocapture` | exit 0, 1 passed; exit code 1 of the child after 1.97 s with the stderr quoted in E; no SKIP line |
+| Desktop `test --locked --test process_contracts` | exit 0, 8 passed; no SKIP line seen |
+| `tools/vfa-tui`: `fmt --all --check`, `clippy --all-targets -- -D warnings` | exit 0 |
+| `test --locked -p vfa-engine --test process_contracts` | exit 0, 23 passed; no SKIP line seen |
+| `markdownlint-cli2` on `tools/vfa-desktop/README.md` | 0 issues |
+| `git diff --quiet` on both lock files, `src/app.rs` and `tools/vfa-engine/src` | unchanged |
+
+The two `process_contracts` runs were without `--nocapture`, so output from
+passing tests was not shown. The diff at that point was 8 files, all under
+`tools/`.
+
+Not run this round: the `a11y` scenario (it failed on the foreground check
+eleven times in a row earlier the same day; nothing changed that), the
+performance scenarios, and `npm run validate` (no hashed path changed).
+
+Nothing in tasks.md is checked off. R13.7, clipboard, IME, the folder
+dialog, native 200%, a live OS appearance change, R14 acceptance and macOS
+and Linux native work stay as recorded.

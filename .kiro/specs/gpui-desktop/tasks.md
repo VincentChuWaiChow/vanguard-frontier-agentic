@@ -190,6 +190,7 @@ not listed; the checked 2.5 slice rests on it.
   - Windows host (2026-12-18, owner decision as recorded in evals/task-8.2.md): on the Windows 11 reference host the locked Desktop fmt/check/clippy gates and headless tests pass (16 tests; `cfg` gates compile out the Linux/FreeBSD-only `startup` target, four Unix- or Linux-only engine cases and one Unix-only process case, and compile in the Windows-only batch-file rejection case) and `native_smoke --scenario bootstrap --backend windows` passes twice on hardware rendering: native runtime verification, bootstrap scope (R12.5), recorded in evals/task-8.2.md. Windows UI callback mutants, packaged launch (V10) and admission remain UNVERIFIED (evals/windows-unverified.md); macOS has CI probe evidence only; full task unchecked.
   - Note (2026-12-18): the Windows `native_smoke` bootstrap above was taken at Desktop lock `f9a775c9...`. The Desktop `Cargo.lock` changed afterwards (`f8becddc...` at `1f19f37e`, with `toolkit.json` re-pinned at `c3400978`), and the bootstrap was not repeated at any later lock until 2026-12-19, when it ran twice at `f8becddc...` with `PASS` (evals/task-8.2.md). The Desktop gates and the 16 headless tests did run again on this host at the later lock (evals/windows-native-continuation.md, tasks 2.3, 3.1 and 4.4).
   - Note (2026-12-22): two items the Windows host entry above lists as UNVERIFIED have later evidence. The UI callback mutant was verified on the reference host on 2026-12-19 (headless test-platform evidence, not native input; evals/windows-unverified.md), and `native_smoke --scenario admission --backend windows` passed there on 2026-12-20, Windows only and partial (self-reported child evidence, three native scenarios not built; see the task 2.6 note and evals/task-2.6-windows.md). Packaged launch (V10) remains UNVERIFIED; full task unchecked.
+  - Note (2026-12-22, sixth round): a first Windows R12.4 case now passes: on a non-interactive window station the application exits with code 1 and a diagnostic. DirectX/DXGI device failure, no monitor, renderer creation failure and a hosted CI run stay UNVERIFIED; this task stays open. See evals/windows-native-continuation.md, "Sixth round on 1.100.1 (2026-12-22)".
 
 - [ ] 1.5 Implement the persistent engine host and foreground bridge
   - Depends: 1.2, 1.3, 1.4
@@ -240,6 +241,7 @@ not listed; the checked 2.5 slice rests on it.
   - Preparation evidence: evals/task-2.1.md; real typed launches/finite helper and package checks pass in engine modes; native/full dependencies remain pending and full task unchecked.
   - Finite-tree continuation: The already permitted std-only fixture now exercises bounded, fully joined parent/child/grandchild chains with actual exit observations. Evidence: evals/task-2.1-finite-tree.md. This is not OS descendant ownership or full task completion.
   - Shared ProgramSpec continuation: The user's subsequent continue/commit/push request admits test-only extraction into tools/vfa-tui/tests/support/process_cases.rs and a tools/vfa-desktop/tests/process_contracts.rs wrapper. Existing validation/native-representation cases and a finite direct-command fixture execute under both consumer locks. Async executor/tree/cancellation parity, native OS ownership and full dependencies remain pending. Evidence: evals/task-2.1-dual-lock.md; full task unchecked.
+  - Note (2026-12-22, sixth round): new Windows cases cover an unpaired-surrogate executable name, refused drive-relative paths and UNC forms through the local administrative share, through `ProgramSpec::command()` and not the Job launcher; this task stays open. See evals/windows-native-continuation.md, "Sixth round on 1.100.1 (2026-12-22)".
 
 - [ ] 2.2 Implement and verify Unix descendant ownership
   - Depends: 2.1
@@ -274,6 +276,7 @@ not listed; the checked 2.5 slice rests on it.
   - Negative: 64 MiB unterminated output and slow/disconnected UI cannot grow buffers, deadlock drain or discard terminal/effects evidence silently.
   - Installation-free preparation: User explicitly approved a new additive engine-output wave: real bounded byte readers, shared raw budget, protocol-before-display and reliable completion. Preserve legacy capture, native/full dependencies and the unchecked task. Evidence: evals/task-2.4.md; no installation, commit or push.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Note (2026-12-22, sixth round): the Windows abandoned-pipe path is now tested, with the test process holding both write ends; a single held pipe is not covered and the R9.8 question is unchanged. This task stays open. See evals/windows-native-continuation.md, "Sixth round on 1.100.1 (2026-12-22)".
 
 - [ ] 2.5 Implement bounded stateful streaming redaction
   - Depends: 2.4
@@ -298,6 +301,7 @@ not listed; the checked 2.5 slice rests on it.
   - Negative: Prelaunch cancellation spawns nothing; duplicate/late events and cleanup uncertainty never pass admission. Durable journal recovery is completed in 4.3.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
   - Windows-applicable prerequisites (2026-12-20; note added 2026-12-22): the Windows-applicable lifecycle prerequisites are implemented, and `native_smoke --scenario admission --backend windows` passed 6 runs on the reference host. The evidence is self-reported by the child, with no independent OS process census. The root-first-exit, inherited-job and missing-prerequisite native scenarios were not built. Native macOS and Linux admission are DEFERRED/UNVERIFIED. Evidence: evals/task-2.6-windows.md. Full task unchecked.
+  - Note (2026-12-22, sixth round): Windows `admission` now includes root-first-exit, inherited-job and a missing executable (not a missing renderer or toolchain), still largely self-reported by the child. This task stays open. See evals/windows-native-continuation.md, "Sixth round on 1.100.1 (2026-12-22)".
 
 - [ ] 3. Reusable catalog and governance services
 

@@ -243,6 +243,12 @@ closed with "not implemented on the `<backend>` target"; none passes or skips.
   - Elapsed times include queueing and launch.
   - Root-first-exit, inherited-job and missing-prerequisite native scenarios
     from the increment plan were not built.
+    Note (2026-12-22, sixth round): they are now built, the last one only as
+    a missing executable. `admission` has six steps and runs them a second
+    time inside a kill-on-close job owned by the parent. The evidence is still
+    largely self-reported by the child, with no independent process census of
+    the first run. See evals/windows-native-continuation.md,
+    "Sixth round on 1.100.1 (2026-12-22)".
 - Pre-existing, outside this increment: the bridge scenario records
   `runtime_stopped` and `engine_host_joined_off_foreground` as literals that
   are true by construction, and the parent judges them. Left unchanged.

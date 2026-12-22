@@ -184,3 +184,12 @@ because the descendant no longer holds the pipes. On Unix the same case stays
 `Incomplete`. Whether to accept that result is undecided. See
 `evals/windows-native-continuation.md`, "Windows owned Job launcher (task
 2.3)".
+
+Note (2026-12-22, sixth round): the abandoned-pipe path is now tested on
+Windows. The test process holds copies of both of the root's write ends, since
+no process can leave the engine's job: stop reason `Timeout`, neither pipe
+reports EOF and `descendant_cleanup_verified` is false, while the control with
+the copies closed reports both EOF and verified. A single held pipe is not
+covered, and the R9.8 question above is unchanged. See
+`evals/windows-native-continuation.md`,
+"Sixth round on 1.100.1 (2026-12-22)".

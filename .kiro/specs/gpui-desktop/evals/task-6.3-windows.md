@@ -2185,6 +2185,15 @@ A disabled button that keeps the focus was not looked at. This change
 was not reviewed by an independent agent: the owner asked to stop
 further review rounds.
 
+Note (2026-12-22, sixth round): Dark no longer rests on colour arithmetic.
+`appearance` reads the ring colour on both focused buttons in a drawn Dark
+frame at 150%, and `appearance` and `screenshots` also judge that neither
+button shows the ring colour at rest. The Dark contrast computed from the
+drawn pixels equals the arithmetic (3.19:1 at its weakest); thickness and
+contrast are recorded, not judged. See
+evals/windows-native-continuation.md,
+"Sixth round on 1.100.1 (2026-12-22)".
+
 ## Still unverified
 
 - Automatic refresh under the R14 bounds: wired since 2026-12-21 (see
