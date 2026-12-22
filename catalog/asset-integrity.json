@@ -55030,8 +55030,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "c24a310d224f7a05cc926023d309dd8fa70f1a7d669019b26c825e93da93a102",
-      "bytes": 10860
+      "sha256": "130a43ff3ada12cfb2afc98a269dece32aa1a3fccd7c83530dcf65d393c788bf",
+      "bytes": 10861
     },
     {
       "path": ".releaserc.js",
@@ -55039,5 +55039,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "4f837fdd10ccf14a6f2b6f1514b177ea03ff65703d618811ab432f27255158f0"
+  "aggregate_sha256": "25f35ef541fb5c0df3a1a4c8d611e4cf670c7f6b98c242148084caa319088b97"
 }
