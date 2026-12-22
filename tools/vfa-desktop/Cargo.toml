@@ -27,6 +27,11 @@ name = "native_smoke"
 harness = false
 test = false
 
+[[test]]
+name = "performance"
+harness = false
+test = false
+
 [profile.dev]
 debug = 0
 

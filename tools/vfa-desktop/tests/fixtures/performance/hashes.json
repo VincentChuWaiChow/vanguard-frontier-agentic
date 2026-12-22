@@ -1,0 +1,39 @@
+{
+  "counts": {
+    "agents": 5000,
+    "skills": 4000,
+    "mcp_references": 400,
+    "rules": 400,
+    "roles": 200
+  },
+  "files": {
+    "package.json": {
+      "sha256": "9e9a13b4c271112e1f9ee47636b2b22c8586d79c14917d2c034ab7fd266af80d",
+      "bytes": 46
+    },
+    "catalog/agents.json": {
+      "sha256": "28b645996fd823b90ac278b3c842c8286d76a60c3ddc96a620faa35e32a1bbd5",
+      "bytes": 3829935
+    },
+    "catalog/asset-integrity.json": {
+      "sha256": "867431e5833f70598597635245480ded3fee6731503940138a1b8ee0cc39afbf",
+      "bytes": 163
+    },
+    "catalog/install-roles.json": {
+      "sha256": "17ae069a12d806acff32ba8f16d9354ec300c7a62da390690881e395bc29f32e",
+      "bytes": 91813
+    },
+    "catalog/mcp-references.json": {
+      "sha256": "d3cb71f44003f58a64d5311bdce93244d1b77c0b7fe6ae8b25a3f7fea7d9e87d",
+      "bytes": 379726
+    },
+    "catalog/rules.json": {
+      "sha256": "df117529e18300a2a1e198eeecdec67666c0eb44ef775955f97faf09c64444dd",
+      "bytes": 260302
+    },
+    "catalog/skills.json": {
+      "sha256": "2bbb79f389c52ba3830c5c4308ddd38bc8f745abe6f65ce85aa732542deeb199",
+      "bytes": 2899559
+    }
+  }
+}
