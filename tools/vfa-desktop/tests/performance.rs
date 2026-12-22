@@ -110,7 +110,9 @@ const LIMITS: &str = "A measurement under the R14 protocol on one Windows host, 
     and cannot start into a populated browse. Input is in-process GPUI dispatch, so the operating \
     system's input path and IME are not included. A frame is GPUI's own drawn frame, not what the \
     compositor displays, and drawn rows are element facts of that frame, not pixels. The window is \
-    not activated, and a run in which it is active fails. GPUI may hold an inactive window's frames \
+    not activated, and a run fails if it is found active when a search sample ends or when a \
+    child's window facts are read at its end; for startup that reading comes after the timed \
+    interval, so activity is sampled, not watched. GPUI may hold an inactive window's frames \
     to one per 33.3 ms, except for about 1 s after a burst of input; which applied to a sample is \
     not recorded. The startup stop event is the first populated frame; that it takes input at that \
     moment is not shown, so the \"interactive\" of R14.2 is only partly covered. The pace of one \
