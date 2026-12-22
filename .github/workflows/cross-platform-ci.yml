@@ -5,7 +5,10 @@ name: macOS and Windows compile + headless evidence—not native acceptance
 # plain `cargo clippy` / `cargo test` there cover both vfa-tui and vfa-engine.
 # desktop: tools/vfa-desktop with the toolchain pinned in its
 # rust-toolchain.toml and its committed lockfile; ordinary headless tests only
-# (native_smoke is test = false and is never run).
+# (native_smoke and performance are test = false and are never run). On Windows
+# only, clippy also lints performance by name, because its Windows-only code
+# is compiled nowhere else; that is lint evidence, not a measurement. The owner
+# authorized this step and the one in gpui-desktop-ci.yml on 2026-12-22 (R16.6).
 # Windows runs the same headless tests as macOS. Windows minutes are billed;
 # the owner authorized running them on 2026-12-20, after the engine, TUI and
 # Desktop headless suites passed on a local Windows host
@@ -186,6 +189,15 @@ jobs:
       - name: Clippy (all targets, committed lockfile)
         run: cargo "+$compiler" clippy --manifest-path tools/vfa-desktop/Cargo.toml --all-targets --locked -- -D warnings
 
-      # Ordinary headless tests only; native_smoke is test = false and not run.
+      # The performance harness is test = false, which --all-targets skips, so it
+      # is linted by name and never run: a timing needs a release build on the
+      # reference machine. Windows only: gpui-desktop-ci.yml lints the rest on
+      # Linux, so macOS spends no minutes on it.
+      - name: Clippy (performance by name, Windows only, not run)
+        if: runner.os == 'Windows'
+        run: cargo "+$compiler" clippy --manifest-path tools/vfa-desktop/Cargo.toml --test performance --locked -- -D warnings
+
+      # Ordinary headless tests only; native_smoke and performance are test = false
+      # and not run.
       - name: Headless tests (committed lockfile)
         run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked --no-fail-fast

@@ -4,9 +4,11 @@ name: Desktop CI—not native acceptance
 # It does not compile Desktop or inspect live dependency graphs.
 # linux-x64-compile: on Linux x86_64 only, compiles Desktop with the toolchain
 # pinned in tools/vfa-desktop/rust-toolchain.toml and its committed lockfile,
-# runs rustfmt, clippy (every target, native_smoke by name: linted, never run)
-# and the ordinary headless tests (which include the shared engine contracts
-# under the Desktop lock graph), then cargo-deny over that graph.
+# runs rustfmt, clippy (every target, then native_smoke and performance by name:
+# linted, never run; performance's Windows-only code is linted by
+# cross-platform-ci.yml) and the ordinary headless tests (which include the
+# shared engine contracts under the Desktop lock graph), then cargo-deny over
+# that graph.
 # Neither job launches a native window, runs native_smoke, or establishes native
 # or platform acceptance on any OS (R12.1, R12.2); a pass here is compile-only
 # and headless-only evidence for Linux x64 (R12.5). native-runner-probe.yml runs
@@ -111,7 +113,14 @@ jobs:
       - name: Clippy (native_smoke by name, not run)
         run: cargo "+$compiler" clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --test native_smoke -- -D warnings
 
-      # Ordinary headless tests only; native_smoke is test = false and not run.
+      # The performance harness is test = false too, so it is linted by name and
+      # never run: a timing needs a release build on the reference machine. Its
+      # Windows-only code is not compiled here; cross-platform-ci.yml lints that.
+      - name: Clippy (performance by name, not run)
+        run: cargo "+$compiler" clippy --manifest-path tools/vfa-desktop/Cargo.toml --locked --test performance -- -D warnings
+
+      # Ordinary headless tests only; native_smoke and performance are test = false
+      # and not run.
       - name: Headless tests (committed lockfile)
         run: cargo "+$compiler" test --manifest-path tools/vfa-desktop/Cargo.toml --locked
 

@@ -43,8 +43,11 @@ cargo "+$compiler" run --manifest-path "$manifest" --locked
 
 `native_smoke` is `test = false`, which `--all-targets` skips, so the second
 clippy command lints it by name without running it. The `performance` target
-(see "Performance measurement" below) is `test = false` too and no CI job
-compiles or lints it, so lint it by name after changing it:
+(see "Performance measurement" below) is `test = false` too. CI lints it by name:
+the Linux job (`gpui-desktop-ci.yml`) lints it without its Windows-only code and
+the Windows job (`cross-platform-ci.yml`) lints it with that code. macOS does not
+lint it. No job runs it, so this is lint evidence, not a measurement. Lint it
+locally after changing it:
 
 ```bash
 cargo "+$compiler" clippy --manifest-path "$manifest" --locked --test performance -- -D warnings
@@ -416,8 +419,9 @@ Windows x64 only, and a measurement, not performance acceptance.
 `tests/performance.rs` generates the fixed 10,000-entity corpus of R14
 (`tests/fixtures/performance/generator.rs`), checks it against the committed
 hashes (`hashes.json`), and measures startup (R14.2) and search (R14.3) in a
-real window. It is a separate target that `cargo test` does not run and no CI
-job compiles.
+real window. It is a separate target that `cargo test` does not run. CI lints it
+by name on Linux and, with its Windows-only code, on Windows. No CI job runs it,
+so CI gives lint evidence, not a measurement.
 
 ```bash
 cargo "+$compiler" test --release --manifest-path "$manifest" --locked --test performance -- \
@@ -462,12 +466,14 @@ Main limits (each record's `limits` and `method` fields hold the full text):
   an inactive window's frames to one per 33.3 ms; which pace applied to a
   sample is not recorded.
 - The one-per-second pace is counted between first input events, and gaps of
-  up to 1,500 ms pass. Which event the protocol means is an owner decision.
-- The fixture is generated and hash-checked, not committed itself. Whether
-  that satisfies "version and commit the fixture" is an owner decision.
-- Reference-machine selection awaits owner approval; the 4-core, 16 GiB and
-  SSD floor is not judged and the disk type is not recorded. R14.4 and R14.5
-  are not measured.
+  up to 1,500 ms pass. The owner approved counting from first events
+  (2026-12-22).
+- The fixture is generated and hash-checked, not committed itself. The owner
+  approved that as "version and commit the fixture" (2026-12-22).
+- The owner approved the Windows 11 reference host as the reference machine
+  for the Windows numbers (2026-12-22). The harness does not judge the
+  4-core, 16 GiB and SSD floor and does not record the disk type. R14.4 and
+  R14.5 are not measured.
 - The `.log` file beside a record is the child's raw stderr and is not
   redacted: read it before sharing it.
 

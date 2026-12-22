@@ -103,8 +103,8 @@ const SEARCH_METHOD: &str = "clock: std::time::Instant (monotonic) in the child 
 
 /// What every record says about itself.
 const LIMITS: &str = "A measurement under the R14 protocol on one Windows host, NOT performance \
-    acceptance: reference-machine selection awaits owner approval, and the 4-core, 16 GiB and SSD \
-    floor is not judged here (the disk type is not recorded). Task 7.3 depends on tasks 6.6 and 6.9, \
+    acceptance. The owner approved this host as the Windows reference machine on 2026-12-22; the \
+    4-core, 16 GiB and SSD floor is not judged here (the disk type is not recorded). Task 7.3 depends on tasks 6.6 and 6.9, \
     which are not built, and R14.5 (navigation under scan and output pressure) is not measured. The \
     timed child is this harness, not vfa-desktop.exe: the shipped binary has no saved-source store \
     and cannot start into a populated browse. Input is in-process GPUI dispatch, so the operating \
@@ -117,11 +117,12 @@ const LIMITS: &str = "A measurement under the R14 protocol on one Windows host, 
     not recorded. The startup stop event is the first populated frame; that it takes input at that \
     moment is not shown, so the \"interactive\" of R14.2 is only partly covered. The pace of one \
     query per second is counted between first input events, so final events can be closer, and \
-    gaps of up to 1,500 ms pass; which event the protocol means is an owner decision. This target \
-    is not compiled or linted in CI. The .log file beside a record is the child's raw stderr and is \
+    gaps of up to 1,500 ms pass; the owner approved counting from first events on 2026-12-22. This \
+    target is linted by name in CI, on Linux and (for its Windows-only code) on Windows, and never \
+    run there. The .log file beside a record is the child's raw stderr and is \
     not redacted. Search covers the Agents collection. The harness makes no network request, but the absence of \
     network use is not observed. The fixture is generated and checked against committed hashes, not \
-    committed itself; whether that satisfies \"version and commit the fixture\" is an owner decision. \
+    committed itself; the owner approved that as \"version and commit the fixture\" on 2026-12-22. \
     The child reports its own facts, which the parent judges. No other platform is covered.";
 
 type Observation = Rc<RefCell<Option<Result<Value, String>>>>;
