@@ -661,3 +661,64 @@ fn named_native_id(root: &Path) -> Result<NativeFileId, SessionError> {
 fn native_id(_metadata: &fs::Metadata) -> Result<NativeFileId, SessionError> {
     Err(SessionError::IdentityUnavailable)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::watcher::WatcherEvent;
+    use futures_util::FutureExt;
+
+    /// The burst is fully queued before the first poll and no notify backend
+    /// or clock is involved, so the reload count is exact.
+    #[tokio::test]
+    async fn a_queued_burst_is_exactly_one_reload_and_then_pending() {
+        const BURST: usize = 50;
+        let dir = tempfile::TempDir::new().unwrap();
+        let catalog = dir.path().join("catalog");
+        fs::create_dir(&catalog).unwrap();
+        fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
+        )
+        .unwrap();
+        fs::write(
+            catalog.join("agents.json"),
+            include_bytes!("../../tests/fixtures/compatibility/core/catalog/agents.json"),
+        )
+        .unwrap();
+        let mut session = SourceSession::new();
+        let first = session.select(dir.path()).unwrap();
+        assert_eq!(first.catalog().agents.len(), 3);
+        // `tx` outlives the pending check: a closed stream resolves to None.
+        let (tx, rx) = tokio::sync::mpsc::channel(256);
+        let mut owner = WatchedSourceSession {
+            session,
+            watcher: None,
+            events: Some(rx),
+            watch_context: Some(first.context().clone()),
+        };
+
+        fs::write(catalog.join("agents.json"), "[]").unwrap();
+        for n in 0..BURST {
+            tx.try_send(WatcherEvent::Catalog(
+                catalog.join(format!("burst-{n}.json")),
+            ))
+            .unwrap();
+        }
+        assert_eq!(tx.max_capacity() - tx.capacity(), BURST);
+
+        let reloaded = owner.next_change().await.unwrap().unwrap();
+        assert!(reloaded.catalog().agents.is_empty());
+        assert_eq!(reloaded.revision(), first.revision() + 1);
+        assert_eq!(
+            tx.max_capacity() - tx.capacity(),
+            0,
+            "events of the queued burst left behind by its one reload"
+        );
+        assert!(
+            owner.next_change().now_or_never().is_none(),
+            "a drained burst must not cause a second reload"
+        );
+        drop(tx);
+    }
+}

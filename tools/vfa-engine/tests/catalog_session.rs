@@ -1055,25 +1055,116 @@ async fn unwatched_owner_waits_instead_of_resolving_next_change_at_once() {
     );
 }
 
+// Formerly `a_burst_of_catalog_writes_is_a_bounded_number_of_reloads`.
+//
+// The number of reloads while a burst is still in flight grows with how long
+// the writes take; no requirement bounds it and it is not asserted here. The
+// exact count for a queued burst is a unit test in src/engine/session.rs.
 #[tokio::test]
-async fn a_burst_of_catalog_writes_is_a_bounded_number_of_reloads() {
-    use std::time::Duration;
+async fn a_delivered_burst_of_catalog_writes_is_coalesced_and_the_last_write_is_seen() {
+    use std::time::{Duration, Instant};
     use tokio::time::timeout;
     use vfa_engine::engine::session::WatchedSourceSession;
-    let (_temp, root) = fixture();
+    const CLASSIFIED: &str = "watcher classified change";
+    const RESCAN: &str = "watcher full rescan requested";
+    // Below five queued events, draining one event per reload would still
+    // satisfy the bound below. All 51 names give far more; only a backend that
+    // reports a rescan instead of paths can come close.
+    const MIN_DELIVERED: usize = 5;
+    let (temp, root) = fixture();
+    // The log is process-wide: keep only the lines that name this checkout.
+    let checkout = temp.path().file_name().unwrap().to_str().unwrap();
+    let lines_since = |start: usize| -> Vec<String> {
+        watcher_log_since(start)
+            .lines()
+            .filter(|line| line.contains(checkout))
+            .map(str::to_owned)
+            .collect()
+    };
+    let delivered_in = |lines: &[String]| {
+        lines
+            .iter()
+            .filter(|line| line.contains(CLASSIFIED) || line.contains(RESCAN))
+            .count()
+    };
+    let log = watcher_log_start();
     let mut owner = WatchedSourceSession::new();
     owner.select(&root).await.unwrap();
-    for n in 0..50 {
-        std::fs::write(root.join(format!("catalog/burst-{n}.json")), "[]").unwrap();
+    let mut names: Vec<String> = (0..50).map(|n| format!("burst-{n}.json")).collect();
+    for name in &names {
+        std::fs::write(root.join("catalog").join(name), "[]").unwrap();
     }
+    std::fs::write(root.join("catalog/agents.json"), "[]").unwrap();
+    let last_write = watcher_log_start();
+    names.push("agents.json".into());
+
+    // Do not poll the owner until the burst is delivered. The deadline only
+    // bounds how long a dead watcher hangs. The wait must yield: the watcher's
+    // rescan worker runs on this runtime.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let delivered_at_start = loop {
+        let lines = lines_since(log);
+        let delivered = delivered_in(&lines);
+        let all_named = names.iter().all(|name| {
+            lines
+                .iter()
+                .any(|line| line.contains(CLASSIFIED) && line.contains(name.as_str()))
+        });
+        // A rescan stands for paths the backend could not name.
+        let rescanned = lines_since(last_write)
+            .iter()
+            .any(|line| line.contains(RESCAN));
+        if (all_named || rescanned) && delivered >= MIN_DELIVERED {
+            break delivered;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the burst was not delivered: reloads=0 (not polled yet) delivered={delivered} \
+             L0=unset (minimum {MIN_DELIVERED}); watcher log for this checkout:\n{}",
+            lines.join("\n")
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+
+    // The timeout is only this loop's exit, not a bound on the reloads.
     let mut reloads = 0;
     while let Ok(change) = timeout(Duration::from_secs(2), owner.next_change()).await {
-        change.unwrap().unwrap();
-        reloads += 1;
+        // A failed reload or a closed feed must report the counts and the log
+        // too: it cannot be reproduced on every host this test runs on.
+        match change {
+            Ok(Some(_)) => reloads += 1,
+            other => panic!(
+                "a reload of the delivered burst did not publish a snapshot: {:?}; \
+                 reloads={reloads} L0={delivered_at_start}; watcher log for this checkout:\n{}",
+                other.map(|snapshot| snapshot.map(|_| "snapshot")),
+                lines_since(log).join("\n")
+            ),
+        }
     }
+    let lines = lines_since(log);
+    let delivered = delivered_in(&lines);
+    let report = format!(
+        "reloads={reloads} delivered={delivered} L0={delivered_at_start}; \
+         watcher log for this checkout:\n{}",
+        lines.join("\n")
+    );
+    assert!(reloads >= 1, "no reload for a delivered burst: {report}");
+    // One reload takes everything queued. The callback logs an event before it
+    // sends it, so one logged event may miss that drain; every other reload
+    // needs an event logged after the loop started.
     assert!(
-        (1..=5).contains(&reloads),
-        "{reloads} full catalog reloads for one burst of 50 writes"
+        reloads <= delivered - delivered_at_start + 2,
+        "the delivered burst was not coalesced: {report}"
+    );
+    assert!(
+        owner
+            .session()
+            .snapshot()
+            .unwrap()
+            .catalog()
+            .agents
+            .is_empty(),
+        "the last write was not observed: {report}"
     );
     owner.shutdown().await.unwrap();
 }
