@@ -261,7 +261,20 @@ fn descendant(arguments: &[OsString]) -> Result<u8, String> {
         let mut out = io::stdout().lock();
         // The second record names this root, so a test can observe whether the
         // supervisor has reaped it.
+        #[cfg(not(windows))]
         let root_record = format!("root {}\n", std::process::id());
+        // Windows also reports this root's own stdout and stderr handle
+        // values, so a test can duplicate them out of the live root.
+        #[cfg(windows)]
+        let root_record = {
+            use std::os::windows::io::AsRawHandle;
+            format!(
+                "root {} stdout {} stderr {}\n",
+                std::process::id(),
+                out.as_raw_handle() as usize,
+                io::stderr().as_raw_handle() as usize
+            )
+        };
         out.write_all(b"descendant-started\n")
             .and_then(|_| out.write_all(root_record.as_bytes()))
             .and_then(|_| out.flush())

@@ -12,7 +12,10 @@ use vfa_engine::subprocess::{SubprocessExecutor, SubprocessHandle};
 #[cfg(windows)]
 use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
 #[cfg(windows)]
-use vfa_engine::subprocess::bounded::{BoundedOutputHandle, OutputProtocol, StopReason};
+use vfa_engine::subprocess::bounded::{
+    BoundedOutputHandle, OutputCompletion, OutputProtocol, OutputRecord, StopReason,
+    STOP_DRAIN_GRACE,
+};
 #[cfg(windows)]
 use vfa_engine::subprocess::program::ProgramSpec;
 #[cfg(windows)]
@@ -20,13 +23,15 @@ use vfa_engine::subprocess::windows::{
     spawn_contained, WindowsJob, WindowsJobError, JOB_EMPTY_BOUND, JOB_TERMINATE_EXIT_CODE,
 };
 #[cfg(windows)]
-use windows_sys::Win32::Foundation::{FALSE, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{
+    DuplicateHandle, DUPLICATE_SAME_ACCESS, FALSE, WAIT_OBJECT_0,
+};
 #[cfg(windows)]
 use windows_sys::Win32::System::JobObjects::IsProcessInJob;
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetExitCodeProcess, OpenProcess, TerminateProcess, WaitForSingleObject,
-    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    PROCESS_DUP_HANDLE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
 };
 
 #[path = "support/process_cases.rs"]
@@ -356,6 +361,24 @@ fn native_non_unicode_paths_and_arguments_are_preserved_but_json_fails() {
 #[test]
 fn windows_batch_files_are_not_admitted_as_shell_free_executables() {
     process_cases::windows_batch_files_are_not_admitted_as_shell_free_executables();
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_unpaired_surrogate_executable_launches_but_json_fails() {
+    process_cases::windows_unpaired_surrogate_executable_launches_but_json_fails(&helper());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_drive_relative_paths_are_refused() {
+    process_cases::windows_drive_relative_paths_are_refused(&helper());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_unc_paths_keep_their_identity_and_launch() {
+    process_cases::windows_unc_paths_keep_their_identity_and_launch(&helper());
 }
 
 #[test]
@@ -719,6 +742,38 @@ async fn bounded_descendant(handle: &mut BoundedOutputHandle) -> OwnedHandle {
     open_waitable(pid)
 }
 
+/// The helper's Windows root record.
+#[cfg(windows)]
+struct RootRecord {
+    pid: u32,
+    /// The root's own stdout and stderr handle values; they mean something
+    /// only inside that process.
+    output: [usize; 2],
+}
+
+/// Reads `descendant-started`, then `root <pid> stdout <handle> stderr <handle>`.
+#[cfg(windows)]
+async fn root_record(stdout: &mut tokio::sync::mpsc::Receiver<OutputRecord>) -> RootRecord {
+    let mut next = async || {
+        tokio::time::timeout(Duration::from_secs(10), stdout.recv())
+            .await
+            .expect("the helper reports its root")
+            .expect("stdout record")
+            .text()
+            .to_owned()
+    };
+    assert_eq!(next().await, "descendant-started");
+    let record = next().await;
+    let fields: Vec<&str> = record.split(' ').collect();
+    let ["root", pid, "stdout", out, "stderr", err] = fields[..] else {
+        panic!("unexpected root record: {record}");
+    };
+    RootRecord {
+        pid: pid.parse().unwrap(),
+        output: [out.parse().unwrap(), err.parse().unwrap()],
+    }
+}
+
 /// The bounded path's Job Object stop, for a root that exits first while its
 /// descendant inherits and holds both output pipes. Fails if the stop does
 /// not terminate the job: the descendant then keeps the pipes open past the
@@ -741,21 +796,7 @@ async fn bounded_job_stop_reaches_pipe_holder_after_root_exits(requested: bool) 
         .unwrap();
     let descendant = bounded_descendant(&mut handle).await;
     let mut stdout = handle.take_stdout().unwrap();
-    let mut next = async || {
-        tokio::time::timeout(Duration::from_secs(10), stdout.recv())
-            .await
-            .expect("the helper reports its root")
-            .expect("stdout record")
-            .text()
-            .to_owned()
-    };
-    assert_eq!(next().await, "descendant-started");
-    let root: u32 = next()
-        .await
-        .strip_prefix("root ")
-        .expect("root record")
-        .parse()
-        .unwrap();
+    let root = root_record(&mut stdout).await.pid;
     drop(stdout);
     // The supervisor does not reap the root while the pipes are open and no
     // stop was sent, so its PID still names it here.
@@ -812,6 +853,140 @@ async fn windows_bounded_requested_stop_kills_job_after_root_exits() {
 #[tokio::test]
 async fn windows_bounded_timeout_kills_job_after_root_exits() {
     bounded_job_stop_reaches_pipe_holder_after_root_exits(false).await;
+}
+
+/// Copies the live root's stdout and stderr write ends into this process.
+/// This process is not in the engine's job, so no job stop closes the copies.
+#[cfg(windows)]
+fn duplicate_output(root: &RootRecord) -> [OwnedHandle; 2] {
+    let process = open_process(root.pid, PROCESS_DUP_HANDLE);
+    root.output.map(|value| {
+        let mut copy = std::ptr::null_mut();
+        // SAFETY: `process` is a live owned handle opened with
+        // PROCESS_DUP_HANDLE; GetCurrentProcess returns a pseudo-handle that
+        // needs no close. `value` is only looked up in the root's own handle
+        // table, never dereferenced here, and the call fails if it names
+        // nothing. `copy` is a live, writable HANDLE. On success it is a new
+        // handle of this process, and the OwnedHandle is its sole owner, so it
+        // is closed exactly once. Not inheritable: no process another test
+        // starts can hold the pipe too.
+        unsafe {
+            let ok = DuplicateHandle(
+                process.as_raw_handle(),
+                value as _,
+                GetCurrentProcess(),
+                &mut copy,
+                0,
+                FALSE,
+                DUPLICATE_SAME_ACCESS,
+            );
+            assert_ne!(
+                ok,
+                0,
+                "DuplicateHandle failed: {}",
+                std::io::Error::last_os_error()
+            );
+            OwnedHandle::from_raw_handle(copy)
+        }
+    })
+}
+
+/// One timed-out run of a root and descendant that both live past the timeout.
+/// Both output pipes are duplicated out of the root; `hold` keeps the copies
+/// open until wait() has returned, otherwise they are closed before the
+/// timeout. Everything the two runs share is asserted here.
+#[cfg(windows)]
+async fn timeout_with_duplicated_output(
+    helper: &Helper,
+    hold: bool,
+) -> (std::sync::Arc<OutputCompletion>, Duration) {
+    let arguments = ["output-descendant", "30000", "30000", "shared", "text"]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+    let spec = helper.spec(arguments, Vec::new());
+    let started = std::time::Instant::now();
+    let mut handle =
+        SubprocessExecutor::spawn_bounded(&spec, ABANDONED_PIPE_TIMEOUT, OutputProtocol::Text)
+            .await
+            .unwrap();
+    let descendant = bounded_descendant(&mut handle).await;
+    let mut stdout = handle.take_stdout().unwrap();
+    let record = root_record(&mut stdout).await;
+    drop(stdout);
+    let root = open_waitable(record.pid);
+    // The open handle pins the PID, so the copies below come from this root.
+    assert!(
+        !gone_within(&root, Duration::ZERO),
+        "the root must still run when its handles are copied"
+    );
+    let mut held = Some(duplicate_output(&record));
+    if !hold {
+        held = None;
+    }
+    assert!(
+        !gone_within(&root, Duration::ZERO) && !gone_within(&descendant, Duration::ZERO),
+        "both processes must still run when the timeout fires"
+    );
+    // Generous for a busy host; the contract's own bound is the timeout plus
+    // the stop grace and JOB_EMPTY_BOUND.
+    let completion = tokio::time::timeout(Duration::from_secs(30), handle.wait())
+        .await
+        .expect("wait() must be bounded although a pipe is still held")
+        .unwrap();
+    let elapsed = started.elapsed();
+    // A guard against an edit of this function only, true by construction:
+    // the copies outlived wait(), or were never held during it.
+    assert_eq!(held.is_some(), hold);
+    drop(held);
+    assert_eq!(completion.stop_reason, Some(StopReason::Timeout));
+    assert!(completion.root_wait_observed && completion.root_reaped);
+    assert_eq!(
+        completion.io_error, None,
+        "the job stop must succeed and the job must be observed empty"
+    );
+    // So any remaining pipe holder is outside the job.
+    assert!(gone_within(&root, Duration::ZERO) && gone_within(&descendant, Duration::ZERO));
+    (completion, elapsed)
+}
+
+/// Long enough for a loaded host to launch the tree, read its records and copy
+/// the handles before the timeout fires.
+#[cfg(windows)]
+const ABANDONED_PIPE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Windows counterpart of the escaped-descendant cases in
+/// tests/output_budget.rs: no process leaves the job, so the pipes' write ends
+/// are held by this test process, outside it. The job stop reaches every
+/// member and still cannot close them: wait() ends after the stop grace, both
+/// pipes report no EOF, and descendant cleanup is not verified although the
+/// job was observed empty. The control releases the copies before the timeout,
+/// so only the held pipes can explain the difference.
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_pipes_held_outside_the_job_are_abandoned_and_unverified() {
+    let helper = helper();
+    let (control, elapsed) = timeout_with_duplicated_output(&helper, false).await;
+    assert!(control.stdout.eof && control.stderr.eof);
+    assert!(control.descendant_cleanup_verified);
+    assert!(elapsed >= ABANDONED_PIPE_TIMEOUT, "{elapsed:?}");
+
+    let (abandoned, elapsed) = timeout_with_duplicated_output(&helper, true).await;
+    assert!(
+        !abandoned.stdout.eof && !abandoned.stderr.eof,
+        "an abandoned pipe never reports EOF: stdout {}, stderr {}, verified {}, {elapsed:?}",
+        abandoned.stdout.eof,
+        abandoned.stderr.eof,
+        abandoned.descendant_cleanup_verified
+    );
+    assert!(
+        !abandoned.descendant_cleanup_verified,
+        "a pipe holder outside the job leaves the cleanup unverified"
+    );
+    assert!(
+        elapsed >= ABANDONED_PIPE_TIMEOUT + STOP_DRAIN_GRACE,
+        "a lower bound that includes launch time: timeout plus the stop grace, {elapsed:?}"
+    );
 }
 
 /// wait_empty must report a live member, not only accept an empty job: the

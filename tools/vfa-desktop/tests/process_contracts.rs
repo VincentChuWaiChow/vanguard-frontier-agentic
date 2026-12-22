@@ -32,8 +32,7 @@ fn windows_batch_files_are_not_admitted_as_shell_free_executables() {
     process_cases::windows_batch_files_are_not_admitted_as_shell_free_executables();
 }
 
-#[test]
-fn finite_program_launch_preserves_literal_inputs_and_reaps_child() {
+fn helper() -> process_cases::Helper {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let engine = manifest.join("../vfa-engine").canonicalize().unwrap();
     let artifacts = std::env::var_os("CARGO_TARGET_DIR")
@@ -42,6 +41,28 @@ fn finite_program_launch_preserves_literal_inputs_and_reaps_child() {
         .unwrap_or_else(|| manifest.join("target"))
         .join("process-contract-fixtures");
     let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
-    let helper = process_cases::Helper::compile(&engine, &artifacts, &compiler);
-    process_cases::finite_launch_contracts(&helper);
+    process_cases::Helper::compile(&engine, &artifacts, &compiler)
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_unpaired_surrogate_executable_launches_but_json_fails() {
+    process_cases::windows_unpaired_surrogate_executable_launches_but_json_fails(&helper());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_drive_relative_paths_are_refused() {
+    process_cases::windows_drive_relative_paths_are_refused(&helper());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_unc_paths_keep_their_identity_and_launch() {
+    process_cases::windows_unc_paths_keep_their_identity_and_launch(&helper());
+}
+
+#[test]
+fn finite_program_launch_preserves_literal_inputs_and_reaps_child() {
+    process_cases::finite_launch_contracts(&helper());
 }

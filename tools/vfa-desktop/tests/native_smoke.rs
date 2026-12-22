@@ -46,7 +46,10 @@ use vfa_engine::{
     headless::{ReportProducer, ReportRequest},
     models::report::{OutputFormat, ReportType},
     persistence::operations::{CommitReceipt, OperationJournal},
-    subprocess::{bounded::OutputProtocol, program::ProgramSpec},
+    subprocess::{
+        bounded::OutputProtocol,
+        program::{ProgramError, ProgramSpec},
+    },
 };
 
 // TUI owns this source's edition-2021 formatting; Desktop uses edition 2024.
@@ -489,8 +492,168 @@ fn step_record(
     })
 }
 
-/// A Wait shutdown of a held root on one host, then timeout, prelaunch cancel
-/// and a Cancel shutdown of a live tree on a second, each observed by
+/// The admission child's helper, compiled by the parent, so that the child
+/// starts no compiler inside the job of the inherited-job run.
+const ADMISSION_HELPER: &str = "VFA_ADMISSION_HELPER";
+/// Set for the inherited-job run only: the child does nothing until the parent
+/// has placed it in the job and written the gate byte to its stdin.
+const ADMISSION_GATE: &str = "VFA_ADMISSION_GATE";
+/// How long the harness's job may take to read empty once its child ended.
+const INHERITED_EMPTY: Duration = Duration::from_secs(5);
+
+/// The operating system's own word on processes and jobs, for admission only.
+/// The job is the engine's public type; the four process queries have no safe
+/// binding among this target's dependencies.
+#[cfg(windows)]
+mod os_facts {
+    use std::{
+        ffi::c_void,
+        io,
+        os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle},
+        process::Child,
+    };
+    use vfa_engine::subprocess::windows::{JOB_TERMINATE_EXIT_CODE, WindowsJob};
+
+    /// What a process carries when a job stop ended it, not its own return.
+    pub const JOB_STOP_CODE: u32 = JOB_TERMINATE_EXIT_CODE;
+
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const WAIT_OBJECT_0: u32 = 0;
+    const WAIT_TIMEOUT: u32 = 258;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+        fn WaitForSingleObject(handle: *mut c_void, millis: u32) -> u32;
+        fn GetExitCodeProcess(process: *mut c_void, code: *mut u32) -> i32;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn IsProcessInJob(process: *mut c_void, job: *mut c_void, result: *mut i32) -> i32;
+    }
+
+    fn last_error(call: &str) -> String {
+        format!("{call}: {}", io::Error::last_os_error())
+    }
+
+    /// A process opened while it was known to hold, so its PID named it; the
+    /// handle then keeps naming it after it ends.
+    pub struct Process(OwnedHandle);
+
+    impl Process {
+        pub fn open(pid: u32) -> Result<Self, String> {
+            // SAFETY: OpenProcess takes plain values and touches no Rust memory.
+            let raw =
+                unsafe { OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            if raw.is_null() {
+                return Err(last_error("OpenProcess"));
+            }
+            // SAFETY: `raw` is a new, non-null handle that nothing else owns.
+            Ok(Self(unsafe { OwnedHandle::from_raw_handle(raw) }))
+        }
+
+        /// Whether the process has ended, asked without waiting.
+        pub fn ended(&self) -> Result<bool, String> {
+            // SAFETY: the handle is owned by self, was opened with SYNCHRONIZE
+            // and stays open for the call; a zero timeout never blocks.
+            match unsafe { WaitForSingleObject(self.0.as_raw_handle(), 0) } {
+                WAIT_OBJECT_0 => Ok(true),
+                WAIT_TIMEOUT => Ok(false),
+                _ => Err(last_error("WaitForSingleObject")),
+            }
+        }
+
+        pub fn exit_code(&self) -> Result<u32, String> {
+            let mut code = 0;
+            // SAFETY: the handle is owned by self and allows the query, and
+            // `code` is a writable u32 that outlives the call.
+            if unsafe { GetExitCodeProcess(self.0.as_raw_handle(), &mut code) } == 0 {
+                return Err(last_error("GetExitCodeProcess"));
+            }
+            Ok(code)
+        }
+    }
+
+    /// Whether this process is in any job at all, an ambient one included.
+    pub fn in_any_job() -> Result<bool, String> {
+        let mut inside = 0;
+        // SAFETY: GetCurrentProcess returns a pseudo-handle that needs no
+        // close, a null job asks about any job, and `inside` is a writable
+        // BOOL that outlives the call.
+        if unsafe { IsProcessInJob(GetCurrentProcess(), std::ptr::null_mut(), &mut inside) } == 0 {
+            return Err(last_error("IsProcessInJob"));
+        }
+        Ok(inside != 0)
+    }
+
+    /// The harness's own job. Closing it kills whatever is still inside.
+    pub struct Job(WindowsJob);
+
+    impl Job {
+        pub fn new() -> Result<Self, String> {
+            WindowsJob::new().map(Self).map_err(|e| e.to_string())
+        }
+        pub fn assign(&self, child: &Child) -> Result<(), String> {
+            self.0.assign(child.as_handle()).map_err(|e| e.to_string())
+        }
+        pub fn contains(&self, child: &Child) -> Result<bool, String> {
+            self.0
+                .contains(child.as_handle())
+                .map_err(|e| e.to_string())
+        }
+        /// How many live processes the operating system counts in the job.
+        pub fn active(&self) -> Result<u32, String> {
+            self.0.active_processes().map_err(|e| e.to_string())
+        }
+    }
+}
+
+/// Admission fails closed before it reaches any of these.
+#[cfg(not(windows))]
+mod os_facts {
+    use std::process::Child;
+
+    pub const JOB_STOP_CODE: u32 = 0x5646_4102;
+    const ONLY: &str = "Windows only";
+
+    pub enum Process {}
+
+    impl Process {
+        pub fn open(_: u32) -> Result<Self, String> {
+            Err(ONLY.into())
+        }
+        pub fn ended(&self) -> Result<bool, String> {
+            match *self {}
+        }
+        pub fn exit_code(&self) -> Result<u32, String> {
+            match *self {}
+        }
+    }
+
+    pub fn in_any_job() -> Result<bool, String> {
+        Err(ONLY.into())
+    }
+
+    pub enum Job {}
+
+    impl Job {
+        pub fn new() -> Result<Self, String> {
+            Err(ONLY.into())
+        }
+        pub fn assign(&self, _: &Child) -> Result<(), String> {
+            match *self {}
+        }
+        pub fn contains(&self, _: &Child) -> Result<bool, String> {
+            match *self {}
+        }
+        pub fn active(&self) -> Result<u32, String> {
+            match *self {}
+        }
+    }
+}
+
+/// A Wait shutdown of a held root on one host, then, on a second, timeout,
+/// prelaunch cancel, a missing executable, a root that exits before its
+/// descendant and a Cancel shutdown of a live tree, each observed by
 /// foreground events.
 async fn admission_steps(
     cx: &mut AsyncApp,
@@ -608,7 +771,105 @@ async fn admission_steps(
             .map_err(text)?;
     }
 
-    // b3. A live root with an unjoined descendant, then a Cancel shutdown.
+    // b3. An executable that is not there. Admission refuses a path that never
+    // existed, so the bridge only sees a file that vanished after admission: a
+    // copy of the helper that would leave a marker in its cwd if it ever ran.
+    let cwd = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let never_existed = match ProgramSpec::resolve(
+        &cwd.path().join("never-existed.exe"),
+        vec![],
+        cwd.path(),
+        vec![],
+    ) {
+        Ok(_) => "admitted".to_string(),
+        Err(ProgramError::Path { field, source }) => format!("{field}: {:?}", source.kind()),
+        Err(_) => "another refusal".to_string(),
+    };
+    let vanished = cwd.path().join("vanished.exe");
+    fs::copy(helper, &vanished).map_err(|error| error.to_string())?;
+    let program = spec_in(&vanished, cwd.path(), &["output-marker"])?;
+    fs::remove_file(&vanished).map_err(|error| error.to_string())?;
+    let missing_at_start = !vanished.exists();
+    let started = Instant::now();
+    let (missing, output) = start(&bridge, cx, program, LONG)?;
+    let outcome = delivered(&bridge, missing, cx).await?;
+    let retained = client.outcome(missing).map_err(text)?;
+    let mut step = step_record(
+        "missing-executable",
+        &outcome,
+        &retained,
+        started,
+        origin,
+        foreground,
+    );
+    step["never_existed_admission"] = json!(never_existed);
+    step["executable_missing_at_start"] = json!(missing_at_start);
+    step["launched"] = json!(output.streams().await.is_some());
+    step["marker_written"] = json!(cwd.path().join("must-not-launch").exists());
+    steps.push(step);
+    bridge
+        .update(cx, |bridge, _| bridge.release(missing))
+        .map_err(text)?;
+
+    // b4. On the same host, a root that exits on its own while its descendant,
+    // which does not hold the output pipes, would live for another 30 s. The
+    // root waits for its release file, so both PIDs still name them when opened.
+    let cwd = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let started = Instant::now();
+    let program = spec_in(helper, cwd.path(), &["job-orphan", "30000"])?;
+    let (orphan, output) = start(&bridge, cx, program, LONG)?;
+    let streams = output.streams().await;
+    let launched = streams.is_some();
+    let (mut stdout, _stderr) = streams.ok_or("The root-first tree never launched")?;
+    let record = stdout
+        .recv()
+        .await
+        .ok_or("The root-first tree reported nothing")?;
+    let tree_seen_at = ms(origin.elapsed());
+    let tree: Value = serde_json::from_str(record.text()).map_err(|error| error.to_string())?;
+    let open = |key: &str| {
+        tree[key]
+            .as_u64()
+            .and_then(|pid| u32::try_from(pid).ok())
+            .ok_or_else(|| format!("No {key} PID"))
+            .and_then(os_facts::Process::open)
+    };
+    let (root, descendant) = (open("root")?, open("descendant")?);
+    let phase = cx
+        .update(|cx| bridge.read(cx).phase(orphan))
+        .map_err(text)?;
+    let root_alive = !root.ended()?;
+    let descendant_alive = !descendant.ended()?;
+    let released_at = ms(origin.elapsed());
+    fs::write(cwd.path().join("job-orphan-release"), b"").map_err(|error| error.to_string())?;
+    let outcome = delivered(&bridge, orphan, cx).await?;
+    // Asked at once and without waiting: the outcome claims both have ended.
+    let (root_ended, descendant_ended) = (root.ended()?, descendant.ended()?);
+    let retained = client.outcome(orphan).map_err(text)?;
+    let mut step = step_record(
+        "root-first-exit",
+        &outcome,
+        &retained,
+        started,
+        origin,
+        foreground,
+    );
+    step["launched"] = json!(launched);
+    step["tree_seen_at_ms"] = json!(tree_seen_at);
+    step["phase_at_release"] = json!(format!("{phase:?}"));
+    step["root_alive_before_release"] = json!(root_alive);
+    step["descendant_alive_before_release"] = json!(descendant_alive);
+    step["released_at_ms"] = json!(released_at);
+    step["root_ended_at_delivery"] = json!(root_ended);
+    step["descendant_ended_at_delivery"] = json!(descendant_ended);
+    step["root_os_exit_code"] = json!(root.exit_code()?);
+    step["descendant_os_exit_code"] = json!(descendant.exit_code()?);
+    steps.push(step);
+    bridge
+        .update(cx, |bridge, _| bridge.release(orphan))
+        .map_err(text)?;
+
+    // b5. A live root with an unjoined descendant, then a Cancel shutdown.
     let started = Instant::now();
     let program = spec(
         helper,
@@ -660,8 +921,17 @@ fn admission_child(backend: String, output: PathBuf) -> Result<(), String> {
     if backend != "windows" || !compatible_host(&backend) {
         return Err(admission_unsupported(&backend));
     }
+    if std::env::var_os(ADMISSION_GATE).is_some() {
+        let mut gate = [0];
+        std::io::stdin()
+            .read_exact(&mut gate)
+            .map_err(|_| "The admission gate never opened")?;
+    }
+    let in_any_job = os_facts::in_any_job()?;
     let foreground = thread::current().id();
-    let helper = helper();
+    let helper = PathBuf::from(
+        std::env::var_os(ADMISSION_HELPER).ok_or("The parent named no admission helper")?,
+    );
     let hosts = [own_host()?, own_host()?];
     let observation: Observation = Rc::default();
     let captured = observation.clone();
@@ -687,6 +957,7 @@ fn admission_child(backend: String, output: PathBuf) -> Result<(), String> {
                     // Only after every engine step: one native frame, then close.
                     let value = json!({
                         "admission_steps": steps, "foreground_thread": format!("{foreground:?}"),
+                        "process_id": std::process::id(), "in_any_job": in_any_job,
                     });
                     close_after_frame(handle, cx, backend, value, captured.clone())
                 }
@@ -704,13 +975,151 @@ fn admission_child(backend: String, output: PathBuf) -> Result<(), String> {
     )
 }
 
-/// The parent alone judges admission from the child's recorded facts: the four
+/// The admission child once more, inside a job this parent owns, so that every
+/// job the engine makes is nested in an inherited one. Everything but `record`
+/// is the parent's own observation. The child does nothing before the gate, and
+/// the job refuses breakaway, so all it starts is counted in the job.
+fn admission_inherited(
+    executable: &Path,
+    helper: &Path,
+    backend: &str,
+    base: &Path,
+    budget: Duration,
+) -> Result<Value, String> {
+    let record = base.with_extension("json");
+    let log = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(base.with_extension("log"))
+        .map_err(|e| e.to_string())?;
+    // Declared first, so dropped last: on an early return the job's close ends
+    // whatever the child left.
+    let job = os_facts::Job::new()?;
+    let started = Instant::now();
+    let mut owned = OwnedProcess(
+        Command::new(executable)
+            .args(["--native-child", "admission", backend])
+            .arg(&record)
+            .env(ADMISSION_HELPER, helper)
+            .env(ADMISSION_GATE, "1")
+            .stdin(Stdio::piped())
+            .stdout(log.try_clone().map_err(|e| e.to_string())?)
+            .stderr(log)
+            .spawn()
+            .map_err(|e| format!("Cannot launch the inherited-job child: {e}"))?,
+    );
+    let contained_before = job.contains(&owned.0)?;
+    job.assign(&owned.0)?;
+    let contained = job.contains(&owned.0)?;
+    let active_at_gate = job.active()?;
+    owned
+        .0
+        .stdin
+        .take()
+        .ok_or("The gated child has no stdin")?
+        .write_all(b"G")
+        .map_err(|e| e.to_string())?;
+    let mut peak = active_at_gate;
+    let mut timed_out = false;
+    let status = loop {
+        if let Some(status) = owned.0.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
+        if started.elapsed() >= budget {
+            timed_out = true;
+            owned.0.kill().map_err(|e| e.to_string())?;
+            break owned.0.wait().map_err(|e| e.to_string())?;
+        }
+        peak = peak.max(job.active()?);
+        thread::sleep(Duration::from_millis(20));
+    };
+    let child_ms = ms(started.elapsed());
+    let ended = Instant::now();
+    let left = loop {
+        let left = job.active()?;
+        if left == 0 || ended.elapsed() >= INHERITED_EMPTY {
+            break left;
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+    let value = fs::read(&record)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    Ok(json!({
+        "child_process_id": owned.0.id(),
+        "child_in_job_before_assignment": contained_before,
+        "child_in_job_at_gate": contained,
+        "active_at_gate": active_at_gate,
+        "peak_active": peak,
+        "active_after_child": left,
+        "empty_after_ms": ms(ended.elapsed()),
+        "timed_out": timed_out, "child_exit_code": status.code(),
+        "child_ms": child_ms, "budget_ms": budget.as_millis(),
+        "record": value,
+    }))
+}
+
+/// Both admission runs: the child on its own, then inside the harness's job,
+/// where every step must pass again.
+fn admission_failures(value: &Value, child_ms: f64) -> Vec<String> {
+    let mut failures = admission_run_failures(value, child_ms);
+    let inherited = &value["inherited_job"];
+    let record = &inherited["record"];
+    let mut check = |passed: bool, name: &str| {
+        if !passed {
+            failures.push(format!("inherited-job: {name}"));
+        }
+    };
+    for (key, expected) in [
+        ("child_in_job_before_assignment", json!(false)),
+        ("child_in_job_at_gate", json!(true)),
+        // Nothing but the gated child: it had started no process yet.
+        ("active_at_gate", json!(1)),
+        // Not a test of the engine's own cleanup: the child's end closes the
+        // engine's kill-on-close jobs, which also empties them. The per-step
+        // flags and the OS exit code in the root-first-exit step carry that evidence.
+        ("active_after_child", json!(0)),
+        ("timed_out", json!(false)),
+        ("child_exit_code", json!(0)),
+    ] {
+        check(inherited.get(key) == Some(&expected), key);
+    }
+    check(
+        inherited["peak_active"]
+            .as_u64()
+            .is_some_and(|peak| peak >= 2),
+        "a process the child started was counted in the harness's job",
+    );
+    check(
+        record["process_id"].is_u64() && record["process_id"] == inherited["child_process_id"],
+        "the record comes from the process in the job",
+    );
+    // Necessary, not sufficient: an ambient job (Cargo's, a terminal's) also
+    // answers true. child_in_job_at_gate asks about the harness's own job.
+    check(record["in_any_job"] == true, "in_any_job");
+    check(
+        record["observed_backend"] == "windows"
+            && record["native_frame_progress_observed"] == true
+            && record["painted_quads"]
+                .as_u64()
+                .is_some_and(|quads| quads > 0)
+            && record["event_loop_returned"] == true,
+        "native frame and event loop return",
+    );
+    let nested_ms = inherited["child_ms"].as_f64().unwrap_or(f64::NAN);
+    for failure in admission_run_failures(record, nested_ms) {
+        check(false, &failure);
+    }
+    failures
+}
+
+/// The parent alone judges one admission run from the child's recorded facts: the six
 /// steps in order, their exact terminals and facts, the event order inside
 /// each shutdown step and the time bounds, cross-checked against `child_ms`,
 /// the parent's own wall-clock measure of the child. Returns the failed checks.
 /// Terminals, `cancellation_requested` and the timeout gap test the engine; the
 /// in-step order checks mostly guard the probe's own request sequence.
-fn admission_failures(value: &Value, child_ms: f64) -> Vec<String> {
+fn admission_run_failures(value: &Value, child_ms: f64) -> Vec<String> {
     let expected = [
         (
             "wait-shutdown",
@@ -738,6 +1147,31 @@ fn admission_failures(value: &Value, child_ms: f64) -> Vec<String> {
             }),
         ),
         (
+            "missing-executable",
+            "LaunchFailed",
+            json!({
+                "cancellation_requested": false, "launched": false, "marker_written": false,
+                "never_existed_admission": "executable: NotFound", "executable_missing_at_start": true,
+                // No process, so the supervisor has no facts to claim.
+                "exit_code": null, "root_reaped": null, "root_wait_observed": null,
+                "descendant_cleanup_verified": null,
+            }),
+        ),
+        (
+            "root-first-exit",
+            "Exited { code: Some(0) }",
+            json!({
+                "cancellation_requested": false, "launched": true, "exit_code": 0,
+                "root_reaped": true, "root_wait_observed": true, "descendant_cleanup_verified": true,
+                "phase_at_release": "Running",
+                "root_alive_before_release": true, "descendant_alive_before_release": true,
+                "root_ended_at_delivery": true, "descendant_ended_at_delivery": true,
+                // The root returned; the descendant was stopped through the
+                // engine's job, so it was still alive when the root ended.
+                "root_os_exit_code": 0, "descendant_os_exit_code": os_facts::JOB_STOP_CODE,
+            }),
+        ),
+        (
             "cancel-shutdown",
             "Stopped { reason: Requested }",
             json!({
@@ -755,7 +1189,7 @@ fn admission_failures(value: &Value, child_ms: f64) -> Vec<String> {
         .as_array()
         .filter(|steps| steps.len() == expected.len())
     else {
-        return vec!["exactly four admission steps".into()];
+        return vec!["exactly six admission steps".into()];
     };
     // A missing or non-numeric time is NaN, which fails every comparison below.
     let at = |step: &Value, key: &str| step[key].as_f64().unwrap_or(f64::NAN);
@@ -782,11 +1216,27 @@ fn admission_failures(value: &Value, child_ms: f64) -> Vec<String> {
             check(step.get(key) == Some(flag), format!("{name}: {key}"));
         }
     }
-    let [wait, timed, _, cancel] = [&steps[0], &steps[1], &steps[2], &steps[3]];
+    let [wait, timed, missing, orphan, cancel] =
+        [&steps[0], &steps[1], &steps[3], &steps[4], &steps[5]];
     check(
         at(wait, "waiting_seen_at_ms") < at(wait, "shutdown_requested_at_ms")
             && at(wait, "shutdown_requested_at_ms") <= at(wait, "completed_at_ms"),
         "wait-shutdown: waiting < shutdown request <= completion".into(),
+    );
+    check(
+        at(missing, "elapsed_ms") < bound,
+        "missing-executable: delivered within 10 s".into(),
+    );
+    check(
+        at(missing, "completed_at_ms") < at(orphan, "tree_seen_at_ms")
+            && at(orphan, "tree_seen_at_ms") < at(orphan, "released_at_ms")
+            && at(orphan, "released_at_ms") <= at(orphan, "completed_at_ms"),
+        "root-first-exit: previous step < tree seen < release <= completion".into(),
+    );
+    // Far below the descendant's own 30 s hold: it was stopped, not waited out.
+    check(
+        at(orphan, "completed_at_ms") - at(orphan, "released_at_ms") < bound,
+        "root-first-exit: release to terminal within 10 s".into(),
     );
     check(
         at(cancel, "descendant_seen_at_ms") < at(cancel, "cancel_requested_at_ms")
@@ -3461,16 +3911,19 @@ fn close_screen(handle: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(), String
 /// so each carries a border that takes the ring color on focus (owner
 /// decision, 2026-12-22).
 const FOCUS_LINE_BUTTONS: [&str; 2] = ["choose-checkout", "clear-filters"];
+/// Device pixels recorded on each side of a button's edge.
+const FOCUS_LINE_STRIP_PX: i64 = 8;
 
-/// Tab, dispatched in process, moves the focus to `id`; the drawn frame is
-/// then read at the middle of the button's left and top edges. Light only:
-/// the child draws the Light theme. Called after the view's image is taken.
+/// The drawn frame is read at the middle of the left and top edges of `id`
+/// twice: at rest, then once Tab, dispatched in process, has moved the focus
+/// to it, in the theme the caller has drawn: `screenshots` draws Light,
+/// `appearance` Dark. Called after the view's image is taken.
 fn focus_line(
     cx: &mut AsyncApp,
     handle: AnyWindowHandle,
     id: &'static str,
 ) -> Result<Value, String> {
-    use gpui_kit::component::theme::ActiveTheme as _;
+    let at_rest = edge_reading(cx, handle, id)?;
     let mut reached = false;
     act(handle, cx, |window, cx| {
         for _ in 0..30 {
@@ -3481,6 +3934,21 @@ fn focus_line(
             }
         }
     })?;
+    let mut line = edge_reading(cx, handle, id)?;
+    line["reached_by_tab"] = json!(reached);
+    line["at_rest"] = at_rest;
+    Ok(line)
+}
+
+/// One drawn frame at the edges of `id`, with what decides whether the button
+/// is at rest in it: its focus and whether the window's pointer is over it.
+/// The theme mode and an empty sidebar stretch are read with the same frame.
+fn edge_reading(
+    cx: &mut AsyncApp,
+    handle: AnyWindowHandle,
+    id: &'static str,
+) -> Result<Value, String> {
+    use gpui_kit::component::theme::ActiveTheme as _;
     handle
         .update(cx, |_, window, cx| {
             window.render_frame(cx);
@@ -3505,9 +3973,22 @@ fn focus_line(
             // side allows for the rounding of the box.
             let left: Vec<[u8; 3]> = (x0 - 1..=x0 + 1).map(|x| pixel(x, (y0 + y1) / 2)).collect();
             let top: Vec<[u8; 3]> = (y0 - 1..=y0 + 1).map(|y| pixel((x0 + x1) / 2, y)).collect();
+            // Recorded, not judged: the colors either side of the line, from
+            // outside the box to inside it, for its drawn contrast.
+            let reach = FOCUS_LINE_STRIP_PX;
+            let left_strip: Vec<[u8; 3]> = (x0 - reach..=x0 + reach)
+                .map(|x| pixel(x, (y0 + y1) / 2))
+                .collect();
+            let top_strip: Vec<[u8; 3]> = (y0 - reach..=y0 + reach)
+                .map(|y| pixel((x0 + x1) / 2, y))
+                .collect();
             let is_ring = |p: &[u8; 3]| p.iter().zip(ring).all(|(a, b)| a.abs_diff(b) <= 2);
             Ok::<_, String>(json!({
-                "id": id, "reached_by_tab": reached, "focused": window.find(id).focused(),
+                "id": id, "focused": window.find(id).focused(),
+                "pointer_over": bounds.contains(&window.mouse_position()),
+                "theme_mode": cx.theme().mode.name(),
+                "sidebar": sidebar_luminance(&raw, window).ok(),
+                "left_strip": left_strip, "top_strip": top_strip,
                 "scale_factor": scale, "device_box": [x0, y0, x1, y1], "ring": ring,
                 "left_edge": left, "top_edge": top,
                 "ring_on_left_edge": left.iter().any(is_ring),
@@ -3515,6 +3996,21 @@ fn focus_line(
             }))
         })
         .map_err(|error| error.to_string())?
+}
+
+/// The first reading was of the button at rest, at the pixels and in the theme
+/// of the focused one, and shows no ring color. Without this a border that
+/// always has the ring color would pass as a focus line. A button that already
+/// had the focus, or was under the pointer, was not read at rest: it fails.
+fn no_ring_at_rest(line: &Value) -> bool {
+    let rest = &line["at_rest"];
+    rest["focused"] == false
+        && rest["pointer_over"] == false
+        && ["device_box", "ring", "theme_mode"]
+            .iter()
+            .all(|key| !rest[key].is_null() && rest[key] == line[key])
+        && rest["ring_on_left_edge"] == false
+        && rest["ring_on_top_edge"] == false
 }
 
 async fn screenshot_steps(
@@ -3666,6 +4162,10 @@ fn screenshots_failures(value: &Value, _child_ms: f64) -> Vec<String> {
     );
     for line in &lines {
         let id = line["id"].as_str().unwrap_or("?");
+        expect(
+            format!("{id}: no ring color on its left and top edges at rest"),
+            no_ring_at_rest(line),
+        );
         expect(
             format!("{id}: Tab reaches it and it has the focus"),
             line["reached_by_tab"] == true && line["focused"] == true,
@@ -3965,9 +4465,37 @@ async fn appearance_steps(
             measure(&raw, window, cx)
         })
         .map_err(|error| error.to_string())??;
+
+    // The focus line in Dark, last, so the focus and the filter change nothing
+    // judged above. On a Dark host the mode is already the OS's own; on a
+    // Light host it is set in process, as pass B sets it.
+    let set_in_process = cx.update(|cx| {
+        let light = Theme::global(cx).mode != ThemeMode::Dark;
+        if light {
+            Theme::change(ThemeMode::Dark, None, cx);
+        }
+        light
+    });
+    act(handle, cx, |window, cx| window.render_frame(cx))?;
+    quiet(cx, &view).await?;
+    let mut lines = vec![focus_line(cx, handle, FOCUS_LINE_BUTTONS[0])?];
+    // "Clear filters" is enabled only with a filter in use.
+    act(handle, cx, |window, cx| {
+        window.click("catalog-search", cx);
+        window.input("review", cx);
+    })?;
+    until(cx, Duration::from_secs(2), "The search text", |cx| {
+        Ok(view.update(cx, |app, _| app.filters().text == "review"))
+    })
+    .await?;
+    quiet(cx, &view).await?;
+    lines.push(focus_line(cx, handle, FOCUS_LINE_BUTTONS[1])?);
     Ok((
         handle,
-        json!({ "appearance_passes": [first, second], "observer": followed }),
+        json!({
+            "appearance_passes": [first, second], "observer": followed,
+            "focus_lines": lines, "focus_lines_mode_set_in_process": set_in_process,
+        }),
     ))
 }
 
@@ -4056,7 +4584,9 @@ fn sidebar_agrees(measured: &Value) -> bool {
 
 /// The parent alone judges the modes: the mode follows the OS at startup and
 /// in pass A, is the other one in pass B, follows the OS again once the
-/// observer ran, and the drawn sidebar is as light or dark as it says.
+/// observer ran, and the drawn sidebar is as light or dark as it says. In a
+/// Dark frame, each button without a visible border shows its focus line when
+/// focused and none at rest.
 fn appearance_failures(value: &Value, _child_ms: f64) -> Vec<String> {
     let mut failed = Vec::new();
     let mut expect = |what: String, ok: bool| {
@@ -4091,6 +4621,32 @@ fn appearance_failures(value: &Value, _child_ms: f64) -> Vec<String> {
         "observer: drawn sidebar agrees with the theme mode".into(),
         sidebar_agrees(observer),
     );
+    let lines = value["focus_lines"].as_array().cloned().unwrap_or_default();
+    expect(
+        "a Dark focus line read for each button without a visible border".into(),
+        lines.iter().map(|l| l["id"].as_str()).collect::<Vec<_>>() == FOCUS_LINE_BUTTONS.map(Some),
+    );
+    for line in &lines {
+        let id = line["id"].as_str().unwrap_or("?");
+        expect(
+            format!("{id}: its focus line is read in a frame drawn in Dark"),
+            line["theme_mode"] == "dark" && sidebar_agrees(line),
+        );
+        expect(
+            format!("{id}: no ring color on its left and top edges at rest"),
+            no_ring_at_rest(line),
+        );
+        expect(
+            format!("{id}: Tab reaches it and it has the focus in Dark"),
+            line["reached_by_tab"] == true && line["focused"] == true,
+        );
+        expect(
+            format!(
+                "{id}: the Dark theme's ring color is drawn on its left and top edges when focused"
+            ),
+            line["ring_on_left_edge"] == true && line["ring_on_top_edge"] == true,
+        );
+    }
     for (index, pass) in passes.iter().enumerate() {
         let name = pass["view"].as_str().unwrap_or("?");
         let check = |what: &str| format!("{name}: {what}");
@@ -5082,11 +5638,10 @@ fn run() -> Result<(), String> {
         ));
     }
     // Compile (or reuse) the helper before the child's own budget starts.
-    let helper_binary = match scenario.as_str() {
-        "admission" => Some(file_digest(&helper())?),
-        _ => None,
-    };
+    let admission_helper = (scenario == "admission").then(helper);
+    let helper_binary = admission_helper.as_deref().map(file_digest).transpose()?;
     let budget = Duration::from_secs(match scenario.as_str() {
+        // Admission runs two children, each with this budget to itself.
         "admission" | "catalog" | "catalog_watch" => 30,
         "a11y" => 40,
         "screenshots" => 60,
@@ -5138,6 +5693,9 @@ fn run() -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log);
+    if let Some(helper) = &admission_helper {
+        command.env(ADMISSION_HELPER, helper);
+    }
     // Disable the other Linux selector rather than silently accepting XWayland.
     if backend == "x11" {
         command.env_remove("WAYLAND_DISPLAY");
@@ -5201,6 +5759,12 @@ fn run() -> Result<(), String> {
     let mut observation = fs::read(&record)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    if let (Some(helper), Some(observation)) = (&admission_helper, observation.as_mut()) {
+        let base = directory.join(format!("{prefix}-inherited"));
+        observation["inherited_job"] =
+            admission_inherited(&executable, helper, &backend, &base, budget)
+                .unwrap_or_else(|error| json!({ "error": error }));
+    }
     if let Some(mut value) = launched {
         let secrets = screenshot_secrets(&[Path::new(APPLICATION), Path::new(BRAND_ICON)]);
         redact(
@@ -5313,10 +5877,14 @@ fn run() -> Result<(), String> {
     let limits = match scenario.as_str() {
         "admission" => {
             "Windows-only native admission in one real bootstrap window: EngineBridge on persistent \
-             EngineHosts, Wait and Cancel shutdown, timeout and prelaunch cancel, judged from \
-             engine-reported terminals and cleanup flags; the evidence is self-reported by the \
+             EngineHosts, Wait and Cancel shutdown, timeout, prelaunch cancel, an executable \
+             that vanished after admission and a root that exits before its descendant, judged from \
+             engine-reported terminals and cleanup flags; then the same steps in a second child \
+             inside a job the parent owns; the steps are self-reported by the \
              child, so impossible values are rejected but plausible fabricated values cannot be \
-             detected, and there is no independent OS process census; not pixels/compositor \
+             detected, and there is no independent OS process census of the first run; for the \
+             second the parent counts the live processes in its job (sampled, not identified); a \
+             missing renderer, session or toolchain is not produced; not pixels/compositor \
              display, AT, IME, clipboard or full application shutdown; macOS and Linux native \
              admission remain DEFERRED/UNVERIFIED"
         }
@@ -5386,7 +5954,7 @@ fn run() -> Result<(), String> {
              neither an empty sidebar stretch nor the mark without its chevron may match; after \
              the images, Tab dispatched in process moves the focus to each of the two buttons \
              without a visible border, and the drawn frame must show the ring color at the middle \
-             of its left and top edges (Light only, at this display scale; the line's thickness \
+             of its left and top edges, where a frame read before that Tab must not (Light only, at this display scale; the line's thickness \
              and its contrast are not judged here); the images show GPUI's drawn frame, not \
              what the compositor displays, the window frame or the taskbar"
         }
@@ -5407,9 +5975,13 @@ fn run() -> Result<(), String> {
              Light, where a mode fixed to Dark would pass); the observer runs again because \
              GPUI reports the appearance of a second window as it opens, so NO live OS change, \
              and no OS notification of one, was observed; text contrast is NOT measured: \
-             the shell's raw text exposes no observable rectangles; hover and focus-ring states are \
-             not captured as such, and a ring the path field may show is not judged; not R13.8 \
-             acceptance"
+             the shell's raw text exposes no observable rectangles; last, in Dark (set in process \
+             on a Light host), Tab dispatched in process moves the focus to each of the two \
+             buttons without a visible border, and the drawn frame must show the ring color at \
+             the middle of its left and top edges, where a frame read before that Tab must not, \
+             at this display scale only; the pixels either \
+             side of that line are recorded, but its contrast and thickness are not judged; hover \
+             states and every other control's focus ring are not judged; not R13.8 acceptance"
         }
         "reflow" => {
             "Windows only: the loaded shell with one agent selected, in real windows shown without \

@@ -72,6 +72,21 @@ Vulkan driver plus an actual X11/Wayland session. Missing prerequisites fail, no
 skip. Do not install system packages without explicit authorization. Windows needs
 the MSVC toolchain and SDK; macOS needs its native Apple Silicon/Xcode environment.
 
+`tests/startup.rs`, part of the ordinary test run, checks the application binary's
+startup diagnostic (R12.4). On Linux and FreeBSD no display server is named. On
+Windows the test starts `vfa-desktop.exe` on an unnamed, non-interactive window
+station it creates itself, without administrator rights. The process must exit with
+code 1 within 30 s and say on stderr that it cannot open the window and that it
+"needs an interactive Windows desktop session with a working display", and no window of
+it may be seen on the test's own desktop. The test shows no window. A control, the same
+launch on the test's own desktop, opened a window and reported no such failure when it
+was run during development; it is not part of the test, because that window is real and
+can take the focus. If Windows refuses the station the test writes a `SKIP` line to the
+process's real stderr and still counts as passed. The sentence of guidance is added to
+every window-open failure on Windows and is tested for this cause only. A failure to
+create the DirectX devices is not covered: GPUI panics there before the Desktop can
+report anything. macOS has no such test.
+
 ## Explicit native bootstrap
 
 Select an evidence directory yourself; the application does not embed a checkout,
@@ -105,7 +120,8 @@ on a Windows x64 MSVC desktop session. Every other backend fails closed with "no
 implemented on the `<backend>` target": macOS and Linux native admission remain
 DEFERRED/UNVERIFIED, not skipped as passing. In one real bootstrap window the child
 drives `EngineBridge` on persistent engine hosts with the engine's process helper,
-compiled by the parent before the child's 30 s budget starts. In order, it checks:
+compiled by the parent before the child's 30 s budget starts and named to the child,
+which compiles nothing. In order, it checks:
 
 - a Wait shutdown requested while a root is running, after its output reported
   `waiting`, leaves the `ShutdownTicket` pending until the probe creates the root's
@@ -117,12 +133,36 @@ compiled by the parent before the child's 30 s budget starts. In order, it check
   configured timeout, with the root reaped, its wait observed and descendant cleanup
   verified, and an operation queued behind it and cancelled before launch delivers
   `CancelledBeforeStart` and no output streams;
+- on that same host, an executable that is missing: a path that never existed is
+  refused before it reaches the bridge, and a copy of the helper deleted after it was
+  admitted delivers `LaunchFailed` without process facts or streams, and without the
+  marker file the copy would have written. The host then serves the next two steps;
+- a root that exits on its own while its descendant, which does not hold the output
+  pipes, would live for another 30 s: the child opens both processes and sees both
+  alive before it creates the root's release file, and the outcome is
+  `Exited{code: Some(0)}`, reaped, with descendant cleanup verified, within 10 s. At
+  delivery the operating system reports both ended, the root with exit code 0 and the
+  descendant with the engine's job-stop code, so it was stopped, not waited out;
 - a live root whose output shows its unjoined descendant started, then a Cancel
   shutdown while it is running, delivers `Stopped{Requested}` with the root reaped,
   its wait observed and the descendant cleanup verified, within 10 s of the cancel
   (R14.4);
 - each host joins off the UI thread, and only then does one native frame turn with a
   nonempty scene and reported GPU information close the window.
+
+The parent then runs a second child, with its own 30 s budget and its own window,
+inside a job the parent owns. Every job the engine makes is then nested in an inherited
+one: that follows from the parent job's no-breakaway limit and is not observed per
+process. That child waits at a gate until it is in the job. All the steps above must pass
+again. The parent itself asks whether the child is in its job (no before the
+assignment, yes at the gate) and counts the job's live processes: only the child at
+the gate, at least one more at some point during the run, and none within 5 s after
+the child ended. That last count does not test the engine's own cleanup: the child's
+exit closes the engine's kill-on-close jobs, which also empties them. The per-step
+flags and the operating system's exit code for the descendant of the root that exits
+first carry that evidence. Each child also records whether it is in any job at all. That answer
+does not tell the two runs apart when an ambient job surrounds the test, as it did on
+the reference host.
 
 Each outcome is observed through the bridge's own foreground delivery, never a sleep.
 The child records facts per step (terminal, flags, supervisor I/O and protocol
@@ -137,8 +177,13 @@ request too early, not an engine fault. A recorded phase is read just before its
 request, not when the request lands. A step's elapsed time runs from its start
 call, so it includes queueing and launch. The evidence is self-reported by the
 child: the parent rejects impossible values but cannot detect plausible fabricated
-ones. The flags are the engine's own cleanup verdicts, not an independent
-operating-system process census.
+ones. The flags are the engine's own cleanup verdicts. There is no independent
+operating-system process census of the first run; in the second, the parent's count is
+sampled about every 20 ms and does not say which processes it counted. "Missing
+prerequisites" in check C5 is covered here only for a missing executable. A missing
+desktop session is not produced by this scenario; `tests/startup.rs` covers its startup
+diagnostic on Windows. A missing renderer or toolchain is not produced, because that
+would need a change to the system.
 
 For native worker shutdown (task 4.7), use `--scenario worker_shutdown --backend
 windows`. Every other backend fails closed in the same way: macOS and Linux native
@@ -294,7 +339,14 @@ application's appearance observer, so the first window must return to the OS
 mode. Each pass is judged on the theme mode, the luminance of an empty stretch
 of the drawn sidebar, the masks and the sidebar mark, with the tolerances of
 the `screenshots` scenario; the observer step is judged on the mode and the
-sidebar only. The two images stay in the evidence directory and are not
+sidebar only. Last, with the Dark theme drawn (set in process on a Light host),
+Tab dispatched through GPUI moves the focus to Choose folder and then, with a
+search text in use, to Clear filters. The parent judges that each has the
+focus, that the frame is Dark, and that the theme's ring colour is drawn at
+the middle of the button's left and top edges. The same pixels are read before
+those Tab presses, and the parent judges that the button was then at rest (no
+focus, no pointer over it) and that they do not show the ring colour. The
+pixels either side of that line are recorded, not judged. The two images stay in the evidence directory and are not
 published. Limits: `run()` itself, its call to `init` and the shipped process
 are not exercised; the second pass is an in-process override, so an OS set to
 the other appearance is not observed: on a Dark host a mode fixed to Dark
@@ -302,7 +354,7 @@ would pass here (a headless test in `tests/ui/theme.rs` rejects it), and on a
 Light host a mode fixed to Light would pass both here and in that headless
 test, whose platform always reports Light; no live
 OS change and no OS notification of one is observed; text contrast, hover and
-focus rings are not judged; and it is GPUI's own frame, not the compositor's
+the focus rings of other controls are not judged; and it is GPUI's own frame, not the compositor's
 output. It is not R13.8 acceptance.
 
 The Light theme is Kit's with two colours darkened by
@@ -323,7 +375,9 @@ indicator of the two buttons without a visible border (Choose folder, Clear
 filters). By owner decision (2026-12-22) each now carries a 1 px border that
 is not seen at rest and takes the ring colour on focus: 3.19:1 at its weakest
 by colour arithmetic (the ring on the context bar in Dark). The `screenshots`
-scenario reads that line in the drawn frame, in Light. Whether a line of one
+scenario reads those edges in the drawn frame in Light, and the `appearance`
+scenario in Dark, each at rest and then focused: the ring colour must be absent
+at rest and present on focus. Whether a line of one
 device pixel is thick enough is not judged. Every test and scenario
 that starts from `gpui_kit::init` without that call draws Kit's stock Light.
 
