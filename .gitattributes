@@ -9,4 +9,4 @@ tools/vfa-desktop/Cargo.lock text eol=lf
 tools/vfa-desktop/src/lib.rs text eol=lf
 tools/vfa-desktop/src/engine_bridge.rs text eol=lf
 tools/vfa-desktop/provenance/toolkit.json text eol=lf
-tools/vfa-tui/Cargo.lock text eol=lf
+tools/Cargo.lock text eol=lf

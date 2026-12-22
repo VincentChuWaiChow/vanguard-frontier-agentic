@@ -189,7 +189,7 @@ def check_live(engine_manifest, consumer_manifest):
             # Every platform's dependencies, not only the host's.
             "--target", "all",
             "--prefix", "depth", "--format", "{p}", "--no-dedupe",
-            # The TUI manifest is a workspace root whose default members are both crates.
+            # Both crates share one workspace; judge only the selected one.
             "--package", root[0], *features,
         ]
         occurrences = validate_tree(run_cargo(arguments), closure, root)

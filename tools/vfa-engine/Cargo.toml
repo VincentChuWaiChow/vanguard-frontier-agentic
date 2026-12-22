@@ -11,11 +11,6 @@ readme = "README.md"
 keywords = ["catalog", "marketplace", "policy", "security", "agents"]
 categories = ["development-tools"]
 authors = ["VincentChuWaiChow <15792229+VincentChuWaiChow@users.noreply.github.com>"]
-# Member of the workspace rooted at tools/vfa-tui (a sibling, not an ancestor),
-# so the TUI keeps its lockfile, target directory and CI paths, and
-# `cargo publish --dry-run` there packages both crates together before this one
-# exists on crates.io. Cargo drops this key from the published manifest.
-workspace = "../vfa-tui"
 exclude = [
     "proptest-regressions/",
     "tests/",

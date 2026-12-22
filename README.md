@@ -402,14 +402,14 @@ Or download a prebuilt binary (Linux / macOS / Windows, x86-64 + arm64) — each
 **Build from source** (alternative):
 
 ```bash
-cd tools/vfa-tui && cargo build --release
+cd tools && cargo build --release
 ```
 
 **Run** (from the repo root — auto-detects workspace):
 
 ```bash
 vfa-tui                                      # installed via cargo or prebuilt binary
-./tools/vfa-tui/target/release/vfa-tui       # from a source build
+./tools/target/release/vfa-tui               # from a source build
 ```
 
 **Key features:**

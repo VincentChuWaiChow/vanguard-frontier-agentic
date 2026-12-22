@@ -39087,7 +39087,7 @@
     },
     {
       "tree": "tests",
-      "aggregate_sha256": "0d3a2a11ed999f92d3700521e85f539339940cbf1343b1224e726cbc757fc887",
+      "aggregate_sha256": "874daae4543e67e70166d236c58222ba7ac7568a2b28eac3dbd159c5de3c8a96",
       "files": [
         {
           "path": "tests/AGENTS.md",
@@ -54661,8 +54661,8 @@
         },
         {
           "path": "tests/gpui-ci-contracts.test.mjs",
-          "sha256": "affc9e0397ac7142d06f0a70137e78dd9be4eb8102a50be31a7613d9dbd2bb12",
-          "bytes": 26396
+          "sha256": "2a99b368d09225fea5b9b141de7eb43c351d44d07a0fc98b09f590016675e0a5",
+          "bytes": 26633
         },
         {
           "path": "tests/harness-rules-suite/test_harness_rules.py",
@@ -54836,8 +54836,8 @@
         },
         {
           "path": "tests/validate-catalog.py",
-          "sha256": "43d2ea1892ef55ec350a5ee38ae47904080178891c483bee23078db313162cfa",
-          "bytes": 22399
+          "sha256": "9897c878a7559d46c6805dac80bd84baf444bb2162df27125db7e1799684e89a",
+          "bytes": 22403
         },
         {
           "path": "tests/validate-cilium-board.py",
@@ -54990,8 +54990,8 @@
   "root_files": [
     {
       "path": "README.md",
-      "sha256": "bd42ea99c54f92430ef97cb87438853d868757225ab71e4dd6f34591ba29a3c0",
-      "bytes": 117065
+      "sha256": "d9545b9576bd32720d69638a66601b71214cb8418cff26898323b3005ec63de0",
+      "bytes": 117057
     },
     {
       "path": "SECURITY.md",
@@ -55015,8 +55015,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "9a937c2732410713ec6eecf3f0054a638be71d69189f384d92d1c1e40f2304fb",
-      "bytes": 31113
+      "sha256": "53f646f89451d337139cb7ffa8f20c724909acd6b2ce09a38441a6305512aa44",
+      "bytes": 31283
     },
     {
       "path": "AGENTS.md",
@@ -55039,5 +55039,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "147a21acd58ce9c8c0e3a30abf87a5f00d790444bcb0392f4cefc21393c54438"
+  "aggregate_sha256": "597e884d6cf1a340eb950dfb448cae2492228c47b076e1e60e88be8b9ab29204"
 }

@@ -491,7 +491,7 @@ def validate_tui_provider_enum() -> None:
         "catalog providers with no variant in tools/vfa-engine/src/models/provider.rs: "
         + f"{missing}. The TUI deserializes catalog/agents.json with a strict enum, so "
         + "the catalog will fail to load entirely. Add the variant (kebab-case serde) and "
-        + "run `cargo test` in tools/vfa-tui (covers vfa-engine).",
+        + "run `cargo test` in tools (covers vfa-engine and vfa-tui).",
     )
 
 

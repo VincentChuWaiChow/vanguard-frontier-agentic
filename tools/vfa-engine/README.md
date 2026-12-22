@@ -53,12 +53,13 @@ Otherwise the Desktop `--locked` CI jobs fail on that PR, as intended.
 
 ## Build and test
 
-This crate is a member of the workspace rooted at `tools/vfa-tui`, which keeps
-the single `Cargo.lock` and `target/` directory. Both crates are default
-members, so plain cargo commands run from `tools/vfa-tui` cover both:
+This crate and `vfa-tui` share the workspace rooted at `tools`, which keeps
+the single `Cargo.lock` and `target/` directory. Plain cargo commands run from
+`tools` cover both crates; run from a crate's own directory, they cover only
+that crate:
 
 ```bash
-cd tools/vfa-tui
+cd tools
 cargo fmt --all --check        # --all, matching CI
 cargo clippy --all-targets -- -D warnings
 cargo test

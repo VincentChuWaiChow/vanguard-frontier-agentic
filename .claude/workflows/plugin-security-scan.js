@@ -179,9 +179,9 @@ const GATE_SEQUENCE = [INTEGRITY_REFRESH, ...BASE_GATES]
 // .claude/ passes CI while leaving the TUI unable to load the catalog. These are
 // appended only when the run actually wrote something under tools/vfa-tui/.
 const CARGO_GATES = [
-  'cd tools/vfa-tui && cargo fmt --all --check',
-  'cd tools/vfa-tui && cargo clippy --all-targets -- -D warnings',
-  'cd tools/vfa-tui && cargo test',
+  'cd tools && cargo fmt --all --check',
+  'cd tools && cargo clippy --all-targets -- -D warnings',
+  'cd tools && cargo test',
 ]
 
 // ---------------------------------------------------------------- constraints
@@ -1067,7 +1067,7 @@ phase('Gate')
 // there use deny_unknown_fields — so a change under that tree needs the cargo
 // gates run locally or nothing checks it at all. Appended only when the run
 // actually wrote there, to keep a docs-only run from paying for a cargo build.
-const touchedTui = filesTouched.some(f => ['tools/vfa-tui', 'tools/vfa-engine'].includes((pathSegments(f) || []).slice(0, 2).join('/')))
+const touchedTui = filesTouched.some(f => ['tools/vfa-tui', 'tools/vfa-engine', 'tools/Cargo.toml', 'tools/Cargo.lock'].includes((pathSegments(f) || []).slice(0, 2).join('/')))
 const EFFECTIVE_GATES = touchedTui ? [...GATE_SEQUENCE, ...CARGO_GATES] : GATE_SEQUENCE
 if (touchedTui) log('tools/vfa-tui/** or tools/vfa-engine/** was modified — appending the three cargo gates (CI path-filters its Gate job, so nothing else covers them)')
 

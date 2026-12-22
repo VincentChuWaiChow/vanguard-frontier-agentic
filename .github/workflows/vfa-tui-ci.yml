@@ -17,6 +17,8 @@ on:
     paths:
       - 'tools/vfa-tui/**'
       - 'tools/vfa-engine/**'
+      - 'tools/Cargo.toml'
+      - 'tools/Cargo.lock'
       - 'scripts/**'
       - 'package.json'
       - 'tests/export-plan.test.mjs'
@@ -38,6 +40,8 @@ on:
     paths:
       - 'tools/vfa-tui/**'
       - 'tools/vfa-engine/**'
+      - 'tools/Cargo.toml'
+      - 'tools/Cargo.lock'
       - 'scripts/**'
       - 'package.json'
       - 'tests/export-plan.test.mjs'
@@ -63,7 +67,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: tools/vfa-tui
+        # The workspace root: plain cargo commands here cover both crates.
+        working-directory: tools
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,7 +81,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: tools/vfa-tui
+          workspaces: tools
 
       - name: Format check
         run: cargo fmt --all -- --check
@@ -88,7 +93,7 @@ jobs:
         run: cargo clippy --no-default-features --all-targets --locked -- -D warnings
 
       - name: Feature boundary (live)
-        run: python3 tests/check_feature_boundary.py --manifest-path Cargo.toml
+        run: python3 vfa-tui/tests/check_feature_boundary.py --manifest-path vfa-tui/Cargo.toml
 
       - name: Test
         run: cargo test --locked
@@ -98,7 +103,8 @@ jobs:
       # Using the prebuilt action means no 2-minute compile and Dependabot
       # (github-actions ecosystem) auto-bumps the pin. This is a Docker action,
       # so `defaults.run.working-directory` does NOT apply — manifest-path must
-      # be repo-root-relative, not relative to tools/vfa-tui.
+      # be repo-root-relative, not relative to tools. It names the TUI crate, whose
+      # directory holds deny.toml and whose graph includes vfa-engine.
       - name: License, advisory, ban, and source check (cargo deny)
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:

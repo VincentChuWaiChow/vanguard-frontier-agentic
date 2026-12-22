@@ -1,0 +1,16 @@
+# Shared workspace of the two published crates, vfa-tui and vfa-engine. It holds
+# their one Cargo.lock and target directory (tools/target).
+#
+# The root sits above both crates because release-plz requires every workspace
+# member to be inside the workspace root: with the root at tools/vfa-tui it
+# failed on vfa-engine ("cannot strip prefix", release-plz 0.4.3 and 0.5.0).
+#
+# Run the cargo gates from this directory. From inside one crate's directory,
+# plain cargo commands cover that crate only.
+#
+# vfa-desktop stays out on purpose: it keeps its own toolchain, lockfile and CI
+# (owner direction).
+[workspace]
+resolver = "2"
+members = ["vfa-tui", "vfa-engine"]
+exclude = ["vfa-desktop"]

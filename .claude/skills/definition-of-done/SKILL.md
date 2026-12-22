@@ -31,7 +31,7 @@ Pick the steps that apply based on what changed — most changes trigger more th
 - **`skills/**` changed** → `npm run manifest:write`.
 - **`catalog/model-policy.json` or `model-registry.json` changed** → `npm run
   model-policy:check` (and `model-policy:apply` if the projection changed).
-- **`tools/vfa-tui/**` or `tools/vfa-engine/**` changed** → `cd tools/vfa-tui && cargo fmt --all --check && cargo clippy
+- **`tools/vfa-tui/**` or `tools/vfa-engine/**` changed** → `cd tools && cargo fmt --all --check && cargo clippy
   --all-targets -- -D warnings && cargo test`. Return to the repo root afterwards — a
   persisted `cd` has broken integrity runs before.
 - **`tools/vfa-desktop/**` changed** → the commands in its `README.md`; CI compiles Desktop and runs its headless tests on Linux x64, macOS and Windows (`cross-platform-ci.yml` skips a crate whose inputs did not change); none of it is native acceptance.

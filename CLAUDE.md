@@ -15,10 +15,10 @@ npm run lint:spell         # codespell — separate CI gate, NOT part of validat
 npx --yes markdownlint-cli2 "**/*.md" "#node_modules"   # markdown lint — separate CI gate
 ```
 
-If you touched `tools/vfa-tui` or `tools/vfa-engine`, also run the gates (`default-members` cover both crates; `cargo fmt --all` matches CI) (CI's `Gate` job runs all three and fails the PR independently):
+If you touched `tools/vfa-tui` or `tools/vfa-engine`, also run the gates from `tools`, the workspace root (they cover both crates there; from inside one crate's directory they cover only that crate; `cargo fmt --all` matches CI) (CI's `Gate` job runs all three and fails the PR independently):
 
 ```bash
-cd tools/vfa-tui
+cd tools
 cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
@@ -35,8 +35,8 @@ If you touched the catalog (agents/skills/roles/providers), run `npm run manifes
 - `schemas/` — metadata contracts
 - `docs/` — governance, taxonomy, compatibility, and quality guidance (Jekyll site)
 - `scripts/` — generators and the model-policy engine; `tests/` — the validation gates behind `npm run validate`
-- `tools/vfa-tui/` — Rust terminal UI over the catalog (see its section below); also the Cargo workspace root
-- `tools/vfa-engine/` — presentation-free engine crate shared by vfa-tui and vfa-desktop (workspace member of `tools/vfa-tui`)
+- `tools/vfa-tui/` — Rust terminal UI over the catalog (see its section below)
+- `tools/vfa-engine/` — presentation-free engine crate shared by vfa-tui and vfa-desktop (shares the Cargo workspace rooted at `tools/Cargo.toml` with vfa-tui; the root must stay above both crates or release-plz fails)
 - `tools/vfa-desktop/` — GPUI desktop crate; its build and test gates are in `tools/vfa-desktop/README.md`; CI checks its static contracts and, on Linux x64, compiles, lints and runs its headless tests and cargo-deny; `cross-platform-ci.yml` compiles, lints and runs its headless tests on macOS and Windows; `native-runner-probe.yml` runs `native_smoke` as a non-blocking probe on macOS and Windows runners (probe evidence, not acceptance), and native acceptance stays local
 - `plugins/`, `powers/`, `templates/` — harness plugin bundles, Kiro Powers, and contribution templates (generated or scaffolding; regenerate, don't hand-edit generated output)
 - `.claude/skills/` — project skills that codify how to work here (`agentic-delegation`, `model-registry-refresh`)
@@ -90,7 +90,7 @@ Work is finished only when ALL of these hold — in this order, since the integr
 2. `npm run asset-integrity:write` run **last, on its own** if anything it hashes changed (agents/, scripts/, tests/, catalog/, plugins/, the named root files incl. package.json — full list in the canonical section below; workflows are not hashed).
 3. `npm run validate` — zero failures.
 4. `npm run lint:spell` and `npx --yes markdownlint-cli2 "**/*.md" "#node_modules"` — zero failures.
-5. `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in `tools/vfa-tui` (default members cover both crates) — required whenever `tools/vfa-tui/**` or `tools/vfa-engine/**` changed. Whenever `tools/vfa-desktop/**` changed, also run the build-and-test commands in `tools/vfa-desktop/README.md`; CI compiles Desktop and runs its headless tests on Linux x64, macOS and Windows, never native acceptance; `native-runner-probe.yml` runs `native_smoke` there only as a non-blocking probe.
+5. `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in `tools` (the workspace root, so both crates are covered) — required whenever `tools/vfa-tui/**`, `tools/vfa-engine/**`, `tools/Cargo.toml` or `tools/Cargo.lock` changed. Whenever `tools/vfa-desktop/**` changed, also run the build-and-test commands in `tools/vfa-desktop/README.md`; CI compiles Desktop and runs its headless tests on Linux x64, macOS and Windows, never native acceptance; `native-runner-probe.yml` runs `native_smoke` there only as a non-blocking probe.
 6. `git status` clean; changes committed with a conventional-commit message and pushed to the working branch.
 
 A change that passes locally but was never pushed, or that leaves the tree dirty, is not done.
@@ -127,7 +127,7 @@ A `provider` value is hardcoded in several places that are **not** auto-derived 
 1. `schemas/agent.schema.json` — add to the `provider` enum.
 2. `schemas/skill.schema.json` — add to the `provider` enum.
 3. `tests/validate-catalog.py` — add to the `ALLOWED_PROVIDERS` set (a separate hardcoded list from the schemas — easy to miss; the `validate:catalog` gate fails without it).
-4. `tools/vfa-engine/src/models/provider.rs` — add the variant to the Rust `Provider` enum (kebab-case serde). This is a **hard, load-bearing** requirement, not cosmetic: the TUI and Desktop both deserialize `catalog/agents.json`/`skills.json` through this strict enum, so a missing variant makes the catalog fail to load and breaks `cargo test` (the `Gate` job). CI's `Gate` is path-filtered to the Rust crates, so a catalog-only PR will pass CI while leaving the TUI broken against the new provider — run `cargo test` in `tools/vfa-tui` after adding any provider.
+4. `tools/vfa-engine/src/models/provider.rs` — add the variant to the Rust `Provider` enum (kebab-case serde). This is a **hard, load-bearing** requirement, not cosmetic: the TUI and Desktop both deserialize `catalog/agents.json`/`skills.json` through this strict enum, so a missing variant makes the catalog fail to load and breaks `cargo test` (the `Gate` job). CI's `Gate` is path-filtered to the Rust crates, so a catalog-only PR will pass CI while leaving the TUI broken against the new provider — run `cargo test` in `tools` after adding any provider.
 5. `scripts/generate-docs-data.mjs` — add the provider to the correct category in the `taxonomy` array (drives `provider_taxonomy` in `catalog.yml`).
 6. `scripts/generate-kiro-powers.mjs` — add a `PROVIDERS` entry **only if** the provider should ship a Kiro Power (optional; not every provider has one — e.g. netsuite/finance do not).
 7. `docs/taxonomy.md` and `docs/language-stack-boards.md` — add the provider to the hand-written lists (see the provider invariant above). If the new provider gets its own board section, write its counts as `count:board:<provider>:<key>` marker spans rather than literals; `validate:board-counts` fails closed on an unknown provider or key, so a typo is caught rather than silently frozen.
@@ -188,7 +188,7 @@ Per-harness model/reasoning-effort assignment is policy-driven, not hand-edited.
 - **Toolchain:** `Cargo.toml` pins `rust-version = "1.97"` — the real dependency floor (`libsqlite3-sys` uses `cfg_select`). If the build fails on unstable-feature errors, run `rustup update stable` rather than downgrading dependencies, and bump the pin if a dependency raises the floor again.
 - **Serde contracts are strict:** catalog-facing structs (in `vfa-engine`) use `deny_unknown_fields`. Any new key emitted into a generated JSON (e.g. `catalog/model-assignments.json`) requires the matching struct field (use `#[serde(default)]` for optional additions) plus updates to every struct-literal in tests/fixtures — the compiler will point at them.
 - **Gates:** `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (unit + integration + property tests). CI's `Gate` job runs these; a clippy warning is a failure.
-- **Local artifact note:** `tools/vfa-tui/target/` is skipped in `.codespellrc` because generated build artifacts trip false positives after a local build; CI checks out fresh and never sees them.
+- **Local artifact note:** `tools/target/` is skipped in `.codespellrc` because generated build artifacts trip false positives after a local build; CI checks out fresh and never sees them.
 
 ## CI gates beyond `npm run validate`
 
