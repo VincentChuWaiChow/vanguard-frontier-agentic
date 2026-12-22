@@ -1721,29 +1721,70 @@ impl Render for DesktopApp {
                                     .id("brand")
                                     .flex()
                                     .flex_row()
+                                    // The rail has a fixed width. At larger
+                                    // text the name no longer fits beside
+                                    // the mark: it moves below it and, where
+                                    // it does not fit on one line there
+                                    // either, wraps onto two (owner decision,
+                                    // 2026-12-22) instead of painting over
+                                    // the main area.
+                                    .flex_wrap()
                                     .items_center()
                                     .gap_2()
                                     // No right padding: at the default text
                                     // size the name needs nearly the whole
-                                    // row. It fits with about 3 px to spare
+                                    // row. It fits with about 2 px to spare
                                     // on Windows at 150%, which the native
-                                    // reflow scenario checks.
+                                    // reflow scenario checks; where it does
+                                    // not fit, it moves below the mark.
                                     .pl_1()
-                                    .child(img(BRAND_MARK).size_5().flex_none())
+                                    .child(
+                                        // A box of its own, so that tests can
+                                        // find the mark wherever the row puts
+                                        // it.
+                                        div()
+                                            .id("brand-mark")
+                                            .flex_none()
+                                            .child(img(BRAND_MARK).size_5())
+                                            .test_support(),
+                                    )
                                     .child(
                                         div()
                                             .id("brand-name")
-                                            // The rail has a fixed width, so at
-                                            // larger text the name gives way with
-                                            // an ellipsis instead of painting over
-                                            // the main area. The name is cut
-                                            // short there; the window title still
-                                            // carries the application's name.
+                                            // May shrink to the row and wrap;
+                                            // whatever still does not fit is
+                                            // clipped, never drawn outside.
                                             .min_w_0()
-                                            .truncate()
+                                            .overflow_hidden()
+                                            // Two words, not one text: GPUI
+                                            // breaks a line before a space that
+                                            // does not fit, which indents the
+                                            // second line by that space.
+                                            .flex()
+                                            .flex_row()
+                                            .flex_wrap()
+                                            .gap_x_1()
                                             .text_sm()
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .child("Vanguard Frontier")
+                                            // Each word in a box of its
+                                            // own that does not shrink: tests
+                                            // read where each word is, and a
+                                            // word wider than the row is cut
+                                            // at the name's edge, not squeezed.
+                                            .child(
+                                                div()
+                                                    .id("brand-name-first")
+                                                    .flex_none()
+                                                    .child("Vanguard")
+                                                    .test_support(),
+                                            )
+                                            .child(
+                                                div()
+                                                    .id("brand-name-second")
+                                                    .flex_none()
+                                                    .child("Frontier")
+                                                    .test_support(),
+                                            )
                                             .test_support(),
                                     )
                                     .test_support(),

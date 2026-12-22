@@ -63,7 +63,7 @@ use super::catalog::{loaded, text_of};
 use super::context::{checkout, look, open};
 use crate::reachability::{
     self, Control, EDGE, Home, Intrinsic, Kind, LONG_NAME, button_widths, control, critical,
-    describe, inside, name_outside_sidebar, region, unusable,
+    describe, inside, name_not_stacked, name_outside_sidebar, region, unusable,
 };
 
 /// A window wide enough that no control is constrained, for intrinsic widths.
@@ -305,10 +305,13 @@ fn without_a_checkout_the_picker_stays_reachable_and_operable_at_200_percent_tex
 }
 
 /// The sidebar is a fixed-width rail. The box of its product name must stay
-/// inside it at the default and the doubled text size, here with the test
-/// platform's wide synthetic text, which is cut even at the default size.
-/// Only the box is judged; the native `reflow` scenario also reads the drawn
-/// frame, with real fonts.
+/// inside it at the default and the doubled text size, and at doubled text the
+/// name is below the mark with one word above the other (owner decision,
+/// 2026-12-22). This is the test platform's synthetic text, which is wider
+/// than a real font's: the name does not fit beside the mark even at the
+/// default size, and at doubled text each word is wider than the row and is
+/// cut. So only boxes are judged here; whether each word is whole, and the
+/// drawn frame, are judged by the native `reflow` scenario with real fonts.
 #[gpui_kit::test]
 fn the_sidebar_name_stays_inside_the_sidebar_at_default_and_doubled_text(cx: &mut TestAppContext) {
     let (handle, _) = open(cx, None);
@@ -327,6 +330,7 @@ fn the_sidebar_name_stays_inside_the_sidebar_at_default_and_doubled_text(cx: &mu
         look(cx, handle, |window, _| name_outside_sidebar(window)),
         None
     );
+    assert_eq!(look(cx, handle, |window, _| name_not_stacked(window)), None);
 }
 
 /// A loaded catalog under a long checkout path: every critical control

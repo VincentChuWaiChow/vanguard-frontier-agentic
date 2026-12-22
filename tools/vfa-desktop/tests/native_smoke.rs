@@ -2934,7 +2934,11 @@ const LOGO_REFERENCE: &[u8] = vfa_desktop::assets::BRAND_MARK_SVG;
 /// differ, so the match allows a mean RGB difference and a few outliers.
 /// Measured at 150% (30 device px): the mark 6.2 and 1.6%; the mark without
 /// its chevron 11.5 and 5.8%; with a solid stroke for the gradient 10.6 and
-/// 7.7%. The bounds sit between them, so a near miss fails both.
+/// 7.7%. The bounds sit between them, so a near miss fails both. At doubled
+/// text (60 device px), which `reflow` judges too, the mark gives 1.0 and 0%
+/// and the mark without its chevron 7.2 and 4.6%: only the outlier bound
+/// rejects it there. Not measured at any other display scale; a smaller mark
+/// (20 device px at 100%) is drawn from a coarser sample and may not match.
 const LOGO_MEAN_TOLERANCE: f64 = 9.;
 const LOGO_PIXEL_TOLERANCE: u8 = 64;
 const LOGO_OUTLIER_FRACTION: f64 = 0.03;
@@ -3181,7 +3185,10 @@ fn logo_matches(mean: f64, fraction: f64) -> bool {
 fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, String> {
     let scale = window.scale_factor();
     let rem = f32::from(window.rem_size());
-    let brand = window.try_find("brand").ok_or("no brand element")?.bounds();
+    let mark = window
+        .try_find("brand-mark")
+        .ok_or("no brand-mark element")?
+        .bounds();
     let nav = window
         .try_find("surface-nav")
         .ok_or("no surface-nav")?
@@ -3190,10 +3197,11 @@ fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, Stri
         .try_find("nav-catalog")
         .ok_or("no nav-catalog")?
         .bounds();
-    // The brand row: pl_1 padding, then img(..).size_5(), centred vertically.
+    // The mark's own box holds img(..).size_5() and nothing else; where the
+    // brand row puts that box depends on the text size.
     let logical = rem * 1.25;
-    let left = f32::from(brand.origin.x) + rem * 0.25;
-    let top = f32::from(brand.origin.y) + (f32::from(brand.size.height) - logical) / 2.;
+    let left = f32::from(mark.origin.x);
+    let top = f32::from(mark.origin.y);
     let size = (logical * scale).round() as u32;
     let (x, y) = ((left * scale).round() as i64, (top * scale).round() as i64);
     // The sidebar's own background, in the padding left of the mark.
@@ -4225,14 +4233,22 @@ fn reach_recorded(
 const BRAND_NAME: &str = "Vanguard Frontier";
 /// The narrowest strip, in device pixels, in which painted text would show.
 const GAP_STRIP_MIN: u64 = 8;
+/// How much wider than its shaped word, in logical pixels, a word's box may
+/// be. The text measure rounds the word up to a whole logical pixel and the
+/// layout then to a device pixel, so the box is less than 1 + 1/scale wider
+/// at any display scale from 100%: up to 1.3 on the reference host, where a
+/// space is 3.8.
+const WORD_SLACK: f64 = 2.;
 
-/// Two facts the name's box cannot give, since a cut name has a box that
-/// fits. Its natural width: the name shaped by the window's text system in
-/// the theme's font at the sidebar's size and weight (`text_sm`, semibold),
-/// so a narrower box means an ellipsis. And the raw frame, before any mask,
-/// between the sidebar's edge and the first content of the main area over
-/// the name's height: one colour there means no glyph was painted past the
-/// edge, which the box alone would not show if its clip were lost.
+/// Facts the name's box cannot give, since a name that does not fit still
+/// has a box that does. Its natural widths: the name, and each of its words,
+/// shaped by the window's text system in the theme's font at the sidebar's
+/// size and weight (`text_sm`, semibold), so a box narrower than the name is
+/// not one whole line, and a word's box narrower than the word does not hold
+/// it. And the raw frame, before any mask, between the sidebar's edge and the first
+/// content of the main area over the name's height: one colour there means
+/// no glyph was painted past the edge, which the box alone would not show if
+/// its clip were lost.
 fn sidebar_name_measure(
     raw: &image::RgbaImage,
     window: &Window,
@@ -4241,18 +4257,23 @@ fn sidebar_name_measure(
     use gpui_kit::component::theme::ActiveTheme as _;
     let mut font = gpui_kit::font(cx.theme().font_family.clone());
     font.weight = gpui_kit::FontWeight::SEMIBOLD;
-    let run = gpui_kit::TextRun {
-        len: BRAND_NAME.len(),
-        font,
-        color: gpui_kit::Hsla::default(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
+    let shaped = |text: &'static str| {
+        let run = gpui_kit::TextRun {
+            len: text.len(),
+            font: font.clone(),
+            color: gpui_kit::Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line =
+            window
+                .text_system()
+                .shape_line(text.into(), window.rem_size() * 0.875, &[run], None);
+        f32::from(line.width)
     };
-    let natural = window
-        .text_system()
-        .shape_line(BRAND_NAME.into(), window.rem_size() * 0.875, &[run], None)
-        .width;
+    let natural = shaped(BRAND_NAME);
+    let words: Vec<f32> = BRAND_NAME.split(' ').map(shaped).collect();
     let scale = window.scale_factor();
     let nav = window.find("surface-nav").bounds();
     let name = window.find("brand-name").bounds();
@@ -4269,7 +4290,8 @@ fn sidebar_name_measure(
         }
     }
     Ok(json!({
-        "name_natural_width": f32::from(natural),
+        "name_natural_width": natural,
+        "name_word_widths": words,
         "gap_strip_device": [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)],
         "gap_strip_colours": colours.len(),
     }))
@@ -4304,7 +4326,15 @@ fn judge_reflow(
         // Not a critical control: the name must not leave the fixed-width
         // sidebar, whose right edge is where the main area starts.
         "sidebar_name": logical_rect(window.find("brand-name").bounds()),
+        "sidebar_mark": logical_rect(window.find("brand-mark").bounds()),
+        "sidebar_name_words": [
+            logical_rect(window.find("brand-name-first").bounds()),
+            logical_rect(window.find("brand-name-second").bounds()),
+        ],
         "sidebar_name_problem": reachability::name_outside_sidebar(window),
+        // Judged at doubled text only: at the default size the name is on
+        // one line beside the mark, which is this predicate's failure.
+        "sidebar_name_stack_problem": reachability::name_not_stacked(window),
     }))
 }
 
@@ -4630,17 +4660,99 @@ fn reflow_failures(value: &Value, _child_ms: f64) -> Vec<String> {
                 && strip(3).is_some_and(|height| height > 0)
                 && measured["gap_strip_colours"] == 1,
         );
-        // And at the default text size the box is as wide as the shaped
-        // name, so nothing of it is cut. Stricter than the eye: a box 0.6 px
-        // short still showed the whole name here. At larger text the name
-        // may be cut, and is.
+        // Where each word is. A word's box does not shrink, so a word that
+        // does not fit is one whose box leaves the name's box, where it is
+        // cut; a cut of less than the edge tolerance is not noticed. The box
+        // is the shaped word rounded up to a whole logical pixel by GPUI's
+        // text measure and then to a device pixel, so it is less than
+        // 1 + 1/scale px wider: one more than WORD_SLACK wider holds
+        // something else, such as a leading space.
+        let mark = rect_of(&case["sidebar_mark"]);
+        let words: Vec<[f64; 4]> = array(&case["sidebar_name_words"])
+            .iter()
+            .filter_map(rect_of)
+            .collect();
+        let shaped: Vec<f64> = array(&measured["name_word_widths"])
+            .iter()
+            .filter_map(Value::as_f64)
+            .collect();
+        let edge = f64::from(reachability::EDGE);
+        expect(
+            check(
+                "each word of the sidebar name is whole: inside the name's box and as wide as the shaped word",
+            ),
+            match brand {
+                Some(brand) if words.len() == 2 && shaped.len() == 2 => {
+                    words.iter().zip(&shaped).all(|(word, shaped)| {
+                        *shaped > 0.
+                            && word[2] + 0.05 >= *shaped
+                            && word[2] <= *shaped + WORD_SLACK
+                            && rect_inside(*word, brand)
+                    })
+                }
+                _ => false,
+            },
+        );
+        // The mark's pixels, at either text size and wherever the row put
+        // it, with the tolerances of the screenshots scenario.
+        let logo = &case["capture"]["logo"];
+        expect(
+            check("the sidebar mark is drawn in its box"),
+            logo["matched"] == true
+                && logo["negative"]["matched"] == false
+                && logo["near_miss"]["matched"] == false,
+        );
         if rem == REFLOW_REMS[0] {
+            // At the default text size the name is one whole line beside
+            // the mark: its box starts right of the mark, on the mark's line,
+            // and is as wide as the shaped name, and its second word follows
+            // the first on one line. The width is stricter than the eye: a
+            // box 0.6 px short still showed the whole name here.
             expect(
                 check(
                     "the box of the sidebar name is as wide as the shaped name at the default text size",
                 ),
                 match (brand, measured["name_natural_width"].as_f64()) {
                     (Some(brand), Some(natural)) => natural > 0. && brand[2] + 0.05 >= natural,
+                    _ => false,
+                },
+            );
+            expect(
+                check("the sidebar name is on one line beside the mark at the default text size"),
+                match (brand, mark, words.as_slice()) {
+                    (Some(brand), Some(mark), [first, second]) => {
+                        mark[2] > 0.
+                            && brand[0] >= mark[0] + mark[2] - edge
+                            && brand[1] < mark[1] + mark[3]
+                            && brand[1] + brand[3] > mark[1]
+                            && (first[1] - second[1]).abs() <= edge
+                            && second[0] >= first[0] + first[2] - edge
+                    }
+                    _ => false,
+                },
+            );
+        } else {
+            // At doubled text the name is below the mark, its two words one
+            // above the other from the same left edge: the child's verdict by
+            // the predicate the headless test uses, and the recorded boxes.
+            expect(
+                check("the sidebar name is below the mark at doubled text"),
+                match (brand, mark) {
+                    (Some(brand), Some(mark)) => {
+                        mark[3] > 0. && brand[1] >= mark[1] + mark[3] - edge
+                    }
+                    _ => false,
+                },
+            );
+            expect(
+                check("the two words of the sidebar name are one above the other at doubled text"),
+                match words.as_slice() {
+                    [first, second] => {
+                        case["sidebar_name_stack_problem"].is_null()
+                            && first[3] > 0.
+                            && (first[0] - second[0]).abs() <= edge
+                            && second[1] >= first[1] + first[3] - edge
+                    }
                     _ => false,
                 },
             );
@@ -5230,9 +5342,14 @@ fn run() -> Result<(), String> {
              container nested inside the main area is not noticed, and overlap and overpainting \
              are not judged, except for the sidebar's product name: its box must lie inside the \
              sidebar, the raw frame between the sidebar's edge and the main area's content must be \
-             one colour over the name's height, and at the default text size the box must be as wide \
-             as the name shaped in the theme's font (at doubled text the name is cut with an \
-             ellipsis, which is not judged); Agents only, with a loaded checkout; self-reported by the child; no OS input, foreground change, clipboard, \
+             one colour over the name's height, each of its two words must have a box inside the \
+             name's box that is as wide as the word shaped in the theme's font and at most 2 px wider, at the default text \
+             size the name must be on one line beside the mark and as wide as the whole name shaped \
+             the same way, and at doubled text below the mark with one word above the other; the \
+             drawn words themselves are not read, a word cut by less than half a pixel is not \
+             noticed, and no text size between the default and the doubled one is judged; the \
+             sidebar mark's pixels are compared as in the screenshots scenario, with tolerances \
+             measured at 150% that may not hold at another display scale; Agents only, with a loaded checkout; self-reported by the child; no OS input, foreground change, clipboard, \
              screen read or system setting; NOT R13.6 acceptance"
         }
         "app_launch" => {

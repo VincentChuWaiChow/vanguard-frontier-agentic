@@ -154,6 +154,31 @@ pub(crate) fn name_outside_sidebar(window: &Window) -> Option<String> {
     (!contains(nav, name)).then(|| format!("brand-name {name:?} is not inside surface-nav {nav:?}"))
 }
 
+/// Why the sidebar's product name is not below the mark with its two words
+/// one above the other from the same left edge, if it is not: the layout the
+/// name takes where it fits neither beside the mark nor on one line. Boxes
+/// only: whether a word fits its line is not judged here.
+pub(crate) fn name_not_stacked(window: &Window) -> Option<String> {
+    let bottom = |bounds: Bounds<Pixels>| bounds.origin.y + bounds.size.height;
+    let edge = px(EDGE);
+    let mark = window.find("brand-mark").bounds();
+    let name = window.find("brand-name").bounds();
+    let first = window.find("brand-name-first").bounds();
+    let second = window.find("brand-name-second").bounds();
+    let mut problems = Vec::new();
+    if name.origin.y + edge < bottom(mark) {
+        problems.push(format!(
+            "brand-name {name:?} is not below brand-mark {mark:?}"
+        ));
+    }
+    if (first.origin.x - second.origin.x).abs() > edge || second.origin.y + edge < bottom(first) {
+        problems.push(format!(
+            "brand-name-second {second:?} is not under brand-name-first {first:?}"
+        ));
+    }
+    (!problems.is_empty()).then(|| problems.join("; "))
+}
+
 /// Visible and wholly inside its region in the last completed frame.
 pub(crate) fn inside(window: &Window, control: &Control) -> bool {
     let target = window.find(control.id.clone());
