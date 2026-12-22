@@ -998,6 +998,9 @@ limits are in evals/task-6.3-windows.md, "Windows follow-ups, second round
   `performance` target is not compiled in CI on any platform. macOS stays
   deferred; WSL is not native Linux. R13.7 stays UNVERIFIED. No task box
   changes.
+  Note (2026-12-22, fifth round): CI now has steps that lint the
+  `performance` target by name, on Linux and on Windows. See "Fifth round
+  on 1.100.1 (2026-12-22)".
 
 ## Third round on 1.100.1 (2026-12-22)
 
@@ -1095,3 +1098,26 @@ round (2026-12-22)".
 - Windows only. Linux and macOS were not run here, and no CI result is
   recorded in this note. macOS stays deferred; WSL is not native Linux.
   R13.7 stays UNVERIFIED. No task box changes.
+
+## Fifth round on 1.100.1 (2026-12-22)
+
+The round's decisions, changes and limits are in
+evals/task-6.3-windows.md, "Owner decisions, second set, and fifth round
+(2026-12-22)". Changed in commit `4995e8bf`:
+
+- CI lints the `performance` target by name and never runs it: a new step
+  in the Linux x64 job of `gpui-desktop-ci.yml`, and a Windows-only step
+  in the Desktop job of `cross-platform-ci.yml`. macOS does not lint it.
+- `tests/gpui-ci-contracts.test.mjs` pins both steps: 80 tests, 80 pass.
+- `LIMITS` in `tests/performance.rs` and the README
+  (`tools/vfa-desktop/README.md`) now state the owner's approvals and
+  the CI lint; `catalog/asset-integrity.json` was refreshed.
+- Local lint on Windows, rustc 1.100.1: `clippy --locked --test
+  performance -- -D warnings` exits 0, in both flag orders the workflows
+  use.
+- The Linux lint of this target had never been run before the push. CI
+  on `4995e8bf` ran the new step in the Linux x64 job and the new step
+  in the Windows leg of the Desktop job, and both passed. This is lint
+  evidence, not a measurement.
+- Windows only. macOS stays deferred; WSL is not native Linux. R13.7 stays
+  UNVERIFIED. No task box changes.
