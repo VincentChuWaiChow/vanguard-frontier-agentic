@@ -2,13 +2,16 @@
 //! Kit's in-process harness. Token arithmetic and test-platform layout:
 //! headless, not Windows pixels, native rendering or AT evidence.
 //!
-//! `gpui_kit::init` starts in Light and only `vfa_desktop::run` follows the
-//! OS, so every other headless test draws Light whatever the host shows.
+//! `gpui_kit::init` starts in Light and only `vfa_desktop::init`, which `run`
+//! calls, follows the OS, so every other headless test draws Light whatever the
+//! host shows.
 
+use gpui_kit::base::Root;
 use gpui_kit::base::test_support::snapshots;
 use gpui_kit::component::theme::{Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AnyWindowHandle, Bounds, Hsla, Pixels, Point, Rgba, TestAppContext};
+use gpui_kit::{AnyWindowHandle, Bounds, Hsla, Pixels, Point, Rgba, TestAppContext, WindowOptions};
+use vfa_desktop::app::open_desktop;
 
 use super::catalog::{click, loaded, text_of};
 use super::context::{checkout, disabled, label, look, open};
@@ -272,6 +275,47 @@ fn assert_loaded_shell(cx: &mut TestAppContext, handle: AnyWindowHandle) {
 fn every_ui_test_starts_in_light(cx: &mut TestAppContext) {
     open(cx, None);
     assert_eq!(mode(cx), ThemeMode::Light);
+}
+
+/// The mode after a change to Dark and the opening of the shell's window.
+/// GPUI runs a window's appearance observers once just after it opens,
+/// through the same `Window::appearance_changed` a live OS change reaches; the
+/// test platform always reports Light. A changed OS value itself cannot be
+/// simulated here: GPUI keeps its test window private to its own crate.
+///
+/// The handler added here runs as the window's Root is created, after any
+/// handler the application registered and before GPUI reports the appearance.
+/// So a sync made once at creation ends Dark; only something subscribed to
+/// the window's appearance ends in the platform's mode.
+fn mode_after_opening(cx: &mut TestAppContext) -> ThemeMode {
+    change(cx, ThemeMode::Dark);
+    cx.update(|cx| {
+        cx.observe_new::<Root>(|_, _, cx| Theme::change(ThemeMode::Dark, None, cx))
+            .detach();
+    });
+    cx.update(|cx| open_desktop(cx, WindowOptions::default(), None))
+        .expect("the shell opens on the test platform");
+    cx.run_until_parked();
+    mode(cx)
+}
+
+#[gpui_kit::test]
+fn the_application_init_follows_a_reported_window_appearance(cx: &mut TestAppContext) {
+    cx.update(vfa_desktop::init);
+    assert_eq!(mode(cx), ThemeMode::Light, "the platform's mode at startup");
+    assert_eq!(
+        mode_after_opening(cx),
+        ThemeMode::Light,
+        "the theme takes the mode the window reports"
+    );
+}
+
+/// The control: Kit alone observes no appearance, so the test above passes
+/// because of the application's subscription to the window's appearance.
+#[gpui_kit::test]
+fn kits_init_alone_does_not_follow_the_window_appearance(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    assert_eq!(mode_after_opening(cx), ThemeMode::Dark);
 }
 
 #[gpui_kit::test]

@@ -12,7 +12,9 @@ pub mod engine_bridge;
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 
+use gpui_kit::base::Root;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::theme::Theme;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _,
     QuitMode, Render, Styled as _, Window, WindowOptions, div,
@@ -45,6 +47,31 @@ impl Render for BootstrapView {
             )
             .child(format!("Verified interactions: {}", self.activations))
     }
+}
+
+/// The application-wide initialisation [`run`] performs before it opens its
+/// window. Call it once, in place of `gpui_kit::init`.
+///
+/// Kit's own init forces Light. The default appearance follows the OS (design
+/// D4), so this takes the mode from the OS now, and again whenever GPUI reports
+/// a window's appearance: once just after a window opens, then on each live OS
+/// change. Any mode chosen otherwise is replaced at that point; an operator
+/// override does not exist yet and will have to be honoured here.
+pub fn init(cx: &mut App) {
+    gpui_kit::init(cx);
+    Theme::sync_system_appearance(None, cx);
+    // Neither Kit nor its Root observes the appearance, and the sync above is
+    // one-shot. Kit mounts a Root in every window it opens.
+    cx.observe_new::<Root>(|_, window, _| {
+        if let Some(window) = window {
+            window
+                .observe_window_appearance(|window, cx| {
+                    Theme::sync_system_appearance(Some(window), cx);
+                })
+                .detach();
+        }
+    })
+    .detach();
 }
 
 /// Kit mounts its Root around this content. Returning another Root would nest it.
@@ -140,9 +167,7 @@ pub fn run() -> Result<(), String> {
         // process running with no window; every other platform already quits here.
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
-            gpui_kit::init(cx);
-            // Kit's init forces Light; the default appearance follows the OS (design D4).
-            gpui_kit::component::theme::Theme::sync_system_appearance(None, cx);
+            init(cx);
             // No saved-source store exists yet, so the picker opens unselected (R1.1).
             let options = WindowOptions {
                 titlebar: Some(gpui_kit::TitlebarOptions {
