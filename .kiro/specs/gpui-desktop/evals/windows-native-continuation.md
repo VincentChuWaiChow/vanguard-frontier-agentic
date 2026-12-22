@@ -1119,5 +1119,14 @@ evals/task-6.3-windows.md, "Owner decisions, second set, and fifth round
   on `4995e8bf` ran the new step in the Linux x64 job and the new step
   in the Windows leg of the Desktop job, and both passed. This is lint
   evidence, not a measurement.
+- Performance, 17:38 to 17:44 at `92637712`, clean tree, release build,
+  evidence `%TEMP%\vfa-win-perf-20261222-ref` (not committed): `fixture`
+  PASS; `startup` PASS twice, p95 869.9 ms and 775.1 ms of 5,000 ms;
+  `search` PASS twice, p95 133.6 ms and 136.6 ms of 250 ms, with one
+  sample of 389.8 ms in the second run. A measurement, not acceptance.
+- Focus prototypes, in a scratch worktree at `4995e8bf` that was removed
+  afterwards, evidence `%TEMP%\vfa-win-focus-proto-20261222` (not
+  committed): `screenshots` PASS three times, once for today's look and
+  once for each fix. Nothing of the prototypes is in the tree.
 - Windows only. macOS stays deferred; WSL is not native Linux. R13.7 stays
   UNVERIFIED. No task box changes.

@@ -1977,6 +1977,102 @@ Judgment (the orchestrator's):
 Unknowns. R14.4 and R14.5 are not measured. R13.7 stays UNVERIFIED. macOS
 stays deferred.
 
+### Performance rerun on the approved protocol
+
+Run by the orchestrator on 2026-12-22, 17:38 to 17:44 local time, at
+`92637712` with a clean tree, as a release build with rustc 1.100.1.
+Evidence: `%TEMP%\vfa-win-perf-20261222-ref`, not committed. These are
+the first runs after the owner's approvals and after the source changes
+of the third and fourth rounds. No build, agent or other scenario was
+running; a CI poll was asleep in WSL. The harness does not record the
+host's load.
+
+| Run | Outcome | Samples | p95 | min | max | Budget |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fixture` | PASS | none (no timing) | | | | |
+| `startup`, first | PASS | 20 | 869.9 ms | 581.3 ms | 877.0 ms | 5,000 ms |
+| `search`, first | PASS | 100 | 133.6 ms | 18.1 ms | 193.7 ms | 250 ms |
+| `startup`, second | PASS | 20 | 775.1 ms | 561.2 ms | 796.6 ms | 5,000 ms |
+| `search`, second | PASS | 100 | 136.6 ms | 18.2 ms | 389.8 ms | 250 ms |
+
+Verified in the five records: no failed check; the commit with
+`"dirty": false`; one binary for all five; the profile directory
+`release` with debug assertions off; the fixture hashes; the lockfile
+hash; OS build 10.0.26300; the CPU with 32 logical cores; 67,833,212,928
+bytes of memory; the GPU and its driver in the four runs that open a
+window; the method. Those are the fields R14.1 names. The disk type is
+"not recorded" in every record; it was read outside the harness (see
+above). The p95 is the nearest rank: sample 19 of 20 and sample 95 of
+100, with no sample excluded.
+
+One sample of the second `search` run took 389.8 ms, above the 250 ms
+budget. It is in the record and in the list below. The criterion is the
+95th percentile, which is 136.6 ms in that run.
+
+The pace: first input events were 1,000.1 to 1,006.7 ms apart in both
+`search` runs, which is the reading the owner approved. Final input
+events were 551.2 to 1,408.5 ms apart in the first run and 754.0 to
+1,215.8 ms in the second.
+
+Judgment (the orchestrator's). On the approved reference machine and
+under the approved readings, search stayed within the 250 ms of R14.3
+twice, and the populated frame of startup came within the 5,000 ms of
+R14.2 twice. Neither criterion is recorded as verified. Each record
+still says it is not performance acceptance, and the limits above
+stand: the timed child is the harness and not `vfa-desktop.exe`, the
+startup clock stops at a frame that is not shown to take input, search
+covers the Agents collection, input is dispatched in process, and a
+frame is GPUI's drawn frame. Acceptance belongs to task 7.3, which
+depends on tasks 6.6 and 6.9.
+
+For comparison, the last clean runs before this round, at `6e2d002f`:
+802.8 ms and 110.3 ms.
+
+Raw samples, as the protocol asks, rounded to 0.1 ms; the records hold
+them in full:
+
+First `search` run, 100 samples in run order, ms:
+
+```text
+28.7, 31.0, 34.5, 33.6, 32.3, 31.0, 31.5, 28.8, 27.4, 32.2, 25.7, 23.6,
+30.1, 35.0, 32.4, 28.2, 31.8, 28.0, 26.7, 28.1, 29.6, 38.7, 30.0, 30.8,
+36.9, 47.4, 35.2, 44.8, 25.2, 36.2, 30.5, 35.1, 34.3, 21.6, 145.5, 85.8,
+193.7, 18.1, 165.4, 116.8, 134.0, 19.6, 141.0, 91.1, 107.8, 18.6, 115.3,
+103.3, 133.6, 23.3, 32.3, 27.1, 47.3, 35.8, 38.4, 35.3, 35.7, 29.4,
+25.6, 35.6, 35.6, 33.8, 30.1, 36.5, 37.5, 31.7, 35.2, 34.8, 30.5, 37.7,
+28.3, 30.7, 33.4, 30.8, 32.1, 27.3, 32.9, 26.7, 24.2, 33.8, 28.3, 34.7,
+39.2, 30.5, 33.5, 31.6, 31.6, 26.1, 29.2, 31.6, 23.3, 20.6, 20.7, 23.2,
+26.2, 19.7, 18.8, 20.8, 19.6, 21.2
+```
+
+First `startup` run, 20 samples in run order, ms:
+
+```text
+714.9, 747.6, 770.0, 828.0, 767.4, 750.0, 745.0, 696.4, 686.4, 735.4,
+858.3, 869.9, 877.0, 794.9, 786.7, 759.7, 752.5, 581.3, 727.2, 710.6
+```
+
+Second `search` run, 100 samples in run order, ms:
+
+```text
+31.5, 33.6, 30.4, 30.0, 26.3, 44.6, 35.2, 32.0, 65.9, 32.1, 29.6, 30.6,
+28.3, 27.5, 33.2, 30.5, 32.4, 29.9, 36.8, 29.7, 28.8, 29.6, 36.4, 32.9,
+29.8, 34.3, 36.8, 45.2, 35.7, 34.8, 31.6, 37.7, 41.4, 20.0, 389.8, 84.5,
+161.7, 18.2, 178.4, 140.2, 148.4, 20.1, 132.5, 99.1, 119.2, 28.6, 136.6,
+105.5, 126.5, 24.5, 35.6, 30.3, 32.1, 26.7, 35.0, 30.1, 29.1, 32.9,
+32.0, 29.8, 41.2, 46.0, 30.5, 33.7, 31.0, 59.1, 38.2, 41.0, 35.6, 31.9,
+31.7, 33.5, 27.3, 29.9, 28.2, 37.8, 27.4, 37.7, 30.2, 29.0, 33.3, 31.8,
+38.0, 27.5, 29.6, 29.1, 31.4, 136.3, 97.4, 34.1, 21.2, 20.5, 21.2, 24.0,
+22.8, 33.8, 24.3, 19.7, 20.9, 20.6
+```
+
+Second `startup` run, 20 samples in run order, ms:
+
+```text
+755.4, 729.7, 757.8, 761.7, 774.4, 718.9, 774.0, 579.4, 796.6, 741.0,
+704.5, 731.0, 748.7, 706.7, 775.1, 561.2, 751.5, 580.1, 743.3, 750.7
+```
+
 ### Focus indicator prototypes (not kept)
 
 Built by the orchestrator in a scratch worktree at `4995e8bf`, with a
