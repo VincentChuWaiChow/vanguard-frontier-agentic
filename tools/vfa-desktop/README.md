@@ -188,7 +188,8 @@ Refresh, a real file write must show the new agent, match the engine and keep
 the selection, and a broken file must show Skills as `STALE`. A Wait shutdown
 must then end the source feed with `Idle` before the host joins off the UI
 thread. Each wait is bounded at 10 s, which is not an R14 measurement: the
-recorded refresh time (526 ms) is one sample. Windows refuses to rename the
+recorded times from the write to the new revision (516 to 538 ms over 21
+runs on 2026-12-22) mostly restate the watcher's 500 ms debounce. Windows refuses to rename the
 checkout root while it is watched; the owner accepted that, and the run records
 it without judging it. The one selection click is GPUI-level dispatch, not OS
 input.
@@ -208,8 +209,9 @@ focus. It also reads the window's class icon on the same validated handle
 the same size in icon resource 1 of the application binary Cargo built,
 mapped as a data file. The small class icon must exist and be at least 16 px
 on each side. Its pixels are compared too, and that result is recorded, not
-judged: on the reference host at 150% the 24 px small icon is the 48 px image
-scaled by Windows, not the 24 px image in the resource. Checkout paths
+judged: on the reference host at 150% the pixels of the 24 px small icon
+equal the 48 px image scaled with `CopyImage`, not the 24 px image in the
+resource. Checkout paths
 are redacted. This is UIA tree evidence, not keyboard or screen-reader
 acceptance (R13.7).
 

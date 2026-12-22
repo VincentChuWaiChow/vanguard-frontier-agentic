@@ -313,6 +313,9 @@ path from the field to the list. The parent process judges:
 - Refresh stays inside the viewport. The window's scale factor and
   appearance are recorded, not judged. On this host they were 1.5 (150%)
   and Dark, with a 1536 x 1067 logical viewport.
+  Note (2026-12-22): "Dark" here is the OS window appearance. The frame was
+  drawn in Kit's Light theme, because the probe does not sync the theme with
+  the OS; see "Windows follow-ups (2026-12-22)".
 
 Results with the final code: PASS 3 of 3, about 6 s each, written to
 `%TEMP%\vfa-win-catalog63-<stamp>` and not committed. Negative probes, each
@@ -462,6 +465,10 @@ the image of the same size in the application binary's icon. Two native mutants 
 - test binaries linked with a badge-only icon: only "the window icon is the
   application binary's icon resource 1" fails;
 - no icon linked into test binaries: the three icon checks fail.
+
+Note (2026-12-22): the small icon must now also be at least 16 px, and its
+pixels are compared and recorded, not judged; see "Windows follow-ups
+(2026-12-22)".
 
 This shows the class icon Windows uses for the taskbar, not the rendered
 taskbar button, which belongs to Explorer and was not read. The sidebar mark
@@ -680,6 +687,9 @@ Follow-ups, not done:
   with 6 reloads (bound 5) and passed 12 of 12 on rerun. The test file was
   not changed by this work. It is a timing flake on real notifications, and
   it is not fixed.
+  Correction (2026-12-22): it was not a random flake. The bound was a
+  wall-clock assumption and the test was replaced; see "Windows follow-ups
+  (2026-12-22)".
 - Engine N1: if the supervisor has already gone after a panic,
   `watch_source` can return `Ok` although nothing will watch. The window
   then waits on "starting" until the feed ends, which now turns the line to
@@ -728,12 +738,272 @@ This is GPUI's drawn frame, not what the compositor displayed: not the
 window frame, the taskbar button, DirectComposition output or a screen read.
 It is not the native visual audit of tasks 7.4 and 7.5.
 
+## Windows follow-ups (2026-12-22)
+
+Test code, one native scenario and records. No production line of the engine
+or the Desktop changed. Commits `0d986e9c` (engine tests), `8073e23a`
+(Desktop tests and scenario) and `62539ced` (limit on the contrast findings
+table, sorted comparison). Reference host: Windows 11 at 150%, rustc
+1.100.1, Desktop lock `33e01290...`. The orchestrator's runs were made on
+the working tree that became the first two commits, with no other build
+known to be running; host load was not recorded. Evidence of its native
+runs: `%TEMP%\vfa-win-bootstrap-20261222-b`, not committed. Results marked
+"reported" come from the implementing agents and were not rerun.
+
+### The notify burst test
+
+Correction to "Automatic refresh", follow-ups: the failure is explained by
+the test's bound, not by a random flake. The test
+`a_burst_of_catalog_writes_is_a_bounded_number_of_reloads` allowed 1 to 5
+reloads for 50 writes. While a burst is still arriving, the number of
+reloads grows with how long the writes take. With 25 ms between the writes
+(a temporary edit, reverted; run by the orchestrator earlier that day, output
+not kept in the evidence directory) the test failed 5 of 5 runs, each with
+6 reloads. The timing of the original failing runs was not captured, so
+their cause is inferred from this reproduction. The bound was a wall-clock
+assumption. No requirement bounds the reloads of a burst in flight, so the
+replacement tests drop the fixed bound instead of raising it. Whether a
+burst in flight should have a bound, and which one, is left to the owner.
+
+Two tests replace it:
+
+- `a_queued_burst_is_exactly_one_reload_and_then_pending`, a unit test in
+  `tools/vfa-engine/src/engine/session.rs`. It queues 50 events before the
+  first poll, with no notify backend and no clock. It asserts exactly one
+  reload, an empty queue and a pending `next_change`.
+- `a_delivered_burst_of_catalog_writes_is_coalesced_and_the_last_write_is_seen`
+  in `tools/vfa-engine/tests/catalog_session.rs`, the old test renamed. It
+  writes 50 files and then `catalog/agents.json`, waits until the watcher log
+  shows the burst delivered, and only then polls. It asserts at least one
+  reload, no more reloads than the events delivered after that point plus
+  two, and that the last write is observed.
+
+Results on this host:
+
+- Both pass in the full engine suite: `cargo test --locked` in
+  `tools/vfa-tui`, 1548 passed, 0 failed and 1 ignored, one run. `cargo fmt --all
+  --check` and `cargo clippy --all-targets --locked -- -D warnings` are
+  clean.
+- Reported: the unit test 30 of 30 alone, the integration test 30 of 30
+  alone and 15 of 15 in runs of the whole `catalog_session` binary.
+- Reported mutants: deleting the drain loop (`session.rs:364`) and draining
+  one event only each fail both tests, 5 of 5. Making the callback's delivery
+  (`watcher.rs:296`) unreachable fails the integration test.
+
+Limits:
+
+- The reload count of a burst still in flight is no longer asserted. It was
+  seen only as 6 (one suite run under load, and the 5 runs with 25 ms
+  between the writes); how it grows with load or write time was not
+  measured. Only a burst already queued or delivered is asserted.
+- `DEBOUNCE_TIMEOUT` cut from 500 ms to 1 ms (`watcher.rs:38`) survives both
+  new tests. Run alone, it also survived the old test and
+  `e2e_debounce_rapid_writes_do_not_flood`, 5 of 5 each (reported). No test
+  shows that debouncing works or that 500 ms is right. This gap is older
+  than this change.
+- The `+ 2` allows for one event logged but not yet sent. With a full
+  256-slot channel there could be a second, so the bound is not proven for
+  every event count.
+- The integration test reads the watcher's debug log lines (`watcher.rs:293`
+  and `:434`). Rewording either makes it fail at its 30 s deadline.
+- Its rescan path was not exercised: no rescan line appeared in the runs.
+- Linux and macOS were not run here. CI on the commit has to show them.
+- Nothing here bounds the Desktop's own refresh count, which drains in
+  `runtime.rs`.
+
+### Theme: what was drawn
+
+Correction to this file and to evals/windows-unverified.md: where a record
+says the window was "Dark", that is the OS window appearance
+(`Window::appearance`), not the theme of the drawn frame. Kit's
+`gpui_kit::init` sets the Light theme, and only `vfa_desktop::run()` then
+follows the OS (`tools/vfa-desktop/src/lib.rs:143-145`). The headless tests
+and the native scenarios call `init` and not `run()`. So every headless
+test at its start, every native scenario except the new `appearance` and the
+four published screenshots draw Light, on a host whose OS appearance is
+Dark. That the
+shipped binary shows Dark on this host follows from the code path
+(`src/lib.rs:143-145`); it was not observed.
+
+New headless tests in `tools/vfa-desktop/tests/ui/theme.rs`:
+
+- `every_ui_test_starts_in_light`: a window opened by the tests' `open`
+  helper is in Light.
+- `changing_the_mode_applies_its_colors`: `Theme::change` gives a background
+  of relative luminance above 0.8 in Light and below 0.2 in Dark.
+- `the_loaded_shell_is_the_same_and_operable_in_dark`: the loaded shell has
+  the same observed elements, text, states and bounds in Dark as in Light,
+  and Refresh, search and selection still work in Dark.
+- `token_contrast_meets_wcag_except_the_recorded_findings`: the WCAG 2.x
+  contrast of 11 color pairs that `src/app.rs` paints, in both modes.
+
+Findings awaiting an owner decision, not accepted exceptions. Three pairs are
+below their bound, all in Light:
+
+| Pair (Light) | Measured | Bound | Painted at |
+| --- | --- | --- | --- |
+| `muted_foreground` on `secondary` | 3.76:1 | 4.5:1 (text, SC 1.4.3) | `app.rs:939`, the "Checkout" caption |
+| `ring` on `background` | 2.52:1 | 3:1 (non-text, SC 1.4.11) | `app.rs:1309`, `:1459`, `:1617` |
+| `ring` on `secondary` | 2.00:1 | 3:1 (non-text, SC 1.4.11) | `app.rs:977`, Kit's Input in the context bar |
+
+The test holds them as a ratchet. Each must stay below its bound at the
+recorded ratio, the table may hold at most three entries (a limit added in
+`62539ced`), and any other listed pair below its bound fails. Setting that limit to two fails the test
+with "KNOWN_BELOW_BOUND may only shrink" (one run). A fourth pair is derived
+by arithmetic and is not in the test: the ring of a focused, selected tab
+against `secondary_active` (`app.rs:1307`, `:1309`), about 1.70:1 in Light
+and 3.40:1 in Dark (reported). In Light it is below the 3:1 bound and is the
+lowest of the four, so it awaits the same owner decision.
+
+Results: `cargo +1.100.1 test --locked` for the Desktop passes, 106 tests
+with 78 in the `ui` target, one run; fmt and both clippy runs are clean.
+After `62539ced` only fmt, `clippy --all-targets` and the four theme tests
+were rerun; they pass.
+Reported: five mutants each fail the intended test.
+
+Limits:
+
+- Token arithmetic and test-platform layout, not Windows pixels. Fonts are
+  the test platform's synthetic metrics, so equal layout in both modes says
+  nothing about real fonts.
+- The pair list is copied by hand from `src/app.rs`. A new or changed color
+  there is not noticed, and the line numbers can go stale.
+- Colors Kit paints itself (placeholder, buttons, disabled controls, menus)
+  are not measured, apart from the ring.
+- The first test covers the `open` helper only. The test platform always
+  reports Light, so an application that followed the OS would also pass.
+- Dark is covered in one state at 1280x800: a loaded checkout, Agents and
+  one selection.
+- Not R13.8 acceptance, and task 6.9 is not done.
+
+### A Dark frame: the `appearance` scenario
+
+`native_smoke --scenario appearance --backend windows` is new and Windows
+only. It opens the loaded shell in one window shown without activation and
+captures it twice in process with `Window::render_to_image`: pass A in the
+mode Kit's `sync_system_appearance` takes from the OS, pass B after
+`Theme::change` to the other mode. It uses no OS input, foreground change,
+clipboard, screen read or system setting. The two images stay in the
+evidence directory.
+
+Result with the final code: PASS, one run by the orchestrator (8.5 s of a
+45 s budget). Reported: three more passes, 8.9 to 12.9 s. Pass A: OS
+appearance Dark, theme mode dark, luminance of the sidebar stretch 0.003.
+Pass B: theme mode light, luminance 1.0. This is the first recorded Dark
+frame of the shell. The sidebar mark meets the unchanged tolerances of the
+`screenshots` scenario in Dark: mean difference 4.70 and 1.6% outliers,
+against limits of 9 and 3%. The mark without its chevron is rejected at
+10.05 and 5.8%, which is close on the mean.
+
+Reported mutants: pass B without `Theme::change`, pass B with the mode flag
+set but no colors loaded, and `Theme::change` in the same update as the
+capture with no render between each fail the run. Removing the explicit
+redraw calls does not: the window had already redrawn. `--backend x11` is
+refused.
+
+Limits:
+
+- GPUI's own frame, not the compositor's output.
+- Pass A makes Kit's sync call itself, so the application's startup sync
+  (`src/lib.rs:143-145`) is not tested. Deleting that line would not fail
+  this run, and a probe that hard-coded Dark would pass on this Dark host.
+- Pass B is an in-process override. An OS set to Light and a live appearance
+  change were not observed.
+- The measured stretch is the window background. Text contrast, hover and
+  focus rings are not judged. In both images the path field shows a thick
+  border that looks like a focus ring, although the window was never
+  activated. It is recorded, not judged and not explained.
+- 150% only. Not R13.8 acceptance.
+
+### The small window icon
+
+The `a11y` scenario now also judges that the window class has a small icon
+of at least 16 px. It records, without judging, whether that icon's pixels
+equal the image of the same size in icon resource 1.
+
+Finding: at 150% the small class icon is 24x24 and differs from the
+resource's 24 px image in 201 of 576 pixels. It equals the 48 px image scaled
+to 24 px with Windows `CopyImage` by the reader, with 0 differing pixels. So the hand-made
+24 px image in `brand/vfa.ico` is not what this window class carries as its
+small icon. That Windows itself calls `CopyImage` is not shown; only the
+pixels are identical. The icon was read on the window of the `native_smoke`
+test binary, not of `vfa-desktop.exe`; the registration path is the same.
+
+The new judged checks add little. Only a binary with no icon fails them, and
+older checks already fail there. A 24 px image replaced by solid magenta
+passes with the same recorded values (reported mutant). An exact check is
+possible, that the small icon is the large icon's image scaled; whether to
+judge it is left to the owner.
+
+An intermittent failure that this change does not cause: the check "UIA
+focus is on the path field" failed in three reported runs on 2026-12-22, one
+of them a copy of `6f9cc19f` without this change, while other work was
+running on the host. In all three failing records GPUI reported the window
+active and the path field focused, and UI Automation reported focus on no
+element. Three later reported runs passed while other builds were still
+running, and so did one run of the final code by the orchestrator with no
+known build running (2.9 s). Neither the cause nor a link to load is
+established, so the `a11y` scenario is not reliably green on this host.
+
+### Timing samples (not an R14 measurement)
+
+Twenty-one `catalog_watch` runs and twenty `admission` runs, one after the
+other, with no other build known to be running. All PASS; no run of these
+two series is excluded. The single gate run of each scenario just before
+them is not in the sample: also PASS, `changed_wait_ms` 534.7,
+`cancel_to_terminal_ms` 2.4 and 2063.9 for the timeout step. Times are in
+milliseconds as the child process reports them. p95 is nearest rank.
+
+| Value | n | Min | Median | p95 | Max |
+| --- | --- | --- | --- | --- | --- |
+| `catalog_watch`: from the file write returning to the new revision in the application's state, polled every 10 ms, painting not included (`changed_wait_ms`) | 21 | 516.2 | 520.9 | 534.0 | 537.9 |
+| The same without the first run | 20 | 516.2 | 520.9 | 534.0 | 537.9 |
+| `catalog_watch`: wait for "Automatic refresh: on" after the load (`armed_wait_ms`) | 21 | 51.4 | 64.3 | 115.1 | 131.3 |
+| `admission`: cancel request to terminal (`cancel_to_terminal_ms`) | 20 | 1.9 | 2.3 | 2.7 | 2.7 |
+| `admission`: the timeout step, start request to terminal, with a 2000 ms timeout (launch time included) | 20 | 2063.5 | 2079.9 | 2091.6 | 2103.7 |
+
+Raw `changed_wait_ms` in run order: 523.3, 518.0, 517.2, 523.7, 521.6,
+527.2, 518.9, 516.2, 520.4, 537.9, 521.9, 527.0, 516.7, 534.0, 517.4, 533.5,
+518.3, 520.9, 522.8, 520.8, 519.0.
+
+Raw `cancel_to_terminal_ms` in run order: 2.3, 2.1, 2.0, 2.6, 2.3, 2.3, 2.0,
+1.9, 2.2, 2.3, 2.1, 2.4, 2.7, 2.4, 2.1, 2.1, 2.5, 2.7, 2.2, 2.1.
+
+What these do and do not show:
+
+- The watcher debounces for 500 ms (`watcher.rs:38`). So the 516 to 538 ms
+  mostly restate that constant; the rest is 16 to 38 ms, which includes up
+  to one 10 ms poll step.
+- The fixture holds 4 agents (the compatibility fixture plus one). The build
+  is the unoptimized test profile, not the release build R14.1 requires.
+  One host, idle. There is no R14.1 report.
+- R14 has no criterion for refresh latency. R14.2, R14.3 and R14.5 need the
+  fixed protocol and fixtures of task 7.3 (the 10,000-entity corpus and, for
+  R14.5, the scan and output pressure setup), which is not started.
+- The cancel and timeout values are the kind R14.4 bounds at 10 s, and every
+  sample is far inside that. They are not R14.4 acceptance: self-reported by
+  the child, a debug build, no load and no R14.1 report. The timeout value
+  starts at the start request, not at the deadline as the protocol requires.
+- Windows performance acceptance stays UNVERIFIED (R14.6).
+
 ## Still unverified
 
 - Automatic refresh under the R14 bounds: wired since 2026-12-21 (see
   "Automatic refresh"), but its timing is recorded once, not measured
   against R14. A burst of notifications on Windows is not bounded by a
   passing test: one engine run saw 6 reloads where the test allows 5.
+  Note (2026-12-22): the timing is now 21 samples, still not an R14
+  measurement. The replacement tests drop the fixed bound of 5 as a
+  wall-clock assumption; whether a burst in flight should have a bound is
+  left to the owner. A burst already queued or delivered is asserted as
+  coalesced; the reload count of a burst still in flight is not asserted,
+  and was seen only as 6 in a few runs. See "Windows follow-ups
+  (2026-12-22)".
+- Theme (R13.8): the application following the OS appearance at startup and
+  on a live change is not observed. Three of the 11 listed color pairs are
+  below their WCAG bound in Light, and a fourth pair outside the test (the
+  focus ring of a selected tab) is derived at about 1.70:1 in Light. All
+  four await an owner decision. See "Windows follow-ups (2026-12-22)".
 - Provider and harness choices read agents only, so a value that appears
   only on a skill, MCP reference or rule is not offered. The choices are
   the catalog `provider` field, not the folder an item sits in; the two

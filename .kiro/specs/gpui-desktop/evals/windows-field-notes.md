@@ -476,6 +476,31 @@ another file is named. Paths are relative to the repository root.
   `GpuPreference=1;` value for the test binary under the user's
   `UserGpuPreferences` key made the same bootstrap paint on the Radeon 610M
   (6 quads, `software_render` false). The value was removed afterwards.
+- **The OS appearance is not the drawn theme (2026-12-22).** Kit's
+  `gpui_kit::init` sets the Light theme. Only the application's `run()` then
+  follows the OS (`tools/vfa-desktop/src/lib.rs:143-145`). A test or probe
+  that calls `init` alone draws Light on a host whose OS appearance is Dark,
+  while `Window::appearance` still reports Dark. Records up to 2026-12-21
+  took that "Dark" for the theme. Record the theme mode with the frame, not
+  the OS appearance alone (evals/task-6.3-windows.md, "Windows follow-ups
+  (2026-12-22)").
+- **At 150% the small class icon equals the 48 px image scaled (2026-12-22).**
+  The window class's small icon is 24x24, and its pixels equal the 48 px
+  image of icon resource 1 scaled to 24 px with `CopyImage`, not the 24 px
+  image stored in the resource (201 of 576 pixels differ). That Windows
+  builds it that way is not shown; only the pixels are identical. It was read on the test binary's
+  window. A hand-tuned small image in the `.ico` is therefore not what this
+  window class carries here.
+- **Wall-clock budgets fail under host load, and the UIA focus check is
+  intermittent (2026-12-22).** While `npm run validate` ran, the
+  `screenshots` scenario timed out twice at its 60 s budget. The `a11y` check
+  "UIA focus is on the path field" failed in three runs reported by the
+  implementing agent, once on unchanged code: GPUI reported the window active
+  and the path field focused while UI Automation reported no focused
+  element. Other builds were running on the host that hour, but three more
+  `a11y` runs passed in the same period, so load is not shown to be the
+  cause. Both scenarios passed later with no known build running. Run native
+  scenarios on an idle host, and record that host load was not measured.
 
 ## Incident: OS-level keystrokes reached another application (2026-12-20)
 

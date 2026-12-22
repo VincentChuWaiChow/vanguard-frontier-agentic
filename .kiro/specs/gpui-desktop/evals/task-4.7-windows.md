@@ -196,6 +196,10 @@ kill in the sections below.
 - Unrelated flake: `a_burst_of_catalog_writes_is_a_bounded_number_of_reloads`
   (`tests/catalog_session.rs`, catalog watcher) failed in 2 of 15 mutant runs
   under load and passed in clean runs. This diff does not touch the watcher.
+  Correction (2026-12-22): explained by the test's bound, not a random
+  flake. The bound of 5 was a wall-clock assumption, and the test was
+  replaced in `0d986e9c`; see evals/task-6.3-windows.md, "Windows follow-ups
+  (2026-12-22)".
 - Follow-up (same day): `report_work_cancelled_before_begin_never_scans`
   closes the report-arm `begin()` survivor. It fails when the mutant ignores
   a lost `begin()` CAS. The workspace tests pass 1537 with 0 failures, and

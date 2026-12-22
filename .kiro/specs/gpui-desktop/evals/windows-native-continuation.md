@@ -894,3 +894,55 @@ build passed in 18.9 s. The runs of 2026-12-21 on 1.99.1 took about 10 s. So:
 - The project venv still holds cfn-lint 1.63.0 while
   `tests/requirements-ci.txt` pins 1.64.0 from the merge. Nothing was
   installed; CI installs the pinned version.
+
+## Follow-up runs on 1.100.1 (2026-12-22, later the same day)
+
+Run on the working tree that became `0d986e9c` (engine tests) and
+`8073e23a` (Desktop tests and scenario), before the commits were made. One
+run of each command, plus the repeated runs listed below, with no other
+build known to be running (host load was not recorded), Windows 11 at 150%,
+Desktop lock `33e01290...`. Evidence:
+`%TEMP%\vfa-win-bootstrap-20261222-b`, not committed. What changed and its
+limits are in evals/task-6.3-windows.md, "Windows follow-ups (2026-12-22)".
+
+Correction to "Residuals" above: the engine and TUI suite has now been rerun
+locally after the merge. A first run that day, while agents were building on
+the same host, gave 1546 passed and 1 failed
+(`a_burst_of_catalog_writes_is_a_bounded_number_of_reloads`, 6 reloads
+against a bound of 5). That test is replaced; the run below is with the
+replacement.
+
+| Gate | Result |
+| --- | --- |
+| Engine and TUI, in `tools/vfa-tui`: `cargo fmt --all --check` | exit 0 |
+| `cargo clippy --all-targets --locked -- -D warnings` | exit 0 |
+| `cargo test --locked --no-fail-fast` | exit 0, 1548 passed, 0 failed, 1 ignored |
+| Desktop on 1.100.1: `fmt --check`, `check --locked --all-targets` | exit 0 |
+| `clippy --locked --all-targets` and `--test native_smoke`, `-D warnings` | exit 0 |
+| `test --locked` | exit 0, 106 passed (`ui` 78) |
+
+| Scenario | Result |
+| --- | --- |
+| `bootstrap`, `bridge`, `admission`, `worker_shutdown` | PASS (1.0, 0.9, 3.3 and 1.0 s) |
+| `shell`, `catalog`, `catalog_watch`, `a11y` | PASS (1.0, 8.3, 2.2 and 2.9 s) |
+| `screenshots` (nothing published) | PASS, 12.5 s of a 60 s budget |
+| `appearance` (new) | PASS, 8.5 s of a 45 s budget |
+| `catalog_watch`, 21 more runs | PASS 21 of 21 |
+| `admission`, 20 more runs | PASS 20 of 20 |
+
+- `screenshots` with no known build running: 12.5 s here against 18.9 s that morning and
+  about 10 s on 1.99.1 the day before. Whether 1.100.1 makes it slower is
+  still not established.
+- The `a11y` focus check failed in three agent runs that day (reported),
+  once on unchanged code, while other work was running on the host. It also
+  passed three times in that period, and passed here. Neither its cause nor
+  a link to load is established.
+- After these runs `tests/ui/theme.rs` gained, in `62539ced`, a limit on its
+  findings table and a sorted comparison. Desktop fmt, `clippy --all-targets` and the four
+  theme tests were rerun and pass; a limit of two fails the test, as it
+  should. The full Desktop suite and the native scenarios were not rerun for
+  that test-only change.
+- Windows only. Linux and macOS were not run here; only CI on the commits
+  can show them, headless, and no CI result is recorded in this note.
+  macOS stays deferred; WSL is not native Linux. R13.7 stays UNVERIFIED. No
+  task box changes.

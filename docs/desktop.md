@@ -48,7 +48,8 @@ At 640x400 the list and details stack in one column.
 
 ## What the images show
 
-They show GPUI's drawn frame: what the application painted. They do not
+They show GPUI's drawn frame in the Light theme: what the test process
+painted. The application itself is built to follow the OS appearance. They do not
 show the window frame, the taskbar or what the compositor displayed. The
 same run checks that the sidebar's shield mark matches the site's
 `favicon.svg` drawn at the same size, and that neither an empty part of the
