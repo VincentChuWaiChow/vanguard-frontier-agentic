@@ -1735,7 +1735,7 @@ fn negative_controls(
     let (entry, answer) = (&entries[0], &answers[0]);
     let frame = |text: &str, waiting: bool| {
         json!({
-            "latency_ms": 1., "late_by_at_most_ms": 1.,
+            "latency_ms": 1., "late_by_at_most_ms": 1., "window_active": false,
             "drawn": {
                 "search": text, "provider": "Provider: All providers",
                 "harness": "Harness: All harnesses", "updating": waiting,
@@ -1755,6 +1755,8 @@ fn negative_controls(
             "the search judge refuses a good frame: {accepted:?}"
         ));
     }
+    let mut active = frame(&entry.text, false);
+    active["window_active"] = json!(true);
     let early = json!({ "status": "CURRENT", "drawn": {
         "tab": "Agents: 5000, CURRENT", "list": null, "updating": false, "rows": [],
     }});
@@ -1771,6 +1773,7 @@ fn negative_controls(
             !sample_failures(&frame(shorter, false), entry, answer).is_empty(),
         "rows_while_waiting":
             !sample_failures(&frame(&entry.text, true), entry, answer).is_empty(),
+        "active_window": !sample_failures(&active, entry, answer).is_empty(),
         "signal_before_rows": !signal_failures(&early, &vec!["x".into(); 5_000]).is_empty(),
     }))
 }
