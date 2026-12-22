@@ -168,7 +168,8 @@ struct BelowBound {
 
 /// Recorded findings awaiting an owner decision, NOT accepted exceptions.
 /// This table may only shrink: fix the color and remove the entry. Never add
-/// one to go green, and never lower a bound.
+/// one to go green, and never lower a bound. `MOST_KNOWN_BELOW_BOUND` holds
+/// that: lower it with each entry removed, and never raise it.
 const KNOWN_BELOW_BOUND: &[BelowBound] = &[
     BelowBound {
         mode: ThemeMode::Light,
@@ -190,13 +191,17 @@ const KNOWN_BELOW_BOUND: &[BelowBound] = &[
     },
 ];
 
+/// The most entries `KNOWN_BELOW_BOUND` may hold.
+const MOST_KNOWN_BELOW_BOUND: usize = 3;
+
 /// One line per observed element of the last frame: its path, role, label,
-/// value, selected, disabled, focused and visible state, and its bounds.
+/// value, selected, disabled, focused and visible state, and its bounds,
+/// sorted so that two frames compare whatever order the harness lists them in.
 /// Elements the shell does not mark for observation (the "Checkout" caption is
 /// one) are not in this list, and neither are colors or the other recorded
 /// facts (checked, expanded, description, placeholder).
 fn observable(cx: &mut TestAppContext, handle: AnyWindowHandle) -> Vec<String> {
-    look(cx, handle, |window, _| {
+    let mut lines: Vec<String> = look(cx, handle, |window, _| {
         snapshots(window)
             .iter()
             .map(|s| {
@@ -215,7 +220,9 @@ fn observable(cx: &mut TestAppContext, handle: AnyWindowHandle) -> Vec<String> {
                 )
             })
             .collect()
-    })
+    });
+    lines.sort();
+    lines
 }
 
 /// The loaded shell with `alpha-agent` selected, as the catalog and search
@@ -375,6 +382,11 @@ fn token_contrast_meets_wcag_except_the_recorded_findings(cx: &mut TestAppContex
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+    assert!(
+        KNOWN_BELOW_BOUND.len() <= MOST_KNOWN_BELOW_BOUND,
+        "KNOWN_BELOW_BOUND may only shrink: {} entries, at most {MOST_KNOWN_BELOW_BOUND}",
+        KNOWN_BELOW_BOUND.len()
+    );
     assert_eq!(
         matched,
         KNOWN_BELOW_BOUND.len(),
