@@ -3457,6 +3457,66 @@ fn close_screen(handle: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(), String
         .map_err(|error| error.to_string())
 }
 
+/// The buttons with no visible border at rest. Kit's soft band is below 3:1,
+/// so each carries a border that takes the ring color on focus (owner
+/// decision, 2026-12-22).
+const FOCUS_LINE_BUTTONS: [&str; 2] = ["choose-checkout", "clear-filters"];
+
+/// Tab, dispatched in process, moves the focus to `id`; the drawn frame is
+/// then read at the middle of the button's left and top edges. Light only:
+/// the child draws the Light theme. Called after the view's image is taken.
+fn focus_line(
+    cx: &mut AsyncApp,
+    handle: AnyWindowHandle,
+    id: &'static str,
+) -> Result<Value, String> {
+    use gpui_kit::component::theme::ActiveTheme as _;
+    let mut reached = false;
+    act(handle, cx, |window, cx| {
+        for _ in 0..30 {
+            window.press("tab", cx);
+            if window.find(id).focused() == Some(true) {
+                reached = true;
+                break;
+            }
+        }
+    })?;
+    handle
+        .update(cx, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            let raw = window
+                .render_to_image()
+                .map_err(|e| format!("render_to_image: {e}"))?;
+            let scale = window.scale_factor();
+            let ring = gpui_kit::Rgba::from(cx.theme().ring);
+            let ring = [ring.r, ring.g, ring.b].map(|c| (c * 255.).round() as u8);
+            let bounds = window.find(id).bounds();
+            let device = |v: gpui_kit::Pixels| (f32::from(v) * scale).round() as i64;
+            let (x0, y0) = (device(bounds.origin.x), device(bounds.origin.y));
+            let x1 = device(bounds.origin.x + bounds.size.width);
+            let y1 = device(bounds.origin.y + bounds.size.height);
+            let (width, height) = (i64::from(raw.width()), i64::from(raw.height()));
+            let pixel = |x: i64, y: i64| {
+                let p = raw.get_pixel(x.clamp(0, width - 1) as u32, y.clamp(0, height - 1) as u32);
+                [p[0], p[1], p[2]]
+            };
+            // The line is the first device pixel inside the box; one either
+            // side allows for the rounding of the box.
+            let left: Vec<[u8; 3]> = (x0 - 1..=x0 + 1).map(|x| pixel(x, (y0 + y1) / 2)).collect();
+            let top: Vec<[u8; 3]> = (y0 - 1..=y0 + 1).map(|y| pixel((x0 + x1) / 2, y)).collect();
+            let is_ring = |p: &[u8; 3]| p.iter().zip(ring).all(|(a, b)| a.abs_diff(b) <= 2);
+            Ok::<_, String>(json!({
+                "id": id, "reached_by_tab": reached, "focused": window.find(id).focused(),
+                "scale_factor": scale, "device_box": [x0, y0, x1, y1], "ring": ring,
+                "left_edge": left, "top_edge": top,
+                "ring_on_left_edge": left.iter().any(is_ring),
+                "ring_on_top_edge": top.iter().any(is_ring),
+            }))
+        })
+        .map_err(|error| error.to_string())?
+}
+
 async fn screenshot_steps(
     cx: &mut AsyncApp,
     saved: &Path,
@@ -3471,6 +3531,7 @@ async fn screenshot_steps(
     // a. Empty start: no checkout.
     let (handle, view) = open_screen(cx, (empty.1, empty.2), None, client)?;
     views.push(capture_view(cx, handle, &view, empty, secrets, output)?);
+    let mut lines = vec![focus_line(cx, handle, FOCUS_LINE_BUTTONS[0])?];
     close_screen(handle, cx)?;
 
     // b. The catalog loaded, Agents shown, one agent selected.
@@ -3501,6 +3562,7 @@ async fn screenshot_steps(
     }
     quiet(cx, &view).await?;
     views.push(capture_view(cx, handle, &view, filtered, secrets, output)?);
+    lines.push(focus_line(cx, handle, FOCUS_LINE_BUTTONS[1])?);
     close_screen(handle, cx)?;
 
     // d. A narrow window: the list and details stack.
@@ -3511,7 +3573,10 @@ async fn screenshot_steps(
     view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
     quiet(cx, &view).await?;
     views.push(capture_view(cx, handle, &view, narrow, secrets, output)?);
-    Ok((handle, json!({ "screenshot_views": views })))
+    Ok((
+        handle,
+        json!({ "screenshot_views": views, "focus_lines": lines }),
+    ))
 }
 
 /// Screenshots of the real shell, drawn in process by GPUI's own renderer
@@ -3594,6 +3659,22 @@ fn screenshots_failures(value: &Value, _child_ms: f64) -> Vec<String> {
         views.iter().map(|v| v["view"].as_str()).collect::<Vec<_>>()
             == SCREEN_VIEWS.map(|(name, ..)| Some(name)),
     );
+    let lines = value["focus_lines"].as_array().cloned().unwrap_or_default();
+    expect(
+        "a focus line read for each button without a visible border".into(),
+        lines.iter().map(|l| l["id"].as_str()).collect::<Vec<_>>() == FOCUS_LINE_BUTTONS.map(Some),
+    );
+    for line in &lines {
+        let id = line["id"].as_str().unwrap_or("?");
+        expect(
+            format!("{id}: Tab reaches it and it has the focus"),
+            line["reached_by_tab"] == true && line["focused"] == true,
+        );
+        expect(
+            format!("{id}: the ring color is drawn on its left and top edges when focused"),
+            line["ring_on_left_edge"] == true && line["ring_on_top_edge"] == true,
+        );
+    }
     for view in &views {
         let name = view["view"].as_str().unwrap_or("?");
         let check = |what: &str| format!("{name}: {what}");
@@ -5302,8 +5383,11 @@ fn run() -> Result<(), String> {
              or home directory or the user name is masked with a bordered fill before any image \
              is written, and the image is refused when a known path element is not found; the \
              sidebar mark is compared with the embedded SVG drawn by resvg at device size, and \
-             neither an empty sidebar stretch nor the mark without its chevron may match; the \
-             images show GPUI's drawn frame, not \
+             neither an empty sidebar stretch nor the mark without its chevron may match; after \
+             the images, Tab dispatched in process moves the focus to each of the two buttons \
+             without a visible border, and the drawn frame must show the ring color at the middle \
+             of its left and top edges (Light only, at this display scale; the line's thickness \
+             and its contrast are not judged here); the images show GPUI's drawn frame, not \
              what the compositor displays, the window frame or the taskbar"
         }
         "appearance" => {

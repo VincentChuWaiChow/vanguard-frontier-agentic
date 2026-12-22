@@ -67,8 +67,9 @@ struct Pair {
 /// changed color there is not picked up here by itself.
 ///
 /// Not listed: the 3 px band at half opacity that Kit draws around a focused
-/// control. It is the only focus indicator of a button without a border, and it
-/// is below 3:1 in both modes (a recorded finding, open).
+/// control. It is below 3:1 in both modes, so no control may have it as its
+/// only focus indicator: the two buttons without a visible border carry a
+/// border that takes the ring color on focus (owner decision, 2026-12-22).
 fn pairs(theme: &Theme) -> Vec<Pair> {
     let pair = |name, painted_at, bound, ink, surface| Pair {
         name,
@@ -86,7 +87,7 @@ fn pairs(theme: &Theme) -> Vec<Pair> {
     vec![
         pair(
             "foreground on background",
-            "app.rs:1696-1697",
+            "app.rs:1701-1702",
             TEXT,
             theme.foreground,
             theme.background,
@@ -107,70 +108,77 @@ fn pairs(theme: &Theme) -> Vec<Pair> {
         ),
         pair(
             "muted_foreground on background",
-            "app.rs:1075, :1119, :1175, :1426, :1530, :1635, :1665, :1672",
+            "app.rs:1078, :1122, :1178, :1431, :1535, :1640, :1670, :1677",
             TEXT,
             theme.muted_foreground,
             theme.background,
         ),
         pair(
             "accent_foreground on accent",
-            "app.rs:1576, :1800-1801",
+            "app.rs:1581, :1805-1806",
             TEXT,
             theme.accent_foreground,
             theme.accent,
         ),
         pair(
             "accent_foreground on secondary",
-            "app.rs:1576 hovered by :1574",
+            "app.rs:1581 hovered by :1579",
             TEXT,
             theme.accent_foreground,
             theme.secondary,
         ),
         pair(
             "secondary_foreground on secondary_active",
-            "app.rs:1306-1307",
+            "app.rs:1309-1310",
             TEXT,
             theme.secondary_foreground,
             theme.secondary_active,
         ),
         pair(
             "secondary_foreground on background",
-            "app.rs:1306",
+            "app.rs:1309",
             TEXT,
             theme.secondary_foreground,
             theme.background,
         ),
         pair(
             "accent_foreground on tab hover",
-            "app.rs:1270-1274, :1308",
+            "app.rs:1273-1277, :1311",
             TEXT,
             theme.accent_foreground,
             tab_hover,
         ),
         pair(
             "ring on background",
-            "app.rs:1309, :1459, :1617",
+            "app.rs:1312, :1464, :1622, :1418 (Clear filters)",
             RING,
             theme.ring,
             theme.background,
         ),
         pair(
             "ring on secondary",
-            "app.rs:977 (Kit's Input) on :932",
+            "app.rs:977 (Kit's Input) on :932; :998 (Choose folder, outer side)",
             RING,
             theme.ring,
             theme.secondary,
         ),
         pair(
+            "ring on button_primary",
+            "app.rs:998 (Choose folder, inner side)",
+            RING,
+            theme.ring,
+            theme.button_primary,
+        ),
+        pair(
             "ring on secondary_active",
-            "app.rs:1309 on :1307 (a focused, selected tab)",
+            "app.rs:1312 on :1310 (a focused, selected tab)",
             RING,
             theme.ring,
             theme.secondary_active,
         ),
         pair(
             "ring on tab hover",
-            "app.rs:1309 on :1308 (a focused tab under the pointer)",
+            "app.rs:1312 on :1311 (a focused tab under the pointer)",
             RING,
             theme.ring,
             tab_hover,

@@ -993,6 +993,9 @@ impl DesktopApp {
                             .label("Choose folder…")
                             .primary()
                             .small()
+                            // Not seen at rest. Kit gives a border the ring color on
+                            // focus; its soft band alone is below 3:1 (owner, 2026-12-22).
+                            .border_1()
                             .disabled(disabled)
                             .on_click(cx.listener(|this, _, _, cx| this.choose_folder(cx))),
                     ),
@@ -1411,6 +1414,8 @@ impl DesktopApp {
                     .label("Clear filters")
                     .small()
                     .ghost()
+                    // The focus line, as on "Choose folder".
+                    .border_1()
                     .disabled(providers_view || self.filters.is_empty())
                     .on_click(cx.listener(|app, _, window, cx| app.clear_filters(window, cx))),
             )
