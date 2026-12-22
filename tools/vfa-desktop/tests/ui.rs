@@ -16,6 +16,8 @@ mod context;
 mod scale;
 #[path = "ui/search.rs"]
 mod search;
+#[path = "ui/theme.rs"]
+mod theme;
 #[path = "ui/watch.rs"]
 mod watch;
 

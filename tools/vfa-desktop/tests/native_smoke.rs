@@ -2440,6 +2440,20 @@ fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
         "the window icon is the application binary's icon resource 1",
         icon["matches_application_icon"] == true,
     );
+    expect(
+        "the window class has a small icon",
+        icon["small_class_icon"] == true,
+    );
+    expect(
+        "the small window icon has a size",
+        icon["small_width"].as_u64().is_some_and(|w| w >= 16)
+            && icon["small_height"].as_u64().is_some_and(|h| h >= 16),
+    );
+    // Whether the small icon's pixels equal the binary's own image of that
+    // size is recorded (small_matches_application_icon), not judged: at 150%
+    // Windows made the 24 px class icon by scaling the 48 px image, not from
+    // the 24 px one. small_scaled_from_size and small_source_different_pixels
+    // record which image reproduces it exactly. No tolerance stands in.
     let nodes = uia["nodes"].as_array().cloned().unwrap_or_default();
     let of = |kind: &str| -> Vec<&Value> {
         nodes
@@ -2919,9 +2933,25 @@ fn capture_view(
     cx: &mut AsyncApp,
     handle: AnyWindowHandle,
     view: &Entity<DesktopApp>,
+    screen: (&str, f32, f32),
+    secrets: &[String],
+    output: &Path,
+) -> Result<Value, String> {
+    capture_measured(cx, handle, view, screen, secrets, output, |_, _, _| {
+        Ok(Value::Null)
+    })
+}
+
+/// As [`capture_view`]; `measure` also reads the raw frame, before anything
+/// is masked, and what it returns is recorded as `measured` unless null.
+fn capture_measured(
+    cx: &mut AsyncApp,
+    handle: AnyWindowHandle,
+    view: &Entity<DesktopApp>,
     (name, width, height): (&str, f32, f32),
     secrets: &[String],
     output: &Path,
+    measure: impl FnOnce(&image::RgbaImage, &Window, &App) -> Result<Value, String>,
 ) -> Result<Value, String> {
     let state = view.update(cx, |app, _| {
         json!({
@@ -2963,6 +2993,7 @@ fn capture_view(
                 }
             }
             let logo = logo_check(&raw, window)?;
+            let measured = measure(&raw, window, cx)?;
             let pane = |id: &'static str| window.try_find(id).map(|element| element.bounds());
             let stacked = match (pane("entity-list-region"), pane("entity-details")) {
                 (Some(list), Some(details)) => {
@@ -2979,15 +3010,18 @@ fn capture_view(
                 "stacked": stacked,
                 "filter_note_shown": note,
             });
-            Ok::<_, String>((raw, scale, regions, missing, logo, facts))
+            Ok::<_, String>((raw, scale, regions, missing, logo, facts, measured))
         })
         .map_err(|error| error.to_string())?;
-    let (mut image, scale, regions, missing, logo, facts) = captured?;
+    let (mut image, scale, regions, missing, logo, facts, measured) = captured?;
     let mut record = json!({
         "view": name, "requested_logical": [width, height], "state": state,
         "facts": facts, "capture": [image.width(), image.height()], "logo": logo,
         "required_missing": missing, "written": false, "auto_refresh": auto_refresh,
     });
+    if !measured.is_null() {
+        record["measured"] = measured;
+    }
     let mut masked = Vec::new();
     let mut rects = Vec::new();
     for (id, bounds) in &regions {
@@ -3327,6 +3361,316 @@ fn publish_screenshots(
     Ok(json!({ "published": true, "checked": images.len(), "directory": shown, "files": names }))
 }
 
+/// The two captures of the appearance scenario, in order: pass A in the mode
+/// Kit takes from the OS, pass B in the other one.
+const APPEARANCE_PASSES: [(&str, f32, f32); 2] = [
+    ("appearance-os", 1280., 800.),
+    ("appearance-other", 1280., 800.),
+];
+/// Absolute bounds on the relative luminance (WCAG 2.x, 0 to 1) of every
+/// pixel in an empty stretch of the sidebar. They are not taken from the
+/// theme, so a mode whose colors were never loaded cannot meet them.
+const LIGHT_LUMINANCE_ABOVE: f64 = 0.8;
+const DARK_LUMINANCE_BELOW: f64 = 0.2;
+
+fn appearance_unsupported(backend: &str) -> String {
+    format!(
+        "--scenario appearance is not implemented on the {backend} target: it captures with \
+         GPUI's in-process render_to_image, which this snapshot implements for Windows; it \
+         runs only with --backend windows on Windows and is not a PASS anywhere else"
+    )
+}
+
+/// Relative luminance of one opaque sRGB pixel, as WCAG 2.x defines it.
+fn luminance(pixel: &image::Rgba<u8>) -> f64 {
+    let linear = |channel: u8| {
+        let c = f64::from(channel) / 255.;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(pixel[0]) + 0.7152 * linear(pixel[1]) + 0.0722 * linear(pixel[2])
+}
+
+/// The darkest and lightest pixel of an empty stretch of the sidebar in the
+/// raw frame: four rems tall, two rems below the current-surface marker, one
+/// quarter rem inside the sidebar's edges.
+fn sidebar_luminance(capture: &image::RgbaImage, window: &Window) -> Result<Value, String> {
+    let scale = window.scale_factor();
+    let rem = f32::from(window.rem_size());
+    let nav = window
+        .try_find("surface-nav")
+        .ok_or("no surface-nav")?
+        .bounds();
+    let current = window
+        .try_find("nav-catalog")
+        .ok_or("no nav-catalog")?
+        .bounds();
+    let left = f32::from(nav.origin.x) + rem * 0.25;
+    let right = f32::from(nav.origin.x + nav.size.width) - rem * 0.25;
+    let top = f32::from(current.origin.y + current.size.height) + rem * 2.;
+    let bottom = top + rem * 4.;
+    if right <= left || bottom > f32::from(nav.origin.y + nav.size.height) {
+        return Err("no empty sidebar stretch to measure".into());
+    }
+    let device = |logical: f32| (logical * scale).round().max(0.) as u32;
+    let (x0, y0, x1, y1) = (device(left), device(top), device(right), device(bottom));
+    let (mut darkest, mut lightest) = (f64::INFINITY, f64::NEG_INFINITY);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let pixel = capture
+                .get_pixel_checked(x, y)
+                .ok_or("sidebar outside the capture")?;
+            let value = luminance(pixel);
+            darkest = darkest.min(value);
+            lightest = lightest.max(value);
+        }
+    }
+    Ok(json!({
+        "device": [x0, y0, x1, y1],
+        "darkest": darkest,
+        "lightest": lightest,
+    }))
+}
+
+async fn appearance_steps(
+    cx: &mut AsyncApp,
+    saved: &Path,
+    secrets: &[String],
+    output: &Path,
+    client: &EngineClient,
+) -> Result<(AnyWindowHandle, Value), String> {
+    use gpui_kit::component::theme::{Theme, ThemeMode};
+    let [os, other] = APPEARANCE_PASSES;
+    // Read with the frame itself, so mode, appearance and pixels are of one
+    // moment.
+    let measure = |raw: &image::RgbaImage, window: &Window, cx: &App| {
+        Ok(json!({
+            "os_appearance": format!("{:?}", cx.window_appearance()),
+            "theme_mode": Theme::global(cx).mode.name(),
+            "sidebar": sidebar_luminance(raw, window)?,
+        }))
+    };
+    brand_mark_loaded(cx).await?;
+    let (handle, view) = open_screen(cx, (os.1, os.2), Some(saved.to_path_buf()), client)?;
+    settled(cx, &view).await?;
+    armed(cx, handle).await?;
+    quiet(cx, &view).await?;
+    view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
+    quiet(cx, &view).await?;
+    // Pass A: the mode set by the child's sync call before the window opened.
+    let first = capture_measured(cx, handle, &view, os, secrets, output, measure)?;
+
+    // Pass B: the same window, redrawn in the other mode.
+    cx.update(|cx| {
+        let opposite = match Theme::global(cx).mode {
+            ThemeMode::Light => ThemeMode::Dark,
+            ThemeMode::Dark => ThemeMode::Light,
+        };
+        Theme::change(opposite, None, cx);
+    });
+    act(handle, cx, |window, cx| window.render_frame(cx))?;
+    quiet(cx, &view).await?;
+    let second = capture_measured(cx, handle, &view, other, secrets, output, measure)?;
+    Ok((handle, json!({ "appearance_passes": [first, second] })))
+}
+
+/// The shell drawn in both of Kit's default modes in one real window, shown
+/// without activation and captured in process as the screenshots are. The
+/// images stay in the evidence directory; nothing is published.
+fn appearance_child(backend: String, output: PathBuf) -> Result<(), String> {
+    if backend != "windows" || !compatible_host(&backend) {
+        return Err(appearance_unsupported(&backend));
+    }
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let saved = catalog_checkout(temp.path())?;
+    let root = fs::canonicalize(&saved).map_err(|e| e.to_string())?;
+    let secrets = screenshot_secrets(&[&saved, &root]);
+    let foreground = thread::current().id();
+    let OwnedHost {
+        client,
+        owner,
+        finish,
+    } = own_host()?;
+    let observation: Observation = Rc::default();
+    let captured = observation.clone();
+    let task = Rc::new(RefCell::new(None));
+    let retained_task = task.clone();
+    let sink = output.clone();
+    // As in catalog_watch: the owner moves into the run once; a failure
+    // before the join leaves the host to the owner's Cancel on drop.
+    let joining = Rc::new(RefCell::new(Some((owner, finish))));
+    gpui_kit::application()
+        .with_assets(vfa_desktop::assets::DesktopAssets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            // The same call as vfa_desktop::run(), not that call itself.
+            gpui_kit::component::theme::Theme::sync_system_appearance(None, cx);
+            *retained_task.borrow_mut() = Some(cx.spawn(async move |cx| {
+                let result = async {
+                    let (handle, mut value) =
+                        appearance_steps(cx, &saved, &secrets, &sink, &client).await?;
+                    let stopped = client.request_shutdown(ShutdownChoice::Wait).wait().await;
+                    value["shutdown_ok"] = json!(stopped.is_ok());
+                    let (owner, finish) = joining.borrow_mut().take().ok_or("single host join")?;
+                    let joined = join_off_foreground(owner, finish, foreground, cx).await?;
+                    value["engine_host_joined_off_foreground"] = json!(true);
+                    value["join_owner_thread"] = json!(format!("{joined:?}"));
+                    close_after_frame(handle, cx, backend, value, captured.clone())
+                }
+                .await;
+                if let Err(error) = result {
+                    *captured.borrow_mut() = Some(Err(error));
+                    cx.update(|cx| cx.quit());
+                }
+            }));
+        });
+    drop(temp);
+    write_observation(
+        observation,
+        &output,
+        "Event loop returned without an appearance record",
+    )
+}
+
+/// The parent alone judges the two modes: the mode follows the OS and then
+/// is the other one, and the drawn sidebar is as light or dark as it says.
+fn appearance_failures(value: &Value, _child_ms: f64) -> Vec<String> {
+    let mut failed = Vec::new();
+    let mut expect = |what: String, ok: bool| {
+        if !ok {
+            failed.push(what);
+        }
+    };
+    let passes = value["appearance_passes"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    expect(
+        "two passes in order".into(),
+        passes
+            .iter()
+            .map(|v| v["view"].as_str())
+            .collect::<Vec<_>>()
+            == APPEARANCE_PASSES.map(|(name, ..)| Some(name)),
+    );
+    for (index, pass) in passes.iter().enumerate() {
+        let name = pass["view"].as_str().unwrap_or("?");
+        let check = |what: &str| format!("{name}: {what}");
+        let measured = &pass["measured"];
+        let followed = match measured["os_appearance"].as_str() {
+            Some("Light" | "VibrantLight") => Some("light"),
+            Some("Dark" | "VibrantDark") => Some("dark"),
+            _ => None,
+        };
+        expect(check("OS appearance known"), followed.is_some());
+        let (what, wanted) = match (index, followed) {
+            (0, mode) => ("theme mode is the OS appearance's", mode),
+            (_, Some("light")) => ("theme mode is the other one", Some("dark")),
+            (_, Some(_)) => ("theme mode is the other one", Some("light")),
+            (_, None) => ("theme mode is the other one", None),
+        };
+        let mode = measured["theme_mode"].as_str();
+        expect(check(what), wanted.is_some() && mode == wanted);
+        let darkest = measured["sidebar"]["darkest"].as_f64();
+        let lightest = measured["sidebar"]["lightest"].as_f64();
+        expect(
+            check("drawn sidebar agrees with the theme mode"),
+            match mode {
+                Some("light") => darkest.is_some_and(|l| l > LIGHT_LUMINANCE_ABOVE),
+                Some("dark") => lightest.is_some_and(|l| l < DARK_LUMINANCE_BELOW),
+                _ => false,
+            },
+        );
+        expect(check("written"), pass["written"] == true);
+        expect(check("masks verified"), pass["masks_verified"] == true);
+        expect(
+            check("PNG free of secrets"),
+            pass["png_secret_free"] == true,
+        );
+        expect(
+            check("no required path element missing"),
+            pass["required_missing"]
+                .as_array()
+                .is_some_and(Vec::is_empty),
+        );
+        let masked: Vec<&str> = pass["masked"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m["id"].as_str())
+            .collect();
+        expect(
+            check("path elements masked"),
+            PATH_SHOWN_WHEN_LOADED.iter().all(|id| masked.contains(id)),
+        );
+        let state = &pass["state"];
+        expect(check("checkout loaded"), state["loaded"] == true);
+        expect(check("Agents shown"), state["collection"] == "Agents");
+        expect(
+            check("alpha-agent selected"),
+            state["selected"] == "alpha-agent",
+        );
+        let scale = pass["facts"]["scale_factor"].as_f64().unwrap_or(0.);
+        let device = |i: usize| pass["facts"]["viewport"][i].as_f64().unwrap_or(0.) * scale;
+        expect(
+            check("capture is the window at device scale"),
+            (0..2).all(|i| (pass["capture"][i].as_f64().unwrap_or(-9.) - device(i)).abs() <= 1.),
+        );
+        // The LOGO_* bounds were measured in Light. They hold unchanged in
+        // Dark, where at 150% the mark gives 4.7 and 1.6% and the mark
+        // without its chevron 10.0 and 5.8%, so both modes are judged.
+        let logo = &pass["logo"];
+        expect(check("mark matched"), logo["matched"] == true);
+        expect(
+            check("empty region rejected"),
+            logo["negative"]["matched"] == false,
+        );
+        expect(
+            check("mark without its chevron rejected"),
+            logo["near_miss"]["matched"] == false,
+        );
+    }
+    expect(
+        "Wait shutdown acknowledged".into(),
+        value["shutdown_ok"] == true,
+    );
+    expect(
+        "engine host joined off the foreground".into(),
+        value["engine_host_joined_off_foreground"] == true,
+    );
+    failed
+}
+
+/// The parent's own look at the written images: each matches its recorded
+/// digest and holds no secret. Nothing is copied anywhere.
+fn check_appearance_images(
+    observation: &Value,
+    record: &Path,
+    secrets: &[String],
+) -> Result<Value, String> {
+    let passes = observation["appearance_passes"]
+        .as_array()
+        .ok_or("no appearance passes")?;
+    for pass in passes {
+        let (Some(file), Some(sha)) = (pass["png_file"].as_str(), pass["png_sha256"].as_str())
+        else {
+            return Err("a pass has no written image".into());
+        };
+        let bytes = fs::read(record.with_file_name(file)).map_err(|e| e.to_string())?;
+        if digest(&bytes) != sha {
+            return Err(format!("{file} does not match its recorded digest"));
+        }
+        if bytes_hold_secret(&bytes, secrets) {
+            return Err(format!("{file} holds a secret"));
+        }
+    }
+    Ok(json!({ "published": false, "checked": passes.len() }))
+}
+
 fn native_child(backend: String, output: PathBuf) -> Result<(), String> {
     if !compatible_host(&backend) {
         return Err("Requested backend does not match this native host".into());
@@ -3430,6 +3774,7 @@ fn run() -> Result<(), String> {
             "catalog_watch" => catalog_watch_child(backend, output),
             "a11y" => a11y_child(backend, output),
             "screenshots" => screenshots_child(backend, output),
+            "appearance" => appearance_child(backend, output),
             _ => Err("Unsupported native child scenario".into()),
         };
     }
@@ -3460,10 +3805,11 @@ fn run() -> Result<(), String> {
             | "catalog_watch"
             | "a11y"
             | "screenshots"
+            | "appearance"
     ) {
         return Err(
             "Unknown --scenario; choose bootstrap, bridge, admission, worker_shutdown, shell, \
-             catalog, catalog_watch, a11y or screenshots"
+             catalog, catalog_watch, a11y, screenshots or appearance"
                 .into(),
         );
     }
@@ -3483,6 +3829,9 @@ fn run() -> Result<(), String> {
     }
     if scenario == "screenshots" && backend != "windows" {
         return Err(screenshots_unsupported(&backend));
+    }
+    if scenario == "appearance" && backend != "windows" {
+        return Err(appearance_unsupported(&backend));
     }
     if !compatible_host(&backend) {
         return Err(
@@ -3518,6 +3867,8 @@ fn run() -> Result<(), String> {
         "admission" | "catalog" | "catalog_watch" => 30,
         "a11y" => 40,
         "screenshots" => 60,
+        // One window and two captures, against three windows and four.
+        "appearance" => 45,
         _ => 10,
     });
     let prefix = format!("{scenario}-{backend}-{}-{stamp}", std::process::id());
@@ -3600,10 +3951,10 @@ fn run() -> Result<(), String> {
             redact(observation, &redactions);
         }
     }
-    // screenshots only: the images are checked again here, then published.
+    // The images are checked again here; only screenshots publishes them.
     let screen_secrets = screenshot_secrets(&[]);
     let mut published = None;
-    if scenario == "screenshots"
+    if matches!(scenario.as_str(), "screenshots" | "appearance")
         && let Some(observation) = observation.as_mut()
     {
         redact(
@@ -3622,6 +3973,7 @@ fn run() -> Result<(), String> {
         "catalog_watch" => Some(catalog_watch_failures),
         "a11y" => Some(a11y_failures),
         "screenshots" => Some(screenshots_failures),
+        "appearance" => Some(appearance_failures),
         _ => None,
     };
     let failed_checks = judge.map(|judge| {
@@ -3653,6 +4005,14 @@ fn run() -> Result<(), String> {
             .as_ref()
             .ok_or_else(|| "no screenshots record".to_string())
             .and_then(|value| publish_screenshots(value, &record, &screen_secrets));
+        passed = checked.is_ok();
+        published = Some(checked.unwrap_or_else(|error| json!({ "error": error })));
+    }
+    if passed && scenario == "appearance" {
+        let checked = observation
+            .as_ref()
+            .ok_or_else(|| "no appearance record".to_string())
+            .and_then(|value| check_appearance_images(value, &record, &screen_secrets));
         passed = checked.is_ok();
         published = Some(checked.unwrap_or_else(|error| json!({ "error": error })));
     }
@@ -3728,6 +4088,23 @@ fn run() -> Result<(), String> {
              neither an empty sidebar stretch nor the mark without its chevron may match; the \
              images show GPUI's drawn frame, not \
              what the compositor displays, the window frame or the taskbar"
+        }
+        "appearance" => {
+            "Windows only: the loaded shell in one real window shown without activation, captured \
+             in process with GPUI's render_to_image in the mode Kit takes from the OS appearance \
+             (pass A) and in the other mode (pass B); no OS input, foreground change, clipboard, \
+             screen read or system setting; path elements are masked as in the screenshots \
+             scenario and the images stay in the evidence directory, unpublished; the theme mode \
+             is judged against the OS appearance, and an empty sidebar stretch of the raw frame \
+             against absolute luminance bounds; the sidebar mark is compared in both modes with \
+             the tolerances of the screenshots scenario; this is GPUI's own frame, not the \
+             compositor's output; pass A checks Kit's own sync call made by the probe, so the \
+             application's startup sync in src/lib.rs is NOT tested; pass B is an in-process \
+             override, so an OS set to the other appearance was not observed (on a Dark host: no \
+             OS set to Light) and no live appearance change was; text contrast is NOT measured: \
+             the shell's raw text exposes no observable rectangles; hover and focus-ring states are \
+             not captured as such, and a ring the path field may show is not judged; not R13.8 \
+             acceptance"
         }
         _ => {
             "Native handle/scene and optional read-only foreground bridge only; not pixels/compositor display, AT, IME, clipboard, full application shutdown or runtime/process admission"

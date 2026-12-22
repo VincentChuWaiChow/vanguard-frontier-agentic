@@ -12,11 +12,14 @@
 #   harness process and runs the harness executable, and the window has the
 #   expected title. Every element read is checked against the process ID.
 # - Any mismatch or unexpected error aborts the whole read.
-# - With VFA_UIA_ICON_EXE set, it also reads the window's class icon (a
-#   Win32 read on the validated window handle, GetClassLongPtrW) and compares
-#   its pixels with icon resource 1 of that executable, mapped as a data file
-#   (LoadLibraryExW without running its code). Nothing is drawn on screen and
-#   no screen content is read. The reader is tests/uia_icon_reader.cs.
+# - With VFA_UIA_ICON_EXE set, it also reads the window's large and small
+#   class icons (a Win32 read on the validated window handle,
+#   GetClassLongPtrW) and compares the pixels of each with icon resource 1 of
+#   that executable at the same size, mapped as a data file (LoadLibraryExW
+#   without running its code). It also reports which of that executable's
+#   images, scaled by Windows in memory, gives the small icon. Nothing is
+#   drawn on screen and no screen content is read. The reader is
+#   tests/uia_icon_reader.cs.
 #
 # Windows PowerShell 5.1 runs it through -EncodedCommand. Input comes from
 # environment variables; output is one line of ASCII JSON on stdout.
@@ -119,6 +122,13 @@ try {
             width                    = $reading.Width
             height                   = $reading.Height
             matches_application_icon = $reading.MatchesApplicationIcon
+            small_width              = $reading.SmallWidth
+            small_height             = $reading.SmallHeight
+            small_different_pixels   = $reading.SmallDifferentPixels
+            small_matches_application_icon = $reading.SmallMatchesApplicationIcon
+            small_scaled_from_size   = $reading.SmallScaledFromSize
+            small_source_sizes       = $reading.SmallSourceSizes
+            small_source_different_pixels = $reading.SmallSourceDifferentPixels
         }
     }
 

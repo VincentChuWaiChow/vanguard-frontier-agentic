@@ -1,8 +1,9 @@
 // Read-only window-icon reader for tests/uia_probe.ps1 (native_smoke's a11y
-// scenario). It reads the class icon of one window and icon resource 1 of one
-// executable, and compares their colour and mask pixels. Every handle it
-// creates is released; the class icon belongs to the window and is never
-// destroyed. It sends no message and no input to the window.
+// scenario). It reads the large and the small class icon of one window and icon
+// resource 1 of one executable at each of the two sizes, and compares their
+// colour and mask pixels. Every handle it creates is released; the class icons
+// belong to the window class and are never destroyed. It
+// sends no message and no input to the window.
 using System;
 using System.Runtime.InteropServices;
 
@@ -12,12 +13,27 @@ public sealed class VfaIconReading {
     public int Width;
     public int Height;
     public bool MatchesApplicationIcon;
+    public int SmallWidth;
+    public int SmallHeight;
+    // Pixels whose colour or mask differs from the application's image of the
+    // same size; -1 until both images were read at one size.
+    public int SmallDifferentPixels = -1;
+    public bool SmallMatchesApplicationIcon;
+    // Observation only: for each size in SourceSizes, the pixels that differ
+    // when Windows itself (CopyImage) scales the application's image of that
+    // size to the small icon's size.
+    public int[] SmallSourceSizes = new int[0];
+    public int[] SmallSourceDifferentPixels = new int[0];
+    // The first of those sizes with no differing pixel; 0 when there is none.
+    public int SmallScaledFromSize;
 }
 
 public static class VfaIconReader {
     const int GCLP_HICON = -14;
     const int GCLP_HICONSM = -34;
     const uint IMAGE_ICON = 1;
+    // The image sizes of brand/vfa.ico (tests/brand_icon.rs checks them).
+    static readonly int[] SourceSizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
     const uint LOAD_LIBRARY_AS_DATAFILE = 0x2;
     const uint LOAD_LIBRARY_AS_IMAGE_RESOURCE = 0x20;
 
@@ -59,6 +75,7 @@ public static class VfaIconReader {
     [DllImport("user32.dll")] static extern IntPtr GetClassLongPtrW(IntPtr window, int index);
     [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
     [DllImport("user32.dll")] static extern IntPtr LoadImageW(IntPtr module, IntPtr name, uint type, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr CopyImage(IntPtr image, uint type, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
@@ -116,41 +133,91 @@ public static class VfaIconReader {
         }
     }
 
+    // Pixels whose colour or mask differs between two readings of Image() at
+    // one size; -1 when the readings have different sizes.
+    static int Difference(byte[] shown, int width, int height, IntPtr icon) {
+        int otherWidth, otherHeight;
+        byte[] other = Image(icon, out otherWidth, out otherHeight);
+        if (otherWidth != width || otherHeight != height || other.Length != shown.Length) {
+            return -1;
+        }
+        // Image() returns the colour plane, then the mask plane.
+        int plane = shown.Length / 2;
+        int different = 0;
+        for (int at = 0; at < plane; at += 4) {
+            bool same = true;
+            for (int c = 0; c < 4; c++) {
+                same = same && shown[at + c] == other[at + c]
+                    && shown[plane + at + c] == other[plane + at + c];
+            }
+            if (!same) { different++; }
+        }
+        return different;
+    }
+
+    // `shown` against icon resource 1 of `module`. With `source` 0 the
+    // resource is loaded at the shown icon's own size, so both come from the
+    // same icon image of the group. Otherwise it is loaded at `source` pixels
+    // and Windows scales that copy to the shown icon's size.
+    static int DifferentPixels(IntPtr module, byte[] shown, int width, int height, int source) {
+        bool scale = source != 0;
+        IntPtr loaded = LoadImageW(module, new IntPtr(1), IMAGE_ICON,
+            scale ? source : width, scale ? source : height, 0);
+        if (loaded == IntPtr.Zero) {
+            throw new InvalidOperationException("the application executable has no icon resource 1");
+        }
+        try {
+            if (!scale) { return Difference(shown, width, height, loaded); }
+            IntPtr scaled = CopyImage(loaded, IMAGE_ICON, width, height, 0);
+            if (scaled == IntPtr.Zero) {
+                throw new InvalidOperationException("cannot scale an icon image");
+            }
+            try {
+                return Difference(shown, width, height, scaled);
+            } finally {
+                DestroyIcon(scaled);
+            }
+        } finally {
+            DestroyIcon(loaded);
+        }
+    }
+
     public static VfaIconReading Read(IntPtr window, string executable) {
         VfaIconReading reading = new VfaIconReading();
         IntPtr classIcon = GetClassLongPtrW(window, GCLP_HICON);
-        reading.SmallClassIcon = GetClassLongPtrW(window, GCLP_HICONSM) != IntPtr.Zero;
-        if (classIcon == IntPtr.Zero) {
-            return reading;
-        }
-        reading.ClassIcon = true;
-        int width, height;
-        byte[] shown = Image(classIcon, out width, out height);
-        reading.Width = width;
-        reading.Height = height;
+        IntPtr smallIcon = GetClassLongPtrW(window, GCLP_HICONSM);
+        reading.ClassIcon = classIcon != IntPtr.Zero;
+        reading.SmallClassIcon = smallIcon != IntPtr.Zero;
         IntPtr module = LoadLibraryExW(executable, IntPtr.Zero,
             LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
         if (module == IntPtr.Zero) {
             throw new InvalidOperationException("cannot map the application executable");
         }
         try {
-            // The same size the window's icon has, so both come from the
-            // same icon image of the group.
-            IntPtr loaded = LoadImageW(module, new IntPtr(1), IMAGE_ICON, width, height, 0);
-            if (loaded == IntPtr.Zero) {
-                throw new InvalidOperationException("the application executable has no icon resource 1");
+            int width, height;
+            if (reading.ClassIcon) {
+                byte[] shown = Image(classIcon, out width, out height);
+                reading.Width = width;
+                reading.Height = height;
+                reading.MatchesApplicationIcon =
+                    DifferentPixels(module, shown, width, height, 0) == 0;
             }
-            try {
-                int loadedWidth, loadedHeight;
-                byte[] expected = Image(loaded, out loadedWidth, out loadedHeight);
-                bool same = loadedWidth == width && loadedHeight == height
-                    && expected.Length == shown.Length;
-                for (int i = 0; same && i < shown.Length; i++) {
-                    same = shown[i] == expected[i];
+            if (reading.SmallClassIcon) {
+                byte[] shown = Image(smallIcon, out width, out height);
+                reading.SmallWidth = width;
+                reading.SmallHeight = height;
+                reading.SmallDifferentPixels = DifferentPixels(module, shown, width, height, 0);
+                reading.SmallMatchesApplicationIcon = reading.SmallDifferentPixels == 0;
+                reading.SmallSourceSizes = SourceSizes;
+                reading.SmallSourceDifferentPixels = new int[SourceSizes.Length];
+                for (int i = 0; i < SourceSizes.Length; i++) {
+                    reading.SmallSourceDifferentPixels[i] =
+                        DifferentPixels(module, shown, width, height, SourceSizes[i]);
+                    if (reading.SmallScaledFromSize == 0
+                        && reading.SmallSourceDifferentPixels[i] == 0) {
+                        reading.SmallScaledFromSize = SourceSizes[i];
+                    }
                 }
-                reading.MatchesApplicationIcon = same;
-            } finally {
-                DestroyIcon(loaded);
             }
         } finally {
             FreeLibrary(module);

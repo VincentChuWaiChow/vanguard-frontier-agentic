@@ -206,7 +206,10 @@ types, names, selected states and, when the window is active, keyboard
 focus. It also reads the window's class icon on the same validated handle
 (`tests/uia_icon_reader.cs`) and judges that its pixels equal the image of
 the same size in icon resource 1 of the application binary Cargo built,
-mapped as a data file; the small class icon is checked to exist only. Checkout paths
+mapped as a data file. The small class icon must exist and be at least 16 px
+on each side. Its pixels are compared too, and that result is recorded, not
+judged: on the reference host at 150% the 24 px small icon is the 48 px image
+scaled by Windows, not the 24 px image in the resource. Checkout paths
 are redacted. This is UIA tree evidence, not keyboard or screen-reader
 acceptance (R13.7).
 
@@ -243,7 +246,23 @@ VFA_SCREENSHOT_DIR=static/img/desktop cargo "+$compiler" test \
 ```
 
 The images show GPUI's drawn frame, not what the compositor displayed, the
-window frame or the taskbar.
+window frame or the taskbar. They are drawn in the Light theme whatever the OS
+appearance is: Kit's `init` sets Light, and only the application's `run()`
+follows the OS (`src/lib.rs`).
+
+For the two theme modes on Windows, use `--scenario appearance --backend
+windows`; every other backend fails closed. The child opens the loaded shell
+in one window shown without activation and captures it twice in process with
+`Window::render_to_image`: first in the mode Kit's `sync_system_appearance`
+takes from the OS, then in the other mode through `Theme::change`. Each pass
+is judged on the theme mode, the luminance of an empty stretch of the drawn
+sidebar, the masks and the sidebar mark, with the tolerances of the
+`screenshots` scenario. The two images stay in the evidence directory and are
+not published. Limits: the probe makes the sync call itself, so the
+application's startup sync is not tested; the second pass is an in-process
+override, so an OS set to the other appearance and a live appearance change
+are not observed; text contrast, hover and focus rings are not judged; and it
+is GPUI's own frame, not the compositor's output. It is not R13.8 acceptance.
 
 This is not pixel/compositor-display, AT, clipboard, IME, packaging or full
 application shutdown proof. The pinned implementation executes frame callbacks
