@@ -5,7 +5,8 @@
 Status: APPROVED for task breakdown on 2026-11-10. The amendments made since (D6
 exporter; D2 search matching and order; D3 client submission; D8 Linux XDG data
 root; D9 stderr order) were re-approved on 2026-12-10, the D6 "Modes" amendment on
-2026-12-11 and the D1 three-crate packaging amendment on 2026-12-13 (record:
+2026-12-11, the D1 three-crate packaging amendment on 2026-12-13 and the D1/D13
+shared-workspace amendment on 2026-12-22 (record:
 workflow state and tasks.md). This document is a technical proposal, not an implementation or proof
 of native compatibility.
 
@@ -80,10 +81,16 @@ name/version explicitly so the legacy report producer stays `vfa-tui`. The
 operation journal's producer is `vfa-engine/<version>`; stores require only a
 non-empty producer, so existing journals stay valid.
 
-A Cargo workspace is rooted at `tools/vfa-tui/Cargo.toml`, not the repository root,
-with `vfa-engine` a member; the TUI lockfile, target directory and CI paths stay
-where they were. Desktop stays outside it. Verify shared code under both resolved
-graphs; two lockfiles are deliberate isolation, not proof of parity.
+`vfa-engine` and `vfa-tui` share one virtual Cargo workspace rooted at
+`tools/Cargo.toml`, not the repository root, with one lockfile (`tools/Cargo.lock`)
+and one target directory (`tools/target/`). Amended 2026-12-22: the root was
+`tools/vfa-tui/Cargo.toml`, where release-plz 0.4.3 and 0.5.0 failed on `vfa-engine`
+because that crate lay outside the root; no crate moved. Desktop stays outside the
+workspace (`exclude`). `cargo check`, `clippy` and `test` select both shared crates
+when given the workspace manifest. Given one crate's own manifest they select only
+that crate, so `cargo test` skips the other crate's tests.
+Verify shared code under both resolved graphs; two lockfiles are deliberate
+isolation, not proof of parity.
 
 Desktop dependencies:
 
@@ -793,7 +800,7 @@ hashes, OS/backend, toolchain, hardware and actual results.
 Add `tools/vfa-engine/tests/core_contracts.rs`; build/test library without default
 features and inspect normal dependency closure for terminal/GPUI packages.
 Compile existing public import paths and legacy/default tests. Run
-`cargo check --manifest-path tools/vfa-tui/Cargo.toml --no-default-features --lib --locked`
+`cargo check --manifest-path tools/Cargo.toml --no-default-features --lib --locked`
 and corresponding core-contract tests; run default fmt/clippy/test and package
 assembly checks. Desktop's locked dependency graph receives its own check. Cargo
 tree is evidence of dependency resolution, not runtime non-execution proof.
@@ -927,24 +934,32 @@ job/export flow. Every completed slice retains its positive/negative regression
 evidence; placeholder tabs and static mock data are not completed slices.
 
 Keep existing TUI release workflows/package identity and no-GPU targets intact.
-New desktop CI must watch both its paths and the shared `tools/vfa-tui/**` path,
-plus exporter/script/schema inputs; shared changes must also exercise the consumer
-graph. Proposed local commands before packaging include:
+New desktop CI must watch its own paths, the shared `tools/vfa-engine/**` and
+`tools/vfa-tui/**` paths, and the shared workspace's `tools/Cargo.toml` and
+`tools/Cargo.lock`, plus exporter/script/schema inputs; shared changes must also
+exercise the consumer graph. Proposed local commands before packaging include:
 
 ```sh
-cargo fmt --manifest-path tools/vfa-tui/Cargo.toml --check
-cargo clippy --manifest-path tools/vfa-tui/Cargo.toml --all-targets --locked -- -D warnings
-cargo test --manifest-path tools/vfa-tui/Cargo.toml --locked
-cargo test --manifest-path tools/vfa-tui/Cargo.toml --no-default-features --lib --locked
+cargo fmt --manifest-path tools/Cargo.toml --all --check
+cargo clippy --manifest-path tools/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path tools/Cargo.toml --locked
+cargo test --manifest-path tools/Cargo.toml --no-default-features --lib --locked
 cargo fmt --manifest-path tools/vfa-desktop/Cargo.toml --check
 cargo clippy --manifest-path tools/vfa-desktop/Cargo.toml --all-targets --locked -- -D warnings
 cargo test --manifest-path tools/vfa-desktop/Cargo.toml --locked
 ```
 
+The first four commands cover both shared crates. Keep `--all` on the first, as CI
+does: without it, `cargo fmt` from Rust 1.97 finds no targets in that manifest and
+fails (observed 2026-12-22). Checks that belong to one crate keep that crate's
+manifest: the feature-boundary check and the TUI's cargo-deny run against
+`tools/vfa-tui/Cargo.toml`.
+
 The desktop manifest/tests do not yet exist. Native backends/rendering/AT and
 package runs require additional explicit test targets/evidence, not this command
 list alone. Verify the existing `cargo package`/publication-dry-run and semver
-gates; no change to release-plz topology should be needed. Desktop-specific
+gates. release-plz reads the shared workspace from `tools/Cargo.toml`; no other
+change to its topology should be needed. Desktop-specific
 license/source/target scanning must not weaken TUI deny policy globally.
 
 Propose per-target private artifacts: relocatable Linux directory/tar with stated

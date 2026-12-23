@@ -92,7 +92,7 @@ task's acceptance criteria and dependencies below are unchanged; incomplete
 tasks stay unchecked, including 5.4 and 8.2. No merge, publication or release.
 
 - Requirements SHA-256: `490b95ba21dcf9d6ec6ca803586afd785f1803287c38f0193bed053701e31160`.
-- Design SHA-256: `1f9533e38a772d96d7d335fe78dd4259af8104d08c6ef486726bb213e229982f` (re-approved 2026-12-13 by the owner, in principle and subject to this gate update and its verification, for the D1 three-crate `vfa-engine` packaging amendment; previously `3e4c7c15`, re-approved 2026-12-11 by the owner for the A9 D6 "Modes" amendment, extended the same day to skill overwrites, after 2026-12-10's `37c440bb`; first approved on 2026-11-10 as `33a22ec8`).
+- Design SHA-256: `2e15f6835d3dc7cc2e2ecd59a919e5f7cc0ddb490edd5b56a00f804a2521d3d0` (re-approved 2026-12-22 by the owner, as a scope given before this text was written, for the D1/D13 shared-workspace amendment, root `tools/Cargo.toml`; previously `1f9533e3`, re-approved 2026-12-13 by the owner, in principle and subject to that gate update and its verification, for the D1 three-crate `vfa-engine` packaging amendment; before that `3e4c7c15`, re-approved 2026-12-11 by the owner for the A9 D6 "Modes" amendment, extended the same day to skill overwrites, after 2026-12-10's `37c440bb`; first approved on 2026-11-10 as `33a22ec8`).
 
 ## Completed no-install work
 
@@ -153,7 +153,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [x] 1.2 Introduce the default-terminal feature boundary
   - Depends: 1.1
-  - Paths: tools/vfa-tui/Cargo.toml; tools/vfa-tui/Cargo.lock; tools/vfa-tui/src/lib.rs; tools/vfa-tui/tests/check_feature_boundary.py; terminal-dependent module/test gates
+  - Paths: tools/vfa-tui/Cargo.toml; tools/Cargo.lock; tools/vfa-tui/src/lib.rs; tools/vfa-tui/tests/check_feature_boundary.py; terminal-dependent module/test gates
   - Design: D1, D12, D13
   - Requirements: R11.1-R11.4, R12.6
   - Verification: V1, V2
@@ -256,7 +256,7 @@ not listed; the checked 2.5 slice rests on it.
 
 - [ ] 2.3 Implement the Windows owned Job and structured launcher
   - Depends: 2.1
-  - Paths: tools/vfa-tui/Cargo.toml; tools/vfa-tui/Cargo.lock; tools/vfa-engine/src/subprocess/windows.rs; tools/vfa-engine/tests/process_contracts.rs
+  - Paths: tools/vfa-tui/Cargo.toml; tools/Cargo.lock; tools/vfa-engine/src/subprocess/windows.rs; tools/vfa-engine/tests/process_contracts.rs
   - Design: D5, D7, D11
   - Requirements: R9.3, R12.3, R15.3-R15.5
   - Verification: V6, V11
@@ -765,7 +765,12 @@ Resolve the implementation source root from the explicitly chosen source checkou
 or trusted repository metadata. Resolve package manifests by package identity and
 Cargo metadata, validating membership in that source tree. In the commands below,
 `ENGINE_MANIFEST` and `DESKTOP_MANIFEST` are discovered native paths, not baked-in
-locations. Run repository-relative checks from the resolved source root. `Paths`
+locations. `ENGINE_MANIFEST` is the manifest of the workspace that holds `vfa-engine`
+and `vfa-tui` (`Cargo.toml` in the `workspace_root` that `cargo metadata` reports for
+either crate; `tools/Cargo.toml` since 2026-12-22), so C1 and C2 cover both crates and
+C3 can name a target in either. With one crate's own manifest, `cargo test` would
+skip the other crate's tests.
+Run repository-relative checks from the resolved source root. `Paths`
 fields identify proposed relative source ownership, not runtime path constants;
 each worker packet must resolve them to a concrete bounded write set at dispatch.
 Keep the app's operator-selected data checkout distinct from its source/build
@@ -814,7 +819,7 @@ missing target already owed by a completed task is a failure, not an allowed ski
 
 ### C1: Legacy Rust and compatibility
 
-Run default `cargo fmt --manifest-path "${ENGINE_MANIFEST}" --check`,
+Run default `cargo fmt --manifest-path "${ENGINE_MANIFEST}" --all --check`,
 `cargo clippy --manifest-path "${ENGINE_MANIFEST}" --all-targets --locked -- -D warnings`
 and `cargo test --manifest-path "${ENGINE_MANIFEST}" --locked`, plus the new
 `--test core_contracts` golden/public-import checks. Preserve existing supported

@@ -55,9 +55,10 @@ operator repositories for automated mutation tests.
 
 ## Implementation and release gates
 
-- Preserve existing `cargo fmt --manifest-path tools/vfa-tui/Cargo.toml --check`,
-  `cargo clippy --manifest-path tools/vfa-tui/Cargo.toml --all-targets --locked --
-  -D warnings`, and `cargo test --manifest-path tools/vfa-tui/Cargo.toml --locked`.
+- Preserve existing `cargo fmt --manifest-path tools/Cargo.toml --all --check`,
+  `cargo clippy --manifest-path tools/Cargo.toml --all-targets --locked --
+  -D warnings`, and `cargo test --manifest-path tools/Cargo.toml --locked`
+  (the shared workspace manifest since 2026-12-22, design D1; both crates stay covered).
   Rebaseline only with an explicit, reviewed reason; current manifest MSRV text is
   not proof of the locked dependency floor.
 - Design must add exact commands for shared-engine, desktop UI and native matrix
