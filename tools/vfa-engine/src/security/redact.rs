@@ -372,205 +372,6 @@ pub fn sanitized_child_env() -> Vec<(OsString, OsString)> {
         .collect()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn is_secret_exact_matches() {
-        assert!(is_secret_env_var("AWS_SECRET_ACCESS_KEY"));
-        assert!(is_secret_env_var("GITHUB_TOKEN"));
-        assert!(is_secret_env_var("NPM_TOKEN"));
-    }
-
-    #[test]
-    fn is_secret_case_insensitive() {
-        assert!(is_secret_env_var("aws_secret_access_key"));
-        assert!(is_secret_env_var("github_token"));
-        assert!(is_secret_env_var("Npm_Token"));
-    }
-
-    #[test]
-    fn is_secret_substring_matches() {
-        assert!(is_secret_env_var("MY_SECRET_VALUE"));
-        assert!(is_secret_env_var("TOKEN"));
-        assert!(is_secret_env_var("PASSWORD"));
-        assert!(is_secret_env_var("API_KEY"));
-        assert!(is_secret_env_var("AUTH_TOKEN"));
-        assert!(is_secret_env_var("DB_PASSWORD"));
-        assert!(is_secret_env_var("CLOUD_CREDENTIAL"));
-        assert!(is_secret_env_var("ACCESS_KEY_ID"));
-        assert!(is_secret_env_var("SECRET_KEY"));
-    }
-
-    #[test]
-    fn is_secret_credential_delegation_env() {
-        assert!(is_secret_env_var("SSH_AUTH_SOCK"));
-        assert!(is_secret_env_var("GIT_ASKPASS"));
-        assert!(is_secret_env_var("GIT_SSH_COMMAND"));
-        assert!(is_secret_env_var("KUBECONFIG"));
-        assert!(is_secret_env_var("AWS_PROFILE"));
-        assert!(is_secret_env_var("GOOGLE_APPLICATION_CREDENTIALS"));
-        assert!(is_secret_env_var("AZURE_CONFIG_DIR"));
-        assert!(is_secret_env_var("NODE_OPTIONS"));
-        assert!(is_secret_env_var("NPM_CONFIG_USERCONFIG"));
-    }
-
-    #[test]
-    fn is_secret_non_secret() {
-        assert!(!is_secret_env_var("PATH"));
-        assert!(!is_secret_env_var("HOME"));
-        assert!(!is_secret_env_var("LANG"));
-        assert!(!is_secret_env_var("SHELL"));
-        assert!(!is_secret_env_var("KEYBOARD_LAYOUT"));
-        assert!(!is_secret_env_var("GNOME_KEYRING_CONTROL"));
-        assert!(!is_secret_env_var("XKB_DEFAULT_LAYOUT"));
-    }
-
-    #[test]
-    fn redact_github_pat() {
-        let token = ["gh", "p_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmn"].concat();
-        let result = redact_secrets(&format!("token: {token}"));
-        assert_eq!(result, "token: [REDACTED]");
-    }
-
-    #[test]
-    fn redact_npm_token() {
-        let token = ["np", "m_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmn"].concat();
-        let result = redact_secrets(&format!("npm: {token}"));
-        assert_eq!(result, "npm: [REDACTED]");
-    }
-
-    #[test]
-    fn redact_github_fine_grained_pat() {
-        let token = ["github", "_pat_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "_123456"].concat();
-        let result = redact_secrets(&format!("token: {token}"));
-        assert_eq!(result, "token: [REDACTED]");
-    }
-
-    #[test]
-    fn redact_sk_key() {
-        let key = ["s", "k-", "abcdefghijklmnopqrstuvwxyz"].concat();
-        let result = redact_secrets(&format!("key: {key}"));
-        assert_eq!(result, "key: [REDACTED]");
-    }
-
-    #[test]
-    fn redact_aws_key_id() {
-        let key = ["AK", "IAIOSFODNN7EXAMPLE1"].concat();
-        let result = redact_secrets(&format!("aws: {key}"));
-        assert_eq!(result, "aws: [REDACTED]");
-    }
-
-    #[test]
-    fn redact_jwt() {
-        let jwt = [
-            "eyJhbGciOiJIUzI1Ni",
-            "J9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.",
-            "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
-        ]
-        .concat();
-        let result = redact_secrets(&format!("bearer {jwt}"));
-        assert_eq!(result, "bearer [REDACTED]");
-    }
-
-    #[test]
-    fn redact_private_key_block() {
-        let key = [
-            "-----BEGIN PRIVATE ",
-            "KEY-----\nabc\n-----END PRIVATE KEY-----",
-        ]
-        .concat();
-        let result = redact_secrets(&format!("key={key}"));
-        assert_eq!(result, "key=[REDACTED]");
-    }
-
-    #[test]
-    fn redact_base64_long() {
-        let b64 = ["ABCDEFGHIJKLMNOPQRST", "UVWXYZabcdefghijk+mnopqrs="].concat();
-        assert!(b64.len() > 40);
-        let result = redact_secrets(&format!("data: {b64} end"));
-        assert_eq!(result, "data: [REDACTED] end");
-    }
-
-    #[test]
-    fn redact_preserves_short_strings() {
-        let input = "hello world PATH=/usr/bin";
-        assert_eq!(redact_secrets(input), input);
-    }
-
-    #[test]
-    fn redact_preserves_normal_text() {
-        let input = "This is a normal log message with no secrets.";
-        assert_eq!(redact_secrets(input), input);
-    }
-
-    #[test]
-    fn redact_preserves_pure_hex_string() {
-        // SHA-256 hex digests should NOT be redacted (no +, /, or = characters)
-        let hex = [
-            "e3b0c44298fc1c149afbf4c8996fb924",
-            "27ae41e4649b934ca495991b7852b855",
-        ]
-        .concat();
-        assert!(hex.len() > 40);
-        let result = redact_secrets(&format!("hash: {hex}"));
-        assert_eq!(result, format!("hash: {hex}"));
-    }
-
-    #[test]
-    fn redact_preserves_long_alphanumeric() {
-        // Pure alphanumeric strings >40 chars without base64 specials should not be redacted
-        let long_str = ["ABCDEFGHIJKLMNOPQRST", "UVWXYZabcdefghijklmnopqrs"].concat();
-        assert!(long_str.len() > 40);
-        let result = redact_secrets(&format!("data: {long_str} end"));
-        assert_eq!(result, format!("data: {long_str} end"));
-    }
-
-    #[test]
-    fn sanitized_env_filters_secrets() {
-        // This test just verifies the function runs without panic.
-        // Actual filtering depends on the running environment.
-        let env = sanitized_child_env();
-        for (key, _) in &env {
-            if let Some(name) = key.to_str() {
-                assert!(
-                    !is_secret_env_var(name),
-                    "secret env var {name} was not filtered"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn redact_secrets_after_ansi_strip() {
-        use crate::security::sanitize::sanitize_subprocess_output;
-        // A GitHub PAT token with ANSI color codes inserted in the middle
-        // After sanitize strips the ANSI, the full token pattern should be visible and redacted
-        let token = ["gh", "p_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmn"].concat();
-        let with_ansi = format!("secret: \x1B[31m{}\x1B[0m end", token);
-        let sanitized = sanitize_subprocess_output(&with_ansi);
-        let redacted = redact_secrets(&sanitized);
-        assert!(
-            !redacted.contains("ghp_"),
-            "Token should be redacted but found: {redacted}"
-        );
-        assert!(redacted.contains("[REDACTED]"));
-    }
-
-    #[test]
-    fn redact_secret_split_by_sgr_sequence() {
-        let input = [
-            "gh",
-            "p_1234567890abcdefghij",
-            "\x1B[31m",
-            "klmnopqrstuvwxyz",
-        ]
-        .concat();
-        assert_eq!(redact_secrets(&input), "[REDACTED]");
-    }
-}
-
 /// Fixed recognizer carry limit, independent of line and secret lengths.
 const TOKEN_CARRY: usize = 256;
 pub const AMBIGUOUS_OUTPUT_MARKER: &str = "[REDACTED: ambiguous output suppressed]";
@@ -793,4 +594,203 @@ fn streaming_secret(bytes: &[u8]) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn is_secret_exact_matches() {
+        assert!(is_secret_env_var("AWS_SECRET_ACCESS_KEY"));
+        assert!(is_secret_env_var("GITHUB_TOKEN"));
+        assert!(is_secret_env_var("NPM_TOKEN"));
+    }
+
+    #[test]
+    fn is_secret_case_insensitive() {
+        assert!(is_secret_env_var("aws_secret_access_key"));
+        assert!(is_secret_env_var("github_token"));
+        assert!(is_secret_env_var("Npm_Token"));
+    }
+
+    #[test]
+    fn is_secret_substring_matches() {
+        assert!(is_secret_env_var("MY_SECRET_VALUE"));
+        assert!(is_secret_env_var("TOKEN"));
+        assert!(is_secret_env_var("PASSWORD"));
+        assert!(is_secret_env_var("API_KEY"));
+        assert!(is_secret_env_var("AUTH_TOKEN"));
+        assert!(is_secret_env_var("DB_PASSWORD"));
+        assert!(is_secret_env_var("CLOUD_CREDENTIAL"));
+        assert!(is_secret_env_var("ACCESS_KEY_ID"));
+        assert!(is_secret_env_var("SECRET_KEY"));
+    }
+
+    #[test]
+    fn is_secret_credential_delegation_env() {
+        assert!(is_secret_env_var("SSH_AUTH_SOCK"));
+        assert!(is_secret_env_var("GIT_ASKPASS"));
+        assert!(is_secret_env_var("GIT_SSH_COMMAND"));
+        assert!(is_secret_env_var("KUBECONFIG"));
+        assert!(is_secret_env_var("AWS_PROFILE"));
+        assert!(is_secret_env_var("GOOGLE_APPLICATION_CREDENTIALS"));
+        assert!(is_secret_env_var("AZURE_CONFIG_DIR"));
+        assert!(is_secret_env_var("NODE_OPTIONS"));
+        assert!(is_secret_env_var("NPM_CONFIG_USERCONFIG"));
+    }
+
+    #[test]
+    fn is_secret_non_secret() {
+        assert!(!is_secret_env_var("PATH"));
+        assert!(!is_secret_env_var("HOME"));
+        assert!(!is_secret_env_var("LANG"));
+        assert!(!is_secret_env_var("SHELL"));
+        assert!(!is_secret_env_var("KEYBOARD_LAYOUT"));
+        assert!(!is_secret_env_var("GNOME_KEYRING_CONTROL"));
+        assert!(!is_secret_env_var("XKB_DEFAULT_LAYOUT"));
+    }
+
+    #[test]
+    fn redact_github_pat() {
+        let token = ["gh", "p_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmn"].concat();
+        let result = redact_secrets(&format!("token: {token}"));
+        assert_eq!(result, "token: [REDACTED]");
+    }
+
+    #[test]
+    fn redact_npm_token() {
+        let token = ["np", "m_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmn"].concat();
+        let result = redact_secrets(&format!("npm: {token}"));
+        assert_eq!(result, "npm: [REDACTED]");
+    }
+
+    #[test]
+    fn redact_github_fine_grained_pat() {
+        let token = ["github", "_pat_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "_123456"].concat();
+        let result = redact_secrets(&format!("token: {token}"));
+        assert_eq!(result, "token: [REDACTED]");
+    }
+
+    #[test]
+    fn redact_sk_key() {
+        let key = ["s", "k-", "abcdefghijklmnopqrstuvwxyz"].concat();
+        let result = redact_secrets(&format!("key: {key}"));
+        assert_eq!(result, "key: [REDACTED]");
+    }
+
+    #[test]
+    fn redact_aws_key_id() {
+        let key = ["AK", "IAIOSFODNN7EXAMPLE1"].concat();
+        let result = redact_secrets(&format!("aws: {key}"));
+        assert_eq!(result, "aws: [REDACTED]");
+    }
+
+    #[test]
+    fn redact_jwt() {
+        let jwt = [
+            "eyJhbGciOiJIUzI1Ni",
+            "J9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.",
+            "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+        ]
+        .concat();
+        let result = redact_secrets(&format!("bearer {jwt}"));
+        assert_eq!(result, "bearer [REDACTED]");
+    }
+
+    #[test]
+    fn redact_private_key_block() {
+        let key = [
+            "-----BEGIN PRIVATE ",
+            "KEY-----\nabc\n-----END PRIVATE KEY-----",
+        ]
+        .concat();
+        let result = redact_secrets(&format!("key={key}"));
+        assert_eq!(result, "key=[REDACTED]");
+    }
+
+    #[test]
+    fn redact_base64_long() {
+        let b64 = ["ABCDEFGHIJKLMNOPQRST", "UVWXYZabcdefghijk+mnopqrs="].concat();
+        assert!(b64.len() > 40);
+        let result = redact_secrets(&format!("data: {b64} end"));
+        assert_eq!(result, "data: [REDACTED] end");
+    }
+
+    #[test]
+    fn redact_preserves_short_strings() {
+        let input = "hello world PATH=/usr/bin";
+        assert_eq!(redact_secrets(input), input);
+    }
+
+    #[test]
+    fn redact_preserves_normal_text() {
+        let input = "This is a normal log message with no secrets.";
+        assert_eq!(redact_secrets(input), input);
+    }
+
+    #[test]
+    fn redact_preserves_pure_hex_string() {
+        // SHA-256 hex digests should NOT be redacted (no +, /, or = characters)
+        let hex = [
+            "e3b0c44298fc1c149afbf4c8996fb924",
+            "27ae41e4649b934ca495991b7852b855",
+        ]
+        .concat();
+        assert!(hex.len() > 40);
+        let result = redact_secrets(&format!("hash: {hex}"));
+        assert_eq!(result, format!("hash: {hex}"));
+    }
+
+    #[test]
+    fn redact_preserves_long_alphanumeric() {
+        // Pure alphanumeric strings >40 chars without base64 specials should not be redacted
+        let long_str = ["ABCDEFGHIJKLMNOPQRST", "UVWXYZabcdefghijklmnopqrs"].concat();
+        assert!(long_str.len() > 40);
+        let result = redact_secrets(&format!("data: {long_str} end"));
+        assert_eq!(result, format!("data: {long_str} end"));
+    }
+
+    #[test]
+    fn sanitized_env_filters_secrets() {
+        // This test just verifies the function runs without panic.
+        // Actual filtering depends on the running environment.
+        let env = sanitized_child_env();
+        for (key, _) in &env {
+            if let Some(name) = key.to_str() {
+                assert!(
+                    !is_secret_env_var(name),
+                    "secret env var {name} was not filtered"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn redact_secrets_after_ansi_strip() {
+        use crate::security::sanitize::sanitize_subprocess_output;
+        // A GitHub PAT token with ANSI color codes inserted in the middle
+        // After sanitize strips the ANSI, the full token pattern should be visible and redacted
+        let token = ["gh", "p_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmn"].concat();
+        let with_ansi = format!("secret: \x1B[31m{}\x1B[0m end", token);
+        let sanitized = sanitize_subprocess_output(&with_ansi);
+        let redacted = redact_secrets(&sanitized);
+        assert!(
+            !redacted.contains("ghp_"),
+            "Token should be redacted but found: {redacted}"
+        );
+        assert!(redacted.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn redact_secret_split_by_sgr_sequence() {
+        let input = [
+            "gh",
+            "p_1234567890abcdefghij",
+            "\x1B[31m",
+            "klmnopqrstuvwxyz",
+        ]
+        .concat();
+        assert_eq!(redact_secrets(&input), "[REDACTED]");
+    }
 }
