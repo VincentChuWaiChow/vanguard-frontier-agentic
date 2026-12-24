@@ -144,6 +144,56 @@ jobs:
           tag=$(printf '%s' "${RELEASES:-[]}" | jq -r '[.[] | select(.package_name == "vfa-tui")][0].tag // empty')
           echo "tui_tag=$tag" >> "$GITHUB_OUTPUT"
 
+  # ── Fail when a version on master is not on crates.io ──────────────────────
+  # Versions normally change in the release PR, whose merge publishes them. If that
+  # publish fails, later runs skip it ("not from a release PR") and stay green,
+  # as happened to 0.0.32. Its own job, so it blocks neither the binaries nor the
+  # next release PR.
+  published:
+    name: Versions are on crates.io
+    needs: release
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          toolchain: stable
+      - name: Look up each workspace version in the crates.io index
+        working-directory: tools
+        run: |
+          set -euo pipefail
+          crates=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.publish != []) | "\(.name) \(.version)"')
+          [ -n "$crates" ] || { echo "::error::no publishable crate found in tools"; exit 1; }
+          failed=0
+          while read -r name version; do
+            url="https://index.crates.io/${name:0:2}/${name:2:2}/$name"
+            # A version published moments ago can take a little while to show up.
+            for attempt in 1 2 3 4 5 6; do
+              state=unreachable
+              code=$(curl -sS --max-time 20 -o index.json -w '%{http_code}' "$url") || code=000
+              if [ "$code" = 404 ]; then
+                state=missing
+              elif [ "$code" = 200 ]; then
+                found=$(jq -rs --arg v "$version" 'any(.[]; .vers == $v)' index.json) || found=invalid
+                case "$found" in true) state=published ;; false) state=missing ;; esac
+              fi
+              if [ "$state" = published ] || [ "$attempt" = 6 ]; then break; fi
+              sleep 20
+            done
+            case "$state" in
+              published) echo "$name $version is on crates.io" ;;
+              missing) failed=1; echo "::error::$name $version is on this branch but not on crates.io. If a release PR is open, merge it. If its release failed, re-run that run's failed jobs (possible for 30 days) or, if no new release PR opens, delete the $version section from tools/$name/CHANGELOG.md: while it is there, release-plz may see nothing to change." ;;
+              *) failed=1; echo "::error::could not check $name $version: the crates.io index answered HTTP $code" ;;
+            esac
+          done <<< "$crates"
+          exit "$failed"
+
   # ── Cross-compile 5 targets, attach to the release release-plz just created ─
   binaries:
     name: Binaries (${{ matrix.target }})
