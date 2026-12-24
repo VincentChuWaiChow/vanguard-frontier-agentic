@@ -54,9 +54,9 @@ Otherwise the Desktop `--locked` CI jobs fail on that PR, as intended.
 ## Build and test
 
 This crate and `vfa-tui` share the workspace rooted at `tools`, which keeps
-the single `Cargo.lock` and `target/` directory. Plain cargo commands run from
-`tools` cover both crates; run from a crate's own directory, they cover only
-that crate:
+the single `Cargo.lock` and `target/` directory. From a crate's own directory,
+`cargo test` skips the other crate's tests. Plain cargo commands run from
+`tools` cover both crates:
 
 ```bash
 cd tools

@@ -53,7 +53,8 @@ wastes every delegate downstream.
 This is the rule that makes the rest safe. A subagent reporting success is evidence that it
 believes it succeeded. Before accepting any delegated output the orchestrator reads the diff
 and runs the repo's own gates — `npm run validate`, `npm run lint:spell`, `markdownlint-cli2`,
-and `cargo test` when `tools/vfa-tui/` changed. A passing gate is *necessary*, not sufficient.
+and `cargo test` in `tools` when `tools/vfa-tui/` or `tools/vfa-engine/` changed. A passing
+gate is *necessary*, not sufficient.
 
 ---
 

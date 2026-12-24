@@ -55,7 +55,7 @@ plan wastes every delegate downstream.
 ## Verify before accepting
 
 A delegate's self-report is a lead, not evidence. Read the diff in full, then run the gates
-relevant to the touched files (`npm run validate`, `cargo test` for `tools/vfa-tui`,
+relevant to the touched files (`npm run validate`, `cargo test` in `tools` for `vfa-tui`/`vfa-engine`,
 `npx markdownlint-cli2`, `npm run lint:spell`). Treat a green gate as necessary, not sufficient. Also
 run one positive probe (the thing now works) and one negative probe (bad input now fails with
 the right message).

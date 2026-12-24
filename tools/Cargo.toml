@@ -6,7 +6,7 @@
 # failed on vfa-engine ("cannot strip prefix", release-plz 0.4.3 and 0.5.0).
 #
 # Run the cargo gates from this directory. From inside one crate's directory,
-# plain cargo commands cover that crate only.
+# plain `cargo test` skips the other crate's tests.
 #
 # vfa-desktop stays out on purpose: it keeps its own toolchain, lockfile and CI
 # (owner direction).

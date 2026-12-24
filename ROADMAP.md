@@ -34,7 +34,7 @@ What already exists and works (do not rebuild, do not break):
   (`npm run docs-data:write`). The board roster is enumerated in `docs/language-stack-boards.md`.
 - **Gate suite**: 20+ deterministic gates behind `npm run validate` (see `package.json`
   `validate:*`), plus codespell, markdownlint, and the Rust `Gate` job (fmt/clippy/test in
-  `tools/vfa-tui`) as separate CI jobs.
+  `tools`, the workspace root of `vfa-tui` and `vfa-engine`) as separate CI jobs.
 - **Model policy system**: `catalog/model-policy.json` → `scripts/model-policy.mjs` →
   harness files + `catalog/model-assignments.json`, validated fail-closed against
   `catalog/model-registry.json` (verified model/reasoning matrix with lifecycle statuses).

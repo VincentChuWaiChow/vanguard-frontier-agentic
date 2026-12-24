@@ -15,7 +15,7 @@ npm run lint:spell         # codespell — separate CI gate, NOT part of validat
 npx --yes markdownlint-cli2 "**/*.md" "#node_modules"   # markdown lint — separate CI gate
 ```
 
-If you touched `tools/vfa-tui` or `tools/vfa-engine`, also run the gates from `tools`, the workspace root (they cover both crates there; from inside one crate's directory they cover only that crate; `cargo fmt --all` matches CI) (CI's `Gate` job runs all three and fails the PR independently):
+If you touched `tools/vfa-tui` or `tools/vfa-engine`, also run the gates from `tools`, the workspace root (they cover both crates there; from inside one crate's directory `cargo test` skips the other crate's tests; `cargo fmt --all` matches CI) (CI's `Gate` job runs all three and fails the PR independently):
 
 ```bash
 cd tools
