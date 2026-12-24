@@ -37574,7 +37574,7 @@
     },
     {
       "tree": "catalog",
-      "aggregate_sha256": "c9906547bcce0f0246f4a8c387c159e1ee40995c9f08de33be17c6b0f9d27c3b",
+      "aggregate_sha256": "69d6e1e9043c73d700b03d9e1a2a8c317f81101dca25dd977ab6871f2cfa3d3d",
       "files": [
         {
           "path": "catalog/AGENTS.md",
@@ -37588,8 +37588,8 @@
         },
         {
           "path": "catalog/harness-profiles.json",
-          "sha256": "46a54f66b81683aed25385f9c3d0592f123379db21c8669a7d1b55da6aeb0eb3",
-          "bytes": 22968
+          "sha256": "20a1bcf6bb6c4b1118ea48979cf6e2390d80a6290598ba6cda2a11210b64545e",
+          "bytes": 23442
         },
         {
           "path": "catalog/index.json",
@@ -37633,7 +37633,7 @@
         },
         {
           "path": "catalog/skill-manifest.json",
-          "sha256": "f17460808d2951bb4cbd1b420563e0a6515e202fb2b00768f73811b13c15f9e4",
+          "sha256": "a331937a8ecef07a33c01c29104a3e8b12c95aac542ba34090376eb04b547311",
           "bytes": 1447187
         },
         {
@@ -54799,5 +54799,5 @@
       "bytes": 9135
     }
   ],
-  "aggregate_sha256": "c3db2ec9420b0e881b3effb1253d540675478f67e5e3fead254740d40dad71c2"
+  "aggregate_sha256": "257345fd3253df1e950c76ff7a6178f45f4a6e2231670c6715450c11ac11e191"
 }

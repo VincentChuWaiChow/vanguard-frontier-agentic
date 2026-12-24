@@ -4,6 +4,8 @@
 
 The recommended endpoint for all clients is `https://mcp.atlassian.com/v2/mcp` over HTTP transport; v1 endpoints remain supported and expose v2 tools [ATL-E01]. The legacy SSE endpoint `https://mcp.atlassian.com/v1/sse` is no longer supported after 30 June 2026 [ATL-E02]. A registration that still points at the SSE endpoint is a configuration defect: record it as a blocker, not as a tenant fact.
 
+Register the server under the name `atlassian`. This board's adapters list their Atlassian tools by name under that server: `mcp__atlassian__<toolName>` on Claude Code, `atlassian/<toolName>` on Copilot, `@atlassian/<toolName>` on Kiro, `mcp_atlassian_<toolName>` on Gemini CLI (see the tool risk tiers reference). Under any other name the listed names match nothing, so these agents get no Atlassian tools: the failure is closed, not wider. On Gemini CLI it is also silent, observed in v0.74.1: a subagent's tool list is matched against the tools the session already has, and a name with no match is skipped without an error ([`local-executor.ts`](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/packages/core/src/agents/local-executor.ts), read 2026-12-22). `gemini mcp list` shows the registered name and whether the server is connected. Whether the other clients warn about a mismatched name is not tested here. Record the registered name in the session contract; if it is not `atlassian`, record that as a blocker.
+
 ## Authentication methods
 
 - OAuth 2.1 is the primary mechanism; API-token authentication works only if the organization admin has enabled it [ATL-E11].
