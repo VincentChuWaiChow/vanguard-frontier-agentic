@@ -33,10 +33,13 @@ on:
 permissions:
   contents: read
 
-# Never cancel an in-flight release.
+# Never cancel an in-flight release, nor one that is still waiting: by default a
+# newer push replaces the pending run, and release-plz only publishes from the
+# run of the merged release PR, so that release would be lost.
 concurrency:
   group: vfa-tui-release
   cancel-in-progress: false
+  queue: max
 
 env:
   CARGO_TERM_COLOR: always
@@ -58,6 +61,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The branch as it is now, not the commit of the push: a run that waited
+          # in the queue would otherwise open a release PR from an old commit.
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
