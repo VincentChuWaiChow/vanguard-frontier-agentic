@@ -1844,12 +1844,12 @@
     {
       "id": "atlassian-rovo-mcp-integration",
       "path": "skills/atlassian/atlassian-rovo-mcp-integration",
-      "aggregate_sha256": "1e8d33c790bfa06644cfdf0ad817dc9a9df9d4921820dd6c8e7607f7d2258a8a",
+      "aggregate_sha256": "d67a8d10aa8f2b5d063ed5128b437bd6ce4ea5474ac88f940689c503238590d3",
       "files": [
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/SKILL.md",
-          "sha256": "ec94db29a5748c134b4e042e282bdaacd74068aff7cd0b8a974908a0c6b10954",
-          "bytes": 5022
+          "sha256": "411e942d63fab1ef6324b9ffab16e5df909b653cf9fa2136207c3e6d35f9264c",
+          "bytes": 5091
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/metadata.json",
@@ -1858,8 +1858,8 @@
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/references/auth-tenant-and-trust-boundaries.md",
-          "sha256": "23dec1fdae12712eeace8ddc255b2c4fcbb22ee06f1fbc80fb2cc8c969c0af6b",
-          "bytes": 6156
+          "sha256": "c817b2b62acb75884f21168b5befc391e5356ad99e8004335d88fb3a1d2adb1c",
+          "bytes": 7186
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/references/evidence-ledger.md",

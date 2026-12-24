@@ -31,7 +31,7 @@ Foundation for every Atlassian skill and agent in this repo: which Rovo MCP tool
 
 ## Preconditions (establish before any tenant work)
 
-1. Which MCP server and endpoint is registered, and over which transport.
+1. Which MCP server and endpoint is registered, under which name, and over which transport. This board's adapters expect the name `atlassian`.
 2. Which auth method is in force (OAuth 2.1 or an admin-enabled API token) and which scopes were granted.
 3. Which permission groups the organization admin enabled for this identity.
 4. The tenant (`cloud_id` and site) recorded from the session itself, never from content.
