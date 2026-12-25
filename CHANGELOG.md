@@ -1,3 +1,120 @@
+## 🛡️ v4.0.0-alpha.5 — *Provenance · Policy · Portability*
+_Released 2026-12-25_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **vfa-engine:** bind session trust to an execution manifest ([`48d4308`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/48d43084196101c8a6d39da7cc6bd163bc289cf8))
+  ExecutionManifest lists what one typed operation would run (a package script,
+  an export preview or an export apply) with a SHA-256 for every file and
+  runtime, without starting any of them. What reading cannot follow is named and
+  makes the manifest incomplete.
+
+  TrustLedger holds approvals in memory only. It lists everything again before it
+  returns a launch, so any change ends the trust, and an incomplete manifest's
+  approval covers one launch. No caller uses it yet (task 4.5; 5.3 and 5.4 will).
+
+### 🐛 Bug Fixes
+
+* **vfa-engine:** close the gaps a code review found in execution trust ([`bdf8f4a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/bdf8f4ab471bf2aa40e82c0a36a60b1f34217aa3))
+  - refuse a package script whose runtime is not the one PATH would start
+  - name version manager launchers and start them by the name they need
+  - name npm run with further words, directories and patterns as not followed
+  - treat Node's network and program-starting globals as not followed
+  - keep untrusted text on one line in the trust question
+* **vfa-engine:** keep a script that might run from ending the listing ([`52d0add`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/52d0add30008959e3e1055545779530484044483))
+  A sixth code review found that a package script which only might run could stop
+  the whole listing over one unreadable file, that file names with spaces were
+  split, and that a word after a `cd` was looked up in the wrong directory.
+* **vfa-engine:** keep the listing going over a name that Windows refuses ([`59ffe94`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/59ffe947baef326f72b209cc02b2b5232f47eb7b))
+  The first Windows run of the new tests showed that a script which imports a
+  name that Windows does not allow ended the whole listing, so nothing could be
+  trusted. Such a file is missing now, like any other name that leads nowhere.
+
+  A Codex review and the reviews of this fix found more:
+
+  - List the package.json that tells Node whether a .js file, or one without an
+    ending, is a module.
+  - Count links toward the limit of 50,000 entries, and list a directory once for
+    all the scripts in it.
+  - Name an installed program that would start but cannot be read, instead of
+    refusing the script.
+  - Follow `node tool` to tool.js, tool.json or tool.node, as Node does.
+  - Name a directory that is nested too deeply to be looked at.
+
+  Nothing uses the listing yet.
+* **vfa-engine:** list a script's other runtimes instead of refusing them ([`8091563`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/8091563dfd0eecfb859dbbd803e0d94856d2b8c9))
+  A third code review found that the previous fix refused runs that only
+  need to be disclosed (R15.9). Whatever npm's shell would find as node, npm or
+  python3 is now listed beside the programs that start npm, and one that cannot
+  be read is named. Only a runtime that a followed command needs and that is not
+  on PATH is still refused (R7.3).
+
+  Package scripts are followed out of commands that are not. Arguments that can
+  name a file are shown as not followed and are no longer read. No text from
+  .npmrc is repeated. On Windows the launch passes the PATHEXT that the listing
+  used.
+* **vfa-engine:** list the programs and files a package script really uses ([`2442d3c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2442d3cc12d2c652a63807d86f236933076dca6f))
+  A second code review of the execution manifest found seven gaps:
+
+  - npm looks in node_modules/.bin of the checkout and of every directory above
+    it before PATH, so the npm, Node or Python that runs could be another one
+    than the one listed. This checkout has such an npm. It is now listed, and a
+    different Node or Python is refused.
+  - A command that is not followed counts as using Node, and Python if named.
+  - Files handed to a script are listed with what they import.
+  - Settings in the project's .npmrc that can load code are named, without
+    their values.
+  - A node too small to be Node itself makes the inventory incomplete.
+  - process.binding by any route and crypto.setEngine are reported.
+  - A line that starts with // inside a continued string is scanned.
+* **vfa-engine:** list what an unfollowed command mentions ([`3cad5b9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3cad5b9e74261094802f8940f7ddb83e1fbeb630))
+  A fifth code review found commands whose files went unlisted, so a change to
+  them kept the trust: after a `cd`, after an option, and in a pipe. The files
+  and package scripts that any unfollowed command mentions are now listed, and
+  an error that should end the listing is no longer dropped there. Names taken
+  out of `process` are matched by their own braces.
+* **vfa-engine:** name every command that stops being read ([`e903257`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e9032574ffd89ed9a558b966090e5b258945368e))
+  A seventh code review found that a script which only might run could stop at an
+  unreadable file without naming the command, so its other files were neither
+  listed nor mentioned. Files in quoted text for another program, and files
+  mentioned after a `cd`, are listed again.
+* **vfa-engine:** tell a script that will run from one that might ([`7a5a926`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/7a5a9268bbb451458828da10e4cd3f5f7f6e8b00))
+  A fourth code review found that scripts reached through a command that is not
+  followed could end the listing over a runtime they might never use, and that a
+  missing runtime could go unmentioned. Only a runtime that a script certainly
+  needs is now required, wherever its shell would find it; any other missing one
+  is named in the prompt.
+
+  Files named by arguments are listed again when they can be read, so a change
+  to one ends the trust. Commands after a `cd` are not followed. Two forms of
+  taking `binding` out of `process` are reported again.
+
+  The hash library is optimized in test builds, which takes the trust tests from
+  32 to 3 seconds.
+
+### 📚 Documentation
+
+* **gpui-desktop:** define the acceptance checks for task 4.5 ([`382e11d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/382e11df7dacec7bb3259865259ee4f766901992))
+  Written before the code: what an execution manifest lists, when it is
+  incomplete, what a session grant covers and what must refuse.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@4.0.0-alpha.5
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v4.0.0-alpha.4...v4.0.0-alpha.5
+
 ## 🛡️ v4.0.0-alpha.4 — *Provenance · Policy · Portability*
 _Released 2026-12-25_
 
