@@ -261,15 +261,12 @@ impl ActionEnd {
         }
     }
 
-    /// What is known about the action's writes: none without a started process,
-    /// and otherwise nothing.
+    /// What is known about the action's writes: none without an attempt to start
+    /// it, and otherwise nothing. A launch can fail after the program was started,
+    /// so a failed one does not say that nothing ran.
     fn effects(&self) -> &'static str {
         match self {
-            Self::CancelledBeforeLaunch
-            | Self::Process {
-                terminal: ProcessTerminal::LaunchFailed,
-                ..
-            } => "none_verified",
+            Self::CancelledBeforeLaunch => "none_verified",
             Self::Process { .. } | Self::NotObserved => "unknown",
         }
     }
@@ -1007,7 +1004,7 @@ mod tests {
                 process(ProcessTerminal::LaunchFailed, None),
                 Failed,
                 "launch_failed",
-                "none_verified",
+                unknown,
             ),
             (
                 ActionEnd::CancelledBeforeLaunch,
