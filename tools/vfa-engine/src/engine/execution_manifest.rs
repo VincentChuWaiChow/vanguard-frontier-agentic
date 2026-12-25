@@ -12,6 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -23,7 +24,7 @@ use super::helper_runtime::{
     HelperSearch, HelperSettings, ResolvedHelper,
 };
 use super::session::{ContextTag, NativeFileId};
-use crate::security::sanitize::sanitize_catalog_string;
+use crate::security::sanitize::sanitize_line;
 
 /// The authoritative exporter, relative to the checkout root.
 pub const EXPORTER: &str = "scripts/export-marketplace-agents.mjs";
@@ -68,14 +69,20 @@ const INERT_NODE_MODULES: [&str; 26] = [
     "zlib",
 ];
 
-/// Names through which JavaScript loads code that no import statement names.
-const LOADING_NAMES: [&str; 8] = [
+/// Names through which JavaScript loads code, starts a program or uses the
+/// network without an import statement that says so.
+const LOADING_NAMES: [&str; 13] = [
+    "EventSource",
     "Function",
     "WebAssembly",
+    "WebSocket",
     "Worker",
+    "_linkedBinding",
     "createRequire",
     "dlopen",
     "eval",
+    "execve",
+    "fetch",
     "getBuiltinModule",
     "require",
 ];
@@ -114,11 +121,9 @@ impl HelperOperation {
 impl fmt::Display for HelperOperation {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::PackageScript(name) => write!(
-                formatter,
-                "run the package script {}",
-                sanitize_catalog_string(name)
-            ),
+            Self::PackageScript(name) => {
+                write!(formatter, "run the package script {}", sanitize_line(name))
+            }
             Self::ExportPreview => formatter.write_str("preview an export"),
             Self::ExportApply => formatter.write_str("apply an export"),
         }
@@ -171,22 +176,28 @@ pub struct ManifestFile {
     pub bytes: u64,
 }
 
-/// One program the operation starts with, by its resolved native path.
+/// One program the operation uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeFile {
     pub helper: Helper,
+    /// The resolved native path, whose content is hashed.
     pub path: PathBuf,
+    /// Where it was found, before links were followed.
+    pub found: PathBuf,
     pub sha256: String,
     pub bytes: u64,
 }
 
-/// One thing the listing could not follow. Display text has control characters
-/// replaced; the fields hold the text as found.
+/// One thing the listing could not follow. Display text is one line without
+/// control or invisible characters; the fields hold the text as found.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Uncertainty {
     NpmConfiguration,
     PythonModules,
     NoLockfile,
+    /// The runtime is a script or carries another program's name, as the
+    /// launchers of version managers do. What it starts is not listed.
+    Launcher(Helper),
     /// A package script command that is not followed.
     Command {
         script: String,
@@ -209,7 +220,7 @@ pub enum Uncertainty {
 
 impl fmt::Display for Uncertainty {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let clean = sanitize_catalog_string;
+        let clean = sanitize_line;
         match self {
             Self::NpmConfiguration => formatter.write_str(
                 "npm uses its own installed files, a shell, and user and global settings that are \
@@ -222,6 +233,11 @@ impl fmt::Display for Uncertainty {
             Self::NoLockfile => {
                 formatter.write_str("the checkout has no lockfile, so installed packages can vary")
             }
+            Self::Launcher(helper) => write!(
+                formatter,
+                "{helper} is started through another program, such as a version manager, that \
+                 chooses what runs"
+            ),
             Self::Command { script, command } => write!(
                 formatter,
                 "the package script {} runs a command that is not followed: {}",
@@ -252,12 +268,14 @@ pub enum ManifestError {
     Source(String),
     #[error("package.json is not a JSON object with a \"scripts\" object")]
     InvalidPackage,
-    #[error("package.json has no script named {}", sanitize_catalog_string(.0))]
+    #[error("package.json has no script named {}", sanitize_line(.0))]
     UnknownScript(String),
-    #[error("{} cannot be listed: {reason}", sanitize_catalog_string(path))]
+    #[error("{} cannot be listed: {reason}", sanitize_line(path))]
     File { path: String, reason: String },
-    #[error("a file name below {} is not valid Unicode", sanitize_catalog_string(.0))]
+    #[error("a file name below {} is not valid Unicode", sanitize_line(.0))]
     FileName(String),
+    #[error("package scripts start {0} from PATH, which is not the one in your settings")]
+    OtherRuntime(Helper),
     #[error("more than {MAX_ENTRIES} files and directories would be listed")]
     TooMany,
     #[error(transparent)]
@@ -278,7 +296,7 @@ pub enum InventoryChange {
 
 impl fmt::Display for InventoryChange {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let clean = sanitize_catalog_string;
+        let clean = sanitize_line;
         match self {
             Self::Added(path) => write!(formatter, "{} was added", clean(path)),
             Self::Removed(path) => write!(formatter, "{} was removed", clean(path)),
@@ -323,8 +341,10 @@ impl ExecutionManifest {
             root: SafeRoot::open(context).map_err(ManifestError::Source)?,
             directory: context.source().root(),
             files: BTreeMap::new(),
+            runtimes: Vec::new(),
             uncertainties: BTreeSet::new(),
             visited: 0,
+            uses_node: false,
             uses_python: false,
         };
         let package = inventory
@@ -337,19 +357,29 @@ impl ExecutionManifest {
         inventory.read(".npmrc", FileRole::Configuration)?;
 
         let node = resolve_node(search, settings)?;
-        let mut runtimes = vec![runtime(&node)?];
+        inventory.runtime(&node)?;
         match operation {
             HelperOperation::PackageScript(name) => {
                 validate_script_name(name)?;
-                runtimes.push(runtime(&resolve_npm_cli(&node, search, settings)?)?);
+                inventory.runtime(&resolve_npm_cli(&node, search, settings)?)?;
                 inventory.uncertain(Uncertainty::NpmConfiguration);
                 if !locked {
                     inventory.uncertain(Uncertainty::NoLockfile);
                 }
                 inventory.package_script(&package, name)?;
+                // The script's shell finds both by name on PATH, whatever the
+                // settings say, so only a runtime that is found there is right.
+                let by_name = HelperSettings::default();
+                if inventory.uses_node && resolve_node(search, &by_name)?.path() != node.path() {
+                    return Err(ManifestError::OtherRuntime(Helper::Node));
+                }
                 if inventory.uses_python {
+                    let python = resolve_python3(search, settings)?;
+                    if resolve_python3(search, &by_name)?.path() != python.path() {
+                        return Err(ManifestError::OtherRuntime(Helper::Python3));
+                    }
                     inventory.uncertain(Uncertainty::PythonModules);
-                    runtimes.push(runtime(&resolve_python3(search, settings)?)?);
+                    inventory.runtime(&python)?;
                 }
             }
             HelperOperation::ExportPreview | HelperOperation::ExportApply => {
@@ -372,7 +402,7 @@ impl ExecutionManifest {
             context: context.clone(),
             operation: operation.clone(),
             files: inventory.files.into_values().collect(),
-            runtimes,
+            runtimes: inventory.runtimes,
             uncertainties: inventory.uncertainties.into_iter().collect(),
             revision: String::new(),
         };
@@ -470,6 +500,7 @@ impl ExecutionManifest {
         for file in &self.runtimes {
             add(format!("{:?}", file.helper).as_bytes());
             add(file.path.as_os_str().as_encoded_bytes());
+            add(file.found.as_os_str().as_encoded_bytes());
             add(file.sha256.as_bytes());
         }
         for uncertainty in &self.uncertainties {
@@ -490,45 +521,15 @@ fn missing(path: &str) -> ManifestError {
     }
 }
 
-/// Hash a resolved runtime where it is, without running it.
-fn runtime(resolved: &ResolvedHelper) -> Result<RuntimeFile, ManifestError> {
-    let path = resolved.path();
-    #[cfg(unix)]
-    let opened = {
-        use std::os::unix::fs::OpenOptionsExt;
-        std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
-            .open(path)
-    };
-    #[cfg(windows)]
-    let opened = crate::fs_identity::open_no_follow(path, crate::fs_identity::NodeKind::File)
-        .map_err(std::io::Error::from);
-    opened
-        .map_err(FileReadError::from)
-        .and_then(|mut file| hash_regular(&mut file, MAX_RUNTIME_BYTES, None))
-        .map(|(sha256, bytes)| RuntimeFile {
-            helper: resolved.helper(),
-            path: path.to_path_buf(),
-            sha256,
-            bytes,
-        })
-        .map_err(|error| ManifestError::File {
-            path: path.display().to_string(),
-            reason: match error {
-                FileReadError::Missing => "it is missing".into(),
-                FileReadError::Unavailable(reason) => reason,
-            },
-        })
-}
-
 /// The listing while it is being built.
 struct Inventory<'a> {
     root: SafeRoot<'a>,
     directory: &'a Path,
     files: BTreeMap<String, ManifestFile>,
+    runtimes: Vec<RuntimeFile>,
     uncertainties: BTreeSet<Uncertainty>,
     visited: usize,
+    uses_node: bool,
     uses_python: bool,
 }
 
@@ -543,6 +544,60 @@ impl Inventory<'_> {
             return Err(ManifestError::TooMany);
         }
         Ok(())
+    }
+
+    /// List a resolved runtime by its content, without running it.
+    fn runtime(&mut self, resolved: &ResolvedHelper) -> Result<(), ManifestError> {
+        let (helper, path) = (resolved.helper(), resolved.path());
+        #[cfg(unix)]
+        let opened = {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
+                .open(path)
+        };
+        #[cfg(windows)]
+        let opened = crate::fs_identity::open_no_follow(path, crate::fs_identity::NodeKind::File)
+            .map_err(std::io::Error::from);
+        let observed = opened.map_err(FileReadError::from).and_then(|mut file| {
+            let mut start = Vec::new();
+            (&mut file).take(2).read_to_end(&mut start)?;
+            file.rewind()?;
+            let (sha256, bytes) = hash_regular(&mut file, MAX_RUNTIME_BYTES, None)?;
+            Ok((sha256, bytes, start == b"#!"))
+        });
+        let (sha256, bytes, is_script) = observed.map_err(|error| ManifestError::File {
+            path: path.display().to_string(),
+            reason: match error {
+                FileReadError::Missing => "it is missing".into(),
+                FileReadError::Unavailable(reason) => reason,
+            },
+        })?;
+        let named = |prefix: &str| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().to_lowercase().starts_with(prefix))
+        };
+        let is_launcher = match helper {
+            Helper::Node => is_script || !named("node"),
+            Helper::Python3 => is_script || !(named("python") || named("pypy")),
+            Helper::NpmCli => false,
+        };
+        if is_launcher {
+            self.uncertain(Uncertainty::Launcher(helper));
+        }
+        self.runtimes.push(RuntimeFile {
+            helper,
+            path: path.to_path_buf(),
+            found: resolved.found().to_path_buf(),
+            sha256,
+            bytes,
+        });
+        Ok(())
+    }
+
+    fn is_directory(&self, path: &str) -> bool {
+        std::fs::symlink_metadata(self.directory.join(path)).is_ok_and(|found| found.is_dir())
     }
 
     /// List one file and return the bytes that were hashed, or `None` when
@@ -698,35 +753,48 @@ impl Inventory<'_> {
     ) -> Result<Option<String>, ManifestError> {
         let named = |word: &str| !word.starts_with('-');
         let files: &[&str] = match words {
-            ["npm", "run", next, ..] if scripts.contains_key(*next) => {
-                return Ok(Some((*next).to_owned()))
+            // Any further word could name another package, such as `--prefix`,
+            // or a file for the script to run.
+            ["npm", "run", next] if scripts.contains_key(*next) => {
+                self.uses_node = true;
+                return Ok(Some((*next).to_owned()));
             }
             ["node", "--test", files @ ..] if files.iter().all(|word| named(word)) => files,
             ["python3", "-m", "unittest", "discover", "-s", directory, ..] => {
-                if let Some(directory) = resolve("", directory) {
-                    self.uses_python = true;
-                    self.tree(&directory, FileRole::Neighbour)?;
-                    return Ok(None);
+                match resolve("", directory).filter(|found| self.is_directory(found)) {
+                    Some(directory) => {
+                        self.uses_python = true;
+                        self.tree(&directory, FileRole::Neighbour)?;
+                        return Ok(None);
+                    }
+                    None => &[],
                 }
-                &[]
             }
             ["node" | "python3", file, ..] if named(file) => std::slice::from_ref(&words[1]),
             _ => &[],
         };
-        let files = files
+        self.uses_node |= words[0] == "node";
+        self.uses_python |= words[0] == "python3";
+        // A pattern or a directory stands for files that are chosen at run time.
+        let followed = files
             .iter()
             .map(|file| resolve("", file))
             .collect::<Option<Vec<_>>>()
-            .unwrap_or_default();
-        if files.is_empty() {
+            .filter(|files| {
+                !files.is_empty()
+                    && !files
+                        .iter()
+                        .any(|file| file.contains(['*', '[', '{']) || self.is_directory(file))
+            });
+        let Some(files) = followed else {
             self.uncertain(Uncertainty::Command {
                 script: script.into(),
                 command: words.join(" "),
             });
-        }
+            return Ok(None);
+        };
         for file in files {
             if words[0] == "python3" {
-                self.uses_python = true;
                 if self.read(&file, FileRole::Script)?.is_none() {
                     self.uncertain(Uncertainty::Missing { path: file.clone() });
                 }
@@ -771,8 +839,10 @@ impl Inventory<'_> {
                 } else if module.starts_with("./") || module.starts_with("../") {
                     let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
                     match resolve(parent, &module) {
-                        Some(file) => pending.push((file, FileRole::Module)),
-                        None => {
+                        Some(file) if !self.is_directory(&file) => {
+                            pending.push((file, FileRole::Module))
+                        }
+                        _ => {
                             loads.insert(UNNAMED_IMPORT.into());
                         }
                     }
@@ -914,6 +984,9 @@ fn scan_javascript(source: &str) -> ModuleScan {
                     scan.loads.insert(UNNAMED_IMPORT.into());
                 }
             }
+            "process" if after.starts_with(".binding") => {
+                scan.loads.insert("process.binding".into());
+            }
             name if LOADING_NAMES.contains(&name) => {
                 scan.loads.insert(name.into());
             }
@@ -1048,8 +1121,10 @@ mod tests {
             root: SafeRoot::open(context).unwrap(),
             directory: context.source().root(),
             files: BTreeMap::new(),
+            runtimes: Vec::new(),
             uncertainties: BTreeSet::new(),
             visited: MAX_ENTRIES - 1,
+            uses_node: false,
             uses_python: false,
         };
         let role = FileRole::Configuration;

@@ -254,17 +254,16 @@ fn launch_spec(
     environment: Vec<(OsString, OsString)>,
 ) -> Result<ProgramSpec, TrustRefusal> {
     let root = manifest.context().source().root();
-    let program = |helper| {
+    let listed = |helper| {
         manifest
             .runtime(helper)
-            .map(|file| file.path.as_path())
             .ok_or_else(|| ManifestError::Source(format!("{helper} is not listed")))
     };
-    let node = program(Helper::Node)?;
+    let node = listed(Helper::Node)?;
     let spec = match manifest.operation() {
         HelperOperation::PackageScript(name) => npm_script_spec(
-            node,
-            program(Helper::NpmCli)?,
+            &node.found,
+            &listed(Helper::NpmCli)?.path,
             name,
             arguments,
             root,
@@ -273,9 +272,18 @@ fn launch_spec(
         HelperOperation::ExportPreview | HelperOperation::ExportApply => {
             let mut argv = vec![node_script_path(&root.join(EXPORTER))?.into_os_string()];
             argv.extend(arguments);
-            node_spec(node, argv, root, environment)?
+            node_spec(&node.found, argv, root, environment)?
         }
     };
+    // It is started under the name it was found by, which a version manager
+    // needs, so check that the name still leads to the program that was listed.
+    if spec.executable() != node.path {
+        return Err(ManifestError::File {
+            path: node.found.display().to_string(),
+            reason: "it leads to another program now".into(),
+        }
+        .into());
+    }
     Ok(spec)
 }
 

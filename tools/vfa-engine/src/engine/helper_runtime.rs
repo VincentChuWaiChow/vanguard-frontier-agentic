@@ -67,7 +67,7 @@ pub struct HelperSettings {
     pub python3: Option<PathBuf>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Helper {
     Node,
     NpmCli,
@@ -255,6 +255,7 @@ fn describe(helper: Helper, kind: &HelperErrorKind, searched: &[SearchedCandidat
 pub struct ResolvedHelper {
     helper: Helper,
     path: PathBuf,
+    found: PathBuf,
 }
 
 impl ResolvedHelper {
@@ -264,6 +265,11 @@ impl ResolvedHelper {
     /// The canonical path (on Windows, a `\\?\` verbatim path).
     pub fn path(&self) -> &Path {
         &self.path
+    }
+    /// Where it was found, before any link was followed. A version manager's
+    /// launcher works only when it is started under this name.
+    pub fn found(&self) -> &Path {
+        &self.found
     }
 }
 
@@ -415,6 +421,7 @@ fn admit_script(path: &Path) -> Result<ResolvedHelper, CandidateRejection> {
     Ok(ResolvedHelper {
         helper: Helper::NpmCli,
         path: canonical,
+        found: path.to_path_buf(),
     })
 }
 
@@ -538,6 +545,7 @@ fn admit_executable(helper: Helper, candidate: &Path) -> Result<ResolvedHelper, 
     Ok(ResolvedHelper {
         helper,
         path: spec.executable().to_path_buf(),
+        found: candidate.to_path_buf(),
     })
 }
 

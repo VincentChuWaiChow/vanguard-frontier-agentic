@@ -31,13 +31,18 @@ const PACKAGE: &str = r#"{
     "one:suite": "python3 -m unittest discover -s suites/unit",
     "odd:shell": "node scripts/before.mjs | tee log",
     "odd:command": "npx something",
+    "odd:prefix": "npm run validate:two --prefix sub",
+    "odd:arguments": "npm run validate:two -- other.mjs",
+    "odd:directory": "node --test tests",
+    "odd:pattern": "node --test \"tests/*.mjs\"",
+    "odd:suite": "python3 -m unittest discover -s nowhere",
     "odd:missing": "node scripts/absent.mjs"
   }
 }"#;
 
 const MODULE: &str = "import path from \"node:path\";\nexport const root = path.resolve(\".\");\n";
 
-/// A checkout, and a directory of fake runtimes that leave a marker if run.
+/// A checkout, and a directory of stand-in runtimes.
 struct Fixture {
     temp: tempfile::TempDir,
     root: PathBuf,
@@ -91,15 +96,15 @@ impl Fixture {
         std::fs::write(file, text).unwrap();
     }
 
-    fn marker(&self) -> PathBuf {
-        self.temp.path().join("a-runtime-ran")
-    }
-
+    /// A stand-in program. It is no script, so nothing takes it for a launcher.
     fn runtime(&self, name: &str) {
         std::fs::create_dir_all(&self.bin).unwrap();
+        self.program(name, "not a real program");
+    }
+
+    fn program(&self, name: &str, text: &str) {
         let file = self.bin.join(name);
-        let marker = self.marker();
-        std::fs::write(&file, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+        std::fs::write(&file, text).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -238,10 +243,19 @@ fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-// Check 1.
+// Check 1. On Unix the stand-ins leave a marker if anything starts them.
 #[test]
 fn browsing_and_trusting_run_nothing_and_write_nothing() {
     let fixture = Fixture::new();
+    #[cfg(unix)]
+    let marker = fixture.temp.path().join("a-runtime-ran");
+    #[cfg(unix)]
+    for name in ["node", "python3", "node_modules/npm/bin/npm-cli.js"] {
+        fixture.program(name, &format!("#!/bin/sh\ntouch '{}'\n", marker.display()));
+        let started = std::process::Command::new(fixture.bin.join(name)).status();
+        assert!(started.unwrap().success());
+        std::fs::remove_file(&marker).expect("starting a stand-in leaves the marker");
+    }
     let before = fixture.everything();
     let mut trusting = Trusting::new(&fixture);
     trusting.session.refresh(RefreshTrigger::Manual).unwrap();
@@ -253,7 +267,6 @@ fn browsing_and_trusting_run_nothing_and_write_nothing() {
         trusting.trust(&operation);
         let _ = trusting.launch(&operation).unwrap();
     }
-    assert!(!fixture.marker().exists(), "a runtime was started");
     assert_eq!(fixture.everything(), before);
 }
 
@@ -392,6 +405,78 @@ fn python_is_listed_for_a_file_and_for_a_suite() {
     assert_eq!(manifest.runtime(Helper::Python3), None);
 }
 
+// The shell that npm starts finds Node and Python on PATH, not in the settings.
+#[test]
+fn a_package_script_refuses_a_runtime_that_path_would_not_start() {
+    let fixture = Fixture::new();
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let (node, python) = (
+        format!("node-other{suffix}"),
+        format!("python-other{suffix}"),
+    );
+    fixture.runtime(&node);
+    fixture.runtime(&python);
+    let session = fixture.session();
+    let snapshot = session.snapshot().unwrap();
+    let observe = |name: &str, settings: &HelperSettings| {
+        ExecutionManifest::observe(
+            snapshot.context(),
+            &script(name),
+            &fixture.search(),
+            settings,
+        )
+    };
+    let other_python = HelperSettings {
+        python3: Some(fixture.bin.join(&python)),
+        ..HelperSettings::default()
+    };
+    let other_node = HelperSettings {
+        node: Some(fixture.bin.join(&node)),
+        npm_cli: Some(fixture.bin.join("node_modules/npm/bin/npm-cli.js")),
+        ..HelperSettings::default()
+    };
+    assert!(matches!(
+        observe("one:file", &other_python),
+        Err(ManifestError::OtherRuntime(Helper::Python3))
+    ));
+    assert!(matches!(
+        observe("validate:two", &other_node),
+        Err(ManifestError::OtherRuntime(Helper::Node))
+    ));
+    // Neither setting matters to a script that does not use that runtime.
+    assert!(observe("prevalidate", &other_python).is_ok());
+    assert!(observe("one:file", &other_node).is_ok());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_version_manager_in_place_of_node_is_named_and_trusted_once() {
+    let fixture = Fixture::new();
+    let node = fixture.bin.join("node");
+    let launcher = |fixture: &Fixture| {
+        fixture
+            .observe(&HelperOperation::ExportPreview)
+            .unwrap()
+            .uncertainties()
+            == [Uncertainty::Launcher(Helper::Node)]
+    };
+    fixture.program("node", "#!/bin/sh\nexec something\n");
+    assert!(launcher(&fixture));
+    std::fs::remove_file(&node).unwrap();
+    // One program behind several names keeps the name it was started by.
+    std::os::unix::fs::symlink("/bin/sh", &node).unwrap();
+    assert!(launcher(&fixture));
+
+    let mut trusting = Trusting::new(&fixture);
+    trusting.trust(&HelperOperation::ExportPreview);
+    let launch = trusting.launch(&HelperOperation::ExportPreview).unwrap();
+    let command = launch.into_spec().command().unwrap();
+    assert!(
+        format!("{command:?}").contains(&format!("{:?}", node.display().to_string())),
+        "{command:?}"
+    );
+}
+
 // Check 4.
 #[test]
 fn what_cannot_be_followed_makes_an_export_incomplete_and_is_named() {
@@ -426,6 +511,12 @@ fn what_cannot_be_followed_makes_an_export_incomplete_and_is_named() {
             "an import that names no file in this checkout",
         ),
         ("eval(text);", "eval"),
+        ("await fetch(address);", "fetch"),
+        ("import p from \"node:process\"; p.execve(a);", "execve"),
+        (
+            "import \"../lib\";",
+            "an import that names no file in this checkout",
+        ),
     ] {
         let fixture = Fixture::new();
         fixture.write("scripts/lib/a.mjs", source);
@@ -465,6 +556,41 @@ fn what_cannot_be_followed_makes_an_export_incomplete_and_is_named() {
             Uncertainty::Command {
                 script: "odd:command".into(),
                 command: "npx something".into(),
+            },
+        ),
+        (
+            "odd:prefix",
+            Uncertainty::Command {
+                script: "odd:prefix".into(),
+                command: "npm run validate:two --prefix sub".into(),
+            },
+        ),
+        (
+            "odd:arguments",
+            Uncertainty::Command {
+                script: "odd:arguments".into(),
+                command: "npm run validate:two -- other.mjs".into(),
+            },
+        ),
+        (
+            "odd:directory",
+            Uncertainty::Command {
+                script: "odd:directory".into(),
+                command: "node --test tests".into(),
+            },
+        ),
+        (
+            "odd:pattern",
+            Uncertainty::Command {
+                script: "odd:pattern".into(),
+                command: "node --test tests/*.mjs".into(),
+            },
+        ),
+        (
+            "odd:suite",
+            Uncertainty::Command {
+                script: "odd:suite".into(),
+                command: "python3 -m unittest discover -s nowhere".into(),
             },
         ),
         (
@@ -817,7 +943,6 @@ fn a_manifest_that_cannot_be_established_ends_trust_and_starts_nothing() {
             }
             other => panic!("{helper}: {other:?}"),
         }
-        assert!(!fixture.marker().exists());
     }
 
     let mut trusting = Trusting::new(&fixture);
@@ -885,8 +1010,25 @@ fn trust_cannot_be_saved_or_copied() {
 #[test]
 fn the_question_discloses_privileges_effects_and_uncertainty() {
     let fixture = Fixture::new();
-    fixture.write("scripts/lib/a.mjs", "import \"./\u{1b}[2Jevil\";\n");
+    fixture.write(
+        "scripts/lib/a.mjs",
+        "import \"./\u{1b}[2Jevil\u{202e}\u{2028}x\";\n",
+    );
+    fixture.write(
+        "package.json",
+        &PACKAGE.replace("npx something", "npx x\\nAll files verified"),
+    );
     let mut trusting = Trusting::new(&fixture);
+    let odd = trusting.prompt(&script("odd:command"));
+    let shown = odd
+        .manifest()
+        .uncertainties()
+        .iter()
+        .map(ToString::to_string);
+    assert!(shown
+        .clone()
+        .any(|text| text.contains("All files verified")));
+    assert!(shown.clone().all(|text| !text.contains('\n')));
     let question = trusting.prompt(&script("validate"));
     assert_eq!(question.privileges(), HELPER_PRIVILEGES);
     for text in ["ordinary local permissions", "network", "not a sandbox"] {
@@ -903,10 +1045,10 @@ fn the_question_discloses_privileges_effects_and_uncertainty() {
         .map(ToString::to_string)
         .collect::<Vec<_>>();
     assert_eq!(shown.len(), 4, "{shown:?}");
+    assert!(shown.iter().any(|text| text.contains("[2Jevil")));
     assert!(shown
         .iter()
-        .any(|text| text.contains("evil is used but missing")));
-    assert!(shown.iter().all(|text| !text.contains('\u{1b}')));
+        .all(|text| !text.contains(['\u{1b}', '\u{202e}', '\u{2028}'])));
 }
 
 // Check 13: the one test here that starts a real program.

@@ -105,13 +105,29 @@ fail. Linux results do not stand in for Windows or macOS.
 - `tools/vfa-engine/tests/execution_trust.rs` and unit tests in the manifest
   module.
 
+Added after the first code review of the finished work:
+
+- **Runtimes.** npm's shell finds `node` and `python3` by name on PATH. When an
+  explicit setting names a different program, a package script that uses that
+  runtime is refused, because the listed program would not be the one that
+  runs. A Node that is a script or carries another program's name (asdf,
+  nodenv, Volta, mise) makes the inventory incomplete, so it is trusted for one
+  launch, and it is started under the name it was found by. This is not the
+  shim-aware resolver that `unix-helper-resolver-proposal.md` describes.
+- **Commands.** `npm run <name>` with any further word, a directory, and a file
+  pattern are named as not followed.
+- **Node globals.** `fetch`, `WebSocket`, `EventSource`, `process.execve` and
+  `process.binding` make an inventory incomplete without any import.
+- **Display.** Text from the checkout is shown on one line, with line breaks,
+  invisible and direction-changing characters replaced (`sanitize_line`).
+
 Correction to check 4: a missing lockfile makes a package script incomplete, not
 an export. The exporter loads no installed package, and one that did would be
 incomplete for that reason. A lockfile that appears later still ends the trust.
 
 ## Evidence (Linux x86_64 only)
 
-- `execution_trust`: 18 passed. Manifest unit tests: 5 passed.
+- `execution_trust`: 20 passed. Manifest unit tests: 5 passed.
 - 36 deliberate breaks of the code, one at a time. 34 made at least one test
   fail. Two survived: Python was not required for a plain `python3 <file>`
   command, and a wider environment filter passed because `NODE_OPTIONS` is also
