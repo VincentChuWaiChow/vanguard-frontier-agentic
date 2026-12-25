@@ -118,7 +118,7 @@ Added after the first code review of the finished work:
 - **Display.** Text from the checkout is shown on one line, with line breaks,
   invisible and direction-changing characters replaced (`sanitize_line`).
 
-Added after five more reviews, which read the fixes above as well:
+Added after six more reviews, which read the fixes above as well:
 
 - **Programs by name.** npm's shell finds `node`, `npm` and `python3` by name.
   Settings do not reach it, and npm puts `node_modules/.bin` of the checkout and
@@ -139,7 +139,8 @@ Added after five more reviews, which read the fixes above as well:
   it mentions are listed when they can be read, without what they import. The
   package scripts it runs through npm are read as scripts that might run, and a
   file of theirs that cannot be read does not end the listing. After a `cd`, the
-  rest of a script is only shown.
+  rest of a script is not followed, and what it mentions is still looked up from
+  the checkout root, so a file of another directory can be missing from the list.
 - **Arguments.** A command is shown as not followed completely when its arguments
   hold anything but plain words that name nothing in the checkout, or `unittest`
   options other than `-p` and `-v`.
@@ -155,7 +156,8 @@ Added after five more reviews, which read the fixes above as well:
   run.
 - **Scan.** `process.binding` as a property or a destructured name,
   `crypto.setEngine`, and code after a string that continues onto a line
-  starting with `//`.
+  starting with `//`. Taking `binding` out of `process` beside a string that
+  holds a brace is not noticed.
 
 Correction to check 4: a missing lockfile makes a package script incomplete, not
 an export. The exporter loads no installed package, and one that did would be
@@ -167,7 +169,7 @@ incomplete for that reason. A lockfile that appears later still ends the trust.
   and its tests compile and lint for `x86_64-pc-windows-gnu`; they were not run.
 - Deliberate breaks of the code, one at a time. Before the reviews: 36, of which
   two survived at first (Python was not required for a plain `python3 <file>`
-  command, and a wider environment filter). After the reviews: 52 of the code
+  command, and a wider environment filter). After the reviews: 55 of the code
   they added, of which three survived at first. Tests were added or extended for
   four of the five. The fifth is the filter on the caller's `PATHEXT`, which only
   Windows can show.

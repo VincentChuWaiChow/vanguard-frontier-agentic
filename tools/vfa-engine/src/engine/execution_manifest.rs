@@ -866,9 +866,11 @@ impl Inventory<'_> {
                             possible.extend(named_scripts(&text, scripts));
                         }
                         // The later commands can name files of another
-                        // directory, or scripts of another package.
+                        // directory, or scripts of another package. Those of the
+                        // same name here are listed: one too many only asks once
+                        // more, and a later command can change back.
                         ["cd" | "chdir" | "pushd", ..] => {
-                            self.not_followed(&script, text, std::iter::empty())?;
+                            self.not_followed(&script, text, plain_words(text))?;
                             possible.extend(named_scripts(text, scripts));
                             break;
                         }
@@ -878,7 +880,8 @@ impl Inventory<'_> {
                             Err(
                                 ManifestError::File { path, .. } | ManifestError::FileName(path),
                             ) if self.guessing && !self.files.contains_key(&path) => {
-                                self.uncertain(Uncertainty::NotListed { path })
+                                self.uncertain(Uncertainty::NotListed { path });
+                                self.not_followed(&script, &words.join(" "), words.into_iter())?;
                             }
                             other => other?,
                         },
@@ -905,7 +908,11 @@ impl Inventory<'_> {
             script: script.into(),
             command: command.into(),
         });
-        let parts = words.flat_map(|word| std::iter::once(word).chain(word.split(['=', ','])));
+        // Whole, as the value of an option, or in text for another program.
+        let parts = words.flat_map(|word| {
+            let values = word.split(['=', ',']);
+            std::iter::once(word).chain(values).chain(plain_words(word))
+        });
         for file in parts.filter_map(|part| resolve("", part)) {
             match self.read(&file, FileRole::Script) {
                 // Most words name no file, or one that is not a regular file.
@@ -1126,8 +1133,9 @@ struct ModuleScan {
 
 /// Find what a JavaScript file loads, by its words rather than by parsing it.
 /// Text in strings and block comments counts too, so a mistake adds an import
-/// or an uncertainty; it does not drop one. Only whole-line `//` comments are
-/// skipped.
+/// or an uncertainty rather than dropping one. Only whole-line `//` comments are
+/// skipped. The exception is `binding`, which is an ordinary name as well: taking
+/// it out of `process` beside a string that holds a brace is not noticed.
 fn scan_javascript(source: &str) -> ModuleScan {
     let mut text = String::with_capacity(source.len());
     // True after a backslash at the end of a line, which continues a string.

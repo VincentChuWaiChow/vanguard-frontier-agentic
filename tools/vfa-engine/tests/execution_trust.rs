@@ -43,10 +43,11 @@ const PACKAGE: &str = r#"{
     "odd:chain": "npm run validate:two & npm run one:file & npm run absent & wait",
     "odd:absent": "npm run absent",
     "odd:flag": "node --no-warnings scripts/before.mjs",
+    "odd:quoted": "sh -c \"node scripts/before.mjs\"",
     "odd:either": "npm run one:file || npm run validate:two",
     "odd:elsewhere": "cd tools && node there.mjs && npm run --silent one:file",
     "odd:linked": "npm run with:link || true",
-    "with:link": "node scripts/linked.mjs",
+    "with:link": "node --test scripts/linked.mjs scripts/after.mjs",
     "with:setting": "node scripts/before.mjs --config=tools/plugin.mjs",
     "with:space": "node scripts/before.mjs \"tools/my plugin.mjs\"",
     "with:words": "node scripts/before.mjs apply --check --dry-run",
@@ -677,10 +678,13 @@ fn an_argument_that_can_name_a_file_is_shown_as_not_followed() {
 #[test]
 fn a_command_after_a_change_of_directory_is_not_followed() {
     let fixture = Fixture::new();
-    // Not the file of that name in the directory it changes to.
+    // A file of that name here is listed, since the script could change back.
     fixture.write("there.mjs", "");
     let manifest = fixture.observe(&script("odd:elsewhere")).unwrap();
-    assert_eq!(paths(&manifest, FileRole::Script), ["tests/one.py"]);
+    assert_eq!(
+        paths(&manifest, FileRole::Script),
+        ["tests/one.py", "there.mjs"]
+    );
     assert_eq!(
         manifest.uncertainties(),
         [
@@ -702,6 +706,7 @@ fn files_that_an_unfollowed_command_mentions_are_listed() {
         ("odd:environment", "scripts/before.mjs"),
         ("odd:python", "tests/one.py"),
         ("odd:flag", "scripts/before.mjs"),
+        ("odd:quoted", "scripts/before.mjs"),
     ] {
         let manifest = fixture.observe(&script(name)).unwrap();
         assert_eq!(paths(&manifest, FileRole::Script), [file], "{name}");
@@ -991,9 +996,19 @@ fn links_and_special_files_are_named_and_never_opened() {
         Err(ManifestError::File { path, .. }) if path == "scripts/linked.mjs"
     ));
     let manifest = fixture.observe(&script("odd:linked")).unwrap();
-    assert!(manifest.uncertainties().contains(&Uncertainty::NotListed {
-        path: "scripts/linked.mjs".into()
-    }));
+    for expected in [
+        Uncertainty::NotListed {
+            path: "scripts/linked.mjs".into(),
+        },
+        // The command stopped being read there, so it is named as well.
+        Uncertainty::Command {
+            script: "with:link".into(),
+            command: "node --test scripts/linked.mjs scripts/after.mjs".into(),
+        },
+    ] {
+        assert!(manifest.uncertainties().contains(&expected), "{expected:?}");
+    }
+    assert!(paths(&manifest, FileRole::Script).contains(&"scripts/after.mjs"));
 }
 
 // Check 5.
