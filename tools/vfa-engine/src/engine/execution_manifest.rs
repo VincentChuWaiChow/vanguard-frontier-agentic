@@ -237,7 +237,8 @@ pub enum Uncertainty {
     Missing {
         path: String,
     },
-    /// A link or special file, whose content is not listed.
+    /// A link, a special file or one that cannot be read. Its content is not
+    /// listed.
     NotListed {
         path: String,
     },
@@ -286,7 +287,7 @@ impl fmt::Display for Uncertainty {
             Self::Missing { path } => write!(formatter, "{} is used but missing", clean(path)),
             Self::NotListed { path } => write!(
                 formatter,
-                "{} is a link or special file, so its content is not listed",
+                "{} is a link, a special file or unreadable, so its content is not listed",
                 clean(path)
             ),
             Self::Loads { path, what } => write!(
@@ -840,7 +841,7 @@ impl Inventory<'_> {
                 };
                 let text = text.as_str().ok_or(ManifestError::InvalidPackage)?;
                 let Some(commands) = shell_words(text) else {
-                    self.not_followed(&script, text)?;
+                    self.not_followed(&script, text, plain_words(text))?;
                     possible.extend(named_scripts(text, scripts));
                     continue;
                 };
@@ -861,17 +862,26 @@ impl Inventory<'_> {
                         ["npm", ..] => {
                             self.names(Helper::Node, true);
                             let text = words.join(" ");
-                            self.not_followed(&script, &text)?;
+                            self.not_followed(&script, &text, words.iter().copied())?;
                             possible.extend(named_scripts(&text, scripts));
                         }
                         // The later commands can name files of another
                         // directory, or scripts of another package.
                         ["cd" | "chdir" | "pushd", ..] => {
-                            self.not_followed(&script, text)?;
+                            self.not_followed(&script, text, std::iter::empty())?;
                             possible.extend(named_scripts(text, scripts));
                             break;
                         }
-                        _ => self.command(&script, &words)?,
+                        _ => match self.command(&script, &words) {
+                            // A script that only might run cannot end the
+                            // listing over a file, unless that file changed.
+                            Err(
+                                ManifestError::File { path, .. } | ManifestError::FileName(path),
+                            ) if self.guessing && !self.files.contains_key(&path) => {
+                                self.uncertain(Uncertainty::NotListed { path })
+                            }
+                            other => other?,
+                        },
                     }
                 }
             }
@@ -879,10 +889,15 @@ impl Inventory<'_> {
         Ok(())
     }
 
-    /// Name a command that is not followed, or not completely. The files it
-    /// mentions are listed if they can be read, so that a change to one is
-    /// noticed. What they bring in is not.
-    fn not_followed(&mut self, script: &str, command: &str) -> Result<(), ManifestError> {
+    /// Name a command that is not followed, or not completely. The files that
+    /// its `words` mention are listed if they can be read, so that a change to
+    /// one is noticed. What they bring in is not.
+    fn not_followed<'w>(
+        &mut self,
+        script: &str,
+        command: &str,
+        words: impl Iterator<Item = &'w str>,
+    ) -> Result<(), ManifestError> {
         if command.contains("python3") {
             self.names(Helper::Python3, false);
         }
@@ -890,7 +905,8 @@ impl Inventory<'_> {
             script: script.into(),
             command: command.into(),
         });
-        for file in plain_words(command).filter_map(|word| resolve("", word)) {
+        let parts = words.flat_map(|word| std::iter::once(word).chain(word.split(['=', ','])));
+        for file in parts.filter_map(|part| resolve("", part)) {
             match self.read(&file, FileRole::Script) {
                 // Most words name no file, or one that is not a regular file.
                 Err(ManifestError::File { .. }) if !self.files.contains_key(&file) => {}
@@ -912,7 +928,7 @@ impl Inventory<'_> {
                 // others can name a directory to import from.
                 let known = matches!(options, [] | ["-v"] | ["-p", _] | ["-p", _, "-v"]);
                 if found.is_none() || !known {
-                    self.not_followed(script, &words.join(" "))?;
+                    self.not_followed(script, &words.join(" "), words.iter().copied())?;
                 }
                 if let Some(directory) = found {
                     self.tree(&directory, FileRole::Neighbour)?;
@@ -948,7 +964,7 @@ impl Inventory<'_> {
                 && std::fs::symlink_metadata(self.directory.join(text)).is_err()
         };
         if followed.is_none() || !arguments.iter().all(plain) {
-            self.not_followed(script, &words.join(" "))?;
+            self.not_followed(script, &words.join(" "), words.iter().copied())?;
         }
         for file in followed.unwrap_or_default() {
             if words[0] == "node" {
@@ -1191,11 +1207,16 @@ fn string_literal(text: &str) -> Option<(&str, &str)> {
     (!literal.contains(['\\', '\n'])).then_some((literal, tail))
 }
 
-/// True when the braces around the name are those of an `import { .. } from` or
-/// a `const { .. } =`.
+/// True when the braces around the name can be those of an `import { .. } from`
+/// or a `const { .. } =`: either the next closing one or the one that balances,
+/// since a string or comment can hold a brace too.
 fn is_taken_by_name(after: &str) -> bool {
+    let closes_a_pattern = |index: usize| {
+        let tail = after[index + 1..].trim_start();
+        tail.starts_with("from") || (tail.starts_with('=') && !tail.starts_with("=="))
+    };
     let mut depth = 0_usize;
-    let closing = after.char_indices().find(|(_, character)| {
+    let balancing = after.char_indices().find(|(_, character)| {
         match character {
             '{' => depth += 1,
             '}' if depth == 0 => return true,
@@ -1204,10 +1225,8 @@ fn is_taken_by_name(after: &str) -> bool {
         }
         false
     });
-    closing.is_some_and(|(index, _)| {
-        let tail = after[index + 1..].trim_start();
-        tail.starts_with("from") || (tail.starts_with('=') && !tail.starts_with("=="))
-    })
+    after.find('}').is_some_and(closes_a_pattern)
+        || balancing.is_some_and(|(index, _)| closes_a_pattern(index))
 }
 
 fn is_import_meta(after: &str) -> bool {
@@ -1293,6 +1312,7 @@ mod tests {
             "const { env, // a note\n  binding } = process",
             "const { binding = null } = process",
             "const { binding = {}, env: { a } } = process",
+            "const { binding = \"{\" } = process",
             "process[`binding`](name)",
             "f(process.binding)",
             "process[\"binding\"](name)",
@@ -1358,14 +1378,16 @@ mod tests {
         // Nor is that, or a file that changed meanwhile, taken for a word that
         // names no file.
         assert!(matches!(
-            inventory.not_followed("x", "a package.json"),
+            inventory.not_followed("x", "", ["a", "package.json"].into_iter()),
             Err(ManifestError::TooMany)
         ));
         inventory.visited = 0;
-        inventory.not_followed("x", "a package.json").unwrap();
+        inventory
+            .not_followed("x", "", ["a", "package.json"].into_iter())
+            .unwrap();
         std::fs::write(temp.path().join("package.json"), "{}").unwrap();
         assert!(matches!(
-            inventory.not_followed("x", "a package.json"),
+            inventory.not_followed("x", "", ["a", "package.json"].into_iter()),
             Err(ManifestError::File { .. })
         ));
     }

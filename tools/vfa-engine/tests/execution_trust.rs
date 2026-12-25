@@ -45,7 +45,10 @@ const PACKAGE: &str = r#"{
     "odd:flag": "node --no-warnings scripts/before.mjs",
     "odd:either": "npm run one:file || npm run validate:two",
     "odd:elsewhere": "cd tools && node there.mjs && npm run --silent one:file",
+    "odd:linked": "npm run with:link || true",
+    "with:link": "node scripts/linked.mjs",
     "with:setting": "node scripts/before.mjs --config=tools/plugin.mjs",
+    "with:space": "node scripts/before.mjs \"tools/my plugin.mjs\"",
     "with:words": "node scripts/before.mjs apply --check --dry-run",
     "with:file": "node scripts/before.mjs plugin.mjs",
     "with:list": "node scripts/before.mjs --plugins=a,b",
@@ -628,6 +631,7 @@ fn an_npm_on_path_is_listed_only_when_it_is_another_one() {
 fn an_argument_that_can_name_a_file_is_shown_as_not_followed() {
     let fixture = Fixture::new();
     fixture.write("tools/plugin.mjs", "");
+    fixture.write("tools/my plugin.mjs", "");
     #[cfg(unix)]
     std::os::unix::fs::symlink("tools", fixture.root.join("linked")).unwrap();
     let not_followed = |name: &str| {
@@ -657,6 +661,7 @@ fn an_argument_that_can_name_a_file_is_shown_as_not_followed() {
     for (name, file) in [
         ("with:words", "apply"),
         ("with:setting", "tools/plugin.mjs"),
+        ("with:space", "tools/my plugin.mjs"),
     ] {
         let mut trusting = Trusting::new(&fixture);
         trusting.trust(&script(name));
@@ -672,6 +677,8 @@ fn an_argument_that_can_name_a_file_is_shown_as_not_followed() {
 #[test]
 fn a_command_after_a_change_of_directory_is_not_followed() {
     let fixture = Fixture::new();
+    // Not the file of that name in the directory it changes to.
+    fixture.write("there.mjs", "");
     let manifest = fixture.observe(&script("odd:elsewhere")).unwrap();
     assert_eq!(paths(&manifest, FileRole::Script), ["tests/one.py"]);
     assert_eq!(
@@ -976,6 +983,17 @@ fn links_and_special_files_are_named_and_never_opened() {
         fixture.observe(&HelperOperation::ExportPreview),
         Err(ManifestError::File { path, .. }) if path == "scripts/lib/a.mjs"
     ));
+
+    // Unless a script that only might run is what reads it.
+    std::os::unix::fs::symlink(&secret, fixture.root.join("scripts/linked.mjs")).unwrap();
+    assert!(matches!(
+        fixture.observe(&script("with:link")),
+        Err(ManifestError::File { path, .. }) if path == "scripts/linked.mjs"
+    ));
+    let manifest = fixture.observe(&script("odd:linked")).unwrap();
+    assert!(manifest.uncertainties().contains(&Uncertainty::NotListed {
+        path: "scripts/linked.mjs".into()
+    }));
 }
 
 // Check 5.

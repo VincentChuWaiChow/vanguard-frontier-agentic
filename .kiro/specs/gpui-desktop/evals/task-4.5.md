@@ -118,7 +118,7 @@ Added after the first code review of the finished work:
 - **Display.** Text from the checkout is shown on one line, with line breaks,
   invisible and direction-changing characters replaced (`sanitize_line`).
 
-Added after four more reviews, which read the fixes above as well:
+Added after five more reviews, which read the fixes above as well:
 
 - **Programs by name.** npm's shell finds `node`, `npm` and `python3` by name.
   Settings do not reach it, and npm puts `node_modules/.bin` of the checkout and
@@ -137,8 +137,9 @@ Added after four more reviews, which read the fixes above as well:
   line in the prompt instead.
 - **Commands that are not followed.** Such a command is shown in full. The files
   it mentions are listed when they can be read, without what they import. The
-  package scripts it runs through npm are read as scripts that might run. After
-  a `cd`, the rest of a script counts as not followed.
+  package scripts it runs through npm are read as scripts that might run, and a
+  file of theirs that cannot be read does not end the listing. After a `cd`, the
+  rest of a script is only shown.
 - **Arguments.** A command is shown as not followed completely when its arguments
   hold anything but plain words that name nothing in the checkout, or `unittest`
   options other than `-p` and `-v`.
@@ -162,17 +163,20 @@ incomplete for that reason. A lockfile that appears later still ends the trust.
 
 ## Evidence (Linux x86_64 only)
 
-- `execution_trust`: 20 passed. Manifest unit tests: 5 passed.
-- 36 deliberate breaks of the code, one at a time. 34 made at least one test
-  fail. Two survived: Python was not required for a plain `python3 <file>`
-  command, and a wider environment filter passed because `NODE_OPTIONS` is also
-  refused elsewhere. A test was added and one extended (`NODE_PATH`); both
-  breaks now fail.
-- On this repository, release build, real Node: an export preview lists 12,946
-  files (57 MB) and Node itself in 0.39 s and is complete. `npm run validate`
-  lists 3,440 files in 0.35 s, follows every command in the pipeline and is
-  incomplete, as D-3 says it always is. A debug build takes 5.0 s and 3.5 s. One
-  machine, one run each: a measurement, not a performance claim.
+- `execution_trust`: 28 passed. Manifest unit tests: 5 passed. The Windows code
+  and its tests compile and lint for `x86_64-pc-windows-gnu`; they were not run.
+- Deliberate breaks of the code, one at a time. Before the reviews: 36, of which
+  two survived at first (Python was not required for a plain `python3 <file>`
+  command, and a wider environment filter). After the reviews: 52 of the code
+  they added, of which three survived at first. Tests were added or extended for
+  four of the five. The fifth is the filter on the caller's `PATHEXT`, which only
+  Windows can show.
+- On this repository, release build, real Node, files already cached: an export
+  preview lists 12,948 files (57 MB) in 0.36 s and is complete. `npm run
+  validate` lists 3,466 files in 0.34 s, follows every command in the pipeline,
+  names a second npm, and is incomplete, as D-3 says it always is.
+  `manifest:write:all`, whose commands are joined with `&`, lists 3,418 files.
+  One machine: a measurement, not a performance claim.
 
 ## Open
 
@@ -183,6 +187,10 @@ incomplete for that reason. A lockfile that appears later still ends the trust.
   confirmed preview is task 5.3.
 - Listing cannot be cancelled. It took under a second here; a slow disk or a
   virus scanner that opens 13,000 files was not measured.
+- A file that a command writes, such as the `log` of `| tee log`, is listed like
+  one it reads. If it changes between the approval and the launch, the user is
+  asked again.
+- What npm reads from user and global settings is named as not listed, always.
 - Custom `gates.toml` commands have no operation here (D-1).
 - Not run on Windows or macOS by hand. CI runs these tests there headlessly.
   Task 4.5 stays unchecked.
