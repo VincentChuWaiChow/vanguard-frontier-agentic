@@ -160,6 +160,8 @@ pub(crate) struct StreamingSanitizer {
 impl StreamingSanitizer {
     pub(crate) fn push(&mut self, byte: u8, emit: &mut impl FnMut(&[u8])) {
         match self.escape {
+            // A wide character is no part of a sequence.
+            1 if byte >= 0x80 => self.escape = 0,
             1 => {
                 self.escape = match byte {
                     // A terminal restarts the sequence at a second ESC.
