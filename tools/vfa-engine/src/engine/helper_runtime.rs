@@ -394,13 +394,13 @@ pub fn resolve_npm_cli(
 }
 
 /// The extensions `cmd.exe` tries for a command typed without one: the default
-/// `PATHEXT`, in its order.
+/// `PATHEXT`, in its order. A launch passes exactly these to its child.
 #[cfg(windows)]
-const COMMAND_EXTENSIONS: &[&str] = &[
+pub(crate) const COMMAND_EXTENSIONS: &[&str] = &[
     ".com", ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msc",
 ];
 #[cfg(not(windows))]
-const COMMAND_EXTENSIONS: &[&str] = &[""];
+pub(crate) const COMMAND_EXTENSIONS: &[&str] = &[""];
 
 /// What starts when a package script of `checkout` calls `helper` by name.
 ///

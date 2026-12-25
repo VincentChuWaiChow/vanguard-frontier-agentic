@@ -16,7 +16,7 @@ use super::execution_manifest::{
 };
 use super::helper_runtime::{
     helper_environment, node_script_path, node_spec, npm_script_spec, Helper, HelperError,
-    HelperSearch, HelperSettings,
+    HelperSearch, HelperSettings, COMMAND_EXTENSIONS,
 };
 use super::session::SourceSession;
 use crate::subprocess::program::ProgramSpec;
@@ -165,8 +165,8 @@ impl TrustLedger {
     ///
     /// `arguments` are the export selection for a preview, the absolute plan
     /// file for an apply, and empty for a package script. `environment` is
-    /// filtered by [`helper_environment`], and its PATH is replaced by the one
-    /// that was searched for the runtimes.
+    /// filtered by [`helper_environment`]. Its PATH is replaced by the one that
+    /// was searched for the runtimes, and on Windows its PATHEXT by the default.
     pub fn authorize(
         &mut self,
         session: &SourceSession,
@@ -287,15 +287,20 @@ fn launch_spec(
     Ok(spec)
 }
 
+/// The caller's variables without the ones that decide which program a name
+/// means. Those are set to what the listing used.
 fn child_environment(
     source: impl IntoIterator<Item = (OsString, OsString)>,
     search: &HelperSearch,
 ) -> Vec<(OsString, OsString)> {
-    let mut environment = helper_environment(
-        source
-            .into_iter()
-            .filter(|(name, _)| !name.eq_ignore_ascii_case("PATH")),
-    );
+    let mut environment = helper_environment(source.into_iter().filter(|(name, _)| {
+        !["PATH", "PATHEXT"]
+            .iter()
+            .any(|decides| name.eq_ignore_ascii_case(decides))
+    }));
     environment.extend(search.path.clone().map(|path| ("PATH".into(), path)));
+    if cfg!(windows) {
+        environment.push(("PATHEXT".into(), COMMAND_EXTENSIONS.join(";").into()));
+    }
     environment
 }

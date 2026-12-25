@@ -107,10 +107,7 @@ fail. Linux results do not stand in for Windows or macOS.
 
 Added after the first code review of the finished work:
 
-- **Runtimes.** npm's shell finds `node` and `python3` by name on PATH. When an
-  explicit setting names a different program, a package script that uses that
-  runtime is refused, because the listed program would not be the one that
-  runs. A Node that is a script or carries another program's name (asdf,
+- **Runtimes.** A Node that is a script or carries another program's name (asdf,
   nodenv, Volta, mise) makes the inventory incomplete, so it is trusted for one
   launch, and it is started under the name it was found by. This is not the
   shim-aware resolver that `unix-helper-resolver-proposal.md` describes.
@@ -121,30 +118,39 @@ Added after the first code review of the finished work:
 - **Display.** Text from the checkout is shown on one line, with line breaks,
   invisible and direction-changing characters replaced (`sanitize_line`).
 
-Added after the second review, which read the fixes above as well:
+Added after a second and a third review, which read the fixes above as well:
 
-- **Programs by name.** npm puts `node_modules/.bin` of the checkout, and of
-  every directory above it, before PATH. This repository has such an entry
+- **Programs by name.** npm's shell finds `node`, `npm` and `python3` by name.
+  Settings do not reach it, and npm puts `node_modules/.bin` of the checkout and
+  of every directory above it before PATH. This repository has such an entry
   today: `semantic-release` installs its own npm, so `npm run validate` is
-  started by one npm and every `npm run` inside it by another. That second npm
-  is now listed and hashed. A Node or Python found that way is refused, as one
-  from PATH already was. The lookup also covers relative PATH entries and, on
-  Windows, the current directory and the `.cmd` and `.bat` forms.
-- **Commands that are not followed** count as using Node, and Python when they
-  say `python3`, so the refusal above cannot be avoided with a pipe.
-- **Arguments.** A file handed to a script is listed with what it imports. Its
-  directory is not. A directory, a pattern or a path outside the checkout is
-  named as not followed, and so are `unittest` options other than `-p` and `-v`.
-- **`.npmrc`.** Any project setting that is not on a short list of harmless ones
-  is named, such as `node-options`, which npm passes to every Node it starts.
-  Values are never shown, since they can be credentials.
+  started by one npm and every `npm run` inside it by another. Whatever the
+  shell would find is now listed and hashed beside the programs that start npm.
+  One that cannot be read is named. The lookup covers relative PATH entries and,
+  on Windows, the current directory and the default `PATHEXT`, which the launch
+  passes on in place of the caller's.
+- **Listed, not refused.** The first version refused a script whose Node or
+  Python was not the one in the settings. That blocked runs that R15.9 only
+  asks to disclose, so it is gone. A runtime that a followed command needs and
+  that is not on PATH is still refused (R7.3).
+- **Commands that are not followed.** Package scripts that such a command runs
+  through npm are followed all the same.
+- **Arguments.** A command whose arguments hold anything but plain words that
+  name nothing in the checkout is shown as not followed completely. The files
+  they name are not listed. So are `unittest` options other than `-p` and `-v`.
+- **`.npmrc`.** A project setting that is not on a short list of harmless ones
+  makes a package script incomplete, such as `node-options`, which npm passes to
+  every Node it starts. Nothing else from the file is shown, since it can hold
+  credentials.
 - **Small Node.** A `node` under 16 MiB makes the inventory incomplete. Volta's
   stand-in for `node.exe` (2.0.2) is 5.7 MB, Debian 13's `node` is 27 kB and
   loads `libnode`, and the official Windows builds checked (18.20.8, 20.19.0,
-  22.21.0, 24.12.0) are 64 to 90 MB. The Scoop and Chocolatey stand-ins were
-  not checked, and none was run.
-- **Scan.** `process.binding` by any route, `crypto.setEngine`, and code after a
-  string that continues onto a line starting with `//`.
+  22.21.0, 24.12.0) are 64 to 90 MB. So with Debian's own Node, an export asks
+  every time. The Scoop and Chocolatey stand-ins were not checked, and none was
+  run.
+- **Scan.** `process.binding` as a property or a destructured name,
+  `crypto.setEngine`, and code after a string that continues onto a line
+  starting with `//`.
 
 Correction to check 4: a missing lockfile makes a package script incomplete, not
 an export. The exporter loads no installed package, and one that did would be
