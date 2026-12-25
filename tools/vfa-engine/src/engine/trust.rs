@@ -108,6 +108,10 @@ impl AuthorizedLaunch {
     pub fn manifest(&self) -> &ExecutionManifest {
         &self.manifest
     }
+    /// What will be started, for the run's record.
+    pub fn spec(&self) -> &ProgramSpec {
+        &self.spec
+    }
     pub fn into_spec(self) -> ProgramSpec {
         self.spec
     }

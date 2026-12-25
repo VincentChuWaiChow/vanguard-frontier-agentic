@@ -1,4 +1,6 @@
-//! Real temporary SQLite admission evidence; inert probes only.
+//! Real temporary SQLite admission evidence: inert probes first, then authorized
+//! launches. The numbered checks are in
+//! `.kiro/specs/gpui-desktop/evals/task-4.3.md`.
 use rusqlite::Connection;
 use std::sync::Arc;
 use tempfile::TempDir;
@@ -663,4 +665,638 @@ fn review_regression_terminal_evidence_carries_the_probe_observation_time() {
         assert_eq!(payload["observation_time"], "rejected_admission_time_kept");
     }
     assert!(controller.admission_ready());
+}
+
+// ── Authorized launches ──────────────────────────────────────────────────
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use serde_json::Value;
+use vfa_engine::engine::evidence::{ActionEnd, ActionRecord, EvidenceState};
+use vfa_engine::engine::execution_manifest::{HelperOperation, EXPORTER};
+use vfa_engine::engine::helper_runtime::{HelperSearch, HelperSettings};
+use vfa_engine::engine::operations::{ProcessFacts, ProcessTerminal};
+#[cfg(windows)]
+use vfa_engine::engine::session::NativeFileId;
+use vfa_engine::engine::session::SourceSession;
+use vfa_engine::engine::trust::{AuthorizedLaunch, TrustLedger, TrustRefusal};
+use vfa_engine::persistence::operations::MAX_PAYLOAD_BYTES;
+use vfa_engine::security::redact::redact_secrets;
+use vfa_engine::subprocess::bounded::StreamStats;
+
+#[path = "support/fixture_dir.rs"]
+mod fixture_dir;
+
+const OTHER: &str = "00000000-0000-0000-0000-0000000000aa";
+const LATER: &str = "2026-11-26T10:05:00Z";
+
+fn helper() -> &'static Path {
+    static HELPER: OnceLock<PathBuf> = OnceLock::new();
+    HELPER.get_or_init(|| {
+        fixture_dir::compiled_helper(
+            "output-budget",
+            "output-helper",
+            "vfa_output_helper",
+            include_str!("support/process_helper.rs"),
+        )
+    })
+}
+
+/// A checkout whose exporter is started by the test helper in Node's place. The
+/// helper is too small for a real Node, so its listing is incomplete and each
+/// trust covers one launch.
+struct Checkout {
+    temp: TempDir,
+    root: PathBuf,
+    session: SourceSession,
+    ledger: TrustLedger,
+}
+
+impl Checkout {
+    fn new() -> Self {
+        Self::at("checkout")
+    }
+
+    fn at(directory: &str) -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join(directory);
+        for (file, text) in [
+            (
+                "package.json",
+                r#"{"name":"@raishin/vanguard-frontier-agentic","scripts":{"one":"node one.mjs"}}"#,
+            ),
+            ("package-lock.json", "{}"),
+            ("one.mjs", ""),
+            (EXPORTER, ""),
+            ("catalog/agents.json", "[]"),
+        ] {
+            let file = root.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        let mut session = SourceSession::new();
+        session.select(&root).unwrap();
+        Self {
+            temp,
+            root: std::fs::canonicalize(root).unwrap(),
+            session,
+            ledger: TrustLedger::new(),
+        }
+    }
+
+    /// Trust and authorize an export preview. `options` are the helper's mode and
+    /// its arguments when this is started.
+    fn launch(&mut self, options: &[&str]) -> AuthorizedLaunch {
+        let settings = HelperSettings {
+            node: Some(helper().into()),
+            ..HelperSettings::default()
+        };
+        let search = HelperSearch::new(None);
+        self.authorize(&HelperOperation::ExportPreview, options, &search, &settings)
+    }
+
+    fn authorize(
+        &mut self,
+        operation: &HelperOperation,
+        options: &[&str],
+        search: &HelperSearch,
+        settings: &HelperSettings,
+    ) -> AuthorizedLaunch {
+        match self
+            .ledger
+            .review(&self.session, operation, search, settings)
+        {
+            Err(TrustRefusal::TrustRequired(prompt)) => {
+                self.ledger.approve(&self.session, *prompt).unwrap();
+            }
+            other => panic!("expected a trust question, got {other:?}"),
+        }
+        let options = options.iter().map(OsString::from).collect();
+        self.ledger
+            .authorize(&self.session, operation, options, search, settings, [])
+            .unwrap()
+    }
+
+    fn record(&mut self, options: &[&str]) -> ActionRecord {
+        ActionRecord::launch(&self.launch(options)).unwrap()
+    }
+
+    /// The checkout's native identity as the record writes it.
+    fn native_id(&self) -> String {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let found = std::fs::metadata(&self.root).unwrap();
+            format!("unix:{:x}:{:x}", found.dev(), found.ino())
+        }
+        #[cfg(windows)]
+        match self
+            .session
+            .snapshot()
+            .unwrap()
+            .context()
+            .source()
+            .native_id()
+        {
+            NativeFileId::Windows { volume, file } => format!("windows:{volume:x}:{file:x}"),
+            other => panic!("a Windows identity, got {other:?}"),
+        }
+    }
+}
+
+/// A canonical path in the form in which Node is given a script.
+fn plain(path: &Path) -> String {
+    let path = path.to_str().unwrap();
+    path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
+}
+
+fn exited(code: i32) -> ActionEnd {
+    ActionEnd::Process {
+        terminal: ProcessTerminal::Exited { code: Some(code) },
+        facts: Some(ProcessFacts {
+            exit_code: Some(code),
+            stop_reason: None,
+            root_wait_observed: true,
+            root_reaped: true,
+            descendant_cleanup_verified: false,
+            io_error: None,
+            protocol_error: None,
+            stdout: StreamStats::default(),
+            stderr: StreamStats::default(),
+        }),
+        cancellation_requested: false,
+    }
+}
+
+/// Status, event kind and payload of one stored event.
+fn stored(db: &Connection, id: &str, sequence: i64) -> (String, String, Value) {
+    let (status, kind, payload): (String, String, String) = db
+        .query_row(
+            "SELECT status, event_kind, payload FROM operation_events
+             WHERE operation_id = ?1 AND sequence = ?2",
+            rusqlite::params![id, sequence],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    (status, kind, serde_json::from_str(&payload).unwrap())
+}
+
+/// The journal file as it is on disk, for what must not be anywhere in it.
+fn database(paths: &ProfilePaths) -> String {
+    String::from_utf8_lossy(&std::fs::read(paths.journal()).unwrap()).into_owned()
+}
+
+// Check 1.
+#[test]
+fn a_start_that_cannot_be_saved_gives_no_admission() {
+    let mut checkout = Checkout::new();
+    let record = checkout.record(&["exit", "0"]);
+    // Nothing was written after a lock, so the same operation can be tried again.
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    db.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    assert!(controller.admit(OP, AT, &record).is_err());
+    db.execute_batch("ROLLBACK;").unwrap();
+    assert_eq!(rows(&db), 0);
+    assert_eq!(controller.state(), EvidenceState::Ready);
+    let admission = controller.admit(OP, AT, &record).unwrap();
+    assert_eq!((admission.start().sequence, rows(&db)), (1, 1));
+
+    // After any other failure, everything is refused until the journal is reopened.
+    for commit in [false, true] {
+        let (_temp, paths, journal) = fixture();
+        let db = Connection::open(paths.journal()).unwrap();
+        if commit {
+            deferred_failure(&db);
+        } else {
+            db.execute_batch("CREATE TRIGGER fail BEFORE INSERT ON operation_events BEGIN SELECT RAISE(ABORT, 'refused'); END;").unwrap();
+        }
+        let mut controller = ready(journal);
+        let error = controller.admit(OP, AT, &record).unwrap_err().to_string();
+        assert_eq!(rows(&db), 0);
+        assert_eq!(
+            controller.state(),
+            EvidenceState::Blocked {
+                reason: Some(error)
+            }
+        );
+        db.execute_batch(if commit {
+            "DROP TRIGGER fail_commit;"
+        } else {
+            "DROP TRIGGER fail;"
+        })
+        .unwrap();
+        let again = controller.admit(OP, AT, &record).unwrap_err();
+        assert!(again.to_string().contains(BLOCKED), "{again}");
+        controller.close().unwrap();
+        let owner = Arc::new(ProfileOwner::acquire(paths).unwrap());
+        let mut reopened = ready(OperationJournal::open(owner).unwrap());
+        let _admission = reopened.admit(OP, AT, &record).unwrap();
+    }
+}
+
+// Check 2.
+#[test]
+fn a_start_says_what_was_authorized() {
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    let mut checkout = Checkout::new();
+    let launch = checkout.launch(&["--platform", "claude-code"]);
+    let revision = launch.manifest().revision().to_owned();
+    let record = ActionRecord::launch(&launch).unwrap();
+    let admission = controller.admit(OP, AT, &record).unwrap();
+    let source = json!({
+        "root": checkout.root.to_str().unwrap(),
+        "native_id": checkout.native_id(),
+    });
+    assert_eq!(
+        stored(&db, OP, 1),
+        (
+            "RUNNING".into(),
+            "action.started".into(),
+            json!({
+                "action": {
+                    "operation": "preview an export",
+                    "program": std::fs::canonicalize(helper()).unwrap().to_str().unwrap(),
+                    "script": plain(&checkout.root.join(EXPORTER)),
+                    "arguments": ["--plan-json", "--platform", "claude-code"],
+                    "source": source,
+                    "authorization": {"trust_revision": revision, "scope": "one_launch"},
+                },
+                "effects": "none_verified",
+            })
+        )
+    );
+    let _ = controller.finish(admission, &exited(0), AT).unwrap();
+
+    // A program that is as large as a whole Node, so that an export's listing is
+    // complete. npm reads settings that are not listed, so a script's never is.
+    let bin = checkout.temp.path().join("bin");
+    let node = bin.join(format!("node{}", std::env::consts::EXE_SUFFIX));
+    let npm = checkout.temp.path().join("npm-cli.js");
+    let plan = checkout.temp.path().join("plan.json");
+    std::fs::create_dir(&bin).unwrap();
+    std::fs::write(&npm, "").unwrap();
+    std::fs::File::create_new(&node)
+        .and_then(|file| file.set_len(16 * 1024 * 1024))
+        .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let search = HelperSearch::new(Some(bin.into_os_string()));
+    let settings = HelperSettings {
+        npm_cli: Some(npm.clone()),
+        ..HelperSettings::default()
+    };
+    let plan = plan.to_str().unwrap();
+    for (id, operation, options, kind, action, script, arguments, scope) in [
+        (
+            OTHER,
+            HelperOperation::PackageScript("one".into()),
+            vec![],
+            "package_script",
+            "run the package script one",
+            std::fs::canonicalize(npm).unwrap(),
+            vec!["run", "one"],
+            "one_launch",
+        ),
+        (
+            "00000000-0000-0000-0000-0000000000bb",
+            HelperOperation::ExportApply,
+            vec![plan],
+            "export_apply",
+            "apply an export",
+            checkout.root.join(EXPORTER),
+            vec!["--apply-plan", plan],
+            "revision",
+        ),
+    ] {
+        let launch = checkout.authorize(&operation, &options, &search, &settings);
+        let revision = launch.manifest().revision().to_owned();
+        let record = ActionRecord::launch(&launch).unwrap();
+        let admission = controller.admit(id, AT, &record).unwrap();
+        // An option can hold anything, so a path in one can be taken for base64.
+        let arguments: Vec<_> = arguments.into_iter().map(redact_secrets).collect();
+        assert_eq!(
+            stored(&db, id, 1).2["action"],
+            json!({
+                "operation": action,
+                "program": std::fs::canonicalize(&node).unwrap().to_str().unwrap(),
+                "script": plain(&script),
+                "arguments": arguments,
+                "source": source,
+                "authorization": {"trust_revision": revision, "scope": scope},
+            })
+        );
+        let stored_kind: String = db
+            .query_row(
+                "SELECT operation_kind FROM operations WHERE operation_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored_kind, kind);
+        let _ = controller.finish(admission, &exited(0), AT).unwrap();
+    }
+}
+
+// Check 3.
+#[test]
+fn the_end_and_a_restart_repeat_what_the_action_was() {
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    let mut checkout = Checkout::new();
+    let record = checkout.record(&["exit", "0"]);
+    let admission = controller.admit(OP, AT, &record).unwrap();
+    let observed = controller.finish(admission, &exited(7), LATER).unwrap();
+    assert_eq!(observed.status, OperationStatus::Failed);
+    let action = stored(&db, OP, 1).2["action"].clone();
+    let (status, kind, end) = stored(&db, OP, 2);
+    assert_eq!(
+        (status.as_str(), kind.as_str()),
+        ("FAILED", "action.finished")
+    );
+    assert_eq!(end["action"], action);
+    assert_eq!(end["effects"], "unknown");
+    assert_eq!(end["end"], "exited");
+    assert_eq!(end["cancellation_requested"], false);
+    assert_eq!(end["process"]["exit_code"], 7);
+
+    // Closing with the action still admitted is a crash as far as the journal knows.
+    let admission = controller.admit(OTHER, AT, &record).unwrap();
+    controller.close().unwrap();
+    drop(admission);
+    let owner = Arc::new(ProfileOwner::acquire(paths).unwrap());
+    let controller = ready(OperationJournal::open(owner).unwrap());
+    let (status, kind, restart) = stored(&db, OTHER, 2);
+    assert_eq!(
+        (status.as_str(), kind.as_str()),
+        ("INTERRUPTED", "restart.interrupted")
+    );
+    assert_eq!(restart["action"], action);
+    assert_eq!(restart["effects"], "unknown");
+    assert_eq!(restart["previous_session"], SESSION);
+    assert_eq!(
+        stored(&db, OP, 2).0,
+        "FAILED",
+        "an ended action is left as it is"
+    );
+    controller.close().unwrap();
+}
+
+// Check 4.
+#[test]
+fn private_and_invisible_text_stays_out_and_ordinary_paths_stay_whole() {
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    let deep = [
+        "Users",
+        "someone",
+        "Documents",
+        "Projects",
+        "Clients",
+        "Example",
+    ]
+    .join("/");
+    let mut checkout = Checkout::at(&deep);
+    #[cfg(unix)]
+    assert!(
+        redact_secrets(checkout.root.to_str().unwrap()).contains("[REDACTED]"),
+        "the whole path must look like base64 for this check to mean anything"
+    );
+    let token = format!("ghp_{}", "a".repeat(36));
+    let record = checkout.record(&[
+        &format!("--token={token}"),
+        "one\nline\u{200b}end",
+        "\u{1b}[31mred",
+        "plain",
+    ]);
+    let admission = controller.admit(OP, AT, &record).unwrap();
+    let _ = controller.finish(admission, &exited(0), AT).unwrap();
+    for sequence in [1, 2] {
+        let action = &stored(&db, OP, sequence).2["action"];
+        assert_eq!(action["source"]["root"], checkout.root.to_str().unwrap());
+        assert_eq!(action["script"], plain(&checkout.root.join(EXPORTER)));
+        assert_eq!(
+            action["arguments"],
+            json!([
+                "--plan-json",
+                "--token=[REDACTED]",
+                "one\u{fffd}line\u{fffd}end",
+                "\u{fffd}[31mred",
+                "plain"
+            ])
+        );
+    }
+
+    // A credential is taken out of a path too. The native ID still says which one.
+    let mut checkout = Checkout::at(&format!("{token}/checkout"));
+    let record = checkout.record(&["exit", "0"]);
+    let admission = controller.admit(OTHER, AT, &record).unwrap();
+    let _ = controller.finish(admission, &exited(0), AT).unwrap();
+    let action = &stored(&db, OTHER, 1).2["action"];
+    let root = action["source"]["root"].as_str().unwrap();
+    assert!(
+        Path::new(root).ends_with(Path::new("[REDACTED]").join("checkout")),
+        "{root}"
+    );
+    assert_eq!(action["source"]["native_id"], checkout.native_id());
+    controller.close().unwrap();
+    let database = database(&paths);
+    assert!(database.contains("[REDACTED]"));
+    assert!(!database.contains(&token));
+}
+
+// Check 4: the bound holds for text that takes several bytes in JSON.
+#[test]
+fn a_long_option_list_is_cut_at_the_end_and_says_so() {
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    let mut checkout = Checkout::new();
+    let option = "\"\\\u{7}Ω".repeat(20);
+    let options = vec![option.as_str(); 500];
+    let record = checkout.record(&options);
+    let admission = controller.admit(OP, AT, &record).unwrap();
+    let observed = controller.finish(admission, &exited(0), AT).unwrap();
+    assert!(matches!(observed.audit, AuditStatus::Committed(_)));
+    let action = &stored(&db, OP, 1).2["action"];
+    let kept = action["arguments"].as_array().unwrap();
+    assert!(kept.len() > 10, "{}", kept.len());
+    assert_eq!(kept[0], "--plan-json");
+    assert!(kept[1..]
+        .iter()
+        .all(|kept| *kept == option.replace('\u{7}', "\u{fffd}")));
+    // The flag that the engine adds is one more than the options given here.
+    assert_eq!(
+        action["arguments_omitted"].as_u64().unwrap() as usize + kept.len(),
+        options.len() + 1
+    );
+    let admission = controller.admit(OTHER, AT, &record).unwrap();
+    controller.close().unwrap();
+    drop(admission);
+    let owner = Arc::new(ProfileOwner::acquire(paths).unwrap());
+    let controller = ready(OperationJournal::open(owner).unwrap());
+    assert_eq!(&stored(&db, OTHER, 2).2["action"], action);
+    let longest: i64 = db
+        .query_row(
+            "SELECT MAX(LENGTH(CAST(payload AS BLOB))) FROM operation_events",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(longest as usize <= MAX_PAYLOAD_BYTES, "{longest}");
+    controller.close().unwrap();
+}
+
+// Check 5.
+#[test]
+fn a_running_action_admits_nothing_else_and_a_lost_one_ends_interrupted() {
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    let mut checkout = Checkout::new();
+    let record = checkout.record(&["exit", "0"]);
+    let admission = controller.admit(OP, AT, &record).unwrap();
+    assert!(controller.pending().is_none(), "its end is not known yet");
+    assert!(!controller.admission_ready());
+    assert_eq!(
+        controller.state(),
+        EvidenceState::Recording {
+            operation_id: OP.into()
+        }
+    );
+    assert!(controller.admit(OTHER, AT, &record).is_err());
+    assert!(controller.run_probe(OTHER, AT, || outcome(true)).is_err());
+    assert!(controller.recover_step(AT).is_err());
+    assert!(controller.retry_pending().is_err());
+    assert_eq!(rows(&db), 1);
+
+    drop(admission);
+    let pending = controller.pending().unwrap();
+    assert_eq!(pending.event.status, OperationStatus::Interrupted);
+    assert_eq!(pending.retries, 0, "a refused retry is not an attempt");
+    assert!(matches!(
+        controller.state(),
+        EvidenceState::Unsaved {
+            status: OperationStatus::Interrupted,
+            retry: RetryClass::Transient,
+            reason: None,
+            ..
+        }
+    ));
+    controller.retry_pending().unwrap();
+    let (status, kind, payload) = stored(&db, OP, 2);
+    assert_eq!(
+        (status.as_str(), kind.as_str()),
+        ("INTERRUPTED", "action.finished")
+    );
+    assert_eq!(payload["effects"], "unknown");
+    assert_eq!(payload["end"], "not_observed");
+    assert_eq!(payload["action"], stored(&db, OP, 1).2["action"]);
+    assert_eq!(controller.state(), EvidenceState::Ready);
+}
+
+// Check 5: an admission is for one controller and one action.
+#[test]
+fn an_admission_from_another_controller_records_nothing_here() {
+    let mut checkout = Checkout::new();
+    let record = checkout.record(&["exit", "0"]);
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    let (_other_temp, _, other) = fixture();
+    let foreign = ready(other).admit(OP, AT, &record).unwrap();
+    assert!(controller.finish(foreign, &exited(0), AT).is_err());
+    let own = controller.admit(OP, AT, &record).unwrap();
+    let (_third_temp, _, third) = fixture();
+    let foreign = ready(third).admit(OP, AT, &record).unwrap();
+    assert!(controller.finish(foreign, &exited(0), AT).is_err());
+    assert_eq!(rows(&db), 1);
+    let observed = controller.finish(own, &exited(0), AT).unwrap();
+    assert_eq!(observed.status, OperationStatus::Succeeded);
+    assert_eq!(rows(&db), 2);
+}
+
+// Check 6.
+#[test]
+fn a_known_success_survives_a_failed_save_and_its_retry_is_identical() {
+    let mut checkout = Checkout::new();
+    let record = checkout.record(&["exit", "0"]);
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    let admission = controller.admit(OP, AT, &record).unwrap();
+    db.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    let observed = controller.finish(admission, &exited(0), LATER).unwrap();
+    assert_eq!(observed.status, OperationStatus::Succeeded);
+    assert_eq!(observed.audit, AuditStatus::Failed(RetryClass::Transient));
+    assert!(controller.admit(OTHER, AT, &record).is_err());
+    let retained = controller.pending().unwrap().event.clone();
+    assert_eq!(retained.status, OperationStatus::Succeeded);
+    assert_eq!(retained.observed_at, LATER);
+    assert!(controller.retry_pending().is_err());
+    let EvidenceState::Unsaved {
+        operation_id,
+        status: OperationStatus::Succeeded,
+        retry: RetryClass::Transient,
+        retries: 1,
+        reason: Some(reason),
+    } = controller.state()
+    else {
+        panic!("{:?}", controller.state());
+    };
+    assert_eq!(operation_id, OP);
+    assert!(reason.contains("database is locked"), "{reason}");
+    db.execute_batch("ROLLBACK;").unwrap();
+    let receipt = controller.retry_pending().unwrap();
+    assert_eq!((receipt.sequence, rows(&db)), (2, 2));
+    assert_eq!(stored(&db, OP, 2).0, "SUCCEEDED");
+    assert_eq!(controller.state(), EvidenceState::Ready);
+    controller.close().unwrap();
+    let owner = Arc::new(ProfileOwner::acquire(paths).unwrap());
+    let journal = OperationJournal::open(owner).unwrap();
+    assert_eq!(journal.append(retained).unwrap(), receipt);
+    assert_eq!(rows(&db), 2);
+}
+
+// Check 7.
+#[test]
+fn the_journal_keeps_one_outcome_per_operation() {
+    use OperationStatus::{
+        Cancelled, Cancelling, Failed, Interrupted, Queued, Running, Succeeded, TimedOut,
+    };
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let ends = [Succeeded, Failed, Cancelled, TimedOut, Interrupted];
+    for (index, end) in ends.into_iter().enumerate() {
+        let id = format!("00000000-0000-0000-0000-{:012x}", index + 1);
+        let at = |sequence, status| OperationEvent {
+            sequence,
+            ..event(&id, status)
+        };
+        journal.append(at(1, Running)).unwrap();
+        let receipt = journal.append(at(2, end)).unwrap();
+        for next in [Queued, Running, Cancelling].into_iter().chain(ends) {
+            if next != end {
+                let refused = journal.append(at(3, next)).unwrap_err();
+                assert!(
+                    matches!(&refused, JournalError::InvalidData(text) if text.contains("keeps its status")),
+                    "{end:?} to {next:?}: {refused}"
+                );
+            }
+        }
+        assert_eq!(rows(&db) as usize, 3 * index + 2);
+        journal.append(at(3, end)).unwrap();
+        assert_eq!(journal.append(at(2, end)).unwrap(), receipt);
+        assert_eq!(rows(&db) as usize, 3 * index + 3);
+    }
 }

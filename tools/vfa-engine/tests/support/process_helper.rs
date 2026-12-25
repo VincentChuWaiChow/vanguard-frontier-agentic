@@ -472,7 +472,12 @@ fn redaction_case(case: &str) -> Result<u8, String> {
 }
 
 fn run() -> Result<u8, String> {
-    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let mut arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    // Started in Node's place for an export preview, the helper is given the
+    // exporter's path and flag before its own mode.
+    if arguments.get(1).is_some_and(|flag| flag == "--plan-json") {
+        arguments.drain(..2);
+    }
     let mode = arguments.first().ok_or("missing helper mode")?;
     match text(mode)? {
         "output-dual" if arguments.len() == 3 => {
