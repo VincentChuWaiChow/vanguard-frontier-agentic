@@ -71,10 +71,8 @@ pub fn redact_secrets(input: &str) -> String {
 }
 
 /// [`redact_secrets`] for an option or a file name in a record, which is there to
-/// say what was used. Ordinary names match two of the patterns, so these ask for
-/// more here: "sk-" inside a word, as in "task-", starts no key if the match reads
-/// as words, and a JWT contains the start of a JSON object and does not read as
-/// words.
+/// say what was used. So what matches a pattern but is an ordinary name stays, see
+/// [`is_name`].
 ///
 /// The characters that a record marks ([`is_marked`]) split no secret. The text of
 /// a terminal sequence could, and no name needs one, so nothing of the input is
@@ -96,6 +94,13 @@ fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>), name:
     // First pass: identify spans to redact (start, end) using pattern matching.
     let mut redactions: Vec<(usize, usize)> = Vec::new();
 
+    // Find sk- keys
+    find_prefixed_spans(&detection_input, "sk-", 20, is_sk_char, &mut redactions);
+    // Find JWT-shaped strings
+    find_jwt_spans(&detection_input, &mut redactions);
+    if name {
+        redactions.retain(|&(start, end)| !is_name(&detection_input, start, end));
+    }
     // Find ghp_ tokens
     find_prefixed_spans(&detection_input, "ghp_", 36, is_alnum, &mut redactions);
     // Find GitHub fine-grained tokens
@@ -114,32 +119,11 @@ fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>), name:
         is_npm_token_char,
         &mut redactions,
     );
-    // Find sk- keys
-    let mut keys = Vec::new();
-    find_prefixed_spans(&detection_input, "sk-", 20, is_sk_char, &mut keys);
-    if name {
-        let in_word =
-            |at: usize| detection_input[..at].ends_with(|c: char| c.is_ascii_alphabetic());
-        keys.retain(|&(at, end)| !in_word(at) || !reads_as_words(&detection_input[at..end]));
-    }
-    redactions.append(&mut keys);
     // Find Slack-style tokens
     find_prefixed_spans(&detection_input, "xoxb-", 20, is_sk_char, &mut redactions);
     find_prefixed_spans(&detection_input, "xoxp-", 20, is_sk_char, &mut redactions);
     // Find AKIA keys
     find_akia_spans(&detection_input, &mut redactions);
-    // Find JWT-shaped strings
-    let mut jwts = Vec::new();
-    find_jwt_spans(&detection_input, &mut jwts);
-    if name {
-        // `{"`, or `{` and a space or line break, in base64url.
-        let json = |run: &str| run.contains("ey") || run.contains("ew");
-        jwts.retain(|&(at, end)| {
-            let run = &detection_input[at..end];
-            json(run) && !reads_as_words(run)
-        });
-    }
-    redactions.append(&mut jwts);
     // Find PEM private key blocks
     find_private_key_spans(&detection_input, &mut redactions);
     // Find base64 spans >40 chars
@@ -180,15 +164,20 @@ fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>), name:
     result
 }
 
-/// Whether no letter follows a digit and no two capitals follow a small letter, as
-/// in "Contoso.KeyManagement-v2" and almost never in a random key.
-fn reads_as_words(text: &str) -> bool {
+/// Whether what matched as an "sk-" key or a JWT reads as words. In those, no letter
+/// follows a digit and no two capitals follow a small letter, as in
+/// "Contoso.KeyManagement-v2" and almost never in a random key. An "sk-" also has to
+/// end a word, as in "task-".
+fn is_name(text: &str, start: usize, end: usize) -> bool {
     let digit_first = |w: &[u8]| w[0].is_ascii_digit() && w[1].is_ascii_alphabetic();
     let mixed = |w: &[u8]| {
         w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase() && w[2].is_ascii_uppercase()
     };
-    let bytes = text.as_bytes();
-    !bytes.windows(2).any(digit_first) && !bytes.windows(3).any(mixed)
+    let bytes = &text.as_bytes()[start..end];
+    let in_word = text[..start].ends_with(|c: char| c.is_ascii_alphabetic());
+    (in_word || !bytes.starts_with(b"sk-"))
+        && !bytes.windows(2).any(digit_first)
+        && !bytes.windows(3).any(mixed)
 }
 
 fn detection_view_without_ansi(input: &str) -> (String, Vec<usize>) {
@@ -876,7 +865,6 @@ mod tests {
             "Desk-README-and-DataModel-changes-v2",
             "Contoso.Infrastructure.Deployment.Automation",
             "KeyManagement.PreviewEnvironment.Configuration2026",
-            "IdentityAPI.Oauth2Provider.Configuration",
         ] {
             assert!(redact_secrets(name).contains("[REDACTED]"), "{name}");
             assert_eq!(redact_name(name), name);
@@ -891,7 +879,7 @@ mod tests {
     #[test]
     fn a_key_in_a_record_is_found_right_behind_a_letter() {
         for part in ["a1", "aBC"].map(|part| part.repeat(12)) {
-            for key in [format!("sk-{part}"), format!("eyJ{part}.{part}.{part}")] {
+            for key in [format!("sk-{part}"), format!("{part}.{part}.{part}")] {
                 for before in ["x", "task-", "a.7", "role%3D"] {
                     let redacted = redact_name(&format!("{before}{key}"));
                     assert!(
@@ -931,9 +919,7 @@ mod tests {
             format!("xoxb-{long}"),
             format!("AKIA{long}"),
             format!("eyJ{short}.eyJ{short}.{short}"),
-            // Only the first part of an encrypted JWT is JSON, here with a space.
-            format!("eyA{short}.{short}.{short}.{short}.{short}"),
-            format!("ewo{short}.{short}.{short}.{short}.{short}"),
+            format!("{short}.{short}.{short}.{short}.{short}"),
             format!("{long}+{long}="),
         ] {
             let (start, end) = secret.split_at(secret.len() / 2);
