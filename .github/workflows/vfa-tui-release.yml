@@ -10,7 +10,7 @@ name: vfa-tui Release
 # silently never fire. Gating the binaries job on the `releases_created` output
 # keeps it a no-op unless a real release happened.
 #
-# The workspace rooted at tools/vfa-tui also holds vfa-engine, which release-plz
+# The workspace rooted at tools also holds vfa-engine, which release-plz
 # releases too but only tags (`vfa-engine-vX.Y.Z`, no GitHub Release; see
 # release-plz.toml). The `releases` output can then hold one entry per package,
 # so the binaries and SBOM jobs select the vfa-tui entry by package_name, never
@@ -22,6 +22,8 @@ on:
     paths:
       - 'tools/vfa-tui/**'
       - 'tools/vfa-engine/**'
+      - 'tools/Cargo.toml'
+      - 'tools/Cargo.lock'
       - 'release-plz.toml'
       - '.github/workflows/vfa-tui-release.yml'
   # Allow manual re-trigger (needed when RELEASE_PLZ_TOKEN is added or the
@@ -31,10 +33,13 @@ on:
 permissions:
   contents: read
 
-# Never cancel an in-flight release.
+# Never cancel an in-flight release, nor one that is still waiting: by default a
+# newer push replaces the pending run, and release-plz only publishes from the
+# run of the merged release PR, so that release would be lost.
 concurrency:
   group: vfa-tui-release
   cancel-in-progress: false
+  queue: max
 
 env:
   CARGO_TERM_COLOR: always
@@ -56,6 +61,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The branch as it is now, not the commit of the push: a run that waited
+          # in the queue would otherwise open a release PR from an old commit.
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
@@ -63,7 +71,7 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: tools/vfa-tui
+          workspaces: tools
       # release-plz's recommended auth: a GitHub App token (not a PAT, which is
       # discouraged). The plain GITHUB_TOKEN cannot open PRs unless the repo
       # setting "Allow GitHub Actions to create and approve pull requests" is on,
@@ -85,7 +93,7 @@ jobs:
         uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
         with:
           command: release-pr
-          manifest_path: tools/vfa-tui/Cargo.toml
+          manifest_path: tools/Cargo.toml
         env:
           # No CARGO_REGISTRY_TOKEN here — release-pr never publishes; semver
           # checks read the baseline from the public crates.io index unauthenticated.
@@ -114,13 +122,13 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: tools/vfa-tui
+          workspaces: tools
       - name: release-plz release
         id: release-plz
         uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
         with:
           command: release
-          manifest_path: tools/vfa-tui/Cargo.toml
+          manifest_path: tools/Cargo.toml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
@@ -135,6 +143,56 @@ jobs:
           set -euo pipefail
           tag=$(printf '%s' "${RELEASES:-[]}" | jq -r '[.[] | select(.package_name == "vfa-tui")][0].tag // empty')
           echo "tui_tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # ── Fail when a version on master is not on crates.io ──────────────────────
+  # Versions normally change in the release PR, whose merge publishes them. If that
+  # publish fails, later runs skip it ("not from a release PR") and stay green,
+  # as happened to 0.0.32. Its own job, so it blocks neither the binaries nor the
+  # next release PR.
+  published:
+    name: Versions are on crates.io
+    needs: release
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          toolchain: stable
+      - name: Look up each workspace version in the crates.io index
+        working-directory: tools
+        run: |
+          set -euo pipefail
+          crates=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.publish != []) | "\(.name) \(.version)"')
+          [ -n "$crates" ] || { echo "::error::no publishable crate found in tools"; exit 1; }
+          failed=0
+          while read -r name version; do
+            url="https://index.crates.io/${name:0:2}/${name:2:2}/$name"
+            # A version published moments ago can take a little while to show up.
+            for attempt in 1 2 3 4 5 6; do
+              state=unreachable
+              code=$(curl -sS --max-time 20 -o index.json -w '%{http_code}' "$url") || code=000
+              if [ "$code" = 404 ]; then
+                state=missing
+              elif [ "$code" = 200 ]; then
+                found=$(jq -rs --arg v "$version" 'any(.[]; .vers == $v)' index.json) || found=invalid
+                case "$found" in true) state=published ;; false) state=missing ;; esac
+              fi
+              if [ "$state" = published ] || [ "$attempt" = 6 ]; then break; fi
+              sleep 20
+            done
+            case "$state" in
+              published) echo "$name $version is on crates.io" ;;
+              missing) failed=1; echo "::error::$name $version is on this branch but not on crates.io. If a release PR is open, merge it. If its release failed, re-run that run's failed jobs (possible for 30 days) or, if no new release PR opens, delete the $version section from tools/$name/CHANGELOG.md: while it is there, release-plz may see nothing to change." ;;
+              *) failed=1; echo "::error::could not check $name $version: the crates.io index answered HTTP $code" ;;
+            esac
+          done <<< "$crates"
+          exit "$failed"
 
   # ── Cross-compile 5 targets, attach to the release release-plz just created ─
   binaries:
@@ -160,7 +218,7 @@ jobs:
       contents: write
     defaults:
       run:
-        working-directory: tools/vfa-tui
+        working-directory: tools
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -171,7 +229,7 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: tools/vfa-tui
+          workspaces: tools
       - name: Install aarch64 Linux cross-compiler
         if: matrix.target == 'aarch64-unknown-linux-gnu'
         # libc6-dev-arm64-cross is required, not just the compiler: vfa-tui pulls in
@@ -217,7 +275,7 @@ jobs:
       contents: write
     defaults:
       run:
-        working-directory: tools/vfa-tui
+        working-directory: tools
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -227,7 +285,7 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: tools/vfa-tui
+          workspaces: tools
       - name: Generate SBOM + checksums.sha256 and attach to release
         # Runs on Ubuntu only, so `sha256sum` is available. Gathers the tarballs
         # the matrix already uploaded and emits the single `checksums.sha256`
@@ -243,7 +301,9 @@ jobs:
           fi
           mkdir -p dist
           cargo install cargo-sbom --version 0.10.0 --locked
-          cargo sbom --output-format spdx_json_2_3 > dist/vfa-tui.spdx.json
+          # Name the package: from the workspace root cargo-sbom would otherwise call
+          # the document "tools". vfa-engine is still listed, as a dependency.
+          cargo sbom --cargo-package vfa-tui --output-format spdx_json_2_3 > dist/vfa-tui.spdx.json
           gh release download "$tag" --pattern '*.tar.gz' --dir dist
           # The binaries matrix is fail-fast: false and runs partly on macOS (no
           # sha256sum), so a failed platform would otherwise vanish silently from

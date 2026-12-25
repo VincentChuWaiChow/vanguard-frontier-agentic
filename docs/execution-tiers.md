@@ -315,10 +315,10 @@ it agrees with the agent's declared tier:
 > Claude Code, Gemini CLI, Kiro IDE and Kiro CLI adapters as well as Copilot. It also
 > requires the agent to carry no key that widens a grant past that list. It checks that the
 > list exists, not what it holds. What the list holds stays a review item, as rule 4 above
-> says for `mutating-runtime`. The omissions that remain are baselined under
-> `implicit_grants`. The table rows above that say most adapters omit `tools` describe
-> legacy debt: those runtime agents, and agents that declare no tier yet (HR-TIER debt),
-> which fall under the rule once they declare one.
+> says for `mutating-runtime`. The runtime agents that omitted their lists when the rule
+> landed were baselined under `implicit_grants`, and all of them now name one. The table
+> rows above that say most adapters omit `tools` describe agents that declare no tier yet
+> (HR-TIER debt), which fall under the rule once they declare one.
 
 The gate also **fails closed on a grant it cannot fully parse.** Every entry must be the
 canonical `  - "tool"` form; a block mixing in an unquoted scalar, a single-quoted entry,

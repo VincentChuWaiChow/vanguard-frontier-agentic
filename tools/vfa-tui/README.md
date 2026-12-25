@@ -219,7 +219,7 @@ Build with `--target x86_64-unknown-linux-musl` for a fully static binary. Windo
 ### Build
 
 ```bash
-cd tools/vfa-tui
+cd tools
 cargo build --release
 ```
 
@@ -232,7 +232,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 ### Running Tests
 
 ```bash
-cd tools/vfa-tui
+cd tools
 cargo test
 ```
 
@@ -245,7 +245,7 @@ PROPTEST_CASES=1000 cargo test
 ### Linting and Formatting
 
 ```bash
-cargo fmt --all --check   # Check only (--all covers the vfa-engine workspace member)
+cargo fmt --all --check   # Check only (--all covers both workspace members)
 cargo fmt --all           # Auto-format
 cargo clippy -- -D warnings
 ```
@@ -253,7 +253,7 @@ cargo clippy -- -D warnings
 ### Full CI Check (local)
 
 ```bash
-cd tools/vfa-tui
+cd tools
 cargo fmt --all --check
 cargo clippy -- -D warnings
 cargo test

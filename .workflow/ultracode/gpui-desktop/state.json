@@ -72,6 +72,13 @@
     },
     "design": {
       "decision": "approved",
+      "user_answer": "Approved \u2014 scoped architectural amendment for PR #282.\n\n1. Update `design.md` D1 and D13 to reflect the shared workspace at `tools/Cargo.toml`, `tools/Cargo.lock` and `tools/target/`.\n2. Preserve exactly three crates. `vfa-engine` and `vfa-tui` share the workspace. `vfa-desktop` retains its independent toolchain, lockfile, CI and release lifecycle.\n3. Update workspace-wide verification commands and CI path descriptions. Preserve legitimate crate-specific manifest references, including cargo-deny.\n4. Record this explicit approval in `state.json`, preserving the previous approval and its hash for audit history.\n5. Update the approved design SHA-256 and affected workspace paths in `tasks.md`. Preserve historical evidence and existing task completion states.\n6. Run `verify.py --tasks --self-test`, `npm run validate:gpui-ci` and `npm run validate`. Provide the scoped diff and results.\n7. Commit and push to existing PR #282. No additional PR.\n\nNo requirements changes, weakened verification, new abstractions, dependency upgrades or unrelated refactoring.\nThis approval does not authorize merging, promotion to `master`, publication or release.",
+      "sha256": "2e15f6835d3dc7cc2e2ecd59a919e5f7cc0ddb490edd5b56a00f804a2521d3d0",
+      "date": "2026-12-22",
+      "scope": "owner-directed amendment for PR #282 of design.md's status line, D1 workspace paragraph, V1 check command and D13 (Desktop CI paths, local commands, crate-specific checks and release-plz manifest): vfa-engine and vfa-tui share one virtual Cargo workspace rooted at tools/Cargo.toml, with tools/Cargo.lock and tools/target/, instead of a root at tools/vfa-tui/Cargo.toml; still exactly three crates, and vfa-desktop keeps its own toolchain, lockfile, CI and release lifecycle; the rest of design.md is the 2026-12-13 approved text unchanged; the hash pins text written to this scope after the approval was given; no merge, promotion to master, publication or release authorized by this record"
+    },
+    "design_prior_2026_12_13": {
+      "decision": "approved",
       "user_answer": "Approve the D1 architectural amendment in principle, subject to the formal design-gate update and verification. The final architecture shall consist of exactly three Rust crates: vfa-engine 0.1.0, vfa-tui, vfa-desktop 0.1.0-alpha.1. Both applications consume vfa-engine. Neither application depends on the other.",
       "sha256": "1f9533e38a772d96d7d335fe78dd4259af8104d08c6ef486726bb213e229982f",
       "date": "2026-12-13",

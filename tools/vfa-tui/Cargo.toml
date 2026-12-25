@@ -19,15 +19,6 @@ exclude = [
     ".gitignore",
 ]
 
-[workspace]
-# vfa-engine lives beside this crate (tools/vfa-engine) and joins this workspace
-# through its `package.workspace` key. One lockfile and target directory stay
-# here; default-members make plain `cargo build/clippy/test/publish --dry-run`
-# in this directory cover both crates. vfa-desktop stays outside on purpose: it
-# keeps its own toolchain, lockfile and CI (owner direction).
-members = [".", "../vfa-engine"]
-default-members = [".", "../vfa-engine"]
-
 [[bin]]
 name = "vfa-tui"
 path = "src/main.rs"

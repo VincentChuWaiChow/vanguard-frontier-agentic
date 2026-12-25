@@ -55,7 +55,7 @@ HOME="$S/home" timeout -s KILL 10 "$S/vfa-tui-new" --workspace "$S/ws" \
 ## Library surface (OperationJournal, clock)
 
 No CLI or Desktop code calls `OperationJournal::open` yet. Drive it from a scratch crate that depends on
-`vfa-engine` (or `vfa-tui`) by path, with `Cargo.lock` copied from `tools/vfa-tui` and the shared `CARGO_TARGET_DIR`.
+`vfa-engine` (or `vfa-tui`) by path, with `Cargo.lock` copied from `tools` and the shared `CARGO_TARGET_DIR`.
 
 - Let `ProfilePaths::resolve` create the profile directory. A pre-created 0755 directory is refused,
   and that refusal is correct.

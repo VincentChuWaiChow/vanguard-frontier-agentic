@@ -1,8 +1,8 @@
 name: macOS and Windows compile + headless evidence—not native acceptance
 
 # Compile, lint and headless-test evidence for macOS and Windows (R12.5).
-# engine-tui: the workspace rooted at tools/vfa-tui; its default-members make
-# plain `cargo clippy` / `cargo test` there cover both vfa-tui and vfa-engine.
+# engine-tui: the workspace rooted at tools, so plain `cargo clippy` and
+# `cargo test` there cover both vfa-tui and vfa-engine.
 # desktop: tools/vfa-desktop with the toolchain pinned in its
 # rust-toolchain.toml and its committed lockfile; ordinary headless tests only
 # (native_smoke and performance are test = false and are never run). On Windows
@@ -32,6 +32,8 @@ on:
   pull_request:
     paths:
       - 'tools/vfa-engine/**'
+      - 'tools/Cargo.toml'
+      - 'tools/Cargo.lock'
       - 'tools/vfa-tui/**'
       - 'tools/vfa-desktop/**'
       # The Desktop embeds these logos (src/assets.rs, tests/brand_icon.rs).
@@ -44,6 +46,8 @@ on:
     branches: [master, develop]
     paths:
       - 'tools/vfa-engine/**'
+      - 'tools/Cargo.toml'
+      - 'tools/Cargo.lock'
       - 'tools/vfa-tui/**'
       - 'tools/vfa-desktop/**'
       # The Desktop embeds these logos (src/assets.rs, tests/brand_icon.rs).
@@ -101,8 +105,8 @@ jobs:
             echo "$changed"
             # Engine tests also read the root catalog, schemas, the exporter
             # script and its fixtures (the inputs vfa-tui-ci.yml lists).
-            grep -q -E '^(tools/vfa-engine/|tools/vfa-tui/|catalog/|schemas/|scripts/|package\.json$|tests/fixtures/export-plan/|\.github/workflows/cross-platform-ci\.yml$)' <<<"$changed" || engine_tui=false
-            grep -q -E '^(tools/vfa-engine/|tools/vfa-desktop/|static/img/favicon\.svg$|assets/logos/vanguard-frontier-agentic-logo\.png$|\.github/workflows/cross-platform-ci\.yml$)' <<<"$changed" || desktop=false
+            grep -q -E '^(tools/vfa-engine/|tools/vfa-tui/|tools/Cargo\.(toml|lock)$|catalog/|schemas/|scripts/|package\.json$|tests/fixtures/export-plan/|\.github/workflows/cross-platform-ci\.yml$)' <<<"$changed" || engine_tui=false
+            grep -q -E '^(tools/vfa-engine/|tools/vfa-desktop/|tools/Cargo\.toml$|static/img/favicon\.svg$|assets/logos/vanguard-frontier-agentic-logo\.png$|\.github/workflows/cross-platform-ci\.yml$)' <<<"$changed" || desktop=false
           else
             echo "No comparable base ($BASE); running both"
           fi
@@ -131,7 +135,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: tools/vfa-tui
+        working-directory: tools
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,7 +148,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: tools/vfa-tui
+          workspaces: tools
 
       - name: Clippy (all targets, committed lockfile)
         run: cargo clippy --all-targets --locked -- -D warnings

@@ -1844,12 +1844,12 @@
     {
       "id": "atlassian-rovo-mcp-integration",
       "path": "skills/atlassian/atlassian-rovo-mcp-integration",
-      "aggregate_sha256": "a264156fcc13a23f85e427246056de7b7be3ebff906b271c2eeb24adc430ebeb",
+      "aggregate_sha256": "d67a8d10aa8f2b5d063ed5128b437bd6ce4ea5474ac88f940689c503238590d3",
       "files": [
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/SKILL.md",
-          "sha256": "ec94db29a5748c134b4e042e282bdaacd74068aff7cd0b8a974908a0c6b10954",
-          "bytes": 5022
+          "sha256": "411e942d63fab1ef6324b9ffab16e5df909b653cf9fa2136207c3e6d35f9264c",
+          "bytes": 5091
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/metadata.json",
@@ -1858,13 +1858,13 @@
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/references/auth-tenant-and-trust-boundaries.md",
-          "sha256": "f2a3715a81e1038168674698e43ecaf01daca3e5430e39d412d9bc2b185bf947",
-          "bytes": 4082
+          "sha256": "c817b2b62acb75884f21168b5befc391e5356ad99e8004335d88fb3a1d2adb1c",
+          "bytes": 7186
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/references/evidence-ledger.md",
-          "sha256": "a39241e71eb913f64db7219b734e22a895ff3762eaa27af2cfd24fabb6c79e11",
-          "bytes": 7984
+          "sha256": "4c265ed8b2451b2fb95ef6a66d7822830aa8c4956ca5ff61f1c4897d9676ae11",
+          "bytes": 9756
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/references/failure-and-recovery.md",
@@ -1878,8 +1878,8 @@
         },
         {
           "path": "skills/atlassian/atlassian-rovo-mcp-integration/references/tool-risk-tiers.md",
-          "sha256": "f031cb19a4a751eb118274e168cef1dbca3213e6063d7ebb2c3ba9fbdd3da74b",
-          "bytes": 10423
+          "sha256": "bee188201be68c556483a79501d8f3226d4997fbd4d0ce8153c2acbbac494dcc",
+          "bytes": 11395
         }
       ]
     },

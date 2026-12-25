@@ -1081,6 +1081,20 @@ class BaseShape(unittest.TestCase):
             ["claude-code"]["grant"].update(server_groups=["mcp__*__{server}"]),
             "server_groups template 'mcp__x__*' names": lambda d: d["harnesses"]
             ["claude-code"]["grant"].update(server_groups=["mcp__x__*"]),
+            "only a tool_list grant can name mcp_tool": lambda d: d["harnesses"]["cursor"]
+            ["grant"].update(mcp_tool="{server}/{tool}"),
+            "mcp_tool template '{server}/*' names": lambda d: d["harnesses"]["copilot"]
+            ["grant"].update(mcp_tool="{server}/*"),
+            "mcp_tool template '{tool}/{server}' names": lambda d: d["harnesses"]["copilot"]
+            ["grant"].update(mcp_tool="{tool}/{server}"),
+            "mcp_tool template '{server}/{tool}/{tool}' names": lambda d: d["harnesses"]
+            ["copilot"]["grant"].update(mcp_tool="{server}/{tool}/{tool}"),
+            "mcp_tool template '{server}/{tool}*' names": lambda d: d["harnesses"]["copilot"]
+            ["grant"].update(mcp_tool="{server}/{tool}*"),
+            "only a tool_list grant can name reserved_servers": lambda d: d["harnesses"]
+            ["cursor"]["grant"].update(reserved_servers=["edit"]),
+            "reserved_servers must be a list of lowercase slugs": lambda d: d["harnesses"]
+            ["copilot"]["grant"].update(reserved_servers=["Edit"]),
         }
         for needle, edit in cases.items():
             with self.subTest(needle):
@@ -1109,7 +1123,12 @@ class BaseShape(unittest.TestCase):
                 "empty dir": lambda h: h["gemini"]["skill_export"].update(dir=""),
                 "json bool grant": lambda h: h["cursor"]["adapter"].update(format="json"),
                 "suffix": lambda h: h["kiro-cli"]["adapter"].update(format="markdown"),
-                "external check": lambda h: h["claude-code"]["grant"].update(check="external")
+                "external check": lambda h: h["claude-code"]["grant"].update(check="external"),
+                "mcp_tool without {tool}": lambda h: h["copilot"]["grant"].update(
+                    mcp_tool="{server}/x"),
+                "mcp_tool tool first": lambda h: h["copilot"]["grant"].update(
+                    mcp_tool="{tool}/{server}"),
+                "mcp_tool glob": lambda h: h["copilot"]["grant"].update(mcp_tool="{server}/*"),
                 }.items():
             with self.subTest(name):
                 data = json.loads((ROOT / PROFILE_FILES[0]).read_text())
@@ -1288,6 +1307,92 @@ class BaseRuntimeShell(unittest.TestCase):
         self.assertEqual(got, ["copilot", "claude-code", "gemini"])
 
 
+class BaseMcpTools(unittest.TestCase):
+    """AgentSpec.mcp_tools renders one named MCP tool per harness through grant.mcp_tool."""
+
+    HARNESSES = ("claude-code", "gemini", "kiro-ide", "kiro-cli", "copilot")
+
+    def spec(self, mcp, tier="read-only-runtime", harnesses=HARNESSES, **kw):
+        return HB.AgentSpec(id="m-agent", name="M", summary="s", body="# M", tier=tier,
+                            grants={h: () for h in harnesses}, mcp_tools=mcp, **kw)
+
+    def test_each_harness_spells_the_tool_its_own_way(self):
+        want = {"claude-code": "mcp__jira-x__getIssue", "gemini": "mcp_jira-x_getIssue",
+                "kiro-ide": "@jira-x/getIssue", "kiro-cli": "@jira-x/getIssue",
+                "copilot": "jira-x/getIssue"}
+        spec = self.spec({"jira-x": ("getIssue",)})
+        for harness, name in want.items():
+            with self.subTest(harness):
+                tools = HB.adapter(harness).tools(spec)
+                self.assertEqual(tools[-1], name)
+                self.assertEqual(tools[:-1], HB.PROFILES[harness]["grant"]["static_review"])
+
+    def test_an_ungranted_harness_renders_no_mcp_tool(self):
+        spec = self.spec({"jira": ("getIssue",)}, harnesses=("claude-code",))
+        self.assertEqual(HB.adapter("gemini").tools(spec),
+                         HB.PROFILES["gemini"]["grant"]["static_review"])
+
+    def test_a_switch_grant_harness_needs_no_template(self):
+        spec = self.spec({"jira": ("getIssue",)}, harnesses=("cursor", "codex", "gemini"))
+        self.assertIn("mcp_jira_getIssue", HB.adapter("gemini").tools(spec))
+
+    def test_refusals(self):
+        long = "a" * (HB.MCP_NAME_MAX - len("mcp__s__") + 1)
+        for kw, needle in (
+                ({"mcp": {"jira": ("getIssue",)}, "tier": "static-review",
+                  "harnesses": ()}, "static-review agent takes no MCP tool"),
+                ({"mcp": {"Jira": ("getIssue",)}}, "must be a slug"),
+                ({"mcp": {"jira_cloud": ("getIssue",)}}, "must be a slug"),
+                ({"mcp": {"jira": ()}}, "must be distinct"),
+                ({"mcp": {"jira": ("getIssue", "getIssue")}}, "must be distinct"),
+                ({"mcp": {"jira": ("get*",)}}, "must be distinct"),
+                ({"mcp": {"jira": ("get.issue",)}}, "must be distinct"),
+                ({"mcp": {"s": (long,)}}, f"over {HB.MCP_NAME_MAX} characters")):
+            with self.subTest(needle), self.assertRaisesRegex(HB.ProfileError, needle):
+                self.spec(kw.pop("mcp"), **kw)
+
+    def test_a_server_named_after_a_built_in_tool_is_refused(self):
+        # execute/runInTerminal on Copilot is the terminal, not an MCP tool; @builtin/shell on
+        # Kiro is the shell; Gemini CLI would not prefix a server named mcp.
+        for harness, server in (("copilot", "execute"), ("copilot", "web"),
+                                ("copilot", "edit"), ("copilot", "agent"),
+                                ("copilot", "todo"), ("kiro-cli", "builtin"),
+                                ("kiro-ide", "shell"), ("gemini", "mcp"),
+                                ("claude-code", "mcp")):
+            with self.subTest(harness=harness, server=server):
+                with self.assertRaisesRegex(HB.ProfileError, "built-in tool names"):
+                    self.spec({server: ("runInTerminal",)}, harnesses=(harness,))
+        for harness in self.HARNESSES:
+            self.assertNotIn("atlassian", HB.reserved_servers(HB.PROFILES[harness]["grant"]))
+
+    def test_a_tool_list_harness_without_a_template_is_refused(self):
+        profile = dict(HB.PROFILES["gemini"])
+        profile["grant"] = {k: v for k, v in profile["grant"].items() if k != "mcp_tool"}
+        with unittest.mock.patch.dict(HB.PROFILES, {"gemini": profile}):
+            with self.assertRaisesRegex(HB.ProfileError, "gemini names no MCP tool template"):
+                self.spec({"jira": ("getIssue",)}, harnesses=("gemini",))
+
+    def test_atlassian_read_set_is_explicit_and_read_only(self):
+        full = json.loads(ARG.MAP.read_text(encoding="utf-8"))
+        read = full["mcp_sets"]["atlassian-read"]
+        self.assertEqual(read["server"], "atlassian")
+        self.assertFalse({"executeWrite", "executeDestructive"} & set(read["tools"]))
+        board = [a for a, e in full["agents"].items() if "atlassian-read" in e.get("mcp", [])]
+        self.assertEqual(len(board), 4)
+        for agent_id in board:
+            meta = json.loads((ARG.agent_dir(agent_id) / "metadata.json").read_text())
+            for harness in HB.tool_list_harnesses(full["agents"][agent_id]["harnesses"]):
+                with self.subTest(agent=agent_id, harness=harness):
+                    text = (ROOT / meta["harness_variants"][harness]).read_text()
+                    data, _ = VHR.parse_adapter(HB.PROFILES[harness]["adapter"]["file"], text)
+                    tools = data["tools"]
+                    if isinstance(tools, str):
+                        tools = [t.strip() for t in tools.split(",")]
+                    grant = HB.PROFILES[harness]["grant"]
+                    want = [HB.mcp_tool_name(grant, "atlassian", t) for t in read["tools"]]
+                    self.assertEqual(tools, grant["static_review"] + want)
+
+
 _grants_spec = importlib.util.spec_from_file_location(
     "apply_runtime_grants", ROOT / "scripts" / "apply_runtime_grants.py")
 ARG = importlib.util.module_from_spec(_grants_spec)
@@ -1339,6 +1444,29 @@ class HandWrittenGrants(unittest.TestCase):
                 self.assertEqual(out, json.dumps(json.loads(out), **kw) + "\n")
         with self.assertRaisesRegex(HB.ProfileError, "layout"):
             ARG.with_json_grant('{"name":"x"}\n', "kiro-cli", spec)
+
+    def test_mcp_sets_merge_by_server_and_an_unknown_set_is_refused(self):
+        sets = {"a": {"server": "jira", "tools": ["getIssue", "search"]},
+                "b": {"server": "jira", "tools": ["search", "getScreen"]},
+                "c": {"server": "wiki", "tools": ["getPage"]}}
+        self.assertEqual(ARG.mcp_tools("h-agent", ["a", "b", "c"], sets),
+                         {"jira": ["getIssue", "search", "getScreen"], "wiki": ["getPage"]})
+        self.assertEqual(ARG.mcp_tools("h-agent", [], sets), {})
+        with self.assertRaisesRegex(HB.ProfileError, "no MCP tool set 'd'"):
+            ARG.mcp_tools("h-agent", ["a", "d"], sets)
+
+    def test_markdown_grant_is_replaced_where_it_stands(self):
+        spec = ARG.spec_for("h-agent", "read-only-runtime", "gemini", [],
+                            {"jira": ["getIssue"]})
+        text = ('---\nname: "x"\ndescription: "d"\nkind: "local"\ntools:\n  - "read_file"\n'
+                'max_turns: 5\n---\n\n# X\n')
+        out = ARG.with_markdown_grant(text, "gemini", spec)
+        keys = [line.split(":")[0] for line in out.split("\n---\n")[0].split("\n")[1:]
+                if line and not line.startswith(" ")]
+        self.assertEqual(keys, ["name", "description", "kind", "tools", "max_turns"])
+        data, _ = VHR.parse_adapter("gemini.agent.md", out)
+        self.assertEqual(data["tools"][-1], "mcp_jira_getIssue")
+        self.assertEqual(ARG.with_markdown_grant(out, "gemini", spec), out)
 
     def test_refuses_static_tier_switch_grants_and_the_writer_mark(self):
         for args, needle in (
@@ -1410,7 +1538,13 @@ class RuleSync(unittest.TestCase):
         npm = shutil.which("npm") or "npm"
         packed = subprocess.run([npm, "pack", "--dry-run", "--json", "--ignore-scripts"],
                                 cwd=ROOT, capture_output=True, text=True, check=True)
-        files = {f["path"] for f in json.loads(packed.stdout)[0]["files"]}
+        # npm 11 prints a list of tarballs; npm 12 keys them by package name (npm 12.0.0
+        # breaking change). `npm run` puts node_modules/.bin first on PATH, so the npm that
+        # semantic-release brings in may answer here instead of the system npm.
+        report = json.loads(packed.stdout)
+        tarballs = report if isinstance(report, list) else list(report.values())
+        self.assertEqual(len(tarballs), 1, packed.stdout[:200])
+        files = {f["path"] for f in tarballs[0]["files"]}
         self.assertTrue(files, "npm pack listed no files")
         self.assertEqual(sorted(f for f in files
                                 if f.startswith((".agents/rules/", ".claude/", ".codex/"))), [])

@@ -45,9 +45,13 @@ function tuiPin(tui, action) {
 // are masked so a Dependabot bump still passes; an unpinned `uses:` changes the hash.
 // Re-pinned deliberately once: the Gate publish dry-run now clears the stale registry
 // build of vfa-engine first (see the comment on that step in vfa-tui-ci.yml).
-const preservedTuiHash = "ba8d0e64de4a63aa3f6256f27ea3dd0cf8eea07793b8d5be817af8019df8ccfa";
+// Re-pinned again when the workspace root moved from tools/vfa-tui to tools: the
+// working directory, cache path and feature-boundary paths follow it.
+const preservedTuiHash = "4676698300500b817be565b2fd139b18fe26999f8695e14d04432a00fc4d9efc";
 const maskPins = (text) => text.replace(/@[0-9a-f]{40}(?: +# \S+)?/g, "@<sha>");
 const sharedInputs = [
+  "tools/Cargo.toml",
+  "tools/Cargo.lock",
   "tools/vfa-engine/src/engine/mod.rs",
   "scripts/export-marketplace-agents.mjs",
   "scripts/install-codex-home.mjs",
@@ -269,7 +273,7 @@ function reject(name, change) {
   });
 }
 for (const workflow of ["tui", "desktop"]) {
-  for (const pattern of ["tools/vfa-tui/**", "tools/vfa-engine/**", "scripts/**", "schemas/**"]) {
+  for (const pattern of ["tools/vfa-tui/**", "tools/vfa-engine/**", "tools/Cargo.toml", "tools/Cargo.lock", "scripts/**", "schemas/**"]) {
     for (const event of ["pull_request", "push"]) {
       reject(`${workflow} ${event} missing ${pattern}`, (pair) => {
         const heading = `  ${event}:`;

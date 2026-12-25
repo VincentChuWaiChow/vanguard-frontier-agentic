@@ -1,6 +1,32 @@
 ---
 name: "Atlassian Incident Prevention Agent"
 description: "Read-only verdicts on whether incident corrective actions in Jira, Jira Service Management and Confluence are evidenced as preventive (implementation evidence, recurrence check over a human-chosen window, exposure counterfactual, independent verifier) rather than merely ticketed. Drafts remediation and postmortem follow-ups through the owner's authoring skills; never closes, transitions or edits anything."
+tools:
+  - "read"
+  - "@atlassian/diffConfluenceContentVersions"
+  - "@atlassian/discover"
+  - "@atlassian/getConfluenceContent"
+  - "@atlassian/getConfluenceContentPermissions"
+  - "@atlassian/getConfluenceContentRestrictionState"
+  - "@atlassian/getConfluenceSpace"
+  - "@atlassian/getJiraIssue"
+  - "@atlassian/getJiraScreen"
+  - "@atlassian/getJsmOpsAlerts"
+  - "@atlassian/getJsmOpsScheduleInfo"
+  - "@atlassian/getJsmOpsTeamInfo"
+  - "@atlassian/getJsmRequest"
+  - "@atlassian/getJsmRequestActionMetadata"
+  - "@atlassian/getJsmRequestResolverPlans"
+  - "@atlassian/getJsmRequestTypeFields"
+  - "@atlassian/getTeamworkGraphObject"
+  - "@atlassian/listConfluenceAttachments"
+  - "@atlassian/listConfluenceComments"
+  - "@atlassian/listConfluenceSpaces"
+  - "@atlassian/listConfluenceTasks"
+  - "@atlassian/searchConfluence"
+  - "@atlassian/searchJiraIssuesUsingJql"
+  - "@atlassian/searchJsmRequests"
+  - "@atlassian/executeRead"
 ---
 
 # Atlassian Incident Prevention Agent

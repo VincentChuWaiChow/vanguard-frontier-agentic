@@ -64,7 +64,7 @@ updates:
       - VincentChuWaiChow
 
   - package-ecosystem: cargo
-    directory: /tools/vfa-tui
+    directory: /tools
     schedule:
       interval: weekly
     commit-message:
