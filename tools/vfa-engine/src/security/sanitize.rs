@@ -13,6 +13,23 @@ pub fn sanitize_catalog_string(input: &str) -> String {
         .collect()
 }
 
+/// [`sanitize_catalog_string`] for text that must stay on one line and read as
+/// written: line breaks, tabs and invisible or direction-changing characters
+/// are replaced too, so untrusted text cannot imitate a line of its own.
+pub fn sanitize_line(input: &str) -> String {
+    input
+        .chars()
+        .map(|c| {
+            let breaks = matches!(c, '\t' | '\n' | '\r' | '\u{2028}' | '\u{2029}');
+            if breaks || is_disallowed_control(c) || is_format(c) {
+                '\u{FFFD}'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
 /// Returns true if the input string contains any control bytes that would be sanitized.
 pub fn has_control_bytes(input: &str) -> bool {
     input.chars().any(is_disallowed_control)

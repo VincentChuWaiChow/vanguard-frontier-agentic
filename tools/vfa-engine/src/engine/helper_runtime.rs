@@ -67,7 +67,7 @@ pub struct HelperSettings {
     pub python3: Option<PathBuf>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Helper {
     Node,
     NpmCli,
@@ -255,6 +255,7 @@ fn describe(helper: Helper, kind: &HelperErrorKind, searched: &[SearchedCandidat
 pub struct ResolvedHelper {
     helper: Helper,
     path: PathBuf,
+    found: PathBuf,
 }
 
 impl ResolvedHelper {
@@ -264,6 +265,11 @@ impl ResolvedHelper {
     /// The canonical path (on Windows, a `\\?\` verbatim path).
     pub fn path(&self) -> &Path {
         &self.path
+    }
+    /// Where it was found, before any link was followed. A version manager's
+    /// launcher works only when it is started under this name.
+    pub fn found(&self) -> &Path {
+        &self.found
     }
 }
 
@@ -387,6 +393,70 @@ pub fn resolve_npm_cli(
     ))
 }
 
+/// The extensions `cmd.exe` tries for a command typed without one: the default
+/// `PATHEXT`, in its order. A launch passes exactly these to its child.
+#[cfg(windows)]
+pub(crate) const COMMAND_EXTENSIONS: &[&str] = &[
+    ".com", ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msc",
+];
+#[cfg(not(windows))]
+pub(crate) const COMMAND_EXTENSIONS: &[&str] = &[""];
+
+/// What starts when a package script of `checkout` calls `helper` by name.
+///
+/// npm puts the `node_modules/.bin` of the checkout and of every directory
+/// above it before PATH (`set-path.js` in its `run-script` package), `cmd.exe`
+/// looks in the current directory before all of them, and a relative PATH entry
+/// counts from that directory. So this can be another program than
+/// [`resolve_node`], [`resolve_npm_cli`] or [`resolve_python3`] returns.
+/// Nothing is refused or run here. `None` when nothing has that name.
+pub(crate) fn find_from_package_script(
+    helper: Helper,
+    checkout: &Path,
+    search: &HelperSearch,
+) -> Option<ResolvedHelper> {
+    let name = match helper {
+        Helper::Node => "node",
+        Helper::NpmCli => NPM_LAUNCHER_NAME,
+        Helper::Python3 => "python3",
+    };
+    let current = cfg!(windows).then(|| checkout.to_path_buf());
+    let installed = checkout
+        .ancestors()
+        .map(|directory| directory.join("node_modules").join(".bin"));
+    let on_path = path_entries(search)
+        .into_iter()
+        .map(|entry| checkout.join(entry));
+    let found = current
+        .into_iter()
+        .chain(installed)
+        .chain(on_path)
+        .flat_map(|directory| {
+            COMMAND_EXTENSIONS
+                .iter()
+                .map(move |extension| directory.join(format!("{name}{extension}")))
+        })
+        .find(|candidate| shell_would_start(candidate))?;
+    Some(ResolvedHelper {
+        helper,
+        path: std::fs::canonicalize(&found).unwrap_or_else(|_| found.clone()),
+        found,
+    })
+}
+
+#[cfg(unix)]
+fn shell_would_start(candidate: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(candidate)
+        .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+}
+
+/// Links are not followed: an App Execution Alias cannot be, and still starts.
+#[cfg(not(unix))]
+fn shell_would_start(candidate: &Path) -> bool {
+    std::fs::symlink_metadata(candidate).is_ok_and(|found| !found.is_dir())
+}
+
 /// The PATH entries to scan, in order, relative ones included.
 fn path_entries(search: &HelperSearch) -> Vec<PathBuf> {
     search
@@ -415,6 +485,7 @@ fn admit_script(path: &Path) -> Result<ResolvedHelper, CandidateRejection> {
     Ok(ResolvedHelper {
         helper: Helper::NpmCli,
         path: canonical,
+        found: path.to_path_buf(),
     })
 }
 
@@ -538,13 +609,14 @@ fn admit_executable(helper: Helper, candidate: &Path) -> Result<ResolvedHelper, 
     Ok(ResolvedHelper {
         helper,
         path: spec.executable().to_path_buf(),
+        found: candidate.to_path_buf(),
     })
 }
 
 /// True when the unresolved path contains the component sequence
 /// `Microsoft\WindowsApps` (ASCII case-insensitive), home of the App Execution
 /// Alias stubs. Always false off Windows.
-fn is_app_execution_alias(path: &Path) -> bool {
+pub(crate) fn is_app_execution_alias(path: &Path) -> bool {
     if !cfg!(windows) {
         return false;
     }

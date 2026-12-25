@@ -392,6 +392,9 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
                     finding.status = FileStatus::Missing;
                     finding.issue = Some("Manifest-listed file is missing".into());
                 }
+                Err(FileReadError::InvalidName) => {
+                    finding.issue = Some("File access unavailable: InvalidFilename".into());
+                }
                 Err(FileReadError::Unavailable(issue)) => finding.issue = Some(issue),
             }
             report.files.push(finding);
@@ -422,24 +425,29 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
 
 #[cfg(any(unix, windows))]
 #[derive(Debug)]
-enum FileReadError {
+pub(crate) enum FileReadError {
     Missing,
+    /// This system allows no file of that name: it is too long or holds a
+    /// character that no name can have.
+    InvalidName,
     Unavailable(String),
 }
 
 #[cfg(any(unix, windows))]
 impl From<std::io::Error> for FileReadError {
     fn from(error: std::io::Error) -> Self {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            Self::Missing
-        } else {
-            Self::Unavailable(format!("File access unavailable: {:?}", error.kind()))
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::Missing,
+            std::io::ErrorKind::InvalidFilename => Self::InvalidName,
+            kind => Self::Unavailable(format!("File access unavailable: {kind:?}")),
         }
     }
 }
 
+/// Bounded, no-follow, read-only access to files below one held checkout root.
+/// Shared by integrity findings and execution manifests.
 #[cfg(any(unix, windows))]
-struct SafeRoot<'a> {
+pub(crate) struct SafeRoot<'a> {
     file: std::fs::File,
     context: &'a ContextTag,
 }
@@ -451,8 +459,17 @@ struct SafeRoot<'a> {
 #[cfg(any(unix, windows))]
 impl SafeRoot<'_> {
     fn hash(&self, path: &str, limit: u64) -> Result<(String, u64), FileReadError> {
-        use sha2::{Digest, Sha256};
-        use std::io::Read;
+        self.observe(path, limit, None)
+    }
+
+    /// The digest and length of one listed file. The bytes that were hashed are
+    /// appended to `kept` when it is given.
+    pub(crate) fn observe(
+        &self,
+        path: &str,
+        limit: u64,
+        kept: Option<&mut Vec<u8>>,
+    ) -> Result<(String, u64), FileReadError> {
         let unavailable = |message: &str| FileReadError::Unavailable(message.into());
         // Portable lexical policy: never silently normalize traversal, Windows
         // drives/backslashes or empty components into a different manifest path.
@@ -475,51 +492,13 @@ impl SafeRoot<'_> {
             let parent = directory.as_ref().unwrap_or(&self.file);
             let final_component = index + 1 == components.len();
             let mut file = Self::open_component(parent, component, final_component)?;
-            let before = file.metadata()?;
             if final_component {
-                if !before.is_file() {
-                    return Err(unavailable("Manifest entry is not a regular file"));
-                }
-                if before.len() > limit {
-                    return Err(unavailable("File exceeds integrity read byte limit"));
-                }
-                let mut hasher = Sha256::new();
-                let mut total = 0u64;
-                let mut buffer = [0u8; 8192];
-                loop {
-                    let capacity =
-                        (limit.saturating_sub(total) + 1).min(buffer.len() as u64) as usize;
-                    let count = match file.read(&mut buffer[..capacity]) {
-                        Ok(count) => count,
-                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                        Err(e) => return Err(e.into()),
-                    };
-                    if count == 0 {
-                        break;
-                    }
-                    total += count as u64;
-                    if total > limit {
-                        return Err(unavailable("File exceeds integrity read byte limit"));
-                    }
-                    hasher.update(&buffer[..count]);
-                }
-                let after = file.metadata()?;
-                if before.len() != after.len()
-                    || before.modified().ok() != after.modified().ok()
-                    || total != after.len()
-                {
-                    return Err(unavailable("File changed during integrity observation"));
-                }
+                let observed = hash_regular(&mut file, limit, kept)?;
                 self.verify_named_identity()
                     .map_err(FileReadError::Unavailable)?;
-                let digest = hasher
-                    .finalize()
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect::<String>();
-                return Ok((digest, total));
+                return Ok(observed);
             }
-            if !before.is_dir() {
+            if !file.metadata()?.is_dir() {
                 return Err(unavailable("Manifest parent is not a directory"));
             }
             directory = Some(file);
@@ -528,9 +507,64 @@ impl SafeRoot<'_> {
     }
 }
 
+/// Hash one opened regular file within `limit`, refusing a file whose length or
+/// modification time changed meanwhile. The bytes are appended to `kept`.
+#[cfg(any(unix, windows))]
+pub(crate) fn hash_regular(
+    file: &mut std::fs::File,
+    limit: u64,
+    mut kept: Option<&mut Vec<u8>>,
+) -> Result<(String, u64), FileReadError> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let unavailable = |message: &str| FileReadError::Unavailable(message.into());
+    let before = file.metadata()?;
+    if !before.is_file() {
+        return Err(unavailable("Manifest entry is not a regular file"));
+    }
+    if before.len() > limit {
+        return Err(unavailable("File exceeds integrity read byte limit"));
+    }
+    let mut hasher = Sha256::new();
+    let mut total = 0u64;
+    let mut buffer = [0u8; 8192];
+    loop {
+        let capacity = (limit.saturating_sub(total) + 1).min(buffer.len() as u64) as usize;
+        let count = match file.read(&mut buffer[..capacity]) {
+            Ok(count) => count,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.into()),
+        };
+        if count == 0 {
+            break;
+        }
+        total += count as u64;
+        if total > limit {
+            return Err(unavailable("File exceeds integrity read byte limit"));
+        }
+        hasher.update(&buffer[..count]);
+        if let Some(kept) = kept.as_deref_mut() {
+            kept.extend_from_slice(&buffer[..count]);
+        }
+    }
+    let after = file.metadata()?;
+    if before.len() != after.len()
+        || before.modified().ok() != after.modified().ok()
+        || total != after.len()
+    {
+        return Err(unavailable("File changed during integrity observation"));
+    }
+    let digest = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    Ok((digest, total))
+}
+
 #[cfg(unix)]
 impl<'a> SafeRoot<'a> {
-    fn open(context: &'a ContextTag) -> Result<Self, String> {
+    pub(crate) fn open(context: &'a ContextTag) -> Result<Self, String> {
         use std::os::unix::fs::OpenOptionsExt;
         let file = std::fs::OpenOptions::new()
             .read(true)
@@ -541,7 +575,7 @@ impl<'a> SafeRoot<'a> {
         root.verify_named_identity()?;
         Ok(root)
     }
-    fn verify_named_identity(&self) -> Result<(), String> {
+    pub(crate) fn verify_named_identity(&self) -> Result<(), String> {
         use super::session::NativeFileId;
         use std::os::unix::fs::MetadataExt;
         let same = |m: &std::fs::Metadata| {
@@ -607,7 +641,7 @@ impl<'a> SafeRoot<'a> {
 
 #[cfg(windows)]
 impl<'a> SafeRoot<'a> {
-    fn open(context: &'a ContextTag) -> Result<Self, String> {
+    pub(crate) fn open(context: &'a ContextTag) -> Result<Self, String> {
         use crate::fs_identity::{open_no_follow, NodeKind};
         // No-follow, backup semantics, and a reparse point of any tag refused.
         // Its FILE_READ_ATTRIBUTES access is enough to serve as RootDirectory
@@ -620,7 +654,7 @@ impl<'a> SafeRoot<'a> {
     }
     /// The held root handle and the root re-opened no-follow by name must both
     /// be plain directories (no reparse point) with the captured identity.
-    fn verify_named_identity(&self) -> Result<(), String> {
+    pub(crate) fn verify_named_identity(&self) -> Result<(), String> {
         use super::session::NativeFileId;
         use crate::fs_identity::{check_opened, id_of, id_of_path_no_follow, NodeKind};
         let same = |id: crate::fs_identity::WindowsFileId| {
