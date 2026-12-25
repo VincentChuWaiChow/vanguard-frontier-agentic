@@ -67,32 +67,97 @@ pub fn is_secret_env_var(name: &str) -> bool {
 /// - PEM private key blocks
 /// - Base64-like strings >40 contiguous characters from `[A-Za-z0-9+/=]`
 pub fn redact_secrets(input: &str) -> String {
-    redact(input, &[DetectionView::new(input, true, |_| false)], false)
+    redact(input, detection_view_without_ansi(input), false)
 }
 
 /// [`redact_secrets`] for an option or a file name in a record, which is there to
-/// say what was used. Two patterns match less than in a log: a key does not start
-/// inside a word, as "sk-" does in "task-", and dotted names are no JWT unless one
-/// of their words starts like an encoded JSON object.
+/// say what was used. Ordinary names match two of the patterns, so these ask for
+/// more here: "sk-" inside a word, as in "task-", starts no key if the match reads
+/// as words, and a JWT contains the start of a JSON object and does not read as
+/// words.
 ///
-/// A record marks the characters that [`is_marked`] names and shows the text of
-/// escape sequences. So `input` is searched without these characters, once as a
-/// terminal shows it and once with the sequences as text.
+/// The characters that a record marks ([`is_marked`]) split no secret. The text of
+/// a terminal sequence could, and no name needs one, so nothing of the input is
+/// shown then.
 pub(crate) fn redact_name(input: &str) -> String {
-    let views = [true, false].map(|terminal| DetectionView::new(input, terminal, is_marked));
-    redact(input, &views, true)
+    if input.contains(|c| matches!(c, '\x1B' | '\u{80}'..='\u{9F}')) {
+        return "[REDACTED]".to_string();
+    }
+    let mut detection_input = String::with_capacity(input.len());
+    let mut index_map = Vec::with_capacity(input.len());
+    for (at, c) in input.char_indices().filter(|&(_, c)| !is_marked(c)) {
+        detection_input.push(c);
+        index_map.extend(at..at + c.len_utf8());
+    }
+    redact(input, (detection_input, index_map), true)
 }
 
-fn redact(input: &str, views: &[DetectionView], name: bool) -> String {
+fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>), name: bool) -> String {
     // First pass: identify spans to redact (start, end) using pattern matching.
     let mut redactions: Vec<(usize, usize)> = Vec::new();
-    for view in views {
-        let spans = view.secrets(name).into_iter();
-        redactions.extend(spans.map(|(start, end)| (view.places[start], view.places[end - 1] + 1)));
+
+    // Find ghp_ tokens
+    find_prefixed_spans(&detection_input, "ghp_", 36, is_alnum, &mut redactions);
+    // Find GitHub fine-grained tokens
+    find_prefixed_spans(
+        &detection_input,
+        "github_pat_",
+        22,
+        is_github_pat_char,
+        &mut redactions,
+    );
+    // Find npm_ tokens
+    find_prefixed_spans(
+        &detection_input,
+        "npm_",
+        36,
+        is_npm_token_char,
+        &mut redactions,
+    );
+    // Find sk- keys
+    let mut keys = Vec::new();
+    find_prefixed_spans(&detection_input, "sk-", 20, is_sk_char, &mut keys);
+    if name {
+        let in_word =
+            |at: usize| detection_input[..at].ends_with(|c: char| c.is_ascii_alphabetic());
+        keys.retain(|&(at, end)| !in_word(at) || !reads_as_words(&detection_input[at..end]));
     }
+    redactions.append(&mut keys);
+    // Find Slack-style tokens
+    find_prefixed_spans(&detection_input, "xoxb-", 20, is_sk_char, &mut redactions);
+    find_prefixed_spans(&detection_input, "xoxp-", 20, is_sk_char, &mut redactions);
+    // Find AKIA keys
+    find_akia_spans(&detection_input, &mut redactions);
+    // Find JWT-shaped strings
+    let mut jwts = Vec::new();
+    find_jwt_spans(&detection_input, &mut jwts);
+    if name {
+        // `{"`, or `{` and a space or line break, in base64url.
+        let json = |run: &str| run.contains("ey") || run.contains("ew");
+        jwts.retain(|&(at, end)| {
+            let run = &detection_input[at..end];
+            json(run) && !reads_as_words(run)
+        });
+    }
+    redactions.append(&mut jwts);
+    // Find PEM private key blocks
+    find_private_key_spans(&detection_input, &mut redactions);
+    // Find base64 spans >40 chars
+    find_base64_spans(&detection_input, &mut redactions);
+
     if redactions.is_empty() {
         return input.to_string();
     }
+
+    let mut redactions = redactions
+        .into_iter()
+        .filter_map(|(start, end)| {
+            if start >= end || end > index_map.len() {
+                return None;
+            }
+            Some((index_map[start], index_map[end - 1] + 1))
+        })
+        .collect::<Vec<_>>();
 
     // Sort by start position and merge overlapping spans
     redactions.sort_by_key(|&(start, _)| start);
@@ -115,79 +180,35 @@ fn redact(input: &str, views: &[DetectionView], name: bool) -> String {
     result
 }
 
-/// An input as the patterns see it, and the place in the input of each byte.
-struct DetectionView {
-    text: String,
-    places: Vec<usize>,
+/// Whether no letter follows a digit and no two capitals follow a small letter, as
+/// in "Contoso.KeyManagement-v2" and almost never in a random key.
+fn reads_as_words(text: &str) -> bool {
+    let digit_first = |w: &[u8]| w[0].is_ascii_digit() && w[1].is_ascii_alphabetic();
+    let mixed = |w: &[u8]| {
+        w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase() && w[2].is_ascii_uppercase()
+    };
+    let bytes = text.as_bytes();
+    !bytes.windows(2).any(digit_first) && !bytes.windows(3).any(mixed)
 }
 
-impl DetectionView {
-    /// Without what `dropped` names and, as a `terminal` shows it, without escape
-    /// sequences.
-    fn new(input: &str, terminal: bool, dropped: fn(char) -> bool) -> Self {
-        let mut view = Self {
-            text: String::with_capacity(input.len()),
-            places: Vec::with_capacity(input.len()),
-        };
-        let mut i = 0;
-        while let Some(c) = input[i..].chars().next() {
-            if terminal && c == '\x1B' {
-                i = skip_escape_sequence(input.as_bytes(), i);
-                continue;
-            }
-            let next = i + c.len_utf8();
-            if !dropped(c) {
-                view.text.push(c);
-                view.places.extend(i..next);
-            }
-            i = next;
+fn detection_view_without_ansi(input: &str) -> (String, Vec<usize>) {
+    let bytes = input.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index_map = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == 0x1B {
+            i = skip_escape_sequence(bytes, i);
+            continue;
         }
-        view
+        output.push(bytes[i]);
+        index_map.push(i);
+        i += 1;
     }
-
-    /// Every match of a known pattern, narrowed for a `name` as [`redact_name`]
-    /// says.
-    fn secrets(&self, name: bool) -> Vec<(usize, usize)> {
-        let text = &self.text;
-        let mut spans = Vec::new();
-        // Find ghp_ tokens
-        find_prefixed_spans(text, "ghp_", 36, is_alnum, &mut spans);
-        // Find GitHub fine-grained tokens
-        find_prefixed_spans(text, "github_pat_", 22, is_github_pat_char, &mut spans);
-        // Find npm_ tokens
-        find_prefixed_spans(text, "npm_", 36, is_npm_token_char, &mut spans);
-        // Find Slack-style tokens
-        find_prefixed_spans(text, "xoxb-", 20, is_sk_char, &mut spans);
-        find_prefixed_spans(text, "xoxp-", 20, is_sk_char, &mut spans);
-        // Find AKIA keys
-        find_akia_spans(text, &mut spans);
-        // Find PEM private key blocks
-        find_private_key_spans(text, &mut spans);
-        // Find base64 spans >40 chars
-        find_base64_spans(text, &mut spans);
-        // Find sk- keys
-        let mut keys = Vec::new();
-        find_prefixed_spans(text, "sk-", 20, is_sk_char, &mut keys);
-        // Find JWT-shaped strings
-        let mut jwts = Vec::new();
-        find_jwt_spans(text, &mut jwts);
-        if name {
-            keys.retain(|&(start, _)| self.starts_word(start));
-            // `{"`, or `{` and a space or line break, in base64url.
-            let json = |at: usize| text[at..].starts_with("ey") || text[at..].starts_with("ew");
-            jwts.retain(|&(start, end)| (start..end).any(|at| json(at) && self.starts_word(at)));
-        }
-        spans.append(&mut keys);
-        spans.append(&mut jwts);
-        spans
-    }
-
-    /// Whether no letter or digit stands directly before `at` in the input.
-    fn starts_word(&self, at: usize) -> bool {
-        at == 0
-            || self.places[at - 1] + 1 != self.places[at]
-            || !self.text.as_bytes()[at - 1].is_ascii_alphanumeric()
-    }
+    (
+        String::from_utf8(output).unwrap_or_else(|_| input.to_string()),
+        index_map,
+    )
 }
 
 fn skip_escape_sequence(bytes: &[u8], start: usize) -> usize {
@@ -852,15 +873,50 @@ mod tests {
             "task-management-platform-service",
             "aws-non-destructive-task-automation-advisor-agent",
             "risk-assessment-of-2026-final-version.tar.gz",
+            "Desk-README-and-DataModel-changes-v2",
             "Contoso.Infrastructure.Deployment.Automation",
-            "application.production.properties",
+            "KeyManagement.PreviewEnvironment.Configuration2026",
+            "IdentityAPI.Oauth2Provider.Configuration",
         ] {
             assert!(redact_secrets(name).contains("[REDACTED]"), "{name}");
             assert_eq!(redact_name(name), name);
         }
-        for text in ["", "plain", "a\u{200B}b", "\x1B[31mred", "\x1B]0;title\x07"] {
+        for text in ["", "plain", "a\u{200B}b", "a\tb\n"] {
             assert_eq!(redact_name(text), text);
         }
+        // No word ends in this "sk-", so it could be a key.
+        assert_eq!(redact_name("sk-management-platform-service"), "[REDACTED]");
+    }
+
+    #[test]
+    fn a_key_in_a_record_is_found_right_behind_a_letter() {
+        for part in ["a1", "aBC"].map(|part| part.repeat(12)) {
+            for key in [format!("sk-{part}"), format!("eyJ{part}.{part}.{part}")] {
+                for before in ["x", "task-", "a.7", "role%3D"] {
+                    let redacted = redact_name(&format!("{before}{key}"));
+                    assert!(
+                        redacted.ends_with("[REDACTED]"),
+                        "{before}{key}: {redacted}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_of_a_terminal_sequence_is_in_a_record() {
+        for sequence in [
+            "\x1B",
+            "\x1B[0m",
+            "\x1B(B",
+            "\x1B]0;title\x07",
+            "\u{9B}31m",
+            "\u{80}",
+            "\u{9F}",
+        ] {
+            assert_eq!(redact_name(&format!("one{sequence}two")), "[REDACTED]");
+        }
+        assert_eq!(redact_name("one\u{7F}two\u{A0}"), "one\u{7F}two\u{A0}");
     }
 
     #[test]
@@ -881,27 +937,16 @@ mod tests {
             format!("{long}+{long}="),
         ] {
             let (start, end) = secret.split_at(secret.len() / 2);
-            let unseen = ["", "\u{200B}", "\n", "\t", "\0", "\x1B", "\u{FFFD}"];
-            let sequences = ["\x1B[0m", "\x1B[0m\u{200B}", "\x1B7", "\x1B]0;title\x07"];
-            let around = ["", "a ", "key=", "x\n", "x\u{200B}", "x\x1B[0m"];
-            // The secret stands inside a sequence then, and only as text.
-            let inside = ["\x1B[", "\x1B]", "\x1B]0;", "\x1B]0;\u{E9}"];
-            let splits = unseen.into_iter().chain(sequences);
-            let texts = splits
-                .flat_map(|split| around.map(|before| (before, split)))
-                .chain(
-                    inside
-                        .into_iter()
-                        .flat_map(|before| unseen.map(|split| (before, split))),
-                );
-            for (before, split) in texts {
-                for after in ["", " z", "\x07"] {
-                    let text = format!("{before}{start}{split}{end}{after}");
-                    let redacted = redact_name(&text);
-                    assert!(
-                        redacted.contains("[REDACTED]") && !redacted.contains(PART),
-                        "{text:?} became {redacted:?}"
-                    );
+            for split in ["", "\u{200B}", "\n", "\t", "\0", "\u{FFFD}", "\r\n\u{200B}"] {
+                for before in ["", "a ", "\u{E9}=", "x", "7", "x\n", "x\u{200B}"] {
+                    for after in ["", " z", "\x07"] {
+                        let text = format!("{before}{start}{split}{end}{after}");
+                        let redacted = redact_name(&text);
+                        assert!(
+                            redacted.contains("[REDACTED]") && !redacted.contains(PART),
+                            "{text:?} became {redacted:?}"
+                        );
+                    }
                 }
             }
         }

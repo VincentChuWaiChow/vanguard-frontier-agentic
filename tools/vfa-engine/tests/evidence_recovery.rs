@@ -1117,7 +1117,7 @@ fn private_and_invisible_text_stays_out_and_ordinary_paths_stay_whole() {
                 target,
                 inline,
                 "one\u{fffd}line\u{fffd}end",
-                "\u{fffd}[31mred",
+                "[REDACTED]",
                 "plain"
             ])
         );

@@ -783,11 +783,15 @@ fn plain_text(text: &str) -> String {
     sanitize_line(&redact_name(text))
 }
 
-/// A path. The credential patterns see one name at a time: a whole ordinary path
-/// is long enough to pass for base64.
+/// A path. The credential patterns see one name of an absolute path at a time: the
+/// whole is long enough to pass for base64. Any other text with slashes is seen
+/// whole, because it could be just that.
 fn path_text(path: &Path) -> String {
-    let path = path.to_string_lossy();
-    path.split_inclusive(is_separator)
+    let text = path.to_string_lossy();
+    if !path.is_absolute() {
+        return plain_text(&text);
+    }
+    text.split_inclusive(is_separator)
         .map(|part| {
             let name = part.trim_end_matches(is_separator);
             plain_text(name) + &part[name.len()..]
@@ -796,7 +800,7 @@ fn path_text(path: &Path) -> String {
 }
 
 /// The options in order. A path is checked as one only where the exporter takes
-/// it. Anywhere else, a long text with slashes could be a key in base64.
+/// it.
 fn option_texts(options: &[OsString]) -> Vec<Value> {
     let mut takes_path = false;
     let text = |option: &OsString| {
@@ -1047,20 +1051,27 @@ mod tests {
             Value::from(option_texts(&options))
         };
         let names = "Users/someone/Documents/Projects/Clients/Example";
-        for path in [names.into(), format!("/{names}"), format!("../{names}")] {
-            let (repo, plan) = (format!("--repo={path}"), format!("--apply-plan={path}"));
-            let options = [
-                "--repo",
-                &path,
-                &repo,
-                "--all",
-                "--apply-plan",
-                &path,
-                &plan,
-            ];
-            assert_eq!(texts(&options), json!(options));
-        }
-        // Anywhere else it could be a key.
+        let root = if cfg!(windows) { "C:/" } else { "/" };
+        let path = format!("{root}{names}");
+        let (repo, plan) = (format!("--repo={path}"), format!("--apply-plan={path}"));
+        let options = [
+            "--repo",
+            &path,
+            &repo,
+            "--all",
+            "--apply-plan",
+            &path,
+            &plan,
+        ];
+        assert_eq!(texts(&options), json!(options));
+        // Anything else could be a key, also where a path is missing or relative.
+        assert_eq!(
+            texts(&["--repo", &format!("--agents={names}"), "--repo", names]),
+            json!(["--repo", "--[REDACTED]", "--repo", "[REDACTED]"])
+        );
+        let repo = format!("--repo={names}");
+        assert_eq!(texts(&[&repo]), json!(["--repo=[REDACTED]"]));
+        assert_eq!(texts(&["--repo", "../here"]), json!(["--repo", "../here"]));
         assert_eq!(
             texts(&[
                 names,
@@ -1087,14 +1098,12 @@ mod tests {
             texts(&[&format!("--key=/{names}")]),
             json!(["--[REDACTED]"])
         );
-        let path = format!("/ghp_{}/checkout", "a".repeat(36));
+        let path = format!("{root}ghp_{}/checkout", "a".repeat(36));
+        let shown = format!("{root}[REDACTED]/checkout");
+        let repo = format!("--repo={path}");
         assert_eq!(
-            texts(&["--repo", &path, &format!("--repo={path}")]),
-            json!([
-                "--repo",
-                "/[REDACTED]/checkout",
-                "--repo=/[REDACTED]/checkout"
-            ])
+            texts(&["--repo", &path, &repo]),
+            json!(["--repo", shown, format!("--repo={shown}")])
         );
     }
 
