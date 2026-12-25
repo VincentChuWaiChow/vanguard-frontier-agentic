@@ -20,8 +20,9 @@ use sha2::{Digest, Sha256};
 
 use super::findings::{hash_regular, FileReadError, SafeRoot};
 use super::helper_runtime::{
-    find_from_package_script, resolve_node, resolve_npm_cli, resolve_python3, validate_script_name,
-    Helper, HelperError, HelperSearch, HelperSettings, ResolvedHelper,
+    find_from_package_script, is_app_execution_alias, resolve_node, resolve_npm_cli,
+    resolve_python3, validate_script_name, Helper, HelperError, HelperSearch, HelperSettings,
+    ResolvedHelper,
 };
 use super::session::{ContextTag, NativeFileId};
 use crate::security::sanitize::sanitize_line;
@@ -382,6 +383,7 @@ impl ExecutionManifest {
             runtimes: Vec::new(),
             uncertainties: BTreeSet::new(),
             visited: 0,
+            walked: BTreeSet::new(),
             guessing: false,
             named: BTreeMap::new(),
         };
@@ -560,6 +562,8 @@ struct Inventory<'a> {
     runtimes: Vec<RuntimeFile>,
     uncertainties: BTreeSet<Uncertainty>,
     visited: usize,
+    /// Directories that [`Self::tree`] has listed completely.
+    walked: BTreeSet<String>,
     /// True while the package script being read is only one that might run.
     guessing: bool,
     /// Runtimes that commands name, and whether one that certainly runs does.
@@ -603,7 +607,7 @@ impl Inventory<'_> {
         let (sha256, bytes, is_script) = observed.map_err(|error| ManifestError::File {
             path: path.display().to_string(),
             reason: match error {
-                FileReadError::Missing => "it is missing".into(),
+                FileReadError::Missing | FileReadError::InvalidName => "it is missing".into(),
                 FileReadError::Unavailable(reason) => reason,
             },
         })?;
@@ -655,12 +659,20 @@ impl Inventory<'_> {
                     continue;
                 }
             }
-            // The settings do not reach the shell, so they do not help here.
-            let settings = HelperSettings::default();
-            match helper {
-                Helper::Node if needed => drop(resolve_node(search, &settings)?),
-                Helper::Python3 if needed => drop(resolve_python3(search, &settings)?),
-                _ => {}
+            // One that cannot be read can still start. On Windows, a link that
+            // leads nowhere cannot, nor what is there in place of a Python that
+            // is not installed.
+            let starts = found.as_ref().is_some_and(|found| {
+                found.path().is_file() && !is_app_execution_alias(found.found())
+            });
+            if needed && !starts {
+                // The settings do not reach the shell, so they do not help here.
+                let settings = HelperSettings::default();
+                match helper {
+                    Helper::Node => drop(resolve_node(search, &settings)?),
+                    Helper::Python3 => drop(resolve_python3(search, &settings)?),
+                    Helper::NpmCli => {}
+                }
             }
             match found {
                 Some(found) => self.uncertain(Uncertainty::Unreadable {
@@ -707,6 +719,10 @@ impl Inventory<'_> {
         std::fs::symlink_metadata(self.directory.join(path)).is_ok_and(|found| found.is_dir())
     }
 
+    fn exists(&self, path: &str) -> bool {
+        std::fs::symlink_metadata(self.directory.join(path)).is_ok()
+    }
+
     /// List one file and return the bytes that were hashed, or `None` when
     /// nothing is there.
     fn read(&mut self, path: &str, role: FileRole) -> Result<Option<Vec<u8>>, ManifestError> {
@@ -718,7 +734,7 @@ impl Inventory<'_> {
         let mut kept = Vec::new();
         let (sha256, bytes) = match self.root.observe(path, MAX_FILE_BYTES, Some(&mut kept)) {
             Ok(observed) => observed,
-            Err(FileReadError::Missing) => return Ok(None),
+            Err(FileReadError::Missing | FileReadError::InvalidName) => return Ok(None),
             Err(FileReadError::Unavailable(reason)) => return Err(failed(reason)),
         };
         if let Some(known) = self.files.get_mut(path) {
@@ -743,6 +759,10 @@ impl Inventory<'_> {
     /// List every file below `start` that is not listed yet. A link or special
     /// file is recorded, never followed. A missing directory lists nothing.
     fn tree(&mut self, start: &str, role: FileRole) -> Result<(), ManifestError> {
+        // Most scripts share their directory with others.
+        if self.walked.contains(start) {
+            return Ok(());
+        }
         let mut pending = vec![start.to_owned()];
         while let Some(directory) = pending.pop() {
             let failed = |error: std::io::Error| ManifestError::File {
@@ -752,12 +772,16 @@ impl Inventory<'_> {
             let native = self.directory.join(&directory);
             match std::fs::symlink_metadata(&native) {
                 Ok(metadata) if metadata.is_dir() => {}
-                Ok(_) => {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) if error.kind() != std::io::ErrorKind::InvalidFilename => {
+                    return Err(failed(error))
+                }
+                // A link, or a name or a whole path that this system does not
+                // allow. A directory can be nested too deeply to be looked at.
+                _ => {
                     self.uncertain(Uncertainty::NotListed { path: directory });
                     continue;
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(failed(error)),
             }
             for entry in std::fs::read_dir(&native).map_err(failed)? {
                 let entry = entry.map_err(failed)?;
@@ -771,6 +795,7 @@ impl Inventory<'_> {
                     self.visit()?;
                     pending.push(path);
                 } else if !kind.is_file() {
+                    self.visit()?;
                     self.uncertain(Uncertainty::NotListed { path });
                 } else if !self.files.contains_key(&path) && self.read(&path, role)?.is_none() {
                     return Err(ManifestError::File {
@@ -780,6 +805,7 @@ impl Inventory<'_> {
                 }
             }
         }
+        self.walked.insert(start.into());
         Ok(())
     }
 
@@ -952,10 +978,22 @@ impl Inventory<'_> {
             "python3" => self.names(Helper::Python3, true),
             _ => {}
         }
+        // Node tries these on the name of a script, before it takes the name for
+        // a directory. Its test runner does not.
+        let endings: &[&str] = match words {
+            ["node", first, ..] if *first != "--test" => &["", ".js", ".json", ".node"],
+            _ => &[],
+        };
+        let started = |file: String| {
+            let mut names = endings.iter().map(|ending| format!("{file}{ending}"));
+            names
+                .find(|name| self.exists(name) && !self.is_directory(name))
+                .unwrap_or(file)
+        };
         // A pattern or a directory stands for files that are chosen at run time.
         let followed = files
             .iter()
-            .map(|file| resolve("", file))
+            .map(|file| resolve("", file).map(started))
             .collect::<Option<Vec<_>>>()
             .filter(|files| {
                 !files.is_empty()
@@ -967,8 +1005,7 @@ impl Inventory<'_> {
         // arguments that name none are taken as understood.
         let plain = |word: &&str| {
             let text = word.trim_start_matches('-');
-            text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                && std::fs::symlink_metadata(self.directory.join(text)).is_err()
+            text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !self.exists(text)
         };
         if followed.is_none() || !arguments.iter().all(plain) {
             self.not_followed(script, &words.join(" "), words.iter().copied())?;
@@ -980,6 +1017,7 @@ impl Inventory<'_> {
                 self.uncertain(Uncertainty::Missing { path: file.clone() });
             }
             // A script in the root would list the whole checkout, so only it is.
+            // One that is missing can be written by an earlier command.
             if let Some((directory, _)) = file.rsplit_once('/') {
                 self.tree(directory, FileRole::Neighbour)?;
             }
@@ -1000,6 +1038,9 @@ impl Inventory<'_> {
                 continue;
             };
             let extension = path.rsplit_once('.').map_or("", |(_, extension)| extension);
+            if !["cjs", "json", "mjs"].contains(&extension) {
+                self.package_scope(&path)?;
+            }
             let scan = match (extension, std::str::from_utf8(&bytes)) {
                 ("json", _) => continue,
                 ("js" | "mjs" | "cjs", Ok(source)) => scan_javascript(source),
@@ -1037,6 +1078,26 @@ impl Inventory<'_> {
                     what,
                 });
             }
+        }
+        Ok(())
+    }
+
+    /// List the nearest `package.json` above a script whose own ending does not
+    /// tell Node whether it is a module. The one in the root is always listed.
+    fn package_scope(&mut self, script: &str) -> Result<(), ManifestError> {
+        let mut inner = script;
+        while let Some((directory, _)) = inner.rsplit_once('/') {
+            let package = format!("{directory}/package.json");
+            match self.read(&package, FileRole::Configuration) {
+                Ok(Some(_)) => break,
+                Ok(None) => {}
+                // Node follows a link and passes over a directory, so go on.
+                Err(ManifestError::File { path, .. }) if !self.files.contains_key(&path) => {
+                    self.uncertain(Uncertainty::NotListed { path });
+                }
+                Err(error) => return Err(error),
+            }
+            inner = directory;
         }
         Ok(())
     }
@@ -1374,6 +1435,7 @@ mod tests {
             runtimes: Vec::new(),
             uncertainties: BTreeSet::new(),
             visited: MAX_ENTRIES - 1,
+            walked: BTreeSet::new(),
             guessing: false,
             named: BTreeMap::new(),
         };
@@ -1389,6 +1451,21 @@ mod tests {
             inventory.not_followed("x", "", ["a", "package.json"].into_iter()),
             Err(ManifestError::TooMany)
         ));
+        // A link is not read, but it counts. A directory counts once, however
+        // many scripts are in it.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("x", temp.path().join("catalog/link")).unwrap();
+            assert!(matches!(
+                inventory.tree("catalog", role),
+                Err(ManifestError::TooMany)
+            ));
+            inventory.visited = 0;
+            for _ in 0..2 {
+                inventory.tree("catalog", role).unwrap();
+                assert_eq!(inventory.visited, 1);
+            }
+        }
         inventory.visited = 0;
         inventory
             .not_followed("x", "", ["a", "package.json"].into_iter())

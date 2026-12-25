@@ -373,6 +373,112 @@ fn a_harness_file_outside_the_data_directories_is_listed() {
     );
 }
 
+// Such a file cannot be there, so it is missing like any other. A directory
+// that cannot be looked at for this reason is named and never left out: a whole
+// path can be too long as well, and then something is there.
+#[test]
+fn a_name_that_the_system_does_not_allow_is_listed_as_missing() {
+    // Unix allows nearly every character, but not this many.
+    let odd = if cfg!(windows) {
+        "a<b".to_owned()
+    } else {
+        "x".repeat(300)
+    };
+    let fixture = Fixture::new();
+    fixture.write("scripts/lib/a.mjs", &format!("import \"./{odd}.mjs\";\n"));
+    fixture.write(
+        "agents/aws/beta/metadata.json",
+        &format!(r#"{{"harness_variants":{{"codex":"{odd}/codex.toml"}}}}"#),
+    );
+    let manifest = fixture.observe(&HelperOperation::ExportPreview).unwrap();
+    let mut missing = [
+        format!("{odd}/codex.toml"),
+        format!("scripts/lib/{odd}.mjs"),
+    ];
+    missing.sort();
+    assert_eq!(
+        manifest.uncertainties(),
+        missing.map(|path| Uncertainty::Missing { path })
+    );
+    for program in ["node", "python3"] {
+        let command = format!(r#"{program} \"{odd}/a\""#);
+        fixture.write("package.json", &PACKAGE.replace("npx something", &command));
+        let manifest = fixture.observe(&script("odd:command")).unwrap();
+        let path = format!("{odd}/a");
+        for expected in [
+            Uncertainty::Missing { path },
+            Uncertainty::NotListed { path: odd.clone() },
+        ] {
+            assert!(
+                manifest.uncertainties().contains(&expected),
+                "{program}: {:?}",
+                manifest.uncertainties()
+            );
+        }
+    }
+}
+
+// Node takes a `.js` file for a module or not, as the nearest package.json says,
+// and a file without an ending too.
+#[test]
+fn the_package_file_that_decides_how_a_module_is_read_is_listed() {
+    let preview = HelperOperation::ExportPreview;
+    let fixture = Fixture::new();
+    let nearest = "scripts/package.json";
+    fixture.write(nearest, r#"{"type":"module"}"#);
+    // The name of a `.mjs` file says it already.
+    let manifest = fixture.observe(&preview).unwrap();
+    assert_eq!(
+        paths(&manifest, FileRole::Configuration),
+        ["package-lock.json", "package.json"]
+    );
+
+    fixture.write("scripts/lib/a.mjs", "import \"./deep/b.js\";\n");
+    fixture.write("scripts/lib/deep/b.js", "");
+    let mut trusting = Trusting::new(&fixture);
+    let question = trusting.prompt(&preview);
+    assert!(question.manifest().is_complete());
+    assert_eq!(
+        paths(question.manifest(), FileRole::Configuration),
+        ["package-lock.json", "package.json", nearest]
+    );
+    trusting
+        .ledger
+        .approve(&trusting.session, question)
+        .unwrap();
+    fixture.write(nearest, r#"{"type":"commonjs"}"#);
+    assert_eq!(
+        prompt(trusting.launch(&preview)).reason(),
+        &TrustReason::Changed(vec![InventoryChange::Changed(nearest.into())])
+    );
+
+    // A nearer one takes its place, whatever it says.
+    trusting.trust(&preview);
+    let nearer = "scripts/lib/package.json";
+    fixture.write(nearer, "{}");
+    assert_eq!(
+        prompt(trusting.launch(&preview)).reason(),
+        &TrustReason::Changed(vec![
+            InventoryChange::Added(nearer.into()),
+            InventoryChange::Removed(nearest.into()),
+        ])
+    );
+
+    // What is not a readable file is named, and the next one is listed too.
+    fixture.write("tools/bin/run", "");
+    fixture.write("tools/package.json", "{}");
+    fixture.write("tools/bin/package.json/a", "");
+    fixture.write(
+        "package.json",
+        &PACKAGE.replace("npx something", "node tools/bin/run"),
+    );
+    let manifest = fixture.observe(&script("odd:command")).unwrap();
+    assert!(paths(&manifest, FileRole::Configuration).contains(&"tools/package.json"));
+    assert!(manifest.uncertainties().contains(&Uncertainty::NotListed {
+        path: "tools/bin/package.json".into()
+    }));
+}
+
 // Check 3.
 #[test]
 fn a_package_script_lists_its_whole_chain() {
@@ -417,6 +523,52 @@ fn a_package_script_lists_its_whole_chain() {
             },
         ]
     );
+}
+
+// Node tries three endings on the name of a script before it takes the name for
+// a directory. Its test runner does not, and Python does not.
+#[test]
+fn a_script_named_without_its_ending_is_followed() {
+    let fixture = Fixture::new();
+    fixture.write("tools/a.js", "import \"../scripts/lib/a.mjs\";\n");
+    fixture.write("tools/a.json", "{}");
+    fixture.write("tools/b.mjs", "");
+    let observe = |command: &str| {
+        fixture.write("package.json", &PACKAGE.replace("npx something", command));
+        fixture.observe(&script("odd:command")).unwrap()
+    };
+    // One that is not there could be written by an earlier command, so what is
+    // beside it is listed.
+    for (command, path) in [
+        ("node tools/b", "tools/b"),
+        ("node --test tools/a", "tools/a"),
+        ("python3 tools/a", "tools/a"),
+    ] {
+        let manifest = observe(command);
+        let missing = Uncertainty::Missing { path: path.into() };
+        assert!(manifest.uncertainties().contains(&missing), "{command}");
+        assert_eq!(
+            paths(&manifest, FileRole::Neighbour),
+            ["tools/a.js", "tools/a.json", "tools/b.mjs"],
+            "{command}"
+        );
+    }
+    let followed = |script: &str| {
+        let manifest = observe("node tools/a");
+        assert_eq!(paths(&manifest, FileRole::Script), [script]);
+        assert!(!manifest
+            .uncertainties()
+            .iter()
+            .any(|found| matches!(found, Uncertainty::Command { .. })));
+        manifest
+    };
+    let manifest = followed("tools/a.js");
+    assert_eq!(paths(&manifest, FileRole::Module), ["scripts/lib/a.mjs"]);
+    fixture.write("tools/a/index.js", "");
+    followed("tools/a.js");
+    std::fs::remove_dir_all(fixture.root.join("tools/a")).unwrap();
+    fixture.write("tools/a", "");
+    followed("tools/a");
 }
 
 #[test]
@@ -626,6 +778,83 @@ fn an_npm_on_path_is_listed_only_when_it_is_another_one() {
         found,
         Uncertainty::Unreadable { helper: Helper::NpmCli, path } if path.ends_with("/npm")
     )));
+}
+
+// An execute-only program, for one. Root can read that, so this one is too
+// large instead.
+#[cfg(unix)]
+#[test]
+fn an_installed_runtime_that_cannot_be_read_is_named_and_not_refused() {
+    let fixture = Fixture::new();
+    std::fs::remove_file(fixture.bin.join("python3")).unwrap();
+    let installed = fixture.root.join("node_modules/.bin/python3");
+    program(&installed, "not a real program");
+    let file = std::fs::File::options().write(true).open(&installed);
+    file.unwrap().set_len(512 * 1024 * 1024 + 1).unwrap();
+    let manifest = fixture.observe(&script("one:file")).unwrap();
+    assert_eq!(manifest.runtime(Helper::Python3), None);
+    assert!(manifest.uncertainties().iter().any(|found| matches!(
+        found,
+        Uncertainty::Unreadable { helper: Helper::Python3, path }
+            if path.ends_with("node_modules/.bin/python3")
+    )));
+}
+
+// What Windows has in place of a Python that is not installed. It cannot be
+// read, and starting it runs no script.
+#[cfg(windows)]
+#[test]
+fn the_windows_stand_in_for_python_is_refused_where_python_is_needed() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let fixture = Fixture::new();
+    std::fs::remove_file(fixture.bin.join("python3.exe")).unwrap();
+    let stand_in = fixture
+        .temp
+        .path()
+        .join(r"Microsoft\WindowsApps\python3.exe");
+    program(&stand_in, "");
+    // The real one is a reparse point. While this one is held it cannot be
+    // read either.
+    let _held = std::fs::File::options()
+        .read(true)
+        .share_mode(0)
+        .open(&stand_in)
+        .unwrap();
+    let search = [fixture.bin.as_path(), stand_in.parent().unwrap()];
+    let search = HelperSearch::new(Some(std::env::join_paths(search).unwrap()));
+    let session = fixture.session();
+    let snapshot = session.snapshot().unwrap();
+    let observe = |name: &str| {
+        let settings = HelperSettings::default();
+        ExecutionManifest::observe(snapshot.context(), &script(name), &search, &settings)
+    };
+    assert!(matches!(
+        observe("one:file"),
+        Err(ManifestError::Helper(error)) if error.helper() == Helper::Python3
+    ));
+    // A command that only might use it is still listed, with what it would find.
+    let manifest = observe("odd:python").unwrap();
+    assert!(manifest.uncertainties().iter().any(|found| matches!(
+        found,
+        Uncertainty::Unreadable {
+            helper: Helper::Python3,
+            ..
+        }
+    )));
+
+    // A link that leads nowhere starts nothing either.
+    let link = fixture.bin.join("python3.exe");
+    match std::os::windows::fs::symlink_file("gone.exe", link) {
+        Ok(()) => assert!(matches!(
+            observe("one:file"),
+            Err(ManifestError::Helper(error)) if error.helper() == Helper::Python3
+        )),
+        // ERROR_PRIVILEGE_NOT_HELD: no symlink privilege or Developer Mode.
+        Err(error) if error.raw_os_error() == Some(1314) => {
+            println!("SKIP a link that leads nowhere: no symlink privilege (os error 1314)");
+        }
+        Err(error) => panic!("cannot create the link: {error}"),
+    }
 }
 
 #[test]
@@ -1009,6 +1238,52 @@ fn links_and_special_files_are_named_and_never_opened() {
         assert!(manifest.uncertainties().contains(&expected), "{expected:?}");
     }
     assert!(paths(&manifest, FileRole::Script).contains(&"scripts/after.mjs"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_directory_that_may_not_be_searched_ends_the_listing() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    fixture.write("tests/locked/inner/a.mjs", "");
+    let locked = fixture.root.join("tests/locked");
+    let mode = |mode| {
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o444);
+    let refused = matches!(
+        fixture.observe(&script("validate:two")),
+        Err(ManifestError::File { path, .. }) if path == "tests/locked/inner"
+    );
+    // Root may search every directory.
+    assert_eq!(refused, locked.join("inner").symlink_metadata().is_err());
+    mode(0o755);
+}
+
+// A directory is listed once for all the scripts in it, but only if that went
+// to its end.
+#[test]
+fn a_directory_that_cannot_be_listed_is_named_for_every_script_in_it() {
+    let fixture = Fixture::new();
+    let large = std::fs::File::create(fixture.root.join("tests/large.json")).unwrap();
+    large.set_len(64 * 1024 * 1024 + 1).unwrap();
+    let manifest = fixture.observe(&script("odd:either")).unwrap();
+    for (script, command) in [
+        ("one:file", "python3 tests/one.py"),
+        (
+            "validate:two",
+            "node --test tests/two.test.mjs tests/three.test.mjs",
+        ),
+    ] {
+        let (script, command) = (script.into(), command.into());
+        assert!(
+            manifest
+                .uncertainties()
+                .contains(&Uncertainty::Command { script, command }),
+            "{:?}",
+            manifest.uncertainties()
+        );
+    }
 }
 
 // Check 5.

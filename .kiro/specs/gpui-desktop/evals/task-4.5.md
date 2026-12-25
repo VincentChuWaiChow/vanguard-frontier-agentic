@@ -159,23 +159,55 @@ Added after six more reviews, which read the fixes above as well:
   starting with `//`. Taking `binding` out of `process` beside a string that
   holds a brace is not noticed.
 
+Added after the first Windows run of the tests and a Codex review, both on
+PR 283:
+
+- **Names a system does not allow.** Windows refuses some characters in a file
+  name, and every system refuses one that is too long. A script that imported
+  such a name ended the listing, so nothing could be trusted. It is a missing
+  file now, like any other name that leads nowhere. The Windows run showed this.
+  Integrity findings still report such an entry as unavailable. A directory
+  nested so deeply that its whole path is too long is named.
+- **Module format.** Node takes a `.js` file for a module or not, as the nearest
+  `package.json` above it says, and a file without an ending too. So that file
+  is listed. A nearer one that appears later ends the trust, and one that is a
+  link is named. A `.mjs` or `.cjs` file does not need one, and the exporter
+  imports only `.mjs` files today.
+- **Limit.** Links and special files count toward the 50,000 entries as well. A
+  directory counts once, however many scripts are in it. Before, `npm run
+  validate` here used 18,375 of them for 3,466 files, and now 3,883.
+- **Unreadable programs.** An installed program that would start but cannot be
+  read is named, also when PATH has no other one. On Windows, the stand-in for a
+  Python that is not installed is still refused where Python is needed, and so
+  is a link that leads nowhere.
+- **Endings.** `node tool` starts `tool.js`, `tool.json` or `tool.node` when no
+  file is called `tool`. Such a script is followed now. Before, the listing
+  called it missing. No script here is started that way.
+
 Correction to check 4: a missing lockfile makes a package script incomplete, not
 an export. The exporter loads no installed package, and one that did would be
 incomplete for that reason. A lockfile that appears later still ends the trust.
 
-## Evidence (Linux x86_64 only)
+## Evidence (Linux x86_64, unless it says otherwise)
 
-- `execution_trust`: 28 passed. Manifest unit tests: 5 passed. The Windows code
-  and its tests compile and lint for `x86_64-pc-windows-gnu`; they were not run.
+- `execution_trust`: 34 passed, as root and as an ordinary user. Manifest unit
+  tests: 5 passed.
+- Windows: the first CI run, of commit `e9032574`, passed 22 of the 23 tests that
+  `execution_trust` had there. The other one showed the fault with names above.
+  The final tests were only compiled, linted and run under Wine 9 here: 27 of 28
+  passed, and the last one needs an installed Node. Wine makes no file links, so
+  the check for a link that leads nowhere can only be shown on real Windows. The
+  CI runs of PR 283 show the final code on Windows and macOS.
 - Deliberate breaks of the code, one at a time. Before the reviews: 36, of which
   two survived at first (Python was not required for a plain `python3 <file>`
   command, and a wider environment filter). After the reviews: 55 of the code
-  they added, of which three survived at first. Tests were added or extended for
-  four of the five. The fifth is the filter on the caller's `PATHEXT`, which only
-  Windows can show.
+  they added, of which three survived at first. After the Windows run and the
+  Codex review: 27, of which one survived at first. Tests were added or extended
+  for five of the six. The sixth is the filter on the caller's `PATHEXT`, which
+  only Windows can show.
 - On this repository, release build, real Node, files already cached: an export
   preview lists 12,948 files (57 MB) in 0.36 s and is complete. `npm run
-  validate` lists 3,466 files in 0.34 s, follows every command in the pipeline,
+  validate` lists 3,466 files in 0.21 s, follows every command in the pipeline,
   names a second npm, and is incomplete, as D-3 says it always is.
   `manifest:write:all`, whose commands are joined with `&`, lists 3,418 files.
   One machine: a measurement, not a performance claim.

@@ -392,6 +392,9 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
                     finding.status = FileStatus::Missing;
                     finding.issue = Some("Manifest-listed file is missing".into());
                 }
+                Err(FileReadError::InvalidName) => {
+                    finding.issue = Some("File access unavailable: InvalidFilename".into());
+                }
                 Err(FileReadError::Unavailable(issue)) => finding.issue = Some(issue),
             }
             report.files.push(finding);
@@ -424,16 +427,19 @@ pub fn integrity_findings(snapshot: &CatalogSnapshot, max_file_bytes: u64) -> In
 #[derive(Debug)]
 pub(crate) enum FileReadError {
     Missing,
+    /// This system allows no file of that name: it is too long or holds a
+    /// character that no name can have.
+    InvalidName,
     Unavailable(String),
 }
 
 #[cfg(any(unix, windows))]
 impl From<std::io::Error> for FileReadError {
     fn from(error: std::io::Error) -> Self {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            Self::Missing
-        } else {
-            Self::Unavailable(format!("File access unavailable: {:?}", error.kind()))
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::Missing,
+            std::io::ErrorKind::InvalidFilename => Self::InvalidName,
+            kind => Self::Unavailable(format!("File access unavailable: {kind:?}")),
         }
     }
 }

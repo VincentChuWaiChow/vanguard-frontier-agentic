@@ -616,7 +616,7 @@ fn admit_executable(helper: Helper, candidate: &Path) -> Result<ResolvedHelper, 
 /// True when the unresolved path contains the component sequence
 /// `Microsoft\WindowsApps` (ASCII case-insensitive), home of the App Execution
 /// Alias stubs. Always false off Windows.
-fn is_app_execution_alias(path: &Path) -> bool {
+pub(crate) fn is_app_execution_alias(path: &Path) -> bool {
     if !cfg!(windows) {
         return false;
     }

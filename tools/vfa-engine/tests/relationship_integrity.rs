@@ -368,6 +368,23 @@ fn non_directory_parent_is_unavailable_not_missing() {
     assert!(findings.files[0].actual_hash.is_none());
 }
 #[test]
+fn name_that_the_system_does_not_allow_is_unavailable_not_missing() {
+    let (_temp, root) = fixture();
+    // Unix allows nearly every character, but not this many.
+    let name = if cfg!(windows) {
+        "a<b".to_owned()
+    } else {
+        "x".repeat(300)
+    };
+    manifest(&root, &[&name]);
+    let findings = integrity_findings(&snapshot(&root), 1024);
+    assert_eq!(findings.files[0].status, FileStatus::Unavailable);
+    assert_eq!(
+        findings.files[0].issue.as_deref(),
+        Some("File access unavailable: InvalidFilename")
+    );
+}
+#[test]
 fn root_replacement_never_rebinds_snapshot() {
     let (temp, root) = fixture();
     manifest(&root, &["file"]);
