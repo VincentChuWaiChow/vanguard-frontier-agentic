@@ -74,7 +74,8 @@ Files outside the task's Paths, for the owner to accept: `engine/runtime.rs` and
 `engine/contracts.rs` (the host is what starts a process, so "durable start gates
 action" can only be enforced there), `engine/trust.rs` and `engine/session.rs`
 (small additions so that a record can name what was trusted and which operation
-it is).
+it is), `engine/profile.rs` (a fault that the new tests showed, see Built) and one
+comment in `engine/operations.rs`.
 
 ## Decisions
 
@@ -175,3 +176,66 @@ unit tests in `evidence.rs` and `runtime.rs`, the checks C3 and C6 with and
 without default features, the Desktop target `engine_contracts`, then the full
 gates in CLAUDE.md. Each refusal is also checked by breaking the code it depends
 on and seeing a test fail. Linux results do not stand in for Windows or macOS.
+
+## Built (2026-12-25)
+
+- `engine/evidence.rs`: `ActionRecord`, `EvidenceController::admit` and `finish`
+  around one `Admission`, and `ActionEnd` with the one table of D-4 and D-5.
+  `EvidenceState` says what the journal can take next and what holds it up.
+- `engine/runtime.rs` and `engine/contracts.rs`: `EngineClient::start_authorized`,
+  `audit`, `evidence`, `evidence_changes` and `retry_evidence`, with
+  `AuditPersistenceStatus` and `EngineError::StartNotRecorded`. The journal is
+  written on blocking threads beside the active request, one write at a time.
+- `persistence/operations.rs`: the refusal of D-10.
+- `engine/trust.rs` and `engine/session.rs`: a launch shows the program it starts,
+  and an operation ID has a text form.
+- `engine/profile.rs`, in a commit of its own: an older fault. The lock on a
+  profile lasted until the last copy of its handle was closed. On Unix, a program
+  that another thread was just starting had such a copy, so a profile could stay
+  "already owned" for a moment after its owner was gone. The owner now unlocks
+  first. The new tests start more programs at the same time and showed it: 4 of 12
+  runs of `evidence_recovery` failed beside busy loops. On the code before this
+  task, 1 of 40 runs of the host tests failed the same way.
+
+## Evidence (Linux x86_64)
+
+- New tests: 14 in `tests/evidence_recovery.rs`, 9 in `runtime.rs`, 4 in
+  `evidence.rs` and 1 in `profile.rs`. All pass, and so do the older ones.
+- After the fix of the profile lock, 30 runs of `evidence_recovery` and 40 runs of
+  the engine's unit tests passed beside 8 busy loops on 4 processors.
+- Deliberate breaks of the code, one at a time: 40, of which one survived at
+  first (a host that does not wait for a save when it stops). A test was extended
+  for it.
+- Windows and macOS: compiled and linted for Windows here, and nothing was run.
+
+## Open
+
+- Nothing in Desktop uses this yet. The host that Desktop starts today has no
+  journal, so `start_process` still starts any `ProgramSpec` there. Tasks 5.3 and
+  5.4 have to open the journal, recover it and start the host with it.
+- A refused start uses up a trust that covers one launch. A caller should look at
+  `evidence()` before it asks for an authorization.
+- After the last launch, a caller has to wait until the evidence is `Ready`
+  before the next one, or is told that the engine is busy. A scan has to end or be
+  cancelled first too.
+- The record has no destination and no plan digest. An export's target is in it
+  only as an option. Both come with task 5.3.
+- A long destination path inside an option can show as `[REDACTED]` on Unix,
+  because it looks like base64 to the credential patterns.
+- A long list of agents can push later options out of the record. The count of
+  the missing ones is there, but a caller should put such a list last.
+- The approval itself is not an event. The record carries the revision that was
+  trusted and whether the trust covered one launch or the session.
+- The host does not check that the operation ID and the launch come from the same
+  checkout, and the journal's session ID is not the source session's.
+- An `AuthorizedLaunch` that a caller keeps has no age limit.
+- The output of a launch reaches a caller as display text only, redacted and cut
+  at 4,096 bytes a line. A plan as data needs more in task 5.3.
+- A journal that failed in a way that may have saved something stays blocked
+  until the host is started again. There is no way to reopen it in place.
+- A launch that was cancelled while its start was being saved shows as started
+  and then cancelled, with `none_verified`.
+- On Linux and macOS, a cancelled or timed out run is `FAILED` until task 2.2 can
+  verify the cleanup (D-4).
+- Task 4.3 stays unchecked: so are 1.5 and 2.6, which it depends on, and the owner
+  has not accepted it.
