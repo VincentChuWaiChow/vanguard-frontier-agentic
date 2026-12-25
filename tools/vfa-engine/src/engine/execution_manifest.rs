@@ -1,0 +1,1082 @@
+//! What a trusted run would execute, listed without executing any of it
+//! (design D5, task 4.5).
+//!
+//! [`ExecutionManifest::observe`] reads one checkout and lists the files and
+//! runtimes that one typed operation uses, each with its SHA-256. It starts no
+//! process, not even to ask a runtime for its version, and writes nothing.
+//!
+//! Where reading cannot tell what a file brings in, the manifest records an
+//! [`Uncertainty`] and is incomplete. This is for honest code: a script the
+//! user trusts has the user's own permissions and could hide what it loads, so
+//! a complete manifest is a list to check for changes, not a sandbox.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+
+use super::findings::{hash_regular, FileReadError, SafeRoot};
+use super::helper_runtime::{
+    resolve_node, resolve_npm_cli, resolve_python3, validate_script_name, Helper, HelperError,
+    HelperSearch, HelperSettings, ResolvedHelper,
+};
+use super::session::{ContextTag, NativeFileId};
+use crate::security::sanitize::sanitize_catalog_string;
+
+/// The authoritative exporter, relative to the checkout root.
+pub const EXPORTER: &str = "scripts/export-marketplace-agents.mjs";
+
+/// The directories the exporter reads its data from.
+const EXPORT_DATA: [&str; 3] = ["agents", "catalog", "skills"];
+
+/// The exporter's own source file limit.
+const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_RUNTIME_BYTES: u64 = 512 * 1024 * 1024;
+/// Files and directories visited for one manifest.
+const MAX_ENTRIES: usize = 50_000;
+
+/// Node modules that cannot load other code, start a program or use the
+/// network. Any other one makes the manifest incomplete.
+const INERT_NODE_MODULES: [&str; 26] = [
+    "assert",
+    "assert/strict",
+    "buffer",
+    "constants",
+    "crypto",
+    "events",
+    "fs",
+    "fs/promises",
+    "os",
+    "path",
+    "path/posix",
+    "path/win32",
+    "perf_hooks",
+    "process",
+    "querystring",
+    "readline",
+    "readline/promises",
+    "stream",
+    "stream/promises",
+    "string_decoder",
+    "timers",
+    "timers/promises",
+    "tty",
+    "url",
+    "util",
+    "zlib",
+];
+
+/// Names through which JavaScript loads code that no import statement names.
+const LOADING_NAMES: [&str; 8] = [
+    "Function",
+    "WebAssembly",
+    "Worker",
+    "createRequire",
+    "dlopen",
+    "eval",
+    "getBuiltinModule",
+    "require",
+];
+
+const UNNAMED_IMPORT: &str = "an import that names no file in this checkout";
+
+/// One kind of work a trusted helper can do. A manifest, and so a trust grant,
+/// is for exactly one of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HelperOperation {
+    /// `npm run <name>`: one script of the checkout's `package.json`.
+    PackageScript(String),
+    /// The exporter's `--plan-json`, which plans and writes nothing.
+    ExportPreview,
+    /// The exporter's `--apply-plan`, which writes a confirmed plan.
+    ExportApply,
+}
+
+impl HelperOperation {
+    /// What the operation is known to do beyond reading, for disclosure before
+    /// a run (R15.8). Declared by this engine, not observed.
+    pub fn effects(&self) -> &'static [DeclaredEffect] {
+        match self {
+            Self::PackageScript(_) => &[
+                DeclaredEffect::RunsShell,
+                DeclaredEffect::StartsPrograms,
+                DeclaredEffect::MayWriteCheckout,
+                DeclaredEffect::MayUseNetwork,
+            ],
+            Self::ExportPreview => &[],
+            Self::ExportApply => &[DeclaredEffect::WritesDestination],
+        }
+    }
+}
+
+impl fmt::Display for HelperOperation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::PackageScript(name) => write!(
+                formatter,
+                "run the package script {}",
+                sanitize_catalog_string(name)
+            ),
+            Self::ExportPreview => formatter.write_str("preview an export"),
+            Self::ExportApply => formatter.write_str("apply an export"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeclaredEffect {
+    RunsShell,
+    StartsPrograms,
+    MayWriteCheckout,
+    MayUseNetwork,
+    WritesDestination,
+}
+
+impl fmt::Display for DeclaredEffect {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::RunsShell => "npm runs each command through its configured shell",
+            Self::StartsPrograms => "may start other programs found on PATH",
+            Self::MayWriteCheckout => "may write files in this checkout",
+            Self::MayUseNetwork => "may use the network",
+            Self::WritesDestination => "writes the planned files into the export destination",
+        })
+    }
+}
+
+/// Why a file is listed. When several reasons apply, the first one here wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FileRole {
+    /// `package.json`, a lockfile or the project's `.npmrc`.
+    Configuration,
+    /// A script that a command names.
+    Script,
+    /// A file that a listed script imports.
+    Module,
+    /// Any other file below the directory of a named script, or below a
+    /// directory that a command names.
+    Neighbour,
+    /// Data the exporter reads.
+    Data,
+}
+
+/// One listed file, by its `/`-separated path below the checkout root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestFile {
+    pub path: String,
+    pub role: FileRole,
+    pub sha256: String,
+    pub bytes: u64,
+}
+
+/// One program the operation starts with, by its resolved native path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeFile {
+    pub helper: Helper,
+    pub path: PathBuf,
+    pub sha256: String,
+    pub bytes: u64,
+}
+
+/// One thing the listing could not follow. Display text has control characters
+/// replaced; the fields hold the text as found.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Uncertainty {
+    NpmConfiguration,
+    PythonModules,
+    NoLockfile,
+    /// A package script command that is not followed.
+    Command {
+        script: String,
+        command: String,
+    },
+    /// A file that a command or an import names and that is not there.
+    Missing {
+        path: String,
+    },
+    /// A link or special file, whose content is not listed.
+    NotListed {
+        path: String,
+    },
+    /// A script that can bring in code in a way that is not followed.
+    Loads {
+        path: String,
+        what: String,
+    },
+}
+
+impl fmt::Display for Uncertainty {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let clean = sanitize_catalog_string;
+        match self {
+            Self::NpmConfiguration => formatter.write_str(
+                "npm uses its own installed files, a shell, and user and global settings that are \
+                 not listed",
+            ),
+            Self::PythonModules => formatter.write_str(
+                "Python scripts can load modules from installed packages and other directories \
+                 that are not listed",
+            ),
+            Self::NoLockfile => {
+                formatter.write_str("the checkout has no lockfile, so installed packages can vary")
+            }
+            Self::Command { script, command } => write!(
+                formatter,
+                "the package script {} runs a command that is not followed: {}",
+                clean(script),
+                clean(command)
+            ),
+            Self::Missing { path } => write!(formatter, "{} is used but missing", clean(path)),
+            Self::NotListed { path } => write!(
+                formatter,
+                "{} is a link or special file, so its content is not listed",
+                clean(path)
+            ),
+            Self::Loads { path, what } => write!(
+                formatter,
+                "{} uses {}, which can bring in code, programs or network access that is not \
+                 listed",
+                clean(path),
+                clean(what)
+            ),
+        }
+    }
+}
+
+/// Why no manifest could be established. Nothing may be started without one.
+#[derive(Debug, thiserror::Error)]
+pub enum ManifestError {
+    #[error("the selected checkout cannot be listed: {0}")]
+    Source(String),
+    #[error("package.json is not a JSON object with a \"scripts\" object")]
+    InvalidPackage,
+    #[error("package.json has no script named {}", sanitize_catalog_string(.0))]
+    UnknownScript(String),
+    #[error("{} cannot be listed: {reason}", sanitize_catalog_string(path))]
+    File { path: String, reason: String },
+    #[error("a file name below {} is not valid Unicode", sanitize_catalog_string(.0))]
+    FileName(String),
+    #[error("more than {MAX_ENTRIES} files and directories would be listed")]
+    TooMany,
+    #[error(transparent)]
+    Helper(#[from] HelperError),
+}
+
+/// One difference between two manifests of the same operation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InventoryChange {
+    Added(String),
+    Removed(String),
+    Changed(String),
+    /// The program itself, or where it is found.
+    Runtime(Helper),
+    /// What could not be followed is different.
+    Uncertainties,
+}
+
+impl fmt::Display for InventoryChange {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let clean = sanitize_catalog_string;
+        match self {
+            Self::Added(path) => write!(formatter, "{} was added", clean(path)),
+            Self::Removed(path) => write!(formatter, "{} was removed", clean(path)),
+            Self::Changed(path) => write!(formatter, "{} changed", clean(path)),
+            Self::Runtime(helper) => write!(formatter, "{helper} changed"),
+            Self::Uncertainties => {
+                formatter.write_str("the parts that could not be listed changed")
+            }
+        }
+    }
+}
+
+/// The files and programs one operation uses in one selected checkout.
+///
+/// The files are read one after another, so this is not an atomic snapshot: a
+/// program running as the same user can change one between a check and a launch.
+#[derive(Debug)]
+pub struct ExecutionManifest {
+    context: ContextTag,
+    operation: HelperOperation,
+    files: Vec<ManifestFile>,
+    runtimes: Vec<RuntimeFile>,
+    uncertainties: Vec<Uncertainty>,
+    revision: String,
+}
+
+impl ExecutionManifest {
+    /// List what `operation` would run in the checkout of `context`. Reads
+    /// every listed file, so call it for a requested run and off a UI thread,
+    /// never while the user only browses.
+    pub fn observe(
+        context: &ContextTag,
+        operation: &HelperOperation,
+        search: &HelperSearch,
+        settings: &HelperSettings,
+    ) -> Result<Self, ManifestError> {
+        context
+            .source()
+            .verify_current()
+            .map_err(|error| ManifestError::Source(error.to_string()))?;
+        let mut inventory = Inventory {
+            root: SafeRoot::open(context).map_err(ManifestError::Source)?,
+            directory: context.source().root(),
+            files: BTreeMap::new(),
+            uncertainties: BTreeSet::new(),
+            visited: 0,
+            uses_python: false,
+        };
+        let package = inventory
+            .read("package.json", FileRole::Configuration)?
+            .ok_or_else(|| missing("package.json"))?;
+        let mut locked = false;
+        for lockfile in ["package-lock.json", "npm-shrinkwrap.json"] {
+            locked |= inventory.read(lockfile, FileRole::Configuration)?.is_some();
+        }
+        inventory.read(".npmrc", FileRole::Configuration)?;
+
+        let node = resolve_node(search, settings)?;
+        let mut runtimes = vec![runtime(&node)?];
+        match operation {
+            HelperOperation::PackageScript(name) => {
+                validate_script_name(name)?;
+                runtimes.push(runtime(&resolve_npm_cli(&node, search, settings)?)?);
+                inventory.uncertain(Uncertainty::NpmConfiguration);
+                if !locked {
+                    inventory.uncertain(Uncertainty::NoLockfile);
+                }
+                inventory.package_script(&package, name)?;
+                if inventory.uses_python {
+                    inventory.uncertain(Uncertainty::PythonModules);
+                    runtimes.push(runtime(&resolve_python3(search, settings)?)?);
+                }
+            }
+            HelperOperation::ExportPreview | HelperOperation::ExportApply => {
+                inventory.javascript(EXPORTER)?;
+                if !inventory.files.contains_key(EXPORTER) {
+                    return Err(missing(EXPORTER));
+                }
+                for directory in EXPORT_DATA {
+                    inventory.tree(directory, FileRole::Data)?;
+                }
+                inventory.agent_files()?;
+            }
+        }
+        inventory
+            .root
+            .verify_named_identity()
+            .map_err(ManifestError::Source)?;
+
+        let mut manifest = Self {
+            context: context.clone(),
+            operation: operation.clone(),
+            files: inventory.files.into_values().collect(),
+            runtimes,
+            uncertainties: inventory.uncertainties.into_iter().collect(),
+            revision: String::new(),
+        };
+        manifest.revision = manifest.digest();
+        Ok(manifest)
+    }
+
+    pub fn context(&self) -> &ContextTag {
+        &self.context
+    }
+    pub fn operation(&self) -> &HelperOperation {
+        &self.operation
+    }
+    /// Every listed file, ordered by path.
+    pub fn files(&self) -> &[ManifestFile] {
+        &self.files
+    }
+    /// The programs the launch starts with: Node first.
+    pub fn runtimes(&self) -> &[RuntimeFile] {
+        &self.runtimes
+    }
+    pub fn runtime(&self, helper: Helper) -> Option<&RuntimeFile> {
+        self.runtimes.iter().find(|file| file.helper == helper)
+    }
+    pub fn uncertainties(&self) -> &[Uncertainty] {
+        &self.uncertainties
+    }
+    /// True when nothing was found that reading could not follow.
+    pub fn is_complete(&self) -> bool {
+        self.uncertainties.is_empty()
+    }
+    /// SHA-256 over the checkout identity, the operation and the whole listing.
+    pub fn revision(&self) -> &str {
+        &self.revision
+    }
+
+    /// What is different from an earlier manifest of the same operation.
+    pub fn changes_since(&self, earlier: &Self) -> Vec<InventoryChange> {
+        let index = |manifest: &Self| -> BTreeMap<String, ManifestFile> {
+            manifest
+                .files
+                .iter()
+                .map(|file| (file.path.clone(), file.clone()))
+                .collect()
+        };
+        let (before, now) = (index(earlier), index(self));
+        let mut changes = Vec::new();
+        for path in before.keys().chain(now.keys()).collect::<BTreeSet<_>>() {
+            match (before.get(path), now.get(path)) {
+                (None, _) => changes.push(InventoryChange::Added(path.clone())),
+                (_, None) => changes.push(InventoryChange::Removed(path.clone())),
+                (old, new) if old != new => changes.push(InventoryChange::Changed(path.clone())),
+                _ => {}
+            }
+        }
+        for helper in [Helper::Node, Helper::NpmCli, Helper::Python3] {
+            if earlier.runtime(helper) != self.runtime(helper) {
+                changes.push(InventoryChange::Runtime(helper));
+            }
+        }
+        if earlier.uncertainties != self.uncertainties {
+            changes.push(InventoryChange::Uncertainties);
+        }
+        changes
+    }
+
+    fn digest(&self) -> String {
+        let mut hasher = Sha256::new();
+        // Every field is preceded by its length, so no two listings can encode
+        // to the same bytes.
+        let mut add = |bytes: &[u8]| {
+            hasher.update((bytes.len() as u64).to_le_bytes());
+            hasher.update(bytes);
+        };
+        add(b"vfa-execution-manifest/1");
+        add(self.context.source().root().as_os_str().as_encoded_bytes());
+        match self.context.source().native_id() {
+            NativeFileId::Unix { device, inode } => {
+                add(&device.to_le_bytes());
+                add(&inode.to_le_bytes());
+            }
+            NativeFileId::Windows { volume, file } => {
+                add(&volume.to_le_bytes());
+                add(&file.to_le_bytes());
+            }
+        }
+        add(format!("{:?}", self.operation).as_bytes());
+        add(&(self.files.len() as u64).to_le_bytes());
+        for file in &self.files {
+            add(file.path.as_bytes());
+            add(format!("{:?}", file.role).as_bytes());
+            add(file.sha256.as_bytes());
+        }
+        add(&(self.runtimes.len() as u64).to_le_bytes());
+        for file in &self.runtimes {
+            add(format!("{:?}", file.helper).as_bytes());
+            add(file.path.as_os_str().as_encoded_bytes());
+            add(file.sha256.as_bytes());
+        }
+        for uncertainty in &self.uncertainties {
+            add(format!("{uncertainty:?}").as_bytes());
+        }
+        hex(&hasher.finalize())
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn missing(path: &str) -> ManifestError {
+    ManifestError::File {
+        path: path.into(),
+        reason: "it is missing".into(),
+    }
+}
+
+/// Hash a resolved runtime where it is, without running it.
+fn runtime(resolved: &ResolvedHelper) -> Result<RuntimeFile, ManifestError> {
+    let path = resolved.path();
+    #[cfg(unix)]
+    let opened = {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
+            .open(path)
+    };
+    #[cfg(windows)]
+    let opened = crate::fs_identity::open_no_follow(path, crate::fs_identity::NodeKind::File)
+        .map_err(std::io::Error::from);
+    opened
+        .map_err(FileReadError::from)
+        .and_then(|mut file| hash_regular(&mut file, MAX_RUNTIME_BYTES, None))
+        .map(|(sha256, bytes)| RuntimeFile {
+            helper: resolved.helper(),
+            path: path.to_path_buf(),
+            sha256,
+            bytes,
+        })
+        .map_err(|error| ManifestError::File {
+            path: path.display().to_string(),
+            reason: match error {
+                FileReadError::Missing => "it is missing".into(),
+                FileReadError::Unavailable(reason) => reason,
+            },
+        })
+}
+
+/// The listing while it is being built.
+struct Inventory<'a> {
+    root: SafeRoot<'a>,
+    directory: &'a Path,
+    files: BTreeMap<String, ManifestFile>,
+    uncertainties: BTreeSet<Uncertainty>,
+    visited: usize,
+    uses_python: bool,
+}
+
+impl Inventory<'_> {
+    fn uncertain(&mut self, uncertainty: Uncertainty) {
+        self.uncertainties.insert(uncertainty);
+    }
+
+    fn visit(&mut self) -> Result<(), ManifestError> {
+        self.visited += 1;
+        if self.visited > MAX_ENTRIES {
+            return Err(ManifestError::TooMany);
+        }
+        Ok(())
+    }
+
+    /// List one file and return the bytes that were hashed, or `None` when
+    /// nothing is there.
+    fn read(&mut self, path: &str, role: FileRole) -> Result<Option<Vec<u8>>, ManifestError> {
+        self.visit()?;
+        let failed = |reason: String| ManifestError::File {
+            path: path.into(),
+            reason,
+        };
+        let mut kept = Vec::new();
+        let (sha256, bytes) = match self.root.observe(path, MAX_FILE_BYTES, Some(&mut kept)) {
+            Ok(observed) => observed,
+            Err(FileReadError::Missing) => return Ok(None),
+            Err(FileReadError::Unavailable(reason)) => return Err(failed(reason)),
+        };
+        if let Some(known) = self.files.get_mut(path) {
+            if known.sha256 != sha256 {
+                return Err(failed("it changed while it was being listed".into()));
+            }
+            known.role = known.role.min(role);
+        } else {
+            self.files.insert(
+                path.into(),
+                ManifestFile {
+                    path: path.into(),
+                    role,
+                    sha256,
+                    bytes,
+                },
+            );
+        }
+        Ok(Some(kept))
+    }
+
+    /// List every file below `start` that is not listed yet. A link or special
+    /// file is recorded, never followed. A missing directory lists nothing.
+    fn tree(&mut self, start: &str, role: FileRole) -> Result<(), ManifestError> {
+        let mut pending = vec![start.to_owned()];
+        while let Some(directory) = pending.pop() {
+            let failed = |error: std::io::Error| ManifestError::File {
+                path: directory.clone(),
+                reason: format!("the directory cannot be read: {:?}", error.kind()),
+            };
+            let native = self.directory.join(&directory);
+            match std::fs::symlink_metadata(&native) {
+                Ok(metadata) if metadata.is_dir() => {}
+                Ok(_) => {
+                    self.uncertain(Uncertainty::NotListed { path: directory });
+                    continue;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(failed(error)),
+            }
+            for entry in std::fs::read_dir(&native).map_err(failed)? {
+                let entry = entry.map_err(failed)?;
+                let kind = entry.file_type().map_err(failed)?;
+                let name = entry
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| ManifestError::FileName(directory.clone()))?;
+                let path = format!("{directory}/{name}");
+                if kind.is_dir() {
+                    self.visit()?;
+                    pending.push(path);
+                } else if !kind.is_file() {
+                    self.uncertain(Uncertainty::NotListed { path });
+                } else if !self.files.contains_key(&path) && self.read(&path, role)?.is_none() {
+                    return Err(ManifestError::File {
+                        path,
+                        reason: "it disappeared while it was being listed".into(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// List the harness files that agent metadata names outside the exporter's
+    /// data directories. Metadata that does not parse is refused by the
+    /// exporter itself.
+    fn agent_files(&mut self) -> Result<(), ManifestError> {
+        let metadata = self
+            .files
+            .keys()
+            .filter(|path| path.starts_with("agents/") && path.ends_with("/metadata.json"))
+            .cloned()
+            .collect::<Vec<_>>();
+        for path in metadata {
+            let bytes = self.read(&path, FileRole::Data)?.unwrap_or_default();
+            let document: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            let Some(variants) = document["harness_variants"].as_object() else {
+                continue;
+            };
+            for named in variants.values().filter_map(Value::as_str) {
+                match resolve("", named) {
+                    Some(file) if self.files.contains_key(&file) => {}
+                    Some(file) if self.read(&file, FileRole::Data)?.is_some() => {}
+                    _ => self.uncertain(Uncertainty::Missing { path: named.into() }),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// List the scripts `npm run <name>` reaches through commands it can
+    /// follow, in the order npm would first reach them.
+    fn package_script(&mut self, package: &[u8], name: &str) -> Result<(), ManifestError> {
+        let package: Value =
+            serde_json::from_slice(package).map_err(|_| ManifestError::InvalidPackage)?;
+        let scripts = package["scripts"]
+            .as_object()
+            .ok_or(ManifestError::InvalidPackage)?;
+        if !scripts.contains_key(name) {
+            return Err(ManifestError::UnknownScript(name.into()));
+        }
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![name.to_owned()];
+        while let Some(name) = pending.pop() {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            // npm runs these two around a script of any name.
+            for script in [format!("pre{name}"), name.clone(), format!("post{name}")] {
+                let Some(text) = scripts.get(&script) else {
+                    continue;
+                };
+                let text = text.as_str().ok_or(ManifestError::InvalidPackage)?;
+                let Some(commands) = shell_words(text) else {
+                    self.uncertain(Uncertainty::Command {
+                        script,
+                        command: text.into(),
+                    });
+                    continue;
+                };
+                for words in commands {
+                    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                    if let Some(next) = self.command(&script, &words, scripts)? {
+                        pending.push(next);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// List what one command names. Returns the package script it runs.
+    fn command(
+        &mut self,
+        script: &str,
+        words: &[&str],
+        scripts: &Map<String, Value>,
+    ) -> Result<Option<String>, ManifestError> {
+        let named = |word: &str| !word.starts_with('-');
+        let files: &[&str] = match words {
+            ["npm", "run", next, ..] if scripts.contains_key(*next) => {
+                return Ok(Some((*next).to_owned()))
+            }
+            ["node", "--test", files @ ..] if files.iter().all(|word| named(word)) => files,
+            ["python3", "-m", "unittest", "discover", "-s", directory, ..] => {
+                if let Some(directory) = resolve("", directory) {
+                    self.uses_python = true;
+                    self.tree(&directory, FileRole::Neighbour)?;
+                    return Ok(None);
+                }
+                &[]
+            }
+            ["node" | "python3", file, ..] if named(file) => std::slice::from_ref(&words[1]),
+            _ => &[],
+        };
+        let files = files
+            .iter()
+            .map(|file| resolve("", file))
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_default();
+        if files.is_empty() {
+            self.uncertain(Uncertainty::Command {
+                script: script.into(),
+                command: words.join(" "),
+            });
+        }
+        for file in files {
+            if words[0] == "python3" {
+                self.uses_python = true;
+                if self.read(&file, FileRole::Script)?.is_none() {
+                    self.uncertain(Uncertainty::Missing { path: file.clone() });
+                }
+            } else {
+                self.javascript(&file)?;
+            }
+            // A script in the root would list the whole checkout, so only it is.
+            if let Some((directory, _)) = file.rsplit_once('/') {
+                self.tree(directory, FileRole::Neighbour)?;
+            }
+        }
+        Ok(None)
+    }
+
+    /// List a JavaScript file and everything it imports statically.
+    fn javascript(&mut self, script: &str) -> Result<(), ManifestError> {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![(script.to_owned(), FileRole::Script)];
+        while let Some((path, role)) = pending.pop() {
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            let Some(bytes) = self.read(&path, role)? else {
+                self.uncertain(Uncertainty::Missing { path });
+                continue;
+            };
+            let extension = path.rsplit_once('.').map_or("", |(_, extension)| extension);
+            let scan = match (extension, std::str::from_utf8(&bytes)) {
+                ("json", _) => continue,
+                ("js" | "mjs" | "cjs", Ok(source)) => scan_javascript(source),
+                _ => ModuleScan {
+                    loads: ["a file format that is not read".to_owned()].into(),
+                    ..ModuleScan::default()
+                },
+            };
+            let mut loads = scan.loads;
+            for module in scan.imports {
+                if let Some(name) = module.strip_prefix("node:") {
+                    if !INERT_NODE_MODULES.contains(&name) {
+                        loads.insert(format!("the Node module {name}"));
+                    }
+                } else if module.starts_with("./") || module.starts_with("../") {
+                    let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
+                    match resolve(parent, &module) {
+                        Some(file) => pending.push((file, FileRole::Module)),
+                        None => {
+                            loads.insert(UNNAMED_IMPORT.into());
+                        }
+                    }
+                } else if is_package_name(&module) {
+                    loads.insert(format!("the installed package {module}"));
+                } else {
+                    // Often text between two strings, so it is not repeated.
+                    loads.insert(UNNAMED_IMPORT.into());
+                }
+            }
+            for what in loads {
+                self.uncertain(Uncertainty::Loads {
+                    path: path.clone(),
+                    what,
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `relative` seen from the directory `base`, as a plain path below the
+/// checkout root. `None` when it leaves the root or needs any decoding.
+fn resolve(base: &str, relative: &str) -> Option<String> {
+    if relative.starts_with('/') || relative.contains(['\\', ':', '%', '?', '#', '\0']) {
+        return None;
+    }
+    let mut parts: Vec<&str> = base.split('/').filter(|part| !part.is_empty()).collect();
+    for part in relative.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            part => parts.push(part),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+fn is_package_name(module: &str) -> bool {
+    module.starts_with(|c: char| c == '@' || c.is_ascii_alphanumeric())
+        && module
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"@/._-".contains(&byte))
+}
+
+/// The commands of a package script joined by `&&`, each split into words.
+/// `None` for any other shell syntax, which is not interpreted here.
+fn shell_words(text: &str) -> Option<Vec<Vec<String>>> {
+    let mut commands = vec![Vec::new()];
+    let mut word: Option<String> = None;
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            ' ' => commands.last_mut()?.extend(word.take()),
+            '&' if characters.next_if_eq(&'&').is_some() => {
+                commands.last_mut()?.extend(word.take());
+                commands.push(Vec::new());
+            }
+            '"' => {
+                let quoted = word.get_or_insert_default();
+                loop {
+                    match characters.next()? {
+                        '"' => break,
+                        '$' | '`' | '\\' | '%' | '!' => return None,
+                        other => quoted.push(other),
+                    }
+                }
+            }
+            plain if plain.is_alphanumeric() || "-_./:=@,+".contains(plain) => {
+                word.get_or_insert_default().push(plain)
+            }
+            _ => return None,
+        }
+    }
+    commands.last_mut()?.extend(word);
+    commands
+        .iter()
+        .all(|command| !command.is_empty())
+        .then_some(commands)
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ModuleScan {
+    /// Module names from static imports, re-exports and literal `import()`.
+    imports: BTreeSet<String>,
+    /// Other ways the text can bring in code.
+    loads: BTreeSet<String>,
+}
+
+/// Find what a JavaScript file loads, by its words rather than by parsing it.
+/// Text in strings and block comments counts too, so a mistake adds an import
+/// or an uncertainty; it does not drop one. Only whole-line `//` comments are
+/// skipped.
+fn scan_javascript(source: &str) -> ModuleScan {
+    let mut text = String::with_capacity(source.len());
+    for line in source.split_inclusive('\n') {
+        // The other characters could end the comment, or show that the line is
+        // inside a block comment or a template.
+        let ends = ["*/", "`", "${", "\r", "\u{2028}", "\u{2029}"];
+        let body = line.trim_end();
+        if body.trim_start().starts_with("//") && !ends.iter().any(|end| body.contains(end)) {
+            text.push('\n');
+        } else {
+            text.push_str(line);
+        }
+    }
+
+    let mut scan = ModuleScan::default();
+    let part = |character: char| character.is_alphanumeric() || matches!(character, '_' | '$');
+    let mut start = 0;
+    while start < text.len() {
+        let rest = &text[start..];
+        let length = rest
+            .find(|character| !part(character))
+            .unwrap_or(rest.len());
+        let (word, after) = rest.split_at(length);
+        start += length.max(rest.chars().next().map_or(1, char::len_utf8));
+        let after = after.trim_start();
+        match word {
+            "import" => {
+                let called = after.strip_prefix('(').map(str::trim_start);
+                if let Some(module) = called.and_then(|argument| {
+                    let (module, tail) = string_literal(argument)?;
+                    tail.trim_start().starts_with([')', ',']).then_some(module)
+                }) {
+                    scan.imports.insert(module.into());
+                } else if let Some((module, _)) = string_literal(after) {
+                    scan.imports.insert(module.into());
+                } else if !is_import_meta(after) && !names_a_module(after, part) {
+                    scan.loads.insert(UNNAMED_IMPORT.into());
+                }
+            }
+            "from" => {
+                if let Some((module, _)) = string_literal(after) {
+                    scan.imports.insert(module.into());
+                } else if after.starts_with(['"', '\'', '/']) {
+                    scan.loads.insert(UNNAMED_IMPORT.into());
+                }
+            }
+            name if LOADING_NAMES.contains(&name) => {
+                scan.loads.insert(name.into());
+            }
+            _ => {}
+        }
+    }
+    scan
+}
+
+/// The quoted text at the start of `text` and what follows it. `None` when it
+/// holds an escape, so that nothing here has to decode one.
+fn string_literal(text: &str) -> Option<(&str, &str)> {
+    let quote = text.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let (literal, tail) = text[1..].split_once(quote)?;
+    (!literal.contains(['\\', '\n'])).then_some((literal, tail))
+}
+
+fn is_import_meta(after: &str) -> bool {
+    after
+        .strip_prefix('.')
+        .is_some_and(|property| property.trim_start().starts_with("meta"))
+}
+
+/// True for the clause of a static import, up to the `from` that names its
+/// module. The module itself is read at that word.
+fn names_a_module(after: &str, part: impl Fn(char) -> bool) -> bool {
+    let clause = after.split(['"', '\'']).next().unwrap_or_default();
+    clause.len() < after.len()
+        && clause
+            .chars()
+            .all(|c| part(c) || c.is_whitespace() || matches!(c, '{' | '}' | ',' | '*'))
+        && clause
+            .trim_end()
+            .strip_suffix("from")
+            .is_some_and(|names| !names.ends_with(part))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn imports(source: &str) -> Vec<String> {
+        let scan = scan_javascript(source);
+        assert!(scan.loads.is_empty(), "{source}: {scan:?}");
+        scan.imports.into_iter().collect()
+    }
+
+    #[test]
+    fn every_static_import_form_is_followed() {
+        for source in [
+            "import \"./a.mjs\";",
+            "import'./a.mjs'",
+            "import a from './a.mjs';",
+            "import a, * as b from \"./a.mjs\";",
+            "import {\n  a,\n  b as c,\n} from \"./a.mjs\";",
+            "import data from \"./a.mjs\" with { type: \"json\" };",
+            "export { a } from \"./a.mjs\";",
+            "export * from \"./a.mjs\";",
+            "x();import a from \"./a.mjs\"",
+            "const a = await import(\"./a.mjs\");",
+            "import(\"./a.mjs\", options)",
+            "// an import in a comment\nimport \"./a.mjs\";",
+        ] {
+            assert_eq!(imports(source), ["./a.mjs"], "{source}");
+        }
+        for source in [
+            "",
+            "import.meta.url",
+            "import . meta.url",
+            "  // require(x), eval and import(x)\n",
+            "important(); reimport(); $import; Array.from(\"x\");",
+        ] {
+            assert_eq!(imports(source), [""; 0], "{source}");
+        }
+    }
+
+    #[test]
+    fn a_load_that_names_no_file_is_reported_and_never_dropped() {
+        for source in [
+            "import(name)",
+            "import(\"./a\" + name)",
+            "import(`./a.mjs`)",
+            "import(\"./\\x61.mjs\")",
+            "import /* x */ a from b",
+            "import defer.x",
+            "import",
+            "export * from /* x */ \"./a.mjs\"",
+            "export * from \"./\\x61.mjs\"",
+            "new Function(text)",
+            "module.require(name)",
+            // A line that only looks like a whole-line comment.
+            "/*\n// */ import(name)",
+            "// x\rimport(name)",
+            "// x\u{2028}import(name)",
+            "`\n// ${import(name)}`",
+        ] {
+            let scan = scan_javascript(source);
+            assert!(!scan.loads.is_empty(), "{source}: {scan:?}");
+        }
+    }
+
+    #[test]
+    fn only_plain_commands_are_split() {
+        assert_eq!(
+            shell_words("npm run a:b && python3 -m x -p \"test_*.py\" -v").unwrap(),
+            [
+                vec!["npm", "run", "a:b"],
+                vec!["python3", "-m", "x", "-p", "test_*.py", "-v"]
+            ]
+        );
+        for text in [
+            "", "a &&", "a & b", "a; b", "a | b", "a > b", "a $B", "a `b`", "a \"$B\"", "a 'b'",
+            "a \"b", "a *.py", "a %B%", "(a)", "a\nb", "a\\b", "~/a",
+        ] {
+            assert_eq!(shell_words(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_listing_past_its_bound_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::create_dir(temp.path().join("catalog")).unwrap();
+        std::fs::write(
+            temp.path().join("package.json"),
+            r#"{"name":"@raishin/vanguard-frontier-agentic"}"#,
+        )
+        .unwrap();
+        let mut session = crate::engine::session::SourceSession::new();
+        let snapshot = session.select(temp.path()).unwrap();
+        let context = snapshot.context();
+        let mut inventory = Inventory {
+            root: SafeRoot::open(context).unwrap(),
+            directory: context.source().root(),
+            files: BTreeMap::new(),
+            uncertainties: BTreeSet::new(),
+            visited: MAX_ENTRIES - 1,
+            uses_python: false,
+        };
+        let role = FileRole::Configuration;
+        assert!(inventory.read("package.json", role).unwrap().is_some());
+        assert!(matches!(
+            inventory.read("package.json", role),
+            Err(ManifestError::TooMany)
+        ));
+    }
+
+    #[test]
+    fn paths_stay_below_the_root_without_decoding() {
+        assert_eq!(resolve("", "./a/../b.mjs").unwrap(), "b.mjs");
+        assert_eq!(resolve("a/b", "../c.mjs").unwrap(), "a/c.mjs");
+        for (base, path) in [
+            ("", ".."),
+            ("a", "../../b"),
+            ("a", "../../a/b"),
+            ("", "/etc/passwd"),
+            ("", "C:/x"),
+            ("", "a\\b"),
+            ("", "a%2Fb"),
+            ("", "a?b"),
+            ("", "a#b"),
+            ("", "."),
+        ] {
+            assert_eq!(resolve(base, path), None, "{base} {path}");
+        }
+    }
+}

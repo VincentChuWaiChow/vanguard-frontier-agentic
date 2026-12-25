@@ -427,6 +427,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: Enumerate known code/config/runtime identities without executing checkout code; grants bind current revision and disclosed effects.
   - Negative: Changed code invalidates grants; incomplete inventories require execution-specific trust; no persisted trust or browse-time helper/version probes.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Note (2026-12-25): the owner kept the first alpha on Windows, macOS and Linux and authorized this task. The manifest and the session trust ledger are built and tested on Linux x86_64. No caller uses them yet (5.3, 5.4), a package script is always incomplete and so needs a new decision for every run, and Windows and macOS have only headless CI. Evidence: evals/task-4.5.md. Full task unchecked.
 
 - [ ] 4.6 Implement confirmed local registry and report-file writes
   - Depends: 1.3, 1.5, 4.1, 4.3

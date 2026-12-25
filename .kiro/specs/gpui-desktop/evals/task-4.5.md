@@ -92,3 +92,46 @@ From `tools`: `cargo test --locked -p vfa-engine --test execution_trust`, the
 unit tests in `execution_manifest.rs`, then the full gates in CLAUDE.md. Each
 refusal is also checked by breaking the code it depends on and seeing the test
 fail. Linux results do not stand in for Windows or macOS.
+
+## Built (2026-12-25)
+
+- `tools/vfa-engine/src/engine/execution_manifest.rs`: `ExecutionManifest::observe`
+  lists the files and runtimes of one `HelperOperation`, with hashes, a revision
+  digest and every `Uncertainty`. Reads go through the same bounded, no-follow
+  reader that integrity findings use (`SafeRoot` in `findings.rs`, now shared).
+- `tools/vfa-engine/src/engine/trust.rs`: `TrustLedger` with `review`, `approve`
+  and `authorize`. `authorize` returns one `AuthorizedLaunch`, which holds the
+  `ProgramSpec` to start.
+- `tools/vfa-engine/tests/execution_trust.rs` and unit tests in the manifest
+  module.
+
+Correction to check 4: a missing lockfile makes a package script incomplete, not
+an export. The exporter loads no installed package, and one that did would be
+incomplete for that reason. A lockfile that appears later still ends the trust.
+
+## Evidence (Linux x86_64 only)
+
+- `execution_trust`: 18 passed. Manifest unit tests: 5 passed.
+- 36 deliberate breaks of the code, one at a time. 34 made at least one test
+  fail. Two survived: Python was not required for a plain `python3 <file>`
+  command, and a wider environment filter passed because `NODE_OPTIONS` is also
+  refused elsewhere. A test was added and one extended (`NODE_PATH`); both
+  breaks now fail.
+- On this repository, release build, real Node: an export preview lists 12,946
+  files (57 MB) and Node itself in 0.39 s and is complete. `npm run validate`
+  lists 3,440 files in 0.35 s, follows every command in the pipeline and is
+  incomplete, as D-3 says it always is. A debug build takes 5.0 s and 3.5 s. One
+  machine, one run each: a measurement, not a performance claim.
+
+## Open
+
+- Nothing uses this yet. `EngineClient::start_process` still starts any
+  `ProgramSpec` it is given; tasks 5.3 and 5.4 must take theirs from
+  `AuthorizedLaunch`, and the trust dialog belongs to 6.6 and 6.7.
+- The plan file of an apply is not part of the manifest. Binding it to the
+  confirmed preview is task 5.3.
+- Listing cannot be cancelled. It took under a second here; a slow disk or a
+  virus scanner that opens 13,000 files was not measured.
+- Custom `gates.toml` commands have no operation here (D-1).
+- Not run on Windows or macOS by hand. CI runs these tests there headlessly.
+  Task 4.5 stays unchecked.

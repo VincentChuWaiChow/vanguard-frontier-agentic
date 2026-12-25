@@ -1,0 +1,962 @@
+//! Execution manifests and session trust (task 4.5, design D2, D5 and D10).
+//! The numbered checks are in `.kiro/specs/gpui-desktop/evals/task-4.5.md`.
+#![cfg(any(unix, windows))]
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
+use vfa_engine::engine::execution_manifest::{
+    DeclaredEffect, ExecutionManifest, FileRole, HelperOperation, InventoryChange, ManifestError,
+    Uncertainty, EXPORTER,
+};
+use vfa_engine::engine::helper_runtime::{Helper, HelperSearch, HelperSettings};
+use vfa_engine::engine::session::{RefreshTrigger, SourceSession};
+use vfa_engine::engine::trust::{
+    AuthorizedLaunch, TrustLedger, TrustPrompt, TrustReason, TrustRefusal, TrustScope,
+    HELPER_PRIVILEGES,
+};
+
+const PACKAGE: &str = r#"{
+  "name": "@raishin/vanguard-frontier-agentic",
+  "scripts": {
+    "prevalidate": "node scripts/before.mjs",
+    "validate": "npm run validate:one && npm run validate:two && npm run validate:tests",
+    "postvalidate": "node scripts/after.mjs",
+    "validate:one": "python3 tests/one.py --check && npm run validate",
+    "validate:two": "node --test tests/two.test.mjs tests/three.test.mjs",
+    "validate:tests": "python3 -m unittest discover -s suites/unit -p \"test_*.py\"",
+    "one:file": "python3 tests/one.py",
+    "one:suite": "python3 -m unittest discover -s suites/unit",
+    "odd:shell": "node scripts/before.mjs | tee log",
+    "odd:command": "npx something",
+    "odd:missing": "node scripts/absent.mjs"
+  }
+}"#;
+
+const MODULE: &str = "import path from \"node:path\";\nexport const root = path.resolve(\".\");\n";
+
+/// A checkout, and a directory of fake runtimes that leave a marker if run.
+struct Fixture {
+    temp: tempfile::TempDir,
+    root: PathBuf,
+    bin: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("source Ω 東京 spaces");
+        let bin = temp.path().join("bin");
+        let fixture = Self { temp, root, bin };
+        for (path, text) in [
+            ("package.json", PACKAGE),
+            ("package-lock.json", "{}"),
+            (
+                EXPORTER,
+                "import fs from \"node:fs\";\nimport {\n  root,\n} from \"./lib/a.mjs\";\n",
+            ),
+            ("scripts/lib/a.mjs", MODULE),
+            ("scripts/before.mjs", ""),
+            ("scripts/after.mjs", ""),
+            ("tests/one.py", "import helper\n"),
+            ("tests/helper.py", ""),
+            ("tests/two.test.mjs", "import \"../scripts/lib/a.mjs\";\n"),
+            ("tests/three.test.mjs", "import test from \"node:test\";\n"),
+            ("suites/unit/test_a.py", ""),
+            ("catalog/agents.json", "[]"),
+            (
+                "agents/aws/alpha/metadata.json",
+                r#"{"harness_variants":{"codex":"agents/aws/alpha/codex.toml"}}"#,
+            ),
+            ("agents/aws/alpha/codex.toml", "name = \"alpha\"\n"),
+            ("skills/aws/alpha/SKILL.md", "# Alpha\n"),
+        ] {
+            fixture.write(path, text);
+        }
+        let suffix = std::env::consts::EXE_SUFFIX;
+        for program in [format!("node{suffix}"), format!("python3{suffix}")] {
+            fixture.runtime(&program);
+        }
+        let npm = fixture.bin.join("node_modules/npm/bin/npm-cli.js");
+        std::fs::create_dir_all(npm.parent().unwrap()).unwrap();
+        std::fs::write(npm, "// npm\n").unwrap();
+        fixture
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let file = self.root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+
+    fn marker(&self) -> PathBuf {
+        self.temp.path().join("a-runtime-ran")
+    }
+
+    fn runtime(&self, name: &str) {
+        std::fs::create_dir_all(&self.bin).unwrap();
+        let file = self.bin.join(name);
+        let marker = self.marker();
+        std::fs::write(&file, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    fn search(&self) -> HelperSearch {
+        HelperSearch::new(Some(self.bin.clone().into_os_string()))
+    }
+
+    fn session(&self) -> SourceSession {
+        let mut session = SourceSession::new();
+        session.select(&self.root).unwrap();
+        session
+    }
+
+    fn observe(&self, operation: &HelperOperation) -> Result<ExecutionManifest, ManifestError> {
+        let session = self.session();
+        ExecutionManifest::observe(
+            session.snapshot().unwrap().context(),
+            operation,
+            &self.search(),
+            &HelperSettings::default(),
+        )
+    }
+
+    /// Every path below the fixture with its content.
+    fn everything(&self) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut found = BTreeMap::new();
+        let mut pending = vec![self.temp.path().to_path_buf()];
+        while let Some(directory) = pending.pop() {
+            for entry in std::fs::read_dir(&directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path.clone());
+                    found.insert(path, Vec::new());
+                } else {
+                    let bytes = std::fs::read(&path).unwrap();
+                    found.insert(path, bytes);
+                }
+            }
+        }
+        found
+    }
+}
+
+/// One session with its ledger, over a fixture.
+struct Trusting<'a> {
+    fixture: &'a Fixture,
+    session: SourceSession,
+    ledger: TrustLedger,
+}
+
+impl<'a> Trusting<'a> {
+    fn new(fixture: &'a Fixture) -> Self {
+        Self {
+            fixture,
+            session: fixture.session(),
+            ledger: TrustLedger::new(),
+        }
+    }
+
+    fn review(&mut self, operation: &HelperOperation) -> Result<(), TrustRefusal> {
+        self.ledger.review(
+            &self.session,
+            operation,
+            &self.fixture.search(),
+            &HelperSettings::default(),
+        )
+    }
+
+    fn prompt(&mut self, operation: &HelperOperation) -> TrustPrompt {
+        prompt(self.review(operation))
+    }
+
+    fn trust(&mut self, operation: &HelperOperation) {
+        let prompt = self.prompt(operation);
+        self.ledger.approve(&self.session, prompt).unwrap();
+    }
+
+    fn launch(&mut self, operation: &HelperOperation) -> Result<AuthorizedLaunch, TrustRefusal> {
+        self.launch_with(operation, &[])
+    }
+
+    fn launch_with(
+        &mut self,
+        operation: &HelperOperation,
+        arguments: &[&str],
+    ) -> Result<AuthorizedLaunch, TrustRefusal> {
+        self.ledger.authorize(
+            &self.session,
+            operation,
+            arguments.iter().map(OsString::from).collect(),
+            &self.fixture.search(),
+            &HelperSettings::default(),
+            [
+                ("HOME", "/home/x"),
+                ("PATH", "/elsewhere"),
+                ("NODE_OPTIONS", "--require=x"),
+                ("NODE_PATH", "/elsewhere"),
+            ]
+            .map(|(name, value)| (name.into(), value.into())),
+        )
+    }
+}
+
+fn prompt<T: std::fmt::Debug>(refused: Result<T, TrustRefusal>) -> TrustPrompt {
+    match refused {
+        Err(TrustRefusal::TrustRequired(prompt)) => *prompt,
+        other => panic!("expected a trust question, got {other:?}"),
+    }
+}
+
+fn script(name: &str) -> HelperOperation {
+    HelperOperation::PackageScript(name.into())
+}
+
+fn paths(manifest: &ExecutionManifest, role: FileRole) -> Vec<&str> {
+    manifest
+        .files()
+        .iter()
+        .filter(|file| file.role == role)
+        .map(|file| file.path.as_str())
+        .collect()
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+// Check 1.
+#[test]
+fn browsing_and_trusting_run_nothing_and_write_nothing() {
+    let fixture = Fixture::new();
+    let before = fixture.everything();
+    let mut trusting = Trusting::new(&fixture);
+    trusting.session.refresh(RefreshTrigger::Manual).unwrap();
+    for operation in [
+        HelperOperation::ExportPreview,
+        script("validate"),
+        script("odd:shell"),
+    ] {
+        trusting.trust(&operation);
+        let _ = trusting.launch(&operation).unwrap();
+    }
+    assert!(!fixture.marker().exists(), "a runtime was started");
+    assert_eq!(fixture.everything(), before);
+}
+
+// Check 2.
+#[test]
+fn an_export_lists_its_code_and_data_with_their_hashes() {
+    let fixture = Fixture::new();
+    let manifest = fixture.observe(&HelperOperation::ExportPreview).unwrap();
+    assert!(manifest.is_complete(), "{:?}", manifest.uncertainties());
+    assert_eq!(
+        paths(&manifest, FileRole::Configuration),
+        ["package-lock.json", "package.json"]
+    );
+    assert_eq!(paths(&manifest, FileRole::Script), [EXPORTER]);
+    assert_eq!(paths(&manifest, FileRole::Module), ["scripts/lib/a.mjs"]);
+    assert_eq!(
+        paths(&manifest, FileRole::Data),
+        [
+            "agents/aws/alpha/codex.toml",
+            "agents/aws/alpha/metadata.json",
+            "catalog/agents.json",
+            "skills/aws/alpha/SKILL.md",
+        ]
+    );
+    assert_eq!(manifest.files().len(), 8);
+    for file in manifest.files() {
+        let bytes = std::fs::read(fixture.root.join(&file.path)).unwrap();
+        assert_eq!(
+            (&file.sha256, file.bytes),
+            (&sha256(&bytes), bytes.len() as u64)
+        );
+    }
+    let [node] = manifest.runtimes() else {
+        panic!("{:?}", manifest.runtimes());
+    };
+    assert_eq!(node.helper, Helper::Node);
+    assert_eq!(node.sha256, sha256(&std::fs::read(&node.path).unwrap()));
+}
+
+// Check 2. If this fails, the exporter now loads something the inventory
+// cannot follow, and Desktop would ask for trust before every single export.
+#[test]
+fn the_real_exporter_has_a_complete_inventory() {
+    let fixture = Fixture::new();
+    for path in [
+        EXPORTER,
+        "scripts/lib/harness-profiles.mjs",
+        "catalog/harness-profiles.json",
+    ] {
+        fixture.write(
+            path,
+            &std::fs::read_to_string(repository().join(path)).unwrap(),
+        );
+    }
+    let manifest = fixture.observe(&HelperOperation::ExportPreview).unwrap();
+    assert_eq!(manifest.uncertainties(), []);
+    assert_eq!(
+        paths(&manifest, FileRole::Module),
+        ["scripts/lib/harness-profiles.mjs"]
+    );
+}
+
+#[test]
+fn a_harness_file_outside_the_data_directories_is_listed() {
+    let fixture = Fixture::new();
+    fixture.write("extra/codex.toml", "x");
+    fixture.write(
+        "agents/aws/beta/metadata.json",
+        r#"{"harness_variants":{"codex":"extra/codex.toml","cursor":"../outside","kiro":"gone.md"}}"#,
+    );
+    let manifest = fixture.observe(&HelperOperation::ExportPreview).unwrap();
+    assert!(paths(&manifest, FileRole::Data).contains(&"extra/codex.toml"));
+    assert_eq!(
+        manifest.uncertainties(),
+        ["../outside", "gone.md"].map(|path| Uncertainty::Missing { path: path.into() })
+    );
+}
+
+// Check 3.
+#[test]
+fn a_package_script_lists_its_whole_chain() {
+    let fixture = Fixture::new();
+    fixture.write(".npmrc", "fund=false\n");
+    let manifest = fixture.observe(&script("validate")).unwrap();
+    assert_eq!(
+        paths(&manifest, FileRole::Configuration),
+        [".npmrc", "package-lock.json", "package.json"]
+    );
+    assert_eq!(
+        paths(&manifest, FileRole::Script),
+        [
+            "scripts/after.mjs",
+            "scripts/before.mjs",
+            "tests/one.py",
+            "tests/three.test.mjs",
+            "tests/two.test.mjs",
+        ]
+    );
+    assert_eq!(paths(&manifest, FileRole::Module), ["scripts/lib/a.mjs"]);
+    assert_eq!(
+        paths(&manifest, FileRole::Neighbour),
+        [EXPORTER, "suites/unit/test_a.py", "tests/helper.py"]
+    );
+    assert_eq!(
+        manifest
+            .runtimes()
+            .iter()
+            .map(|file| file.helper)
+            .collect::<Vec<_>>(),
+        [Helper::Node, Helper::NpmCli, Helper::Python3]
+    );
+    assert_eq!(
+        manifest.uncertainties(),
+        [
+            Uncertainty::NpmConfiguration,
+            Uncertainty::PythonModules,
+            Uncertainty::Loads {
+                path: "tests/three.test.mjs".into(),
+                what: "the Node module test".into()
+            },
+        ]
+    );
+}
+
+#[test]
+fn python_is_listed_for_a_file_and_for_a_suite() {
+    let fixture = Fixture::new();
+    for name in ["one:file", "one:suite"] {
+        let manifest = fixture.observe(&script(name)).unwrap();
+        assert!(manifest.runtime(Helper::Python3).is_some(), "{name}");
+        assert!(manifest
+            .uncertainties()
+            .contains(&Uncertainty::PythonModules));
+    }
+    let manifest = fixture.observe(&script("prevalidate")).unwrap();
+    assert_eq!(manifest.runtime(Helper::Python3), None);
+}
+
+// Check 4.
+#[test]
+fn what_cannot_be_followed_makes_an_export_incomplete_and_is_named() {
+    for (source, what) in [
+        (
+            "await import(name);",
+            "an import that names no file in this checkout",
+        ),
+        (
+            "await import(`./lib/a.mjs`);",
+            "an import that names no file in this checkout",
+        ),
+        (
+            "await import(\"./lib/\" + name);",
+            "an import that names no file in this checkout",
+        ),
+        ("const x = require(\"./lib/a.mjs\");", "require"),
+        (
+            "import { createRequire } from \"node:process\";",
+            "createRequire",
+        ),
+        (
+            "import { spawn } from \"node:child_process\";",
+            "the Node module child_process",
+        ),
+        ("import vm from \"node:vm\";", "the Node module vm"),
+        ("import http from \"node:http\";", "the Node module http"),
+        ("import ajv from \"ajv\";", "the installed package ajv"),
+        ("export * from \"ajv\";", "the installed package ajv"),
+        (
+            "import \"../../../outside.mjs\";",
+            "an import that names no file in this checkout",
+        ),
+        ("eval(text);", "eval"),
+    ] {
+        let fixture = Fixture::new();
+        fixture.write("scripts/lib/a.mjs", source);
+        let manifest = fixture.observe(&HelperOperation::ExportPreview).unwrap();
+        assert_eq!(
+            manifest.uncertainties(),
+            [Uncertainty::Loads {
+                path: "scripts/lib/a.mjs".into(),
+                what: what.into()
+            }],
+            "{source}"
+        );
+    }
+
+    let fixture = Fixture::new();
+    fixture.write("scripts/lib/a.mjs", "import \"./b.mjs\";\n");
+    assert_eq!(
+        fixture
+            .observe(&HelperOperation::ExportPreview)
+            .unwrap()
+            .uncertainties(),
+        [Uncertainty::Missing {
+            path: "scripts/lib/b.mjs".into()
+        }]
+    );
+
+    for (name, expected) in [
+        (
+            "odd:shell",
+            Uncertainty::Command {
+                script: "odd:shell".into(),
+                command: "node scripts/before.mjs | tee log".into(),
+            },
+        ),
+        (
+            "odd:command",
+            Uncertainty::Command {
+                script: "odd:command".into(),
+                command: "npx something".into(),
+            },
+        ),
+        (
+            "odd:missing",
+            Uncertainty::Missing {
+                path: "scripts/absent.mjs".into(),
+            },
+        ),
+        ("validate", Uncertainty::NoLockfile),
+    ] {
+        let fixture = Fixture::new();
+        std::fs::remove_file(fixture.root.join("package-lock.json")).unwrap();
+        let manifest = fixture.observe(&script(name)).unwrap();
+        assert!(!manifest.is_complete());
+        assert!(
+            manifest.uncertainties().contains(&expected),
+            "{name}: {:?}",
+            manifest.uncertainties()
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn links_and_special_files_are_named_and_never_opened() {
+    let fixture = Fixture::new();
+    let mut trusting = Trusting::new(&fixture);
+    trusting.trust(&HelperOperation::ExportPreview);
+    let secret = fixture.temp.path().join("outside.txt");
+    std::fs::write(&secret, "outside").unwrap();
+    std::os::unix::fs::symlink(&secret, fixture.root.join("skills/link.md")).unwrap();
+    std::os::unix::fs::symlink(fixture.temp.path(), fixture.root.join("agents/linked")).unwrap();
+    let pipe = std::ffi::CString::new(fixture.root.join("catalog/pipe").to_str().unwrap()).unwrap();
+    // SAFETY: a NUL-terminated path that outlives the call.
+    assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+    let manifest = fixture.observe(&HelperOperation::ExportPreview).unwrap();
+    assert_eq!(
+        manifest.uncertainties(),
+        ["agents/linked", "catalog/pipe", "skills/link.md"]
+            .map(|path| Uncertainty::NotListed { path: path.into() })
+    );
+    assert_eq!(manifest.files().len(), 8);
+
+    // Only the uncertainties differ, and that alone ends the trust.
+    assert_eq!(
+        prompt(trusting.launch(&HelperOperation::ExportPreview)).reason(),
+        &TrustReason::Changed(vec![InventoryChange::Uncertainties])
+    );
+
+    // A link in place of a file that must be read is refused.
+    std::fs::remove_file(fixture.root.join("scripts/lib/a.mjs")).unwrap();
+    std::os::unix::fs::symlink(&secret, fixture.root.join("scripts/lib/a.mjs")).unwrap();
+    assert!(matches!(
+        fixture.observe(&HelperOperation::ExportPreview),
+        Err(ManifestError::File { path, .. }) if path == "scripts/lib/a.mjs"
+    ));
+}
+
+// Check 5.
+#[test]
+fn trust_in_a_complete_inventory_lasts_until_something_changes() {
+    let preview = HelperOperation::ExportPreview;
+    let fixture = Fixture::new();
+    let mut trusting = Trusting::new(&fixture);
+    let question = trusting.prompt(&preview);
+    assert_eq!(question.reason(), &TrustReason::NotTrusted);
+    assert_eq!(question.scope(), TrustScope::Revision);
+    assert!(matches!(
+        trusting.launch(&preview),
+        Err(TrustRefusal::TrustRequired(_))
+    ));
+    trusting
+        .ledger
+        .approve(&trusting.session, question)
+        .unwrap();
+    for _ in 0..2 {
+        trusting.review(&preview).unwrap();
+        let _ = trusting.launch(&preview).unwrap();
+    }
+
+    let changed = |path: &str| InventoryChange::Changed(path.into());
+    let node = format!("node{}", std::env::consts::EXE_SUFFIX);
+    let (added, removed) = ("agents/aws/alpha/new.md", "skills/aws/alpha/SKILL.md");
+    for (file, content, expected) in [
+        (fixture.root.join(EXPORTER), Some(""), changed(EXPORTER)),
+        (
+            fixture.root.join("scripts/lib/a.mjs"),
+            Some(""),
+            changed("scripts/lib/a.mjs"),
+        ),
+        (
+            fixture.root.join("package.json"),
+            Some("{\"name\":\"@raishin/vanguard-frontier-agentic\"}"),
+            changed("package.json"),
+        ),
+        (
+            fixture.root.join("package-lock.json"),
+            Some(""),
+            changed("package-lock.json"),
+        ),
+        (
+            fixture.root.join("catalog/agents.json"),
+            Some(""),
+            changed("catalog/agents.json"),
+        ),
+        (
+            fixture.bin.join(node),
+            Some("other"),
+            InventoryChange::Runtime(Helper::Node),
+        ),
+        (
+            fixture.root.join(added),
+            Some("x"),
+            InventoryChange::Added(added.into()),
+        ),
+        (
+            fixture.root.join(removed),
+            None,
+            InventoryChange::Removed(removed.into()),
+        ),
+    ] {
+        let set = |content: Option<&[u8]>| match content {
+            Some(bytes) => std::fs::write(&file, bytes).unwrap(),
+            None => std::fs::remove_file(&file).unwrap(),
+        };
+        let old = std::fs::read(&file).ok();
+        let mut trusting = Trusting::new(&fixture);
+        trusting.trust(&preview);
+        let _ = trusting.launch(&preview).unwrap();
+        set(content.map(str::as_bytes));
+        let mut wanted = vec![expected.clone()];
+        if file.ends_with(EXPORTER) {
+            // Without its import, the module is no longer part of the run.
+            wanted.push(InventoryChange::Removed("scripts/lib/a.mjs".into()));
+        }
+        assert_eq!(
+            prompt(trusting.launch(&preview)).reason(),
+            &TrustReason::Changed(wanted)
+        );
+        set(old.as_deref());
+        assert_eq!(
+            prompt(trusting.launch(&preview)).reason(),
+            &TrustReason::NotTrusted,
+            "{expected}: restoring the old content must not restore the trust"
+        );
+    }
+}
+
+// Check 6.
+#[test]
+fn trust_in_an_incomplete_inventory_is_used_up_by_one_launch() {
+    let fixture = Fixture::new();
+    let mut trusting = Trusting::new(&fixture);
+    let validate = script("validate");
+    let question = trusting.prompt(&validate);
+    assert_eq!(question.scope(), TrustScope::OneLaunch);
+    trusting
+        .ledger
+        .approve(&trusting.session, question)
+        .unwrap();
+    trusting.review(&validate).unwrap();
+    let _ = trusting.launch(&validate).unwrap();
+    assert_eq!(
+        prompt(trusting.launch(&validate)).reason(),
+        &TrustReason::NotTrusted
+    );
+
+    // An unused approval still ends when the content changes.
+    trusting.trust(&validate);
+    fixture.write("tests/helper.py", "changed");
+    assert_eq!(
+        prompt(trusting.launch(&validate)).reason(),
+        &TrustReason::Changed(vec![InventoryChange::Changed("tests/helper.py".into())])
+    );
+}
+
+// Check 7.
+#[test]
+fn trust_ends_with_the_selected_checkout() {
+    let preview = HelperOperation::ExportPreview;
+    let (first, second) = (Fixture::new(), Fixture::new());
+    let mut trusting = Trusting::new(&first);
+    trusting.trust(&preview);
+    let shown_earlier = trusting.prompt(&HelperOperation::ExportApply);
+
+    trusting.session.select(&second.root).unwrap();
+    assert!(matches!(
+        trusting.ledger.approve(&trusting.session, shown_earlier),
+        Err(TrustRefusal::StaleDecision)
+    ));
+    assert_eq!(
+        prompt(trusting.launch(&preview)).reason(),
+        &TrustReason::NotTrusted
+    );
+    trusting.session.select(&first.root).unwrap();
+    assert_eq!(
+        prompt(trusting.launch(&preview)).reason(),
+        &TrustReason::NotTrusted
+    );
+
+    // Another session cannot use this one's question either.
+    let question = trusting.prompt(&preview);
+    assert!(matches!(
+        TrustLedger::new().approve(&first.session(), question),
+        Err(TrustRefusal::StaleDecision)
+    ));
+    assert!(matches!(
+        TrustLedger::new().review(
+            &SourceSession::new(),
+            &preview,
+            &first.search(),
+            &HelperSettings::default()
+        ),
+        Err(TrustRefusal::NoSource)
+    ));
+}
+
+// Check 7. Windows refuses to move a directory whose files are held open, so
+// the replacement is only exercised where it can happen.
+#[cfg(unix)]
+#[test]
+fn a_replaced_checkout_directory_is_refused() {
+    let preview = HelperOperation::ExportPreview;
+    let (fixture, other) = (Fixture::new(), Fixture::new());
+    let mut trusting = Trusting::new(&fixture);
+    trusting.trust(&preview);
+    std::fs::rename(&fixture.root, fixture.temp.path().join("moved")).unwrap();
+    std::fs::rename(&other.root, &fixture.root).unwrap();
+    assert!(matches!(
+        trusting.launch(&preview),
+        Err(TrustRefusal::Unestablished(ManifestError::Source(_)))
+    ));
+}
+
+// Checks 8 and 9.
+#[test]
+fn a_launch_runs_only_the_trusted_operation() {
+    let fixture = Fixture::new();
+    let mut trusting = Trusting::new(&fixture);
+    let (preview, apply) = (HelperOperation::ExportPreview, HelperOperation::ExportApply);
+    trusting.trust(&preview);
+    let launch = trusting.launch_with(&preview, &["--all", "a b"]).unwrap();
+    let node = launch
+        .manifest()
+        .runtime(Helper::Node)
+        .unwrap()
+        .path
+        .clone();
+    let spec = launch.into_spec();
+    let root = std::fs::canonicalize(&fixture.root).unwrap();
+    assert_eq!(spec.executable(), node);
+    assert_eq!(spec.working_directory(), root);
+    assert_eq!(
+        std::fs::canonicalize(&spec.arguments()[0]).unwrap(),
+        std::fs::canonicalize(root.join(EXPORTER)).unwrap()
+    );
+    assert_eq!(spec.arguments()[1..], ["--plan-json", "--all", "a b"]);
+    let environment = |name: &str| {
+        spec.environment()
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
+    };
+    assert_eq!(
+        environment("PATH"),
+        Some(fixture.bin.clone().into_os_string())
+    );
+    // Either one could make Node load code that is not listed.
+    assert_eq!(environment("NODE_OPTIONS"), None);
+    assert_eq!(environment("NODE_PATH"), None);
+
+    // Trust in a preview is not trust in an apply.
+    let plan = fixture.temp.path().join("plan.json");
+    let plan = plan.to_str().unwrap();
+    assert_eq!(
+        prompt(trusting.launch_with(&apply, &[plan])).effects(),
+        [DeclaredEffect::WritesDestination]
+    );
+    trusting.trust(&apply);
+    let spec = trusting.launch_with(&apply, &[plan]).unwrap().into_spec();
+    assert_eq!(spec.arguments()[1..], ["--apply-plan", plan]);
+    let validate = script("validate");
+    trusting.trust(&validate);
+
+    for (operation, arguments) in [
+        (&preview, vec!["--apply-plan", plan]),
+        (&preview, vec!["--apply-plan=x"]),
+        (&apply, vec![]),
+        (&apply, vec!["plan.json"]),
+        (&apply, vec![plan, "--force"]),
+        (&validate, vec!["--force"]),
+    ] {
+        assert!(
+            matches!(
+                trusting.launch_with(operation, &arguments),
+                Err(TrustRefusal::Arguments(_))
+            ),
+            "{operation}: {arguments:?}"
+        );
+    }
+    // Those refusals came before the trust was looked at, so it is still there.
+    let spec = trusting.launch(&validate).unwrap().into_spec();
+    assert_eq!(spec.arguments()[1..], ["run", "validate"]);
+    assert_eq!(spec.executable(), node);
+}
+
+// Checks 9 and 10.
+#[test]
+fn a_manifest_that_cannot_be_established_ends_trust_and_starts_nothing() {
+    let fixture = Fixture::new();
+    for name in ["--version", "a;b", "a b", ""] {
+        assert!(
+            matches!(
+                fixture.observe(&script(name)),
+                Err(ManifestError::Helper(_))
+            ),
+            "{name:?}"
+        );
+    }
+    assert!(matches!(
+        fixture.observe(&script("absent")),
+        Err(ManifestError::UnknownScript(name)) if name == "absent"
+    ));
+
+    let suffix = std::env::consts::EXE_SUFFIX;
+    for (helper, file, operation) in [
+        (
+            Helper::Node,
+            format!("node{suffix}"),
+            HelperOperation::ExportPreview,
+        ),
+        (
+            Helper::NpmCli,
+            "node_modules/npm/bin/npm-cli.js".into(),
+            script("validate"),
+        ),
+        (
+            Helper::Python3,
+            format!("python3{suffix}"),
+            script("validate"),
+        ),
+    ] {
+        let fixture = Fixture::new();
+        let mut trusting = Trusting::new(&fixture);
+        trusting.trust(&operation);
+        std::fs::remove_file(fixture.bin.join(file)).unwrap();
+        match trusting.launch(&operation) {
+            Err(TrustRefusal::Unestablished(ManifestError::Helper(error))) => {
+                assert_eq!(error.helper(), helper)
+            }
+            other => panic!("{helper}: {other:?}"),
+        }
+        assert!(!fixture.marker().exists());
+    }
+
+    let mut trusting = Trusting::new(&fixture);
+    trusting.trust(&HelperOperation::ExportPreview);
+    std::fs::remove_file(fixture.root.join(EXPORTER)).unwrap();
+    assert!(matches!(
+        trusting.launch(&HelperOperation::ExportPreview),
+        Err(TrustRefusal::Unestablished(ManifestError::File { path, .. })) if path == EXPORTER
+    ));
+    fixture.write(EXPORTER, "");
+    assert_eq!(
+        prompt(trusting.launch(&HelperOperation::ExportPreview)).reason(),
+        &TrustReason::NotTrusted
+    );
+
+    // The directory no longer holds this package.
+    fixture.write("package.json", "{\"name\":\"other\",\"scripts\":{}}");
+    assert!(matches!(
+        trusting.launch(&HelperOperation::ExportPreview),
+        Err(TrustRefusal::Unestablished(ManifestError::Source(_)))
+    ));
+    fixture.write("package.json", PACKAGE);
+
+    // Too large to read: a sparse file one byte over the limit.
+    let large = std::fs::File::create(fixture.root.join("catalog/large.json")).unwrap();
+    large.set_len(64 * 1024 * 1024 + 1).unwrap();
+    assert!(matches!(
+        fixture.observe(&HelperOperation::ExportPreview),
+        Err(ManifestError::File { path, .. }) if path == "catalog/large.json"
+    ));
+}
+
+// Check 10. Other systems refuse to create such a name.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_name_that_is_not_unicode_is_refused_by_name() {
+    use std::os::unix::ffi::OsStrExt;
+    let fixture = Fixture::new();
+    let name = std::ffi::OsStr::from_bytes(b"bad\xff.md");
+    std::fs::write(fixture.root.join("skills").join(name), "x").unwrap();
+    assert!(matches!(
+        fixture.observe(&HelperOperation::ExportPreview),
+        Err(ManifestError::FileName(directory)) if directory == "skills"
+    ));
+}
+
+// Check 11. Each line stops compiling if the type gains the named trait.
+#[test]
+fn trust_cannot_be_saved_or_copied() {
+    trait Neither<A> {
+        fn check() {}
+    }
+    struct Saved;
+    struct Copied;
+    impl<T: ?Sized> Neither<()> for T {}
+    impl<T: ?Sized + serde::Serialize> Neither<Saved> for T {}
+    impl<T: Clone> Neither<Copied> for T {}
+    <TrustLedger as Neither<_>>::check();
+    <TrustPrompt as Neither<_>>::check();
+    <AuthorizedLaunch as Neither<_>>::check();
+    <ExecutionManifest as Neither<_>>::check();
+}
+
+// Check 12.
+#[test]
+fn the_question_discloses_privileges_effects_and_uncertainty() {
+    let fixture = Fixture::new();
+    fixture.write("scripts/lib/a.mjs", "import \"./\u{1b}[2Jevil\";\n");
+    let mut trusting = Trusting::new(&fixture);
+    let question = trusting.prompt(&script("validate"));
+    assert_eq!(question.privileges(), HELPER_PRIVILEGES);
+    for text in ["ordinary local permissions", "network", "not a sandbox"] {
+        assert!(question.privileges().contains(text), "{text}");
+    }
+    assert!(question
+        .effects()
+        .contains(&DeclaredEffect::MayWriteCheckout));
+    assert!(question.effects().contains(&DeclaredEffect::MayUseNetwork));
+    let shown = question
+        .manifest()
+        .uncertainties()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    assert_eq!(shown.len(), 4, "{shown:?}");
+    assert!(shown
+        .iter()
+        .any(|text| text.contains("evil is used but missing")));
+    assert!(shown.iter().all(|text| !text.contains('\u{1b}')));
+}
+
+// Check 13: the one test here that starts a real program.
+#[test]
+fn an_authorized_preview_of_the_real_exporter_runs() {
+    let fixture = Fixture::new();
+    for path in [
+        EXPORTER,
+        "scripts/lib/harness-profiles.mjs",
+        "catalog/harness-profiles.json",
+    ] {
+        fixture.write(
+            path,
+            &std::fs::read_to_string(repository().join(path)).unwrap(),
+        );
+    }
+    fixture.write(
+        "agents/aws/alpha/metadata.json",
+        r#"{"id":"alpha-agent","name":"Alpha","provider":"aws","summary":"x","companion_skills":[],
+            "harness_variants":{"codex":"agents/aws/alpha/codex.toml"}}"#,
+    );
+    let target = fixture.temp.path().join("target");
+    let session = fixture.session();
+    let mut ledger = TrustLedger::new();
+    let (search, settings) = (HelperSearch::from_process_path(), HelperSettings::default());
+    let preview = HelperOperation::ExportPreview;
+    let question = prompt(ledger.review(&session, &preview, &search, &settings));
+    ledger.approve(&session, question).unwrap();
+    let arguments = ["--platform", "codex", "--agents", "alpha-agent", "--repo"]
+        .map(OsString::from)
+        .into_iter()
+        .chain([target.clone().into_os_string()])
+        .collect();
+    let launch = ledger
+        .authorize(
+            &session,
+            &preview,
+            arguments,
+            &search,
+            &settings,
+            std::env::vars_os(),
+        )
+        .unwrap();
+    let output = launch.into_spec().command().unwrap().output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let plan: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["protocol"], "vfa-export/1");
+    assert!(!target.exists(), "a preview must not write its target");
+}
