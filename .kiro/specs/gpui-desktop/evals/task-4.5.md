@@ -118,7 +118,7 @@ Added after the first code review of the finished work:
 - **Display.** Text from the checkout is shown on one line, with line breaks,
   invisible and direction-changing characters replaced (`sanitize_line`).
 
-Added after three more reviews, which read the fixes above as well:
+Added after four more reviews, which read the fixes above as well:
 
 - **Programs by name.** npm's shell finds `node`, `npm` and `python3` by name.
   Settings do not reach it, and npm puts `node_modules/.bin` of the checkout and
@@ -135,13 +135,13 @@ Added after three more reviews, which read the fixes above as well:
   needs a runtime that is neither on PATH nor installed as a package (R7.3). A
   script that only might run, or a command that only mentions Python, gets a
   line in the prompt instead.
-- **Commands that are not followed.** Package scripts that such a command runs
-  through npm are read all the same, as scripts that might run. After a `cd`,
-  the rest of a script is not followed.
-- **Arguments.** A command whose arguments hold anything but plain words that
-  name nothing in the checkout is shown as not followed completely. A file that
-  an argument names is listed when it can be read, without what it imports.
-  `unittest` options other than `-p` and `-v` are not followed either.
+- **Commands that are not followed.** Such a command is shown in full. The files
+  it mentions are listed when they can be read, without what they import. The
+  package scripts it runs through npm are read as scripts that might run. After
+  a `cd`, the rest of a script counts as not followed.
+- **Arguments.** A command is shown as not followed completely when its arguments
+  hold anything but plain words that name nothing in the checkout, or `unittest`
+  options other than `-p` and `-v`.
 - **`.npmrc`.** A project setting that is not on a short list of harmless ones
   makes a package script incomplete, such as `node-options`, which npm passes to
   every Node it starts. Nothing else from the file is shown, since it can hold

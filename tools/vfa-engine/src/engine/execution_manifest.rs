@@ -840,7 +840,7 @@ impl Inventory<'_> {
                 };
                 let text = text.as_str().ok_or(ManifestError::InvalidPackage)?;
                 let Some(commands) = shell_words(text) else {
-                    self.not_followed(&script, text);
+                    self.not_followed(&script, text)?;
                     possible.extend(named_scripts(text, scripts));
                     continue;
                 };
@@ -861,12 +861,14 @@ impl Inventory<'_> {
                         ["npm", ..] => {
                             self.names(Helper::Node, true);
                             let text = words.join(" ");
-                            self.not_followed(&script, &text);
+                            self.not_followed(&script, &text)?;
                             possible.extend(named_scripts(&text, scripts));
                         }
-                        // The later commands name files of another directory.
+                        // The later commands can name files of another
+                        // directory, or scripts of another package.
                         ["cd" | "chdir" | "pushd", ..] => {
-                            self.not_followed(&script, text);
+                            self.not_followed(&script, text)?;
+                            possible.extend(named_scripts(text, scripts));
                             break;
                         }
                         _ => self.command(&script, &words)?,
@@ -877,8 +879,10 @@ impl Inventory<'_> {
         Ok(())
     }
 
-    /// Name a command that is not followed, or not completely.
-    fn not_followed(&mut self, script: &str, command: &str) {
+    /// Name a command that is not followed, or not completely. The files it
+    /// mentions are listed if they can be read, so that a change to one is
+    /// noticed. What they bring in is not.
+    fn not_followed(&mut self, script: &str, command: &str) -> Result<(), ManifestError> {
         if command.contains("python3") {
             self.names(Helper::Python3, false);
         }
@@ -886,6 +890,14 @@ impl Inventory<'_> {
             script: script.into(),
             command: command.into(),
         });
+        for file in plain_words(command).filter_map(|word| resolve("", word)) {
+            match self.read(&file, FileRole::Script) {
+                // Most words name no file, or one that is not a regular file.
+                Err(ManifestError::File { .. }) if !self.files.contains_key(&file) => {}
+                other => drop(other?),
+            }
+        }
+        Ok(())
     }
 
     /// List the files that one command names.
@@ -900,7 +912,7 @@ impl Inventory<'_> {
                 // others can name a directory to import from.
                 let known = matches!(options, [] | ["-v"] | ["-p", _] | ["-p", _, "-v"]);
                 if found.is_none() || !known {
-                    self.not_followed(script, &words.join(" "));
+                    self.not_followed(script, &words.join(" "))?;
                 }
                 if let Some(directory) = found {
                     self.tree(&directory, FileRole::Neighbour)?;
@@ -929,21 +941,14 @@ impl Inventory<'_> {
                         .any(|file| file.contains(['*', '[', '{']) || self.is_directory(file))
             });
         // What a script does with a file it is given cannot be told, so only
-        // arguments that name none are taken as understood. A file that can be
-        // read is listed too, so that a change to it is noticed.
+        // arguments that name none are taken as understood.
         let plain = |word: &&str| {
             let text = word.trim_start_matches('-');
             text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
                 && std::fs::symlink_metadata(self.directory.join(text)).is_err()
         };
         if followed.is_none() || !arguments.iter().all(plain) {
-            self.not_followed(script, &words.join(" "));
-        }
-        for argument in arguments {
-            let value = argument.rsplit('=').next().unwrap_or_default();
-            if let Some(file) = resolve("", value) {
-                let _ = self.read(&file, FileRole::Script);
-            }
+            self.not_followed(script, &words.join(" "))?;
         }
         for file in followed.unwrap_or_default() {
             if words[0] == "node" {
@@ -1033,11 +1038,16 @@ fn resolve(base: &str, relative: &str) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
+/// The words of a command that is not followed, without its other syntax.
+fn plain_words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !(c.is_alphanumeric() || "-_.:@/".contains(c)))
+        .filter(|word| !word.is_empty())
+}
+
 /// The package scripts that `text` runs through npm, as far as its words show.
 fn named_scripts(text: &str, scripts: &Map<String, Value>) -> Vec<String> {
-    let words: Vec<&str> = text
-        .split(|c: char| !(c.is_alphanumeric() || "-_.:@/".contains(c)))
-        .filter(|word| !word.is_empty())
+    let words: Vec<&str> = plain_words(text)
+        .filter(|word| !word.starts_with('-'))
         .collect();
     words
         .windows(2)
@@ -1181,11 +1191,21 @@ fn string_literal(text: &str) -> Option<(&str, &str)> {
     (!literal.contains(['\\', '\n'])).then_some((literal, tail))
 }
 
-/// True when the next closing brace ends an `import { .. } from` or a
-/// `const { .. } =`.
+/// True when the braces around the name are those of an `import { .. } from` or
+/// a `const { .. } =`.
 fn is_taken_by_name(after: &str) -> bool {
-    after.split_once('}').is_some_and(|(_, tail)| {
-        let tail = tail.trim_start();
+    let mut depth = 0_usize;
+    let closing = after.char_indices().find(|(_, character)| {
+        match character {
+            '{' => depth += 1,
+            '}' if depth == 0 => return true,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        false
+    });
+    closing.is_some_and(|(index, _)| {
+        let tail = after[index + 1..].trim_start();
         tail.starts_with("from") || (tail.starts_with('=') && !tail.starts_with("=="))
     })
 }
@@ -1272,6 +1292,7 @@ mod tests {
             "(({ binding }) => binding(name))(process)",
             "const { env, // a note\n  binding } = process",
             "const { binding = null } = process",
+            "const { binding = {}, env: { a } } = process",
             "process[`binding`](name)",
             "f(process.binding)",
             "process[\"binding\"](name)",
@@ -1333,6 +1354,19 @@ mod tests {
         assert!(matches!(
             inventory.read("package.json", role),
             Err(ManifestError::TooMany)
+        ));
+        // Nor is that, or a file that changed meanwhile, taken for a word that
+        // names no file.
+        assert!(matches!(
+            inventory.not_followed("x", "a package.json"),
+            Err(ManifestError::TooMany)
+        ));
+        inventory.visited = 0;
+        inventory.not_followed("x", "a package.json").unwrap();
+        std::fs::write(temp.path().join("package.json"), "{}").unwrap();
+        assert!(matches!(
+            inventory.not_followed("x", "a package.json"),
+            Err(ManifestError::File { .. })
         ));
     }
 

@@ -42,8 +42,9 @@ const PACKAGE: &str = r#"{
     "odd:options": "python3 -m unittest discover -s suites/unit -t tools",
     "odd:chain": "npm run validate:two & npm run one:file & npm run absent & wait",
     "odd:absent": "npm run absent",
+    "odd:flag": "node --no-warnings scripts/before.mjs",
     "odd:either": "npm run one:file || npm run validate:two",
-    "odd:elsewhere": "cd tools && npm run one:file",
+    "odd:elsewhere": "cd tools && node there.mjs && npm run --silent one:file",
     "with:setting": "node scripts/before.mjs --config=tools/plugin.mjs",
     "with:words": "node scripts/before.mjs apply --check --dry-run",
     "with:file": "node scripts/before.mjs plugin.mjs",
@@ -667,15 +668,37 @@ fn an_argument_that_can_name_a_file_is_shown_as_not_followed() {
     }
 }
 
+// npm looks for the package in the directories above, so `one:file` is ours.
 #[test]
 fn a_command_after_a_change_of_directory_is_not_followed() {
     let fixture = Fixture::new();
     let manifest = fixture.observe(&script("odd:elsewhere")).unwrap();
-    assert_eq!(paths(&manifest, FileRole::Script), [""; 0]);
-    assert!(manifest.uncertainties().contains(&Uncertainty::Command {
-        script: "odd:elsewhere".into(),
-        command: "cd tools && npm run one:file".into(),
-    }));
+    assert_eq!(paths(&manifest, FileRole::Script), ["tests/one.py"]);
+    assert_eq!(
+        manifest.uncertainties(),
+        [
+            Uncertainty::NpmConfiguration,
+            Uncertainty::PythonModules,
+            Uncertainty::Command {
+                script: "odd:elsewhere".into(),
+                command: "cd tools && node there.mjs && npm run --silent one:file".into(),
+            }
+        ]
+    );
+}
+
+#[test]
+fn files_that_an_unfollowed_command_mentions_are_listed() {
+    let fixture = Fixture::new();
+    for (name, file) in [
+        ("odd:shell", "scripts/before.mjs"),
+        ("odd:environment", "scripts/before.mjs"),
+        ("odd:python", "tests/one.py"),
+        ("odd:flag", "scripts/before.mjs"),
+    ] {
+        let manifest = fixture.observe(&script(name)).unwrap();
+        assert_eq!(paths(&manifest, FileRole::Script), [file], "{name}");
+    }
 }
 
 #[test]
