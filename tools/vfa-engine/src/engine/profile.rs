@@ -110,7 +110,7 @@ pub(crate) fn private_temp_dir() -> (tempfile::TempDir, PathBuf) {
     (temp, root)
 }
 
-/// Non-clonable owner: dropping the retained file releases the OS lock.
+/// Non-clonable owner: dropping it releases the OS lock.
 ///
 /// No PID/liveness inference, lock-file truncation, unlink, or replacement is
 /// involved. `File` makes this guard `Send + Sync`; sharing the guard with `Arc`
@@ -118,7 +118,16 @@ pub(crate) fn private_temp_dir() -> (tempfile::TempDir, PathBuf) {
 #[derive(Debug)]
 pub struct ProfileOwner {
     paths: ProfilePaths,
-    _lock: File,
+    lock: File,
+}
+
+impl Drop for ProfileOwner {
+    /// Unlock, do not only close: on Unix a program that another thread is just
+    /// starting has a copy of the open file until it runs, and a lock lasts until
+    /// the last copy is closed. Closing releases it if this fails.
+    fn drop(&mut self) {
+        let _ = fs2::FileExt::unlock(&self.lock);
+    }
 }
 
 impl ProfileOwner {
@@ -170,7 +179,7 @@ impl ProfileOwner {
             ));
         }
         validate_open_lock(paths.lock_file(), &lock)?;
-        Ok(Self { paths, _lock: lock })
+        Ok(Self { paths, lock })
     }
 
     pub fn paths(&self) -> &ProfilePaths {
@@ -706,6 +715,26 @@ fn path_io(operation: &'static str, path: &Path, source: io::Error) -> ProfileEr
         operation,
         path: path.to_path_buf(),
         source,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dropped_owner_frees_the_profile_while_a_copy_of_its_handle_lives() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = ProfilePaths::resolve(Some(&temp.path().join("profile"))).unwrap();
+        let owner = ProfileOwner::acquire(paths.clone()).unwrap();
+        // What a program has that another thread is just starting.
+        let _copy = owner.lock.try_clone().unwrap();
+        assert!(matches!(
+            ProfileOwner::acquire(paths.clone()),
+            Err(ProfileError::Busy { .. })
+        ));
+        drop(owner);
+        ProfileOwner::acquire(paths).unwrap();
     }
 }
 
