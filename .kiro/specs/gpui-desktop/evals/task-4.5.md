@@ -1,0 +1,94 @@
+# Task 4.5: session trust bound to an execution manifest
+
+Scope: task 4.5 in tasks.md, design.md D2, D5 and D10, verification V7 and V11,
+and requirements R7.6, R15.1 to R15.3, R15.8 and R15.9. The owner chose on
+2026-12-25 to keep the first alpha on Windows, macOS and Linux and to start this
+task now. That choice covers this task only. Task 4.5 stays unchecked: its
+dependencies 3.1, 4.3 and 4.4 are unchecked too.
+
+## Decisions
+
+Made before the code, from the approved design. Each one narrows what the
+design leaves open; none changes it.
+
+- **D-1, operations.** Three typed operations exist: run one package script,
+  preview an export and apply an export plan. A grant covers one operation, so
+  trusting a preview never trusts an apply. Custom `gates.toml` commands are
+  not modelled and cannot be authorized here.
+- **D-2, what is listed.** Always `package.json`, the lockfile and a project
+  `.npmrc`. For an export: the exporter, every module it imports statically,
+  and the data it reads (`catalog/`, `agents/`, `skills/`, and any harness file
+  that agent metadata names elsewhere). For a package script: its `pre` and
+  `post` scripts, every script it runs through `npm run`, every file a command
+  names, the modules those files import, and every other file in the directory
+  of each named file. The runtimes that start the work are listed with their
+  resolved path and content hash: Node, and for a package script the npm CLI
+  script and `python3` when a command uses it.
+- **D-3, complete or incomplete.** Any load that reading cannot follow makes
+  the inventory incomplete, and says which file and why. A package script is
+  always incomplete, because npm starts it through a configured shell and its
+  own user and global settings. So a validation run needs a new trust decision
+  every time. An export is complete only while the exporter imports nothing but
+  its own files and Node modules that cannot load code or start programs.
+- **D-4, what a grant is.** Trust for a complete inventory covers that exact
+  revision for the session. Trust for an incomplete one covers one launch and
+  is used up by it. Neither is ever written to disk.
+- **D-5, when it is checked.** The launch check lists everything again from
+  disk. It never accepts an inventory from the caller. A changed, unreadable or
+  unestablished inventory removes the grant, so restoring the old bytes does
+  not bring the trust back.
+- **D-6, what this does not stop.** The scan is for honest code. A trusted
+  script has the user's full permissions and could hide what it loads. The
+  files are read one after another, so a program running as the same user could
+  change one between the check and the launch.
+
+## Observable checks defined before implementation
+
+1. Selecting, refreshing and reviewing trust start no helper and write
+   nothing. Fake Node, npm and Python files that would leave a marker if they
+   ran leave none, and the checkout is byte-identical afterwards.
+2. An export inventory on a fixed fixture equals a hand-written path list, and
+   each hash equals one computed by the test. The same scan on this
+   repository's real exporter is complete.
+3. A package script inventory follows `npm run` chains, `pre` and `post`
+   scripts, `node`, `node --test`, `python3 <file>` and
+   `python3 -m unittest discover -s <dir>`. A cycle of scripts ends.
+4. Each of these makes an inventory incomplete and names the file: dynamic
+   `import()`, `require`, an installed package, a Node module that starts
+   programs or loads code, a symbolic link in a listed tree, a missing
+   lockfile, a missing imported file, shell syntax that is not followed, and a
+   command that is not recognized.
+5. After trust in a complete inventory, two launches are authorized without a
+   second decision. After each single change (exporter, imported module,
+   `package.json`, lockfile, data file, Node itself, an added file, a removed
+   file) the launch is refused, the change is named, and restoring the old
+   bytes still needs a new decision.
+6. After trust in an incomplete inventory, one launch is authorized and the
+   next one is refused.
+7. Selecting another checkout, or the same one again after it, ends the trust.
+   A decision shown for the old checkout is refused. A checkout directory
+   replaced by another at the same path is refused.
+8. Trust alone launches nothing: approving returns no launch. The launch comes
+   only from a separate request, holds the resolved Node path from the
+   inventory, a fixed argument list and a filtered environment.
+9. A preview launch cannot carry `--apply-plan`. An apply launch takes one
+   absolute plan path. A package script takes no arguments. A script name that
+   is an option or shell text is refused.
+10. A missing runtime, script, or package file refuses with the reason and
+    starts nothing. A file name that is not valid Unicode, a special file and
+    an oversized file refuse or are named; none hangs or is skipped silently.
+11. The trust types have no serialization and the decision and launch types
+    cannot be copied, checked at compile time.
+12. The prompt carries the statement about ordinary local permissions, the
+    declared effects of the operation, and every reason the inventory is
+    incomplete.
+13. One real launch: the authorized preview of the real exporter in a temporary
+    package runs with the installed Node and returns a `vfa-export/1` plan
+    without writing the target.
+
+## Graders
+
+From `tools`: `cargo test --locked -p vfa-engine --test execution_trust`, the
+unit tests in `execution_manifest.rs`, then the full gates in CLAUDE.md. Each
+refusal is also checked by breaking the code it depends on and seeing the test
+fail. Linux results do not stand in for Windows or macOS.
