@@ -862,7 +862,7 @@ mod tests {
             "task-management-platform-service",
             "aws-non-destructive-task-automation-advisor-agent",
             "risk-assessment-of-2026-final-version.tar.gz",
-            "Desk-README-and-DataModel-changes-v2",
+            "Ask-README-and-DataModel-changes-v2",
             "Contoso.Infrastructure.Deployment.Automation",
             "KeyManagement.PreviewEnvironment.Configuration2026",
         ] {
@@ -873,7 +873,12 @@ mod tests {
             assert_eq!(redact_name(text), text);
         }
         // No word ends in this "sk-", so it could be a key.
-        assert_eq!(redact_name("sk-management-platform-service"), "[REDACTED]");
+        for before in ["", "a.", "7"] {
+            assert_eq!(
+                redact_name(&format!("{before}sk-management-platform-service")),
+                format!("{before}[REDACTED]")
+            );
+        }
     }
 
     #[test]

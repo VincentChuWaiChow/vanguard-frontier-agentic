@@ -518,7 +518,7 @@ impl EngineClient {
 
     /// Ask for one more attempt to save evidence that is not saved yet, or to
     /// finish the recovery of earlier sessions. Never waits and never runs an
-    /// action again.
+    /// action again. While an attempt runs, all calls together ask for one more.
     ///
     /// `false` when an attempt could change nothing: no evidence waits, or only an
     /// operator can correct it. After `true`, a feed that was taken from
@@ -1373,15 +1373,21 @@ async fn run_host(
     let mut active: Option<Active> = None;
     // Work on the journal beside the active request. The slot's lock orders it.
     let mut saves = tokio::task::JoinSet::new();
+    let mut retry: Option<tokio::task::AbortHandle> = None;
     loop {
-        if shared.retry_evidence.swap(false, Ordering::AcqRel) {
+        let shutdown = shared.shutdown.load(Ordering::Acquire);
+        // One attempt at a time, or a locked journal gathers blocked threads. The
+        // close makes the last one itself.
+        if shutdown == 0
+            && retry.as_ref().is_none_or(|retry| retry.is_finished())
+            && shared.retry_evidence.swap(false, Ordering::AcqRel)
+        {
             let (shared, evidence) = (shared.clone(), evidence.clone());
-            saves.spawn_blocking(move || {
+            retry = Some(saves.spawn_blocking(move || {
                 let stopping = || shared.shutdown.load(Ordering::Acquire) != 0;
                 with_evidence(&evidence, |evidence| evidence.retry(stopping));
-            });
+            }));
         }
-        let shutdown = shared.shutdown.load(Ordering::Acquire);
         if shutdown != 0 {
             receiver.close();
         }
@@ -3723,6 +3729,45 @@ mod tests {
         assert!(!client.retry_evidence(), "only an operator can correct it");
         assert!(matches!(host.join(), Err(EngineError::EvidenceClose(_))));
         assert!(!client.retry_evidence(), "the journal is closed");
+    }
+
+    // Check 6. Holding the slot holds an attempt, as a locked journal does for a
+    // while.
+    #[test]
+    fn attempts_to_save_do_not_gather() {
+        for stopping in [false, true] {
+            let (journal, controller) = Journal::unrecovered();
+            let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+            let asked = || client.shared.retry_evidence.load(Ordering::Acquire);
+            let taken = || async {
+                while asked() {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+            };
+            let held = host.evidence.lock().unwrap();
+            assert!(client.retry_evidence());
+            within(taken());
+            for _ in 0..3 {
+                assert!(client.retry_evidence());
+                let report = client.build_report(fixture_request(journal.directory.path()));
+                within(report.unwrap().wait()).unwrap();
+                assert!(asked(), "the host has seen it, but one attempt still runs");
+            }
+            if stopping {
+                client.request_shutdown(ShutdownChoice::Wait);
+            }
+            drop(held);
+            if !stopping {
+                within(taken());
+                evidence_until(&client, |state| *state == EvidenceState::Ready);
+            }
+            host.join().unwrap();
+            assert_eq!(
+                asked(),
+                stopping,
+                "the close needs no attempt before its own"
+            );
+        }
     }
 
     // Check 10. Without a host, so that the cancel surely comes after dispatch.
