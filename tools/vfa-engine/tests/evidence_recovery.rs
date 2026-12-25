@@ -704,6 +704,11 @@ fn helper() -> &'static Path {
     })
 }
 
+fn write(file: &Path, text: &str) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+}
+
 /// A checkout whose exporter is started by the test helper in Node's place. The
 /// helper is too small for a real Node, so its listing is incomplete and each
 /// trust covers one launch.
@@ -732,9 +737,7 @@ impl Checkout {
             (EXPORTER, ""),
             ("catalog/agents.json", "[]"),
         ] {
-            let file = root.join(file);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, text).unwrap();
+            write(&root.join(file), text);
         }
         let mut session = SourceSession::new();
         session.select(&root).unwrap();
@@ -774,8 +777,16 @@ impl Checkout {
             other => panic!("expected a trust question, got {other:?}"),
         }
         let options = options.iter().map(OsString::from).collect();
+        let environment = std::env::vars_os();
         self.ledger
-            .authorize(&self.session, operation, options, search, settings, [])
+            .authorize(
+                &self.session,
+                operation,
+                options,
+                search,
+                settings,
+                environment,
+            )
             .unwrap()
     }
 
@@ -1299,4 +1310,314 @@ fn the_journal_keeps_one_outcome_per_operation() {
         assert_eq!(journal.append(at(2, end)).unwrap(), receipt);
         assert_eq!(rows(&db) as usize, 3 * index + 3);
     }
+}
+
+// ── Through the engine host ──────────────────────────────────────────────
+
+use std::future::Future;
+use std::time::Duration;
+
+use vfa_engine::engine::contracts::{
+    AuditPersistenceStatus, EngineError, ReportCompletion, ReportOutcome, ShutdownChoice,
+};
+use vfa_engine::engine::operations::ProcessOutput;
+use vfa_engine::engine::runtime::{EngineClient, EngineHost, ReportTicket};
+use vfa_engine::engine::session::OperationId;
+use vfa_engine::subprocess::bounded::OutputProtocol;
+
+type Started = Result<(ReportTicket, ProcessOutput), EngineError>;
+
+impl Checkout {
+    /// Register an operation, then trust, authorize and start its launch.
+    fn start(&mut self, client: &EngineClient, options: &[&str]) -> (OperationId, Started) {
+        let operation = self.session.register_operation().unwrap();
+        let launch = self.launch(options);
+        (operation, start(client, operation, launch))
+    }
+
+    /// What the helper's `output-marker` leaves in its directory.
+    fn marker(&self) -> PathBuf {
+        self.root.join("must-not-launch")
+    }
+}
+
+fn start(client: &EngineClient, operation: OperationId, launch: AuthorizedLaunch) -> Started {
+    client.start_authorized(
+        operation,
+        launch,
+        Duration::from_secs(60),
+        OutputProtocol::Text,
+    )
+}
+
+/// A hang fails instead of stalling.
+async fn within<T>(future: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(15), future)
+        .await
+        .expect("a bounded event")
+}
+
+async fn until(client: &EngineClient, wanted: impl Fn(&EvidenceState) -> bool) {
+    let mut feed = client.evidence_changes();
+    within(async { while !wanted(&feed.next().await.expect("the journal is open")) {} }).await;
+}
+
+fn is_success(outcome: &ReportOutcome) -> bool {
+    matches!(
+        outcome.completion,
+        ReportCompletion::Process {
+            terminal: ProcessTerminal::Exited { code: Some(0) },
+            ..
+        }
+    )
+}
+
+/// Why the launch of an admitted request was refused.
+fn refused(outcome: &ReportOutcome) -> &str {
+    match &outcome.completion {
+        ReportCompletion::Failed(EngineError::StartNotRecorded(reason)) => reason,
+        other => panic!("expected a refused start, got {other:?}"),
+    }
+}
+
+// Checks 1 and 2.
+#[tokio::test]
+async fn a_host_starts_nothing_before_its_start_is_saved() {
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let (host, client) = EngineHost::start_with_evidence(ready(journal)).unwrap();
+    let mut checkout = Checkout::new();
+
+    db.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    let (operation, started) = checkout.start(&client, &["output-marker"]);
+    let (ticket, output) = started.unwrap();
+    let id = ticket.id();
+    let outcome = within(ticket.wait()).await.unwrap();
+    assert!(
+        refused(&outcome).contains("database is locked"),
+        "{outcome:?}"
+    );
+    assert!(within(output.streams()).await.is_none());
+    assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::NotRecorded));
+    assert!(!checkout.marker().exists());
+    db.execute_batch("ROLLBACK;").unwrap();
+    assert_eq!(rows(&db), 0);
+
+    // Nothing was written, so the same operation can be tried again.
+    let launch = checkout.launch(&["output-marker"]);
+    let revision = launch.manifest().revision().to_owned();
+    let (ticket, output) = start(&client, operation, launch).unwrap();
+    let id = ticket.id();
+    let _streams = within(output.streams()).await.expect("launched");
+    let name = operation.to_string();
+    let (status, kind, payload) = stored(&db, &name, 1);
+    assert_eq!(
+        (status.as_str(), kind.as_str()),
+        ("RUNNING", "action.started")
+    );
+    let action = &payload["action"];
+    assert_eq!(action["arguments"], json!(["--plan-json", "output-marker"]));
+    assert_eq!(action["authorization"]["trust_revision"], revision);
+    assert!(is_success(&within(ticket.wait()).await.unwrap()));
+    assert!(checkout.marker().is_file());
+    until(&client, |state| *state == EvidenceState::Ready).await;
+    assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Durable));
+    let (status, _, end) = stored(&db, &name, 2);
+    assert_eq!(status, "SUCCEEDED");
+    assert_eq!(end["action"], *action);
+    assert_eq!(end["process"]["exit_code"], 0);
+    std::fs::remove_file(checkout.marker()).unwrap();
+
+    // A failed commit: nobody knows what it wrote, so nothing starts any more.
+    deferred_failure(&db);
+    let (_, started) = checkout.start(&client, &["output-marker"]);
+    let (ticket, _output) = started.unwrap();
+    let id = ticket.id();
+    let outcome = within(ticket.wait()).await.unwrap();
+    let reason = refused(&outcome).to_owned();
+    assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Failed));
+    assert_eq!(
+        client.evidence(),
+        Some(EvidenceState::Blocked {
+            reason: Some(reason.clone())
+        })
+    );
+    db.execute_batch("DROP TRIGGER fail_commit;").unwrap();
+    client.retry_evidence();
+    let (_, started) = checkout.start(&client, &["output-marker"]);
+    assert!(
+        matches!(&started, Err(EngineError::StartNotRecorded(text)) if text.contains(&reason)),
+        "{:?}",
+        started.err()
+    );
+    host.join().unwrap();
+    assert!(!checkout.marker().exists());
+    assert_eq!(rows(&db), 2);
+}
+
+// Check 12.
+#[tokio::test]
+async fn an_engine_starts_nothing_that_it_cannot_record() {
+    let mut checkout = Checkout::new();
+    let (host, client) = EngineHost::start().unwrap();
+    assert_eq!(client.evidence(), None);
+    assert_eq!(within(client.evidence_changes().next()).await, None);
+    client.retry_evidence();
+    let (_, started) = checkout.start(&client, &["output-marker"]);
+    assert!(matches!(started, Err(EngineError::StartNotRecorded(_))));
+    host.join().unwrap();
+
+    let (_temp, _paths, journal) = fixture();
+    let (host, client) = EngineHost::start_with_evidence(ready(journal)).unwrap();
+    let spec = checkout.launch(&["output-marker"]).into_spec();
+    let started = client.start_process(spec, Duration::from_secs(60), OutputProtocol::Text);
+    assert!(matches!(started, Err(EngineError::StartNotRecorded(_))));
+    host.join().unwrap();
+    assert!(!checkout.marker().exists());
+}
+
+// Check 12: neither before the records of earlier sessions are checked. The host
+// can finish that itself.
+#[tokio::test]
+async fn an_engine_starts_nothing_before_the_recovery_is_complete() {
+    let mut checkout = Checkout::new();
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    journal.append(event(OP, OperationStatus::Running)).unwrap();
+    let controller = EvidenceController::new(journal, SESSION).unwrap();
+    let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+    assert_eq!(
+        client.evidence(),
+        Some(EvidenceState::Unrecovered { reason: None })
+    );
+    let (_, started) = checkout.start(&client, &["output-marker"]);
+    assert!(matches!(started, Err(EngineError::StartNotRecorded(_))));
+    assert!(!checkout.marker().exists());
+
+    db.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    client.retry_evidence();
+    until(&client, |state| {
+        matches!(state, EvidenceState::Unsaved { operation_id, status: OperationStatus::Interrupted, .. }
+            if operation_id == OP)
+    })
+    .await;
+    db.execute_batch("ROLLBACK;").unwrap();
+    client.retry_evidence();
+    until(&client, |state| *state == EvidenceState::Ready).await;
+    assert_eq!(stored(&db, OP, 2).0, "INTERRUPTED");
+    let (_, started) = checkout.start(&client, &["output-marker"]);
+    assert!(is_success(
+        &within(started.unwrap().0.wait()).await.unwrap()
+    ));
+    host.join().unwrap();
+}
+
+// Check 14.
+#[tokio::test]
+async fn a_shutdown_tries_to_save_an_end_once_more_and_names_what_is_lost() {
+    for recovers in [true, false] {
+        let (_temp, paths, journal) = fixture();
+        let db = Connection::open(paths.journal()).unwrap();
+        let (host, client) = EngineHost::start_with_evidence(ready(journal)).unwrap();
+        let mut checkout = Checkout::new();
+        let (operation, started) = checkout.start(&client, &["output-release", "30000"]);
+        let name = operation.to_string();
+        let (ticket, output) = started.unwrap();
+        let id = ticket.id();
+        let _streams = within(output.streams()).await.expect("launched");
+        db.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        std::fs::write(checkout.root.join("release"), "").unwrap();
+        assert!(is_success(&within(ticket.wait()).await.unwrap()));
+        until(&client, |state| {
+            matches!(state, EvidenceState::Unsaved { .. })
+        })
+        .await;
+        if recovers {
+            db.execute_batch("ROLLBACK;").unwrap();
+        }
+        let stopped = within(client.request_shutdown(ShutdownChoice::Wait).wait()).await;
+        assert_eq!(host.join(), stopped);
+        assert_eq!(client.evidence(), None);
+        if recovers {
+            assert_eq!(stopped, Ok(()));
+            assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Durable));
+            assert_eq!(stored(&db, &name, 2).0, "SUCCEEDED");
+            continue;
+        }
+        let Err(EngineError::EvidenceClose(text)) = stopped else {
+            panic!("a lost end was reported as {stopped:?}");
+        };
+        for part in [&name, "SUCCEEDED", "database is locked"] {
+            assert!(text.contains(part), "{part} in {text}");
+        }
+        assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Failed));
+        db.execute_batch("ROLLBACK;").unwrap();
+        assert_eq!(rows(&db), 1);
+        // The profile is free, and the next session knows only the start.
+        let owner = Arc::new(ProfileOwner::acquire(paths).unwrap());
+        let controller = ready(OperationJournal::open(owner).unwrap());
+        let (status, kind, payload) = stored(&db, &name, 2);
+        assert_eq!(
+            (status.as_str(), kind.as_str()),
+            ("INTERRUPTED", "restart.interrupted")
+        );
+        assert_eq!(payload["action"], stored(&db, &name, 1).2["action"]);
+        controller.close().unwrap();
+    }
+}
+
+// Check 15.
+#[tokio::test]
+async fn the_real_exporter_runs_a_preview_under_a_record() {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut checkout = Checkout::new();
+    for file in [
+        EXPORTER,
+        "scripts/lib/harness-profiles.mjs",
+        "catalog/harness-profiles.json",
+    ] {
+        let text = std::fs::read_to_string(repository.join(file)).unwrap();
+        write(&checkout.root.join(file), &text);
+    }
+    write(
+        &checkout.root.join("agents/aws/alpha/metadata.json"),
+        r#"{"id":"alpha-agent","name":"Alpha","provider":"aws","summary":"x","companion_skills":[],
+            "harness_variants":{"codex":"agents/aws/alpha/codex.toml"}}"#,
+    );
+    write(
+        &checkout.root.join("agents/aws/alpha/codex.toml"),
+        "name = \"alpha\"\n",
+    );
+    let target = checkout.temp.path().join("target");
+    let options = [
+        "--platform",
+        "codex",
+        "--agents",
+        "alpha-agent",
+        "--repo",
+        target.to_str().unwrap(),
+    ];
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let (host, client) = EngineHost::start_with_evidence(ready(journal)).unwrap();
+    let operation = checkout.session.register_operation().unwrap();
+    let launch = checkout.authorize(
+        &HelperOperation::ExportPreview,
+        &options,
+        &HelperSearch::from_process_path(),
+        &HelperSettings::default(),
+    );
+    let (ticket, output) = start(&client, operation, launch).unwrap();
+    let id = ticket.id();
+    let (mut out, _err) = within(output.streams()).await.expect("launched");
+    let plan = within(out.recv()).await.expect("a plan");
+    let outcome = within(ticket.wait()).await.unwrap();
+    assert!(is_success(&outcome), "{outcome:?}");
+    // This is the display text, which can be shortened and redacted further on.
+    let start = r#"{"canonicalization":"sorted-keys-json/v1","confirmable":true,"#;
+    assert!(plan.text().starts_with(start), "{}", plan.text());
+    host.join().unwrap();
+    assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Durable));
+    assert_eq!(stored(&db, &operation.to_string(), 2).0, "SUCCEEDED");
+    assert!(!target.exists(), "a preview must not write its target");
 }

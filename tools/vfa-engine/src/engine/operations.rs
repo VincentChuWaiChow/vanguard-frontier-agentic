@@ -102,8 +102,8 @@ pub struct ProcessOutput {
 impl ProcessOutput {
     /// Resolves once the launch is decided: the streams after a successful
     /// launch, `None` when nothing was launched (cancelled before launch,
-    /// launch failure or a failed host). Runtime-neutral; no Tokio executor is
-    /// required to await it.
+    /// a start that could not be recorded, launch failure or a failed host).
+    /// Runtime-neutral; no Tokio executor is required to await it.
     pub async fn streams(self) -> Option<ProcessStreams> {
         self.receiver.await.ok()
     }

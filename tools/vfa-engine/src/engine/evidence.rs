@@ -325,12 +325,14 @@ impl fmt::Display for EvidenceState {
             }
             Self::Unsaved {
                 operation_id,
+                status,
                 reason,
                 ..
             } => {
+                let status = status.as_str();
                 write!(
                     formatter,
-                    "the end of operation {operation_id} is not saved"
+                    "the end of operation {operation_id} ({status}) is not saved"
                 )?;
                 reason
             }

@@ -108,7 +108,7 @@ impl OperationStatus {
         !matches!(self, Self::Queued | Self::Running | Self::Cancelling)
     }
 
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Queued => "QUEUED",
             Self::Running => "RUNNING",
