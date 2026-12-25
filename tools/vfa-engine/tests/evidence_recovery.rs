@@ -727,11 +727,13 @@ impl Checkout {
     fn at(directory: &str) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join(directory);
+        let package = json!({
+            "name": "@raishin/vanguard-frontier-agentic",
+            "scripts": {script(): "node one.mjs"},
+        })
+        .to_string();
         for (file, text) in [
-            (
-                "package.json",
-                r#"{"name":"@raishin/vanguard-frontier-agentic","scripts":{"one":"node one.mjs"}}"#,
-            ),
+            ("package.json", package.as_str()),
             ("package-lock.json", "{}"),
             ("one.mjs", ""),
             (EXPORTER, ""),
@@ -816,6 +818,19 @@ impl Checkout {
         }
     }
 }
+
+/// Shaped like a credential, and made up here.
+fn token() -> String {
+    format!("ghp_{}", "a".repeat(36))
+}
+
+/// The one package script of a [`Checkout`].
+fn script() -> String {
+    format!("one:{}", token())
+}
+
+/// The directories of an ordinary checkout. As one text they look like base64.
+const DEEP: &str = "Users/someone/Documents/Projects/Clients/Example";
 
 /// A canonical path in the form in which Node is given a script.
 fn plain(path: &Path) -> String {
@@ -949,7 +964,7 @@ fn a_start_says_what_was_authorized() {
     let bin = checkout.temp.path().join("bin");
     let node = bin.join(format!("node{}", std::env::consts::EXE_SUFFIX));
     let npm = checkout.temp.path().join("npm-cli.js");
-    let plan = checkout.temp.path().join("plan.json");
+    let plan = checkout.temp.path().join(DEEP).join("plan.json");
     std::fs::create_dir(&bin).unwrap();
     std::fs::write(&npm, "").unwrap();
     std::fs::File::create_new(&node)
@@ -969,12 +984,12 @@ fn a_start_says_what_was_authorized() {
     for (id, operation, options, kind, action, script, arguments, scope) in [
         (
             OTHER,
-            HelperOperation::PackageScript("one".into()),
+            HelperOperation::PackageScript(script()),
             vec![],
             "package_script",
-            "run the package script one",
+            "run the package script one:[REDACTED]",
             std::fs::canonicalize(npm).unwrap(),
-            vec!["run", "one"],
+            vec!["run", "one:[REDACTED]"],
             "one_launch",
         ),
         (
@@ -992,8 +1007,6 @@ fn a_start_says_what_was_authorized() {
         let revision = launch.manifest().revision().to_owned();
         let record = ActionRecord::launch(&launch).unwrap();
         let admission = controller.admit(id, AT, &record).unwrap();
-        // An option can hold anything, so a path in one can be taken for base64.
-        let arguments: Vec<_> = arguments.into_iter().map(redact_secrets).collect();
         assert_eq!(
             stored(&db, id, 1).2["action"],
             json!({
@@ -1068,24 +1081,21 @@ fn private_and_invisible_text_stays_out_and_ordinary_paths_stay_whole() {
     let (_temp, paths, journal) = fixture();
     let db = Connection::open(paths.journal()).unwrap();
     let mut controller = ready(journal);
-    let deep = [
-        "Users",
-        "someone",
-        "Documents",
-        "Projects",
-        "Clients",
-        "Example",
-    ]
-    .join("/");
-    let mut checkout = Checkout::at(&deep);
-    #[cfg(unix)]
-    assert!(
-        redact_secrets(checkout.root.to_str().unwrap()).contains("[REDACTED]"),
-        "the whole path must look like base64 for this check to mean anything"
-    );
-    let token = format!("ghp_{}", "a".repeat(36));
+    let mut checkout = Checkout::at(DEEP);
+    assert_eq!(redact_secrets(DEEP), "[REDACTED]", "or this shows nothing");
+    let token = token();
+    let split = token.replacen("aaaa", "aaaa\u{200b}", 1);
+    let colored = token.replacen("aaaa", "aaaa\u{1b}[0m", 1);
+    let target = checkout.root.join("task-management-platform-service");
+    let target = target.to_str().unwrap();
+    let inline = format!("--repo={target}");
     let record = checkout.record(&[
         &format!("--token={token}"),
+        &split,
+        &colored,
+        "--repo",
+        target,
+        &inline,
         "one\nline\u{200b}end",
         "\u{1b}[31mred",
         "plain",
@@ -1101,6 +1111,11 @@ fn private_and_invisible_text_stays_out_and_ordinary_paths_stay_whole() {
             json!([
                 "--plan-json",
                 "--token=[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]",
+                "--repo",
+                target,
+                inline,
                 "one\u{fffd}line\u{fffd}end",
                 "\u{fffd}[31mred",
                 "plain"
@@ -1109,21 +1124,66 @@ fn private_and_invisible_text_stays_out_and_ordinary_paths_stay_whole() {
     }
 
     // A credential is taken out of a path too. The native ID still says which one.
-    let mut checkout = Checkout::at(&format!("{token}/checkout"));
+    let mut checkout = Checkout::at(&format!("{token}/{split}/checkout"));
     let record = checkout.record(&["exit", "0"]);
     let admission = controller.admit(OTHER, AT, &record).unwrap();
     let _ = controller.finish(admission, &exited(0), AT).unwrap();
     let action = &stored(&db, OTHER, 1).2["action"];
     let root = action["source"]["root"].as_str().unwrap();
     assert!(
-        Path::new(root).ends_with(Path::new("[REDACTED]").join("checkout")),
+        Path::new(root).ends_with("[REDACTED]/[REDACTED]/checkout"),
         "{root}"
     );
     assert_eq!(action["source"]["native_id"], checkout.native_id());
     controller.close().unwrap();
     let database = database(&paths);
     assert!(database.contains("[REDACTED]"));
-    assert!(!database.contains(&token));
+    assert!(!database.contains(&token[..8]));
+}
+
+// Check 4: whatever stands after a list that is too long to keep.
+#[test]
+fn a_long_list_of_agents_hides_no_later_option() {
+    let (_temp, paths, journal) = fixture();
+    let db = Connection::open(paths.journal()).unwrap();
+    let mut controller = ready(journal);
+    let mut checkout = Checkout::at(DEEP);
+    let list = |count: usize| {
+        let agents: Vec<_> = (0..count)
+            .map(|agent| format!("cloud-platform-operator-{agent}-agent"))
+            .collect();
+        agents.join(",")
+    };
+    let target = checkout.root.to_str().unwrap().to_owned();
+    for (id, count) in [(OP, 100), (OTHER, 1000)] {
+        let agents = list(count);
+        let options = [
+            "--agents",
+            &agents,
+            "--platform",
+            "claude-code",
+            "--repo",
+            &target,
+        ];
+        let record = checkout.record(&options);
+        let admission = controller.admit(id, AT, &record).unwrap();
+        let _ = controller.finish(admission, &exited(0), AT).unwrap();
+        let action = &stored(&db, id, 1).2["action"];
+        assert_eq!(action.get("arguments_omitted"), None);
+        let kept = action["arguments"].as_array().unwrap();
+        let mut whole = json!(["--plan-json"]);
+        whole
+            .as_array_mut()
+            .unwrap()
+            .extend(options.map(Value::from));
+        if count == 1000 {
+            let start = kept[2]["start"].as_str().unwrap();
+            assert!(start.len() > 900 && agents.starts_with(start), "{start}");
+            whole[2] = json!({"start": start, "bytes": agents.len()});
+        }
+        assert_eq!(action["arguments"], whole);
+    }
+    controller.close().unwrap();
 }
 
 // Check 4: the bound holds for text that takes several bytes in JSON.
@@ -1443,7 +1503,7 @@ async fn a_host_starts_nothing_before_its_start_is_saved() {
         })
     );
     db.execute_batch("DROP TRIGGER fail_commit;").unwrap();
-    client.retry_evidence();
+    assert!(!client.retry_evidence(), "it has to be reopened");
     let (_, started) = checkout.start(&client, &["output-marker"]);
     assert!(
         matches!(&started, Err(EngineError::StartNotRecorded(text)) if text.contains(&reason)),
@@ -1462,7 +1522,7 @@ async fn an_engine_starts_nothing_that_it_cannot_record() {
     let (host, client) = EngineHost::start().unwrap();
     assert_eq!(client.evidence(), None);
     assert_eq!(within(client.evidence_changes().next()).await, None);
-    client.retry_evidence();
+    assert!(!client.retry_evidence());
     let (_, started) = checkout.start(&client, &["output-marker"]);
     assert!(matches!(started, Err(EngineError::StartNotRecorded(_))));
     host.join().unwrap();
@@ -1495,14 +1555,14 @@ async fn an_engine_starts_nothing_before_the_recovery_is_complete() {
     assert!(!checkout.marker().exists());
 
     db.execute_batch("BEGIN IMMEDIATE;").unwrap();
-    client.retry_evidence();
+    assert!(client.retry_evidence());
     until(&client, |state| {
         matches!(state, EvidenceState::Unsaved { operation_id, status: OperationStatus::Interrupted, .. }
             if operation_id == OP)
     })
     .await;
     db.execute_batch("ROLLBACK;").unwrap();
-    client.retry_evidence();
+    assert!(client.retry_evidence());
     until(&client, |state| *state == EvidenceState::Ready).await;
     assert_eq!(stored(&db, OP, 2).0, "INTERRUPTED");
     let (_, started) = checkout.start(&client, &["output-marker"]);

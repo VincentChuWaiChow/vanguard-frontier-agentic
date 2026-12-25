@@ -19,15 +19,16 @@ pub fn sanitize_catalog_string(input: &str) -> String {
 pub fn sanitize_line(input: &str) -> String {
     input
         .chars()
-        .map(|c| {
-            let breaks = matches!(c, '\t' | '\n' | '\r' | '\u{2028}' | '\u{2029}');
-            if breaks || is_disallowed_control(c) || is_format(c) {
-                '\u{FFFD}'
-            } else {
-                c
-            }
-        })
+        .map(|c| if is_marked(c) { '\u{FFFD}' } else { c })
         .collect()
+}
+
+/// What [`sanitize_line`] marks. The mark is one of them, because a lossy
+/// conversion also leaves it where bytes were no text.
+pub(crate) fn is_marked(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | '\u{2028}' | '\u{2029}' | '\u{FFFD}')
+        || is_disallowed_control(c)
+        || is_format(c)
 }
 
 /// Returns true if the input string contains any control bytes that would be sanitized.

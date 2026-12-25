@@ -20,9 +20,9 @@
 //! [`EvidenceController::run_probe`] admits **inert caller probes** only. It knows
 //! no authorization, cancellation or process cleanup: never launch a helper in it.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fmt;
-use std::path::Path;
+use std::path::{is_separator, Path};
 use std::sync::{Arc, Weak};
 
 use rusqlite::ErrorCode;
@@ -33,7 +33,7 @@ use crate::persistence::operations::{
     CommitReceipt, JournalError, OperationEvent, OperationJournal, OperationStatus,
     MAX_PAYLOAD_BYTES,
 };
-use crate::security::redact::redact_secrets;
+use crate::security::redact::redact_name;
 use crate::security::sanitize::sanitize_line;
 use crate::subprocess::bounded::{IoOperation, StopReason, StreamStats};
 
@@ -51,6 +51,11 @@ const BLOCKED: &str = "evidence controller blocked by a journal failure; close a
 const MAX_ACTION_BYTES: usize = MAX_PAYLOAD_BYTES - 4096;
 /// Part of it, kept for the count of the options that did not fit.
 const OMITTED_BYTES: usize = 64;
+/// How much is kept of a longer option when the options do not all fit. Beside
+/// ordinary paths, one of each that the exporter has does then.
+const CUT_OPTION_BYTES: usize = 1000;
+/// The exporter's options that take a path.
+const PATH_OPTIONS: [&str; 2] = ["--apply-plan", "--repo"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RetryClass {
@@ -132,7 +137,7 @@ impl ActionRecord {
             "one_launch"
         };
         let described = json!({
-            "operation": manifest.operation().to_string(),
+            "operation": plain_text(&manifest.operation().to_string()),
             "program": path_text(spec.executable()),
             "script": path_text(Path::new(script)),
             "source": {
@@ -144,8 +149,9 @@ impl ActionRecord {
         Self::bounded(kind, described, options)
     }
 
-    /// `described` with as many of the `options` as fit, in order, and the count
-    /// of the rest. Nothing else is ever shortened.
+    /// `described` with the `options` in order. If they do not fit, the long ones
+    /// are cut. If that is not enough, the last ones are only counted. Nothing else
+    /// is ever shortened.
     pub(super) fn bounded(
         kind: &'static str,
         described: Value,
@@ -153,18 +159,20 @@ impl ActionRecord {
     ) -> Result<Self, JournalError> {
         let mut action = described;
         action["arguments"] = json!([]);
-        let mut room = MAX_ACTION_BYTES
+        let room = MAX_ACTION_BYTES
             .checked_sub(action.to_string().len() + OMITTED_BYTES)
             .ok_or_else(|| rejected("the paths of this action are too long to record"))?;
-        let mut kept: Vec<Value> = Vec::new();
-        for option in options {
-            let text = Value::from(option_text(option));
-            // Its JSON form and the comma that follows it.
-            let Some(rest) = room.checked_sub(text.to_string().len() + 1) else {
-                break;
-            };
-            room = rest;
-            kept.push(text);
+        // The JSON form of an option and the comma that follows it.
+        let size = |option: &Value| option.to_string().len() + 1;
+        let mut kept = option_texts(options);
+        let mut bytes: usize = kept.iter().map(size).sum();
+        if bytes > room {
+            kept = kept.into_iter().map(cut).collect();
+            bytes = kept.iter().map(size).sum();
+        }
+        while bytes > room {
+            let Some(last) = kept.pop() else { break };
+            bytes -= size(&last);
         }
         if kept.len() < options.len() {
             action["arguments_omitted"] = (options.len() - kept.len()).into();
@@ -770,21 +778,51 @@ fn rejected(message: &str) -> JournalError {
     JournalError::InvalidData(message.into())
 }
 
-fn option_text(option: &OsStr) -> String {
-    sanitize_line(&redact_secrets(&option.to_string_lossy()))
+/// `text` on one line, without known credentials.
+fn plain_text(text: &str) -> String {
+    sanitize_line(&redact_name(text))
 }
 
-/// A path that identifies something. The credential patterns see one name at a
-/// time: a whole ordinary path is long enough to pass for base64.
+/// A path. The credential patterns see one name at a time: a whole ordinary path
+/// is long enough to pass for base64.
 fn path_text(path: &Path) -> String {
     let path = path.to_string_lossy();
-    let mut text = String::new();
-    for part in path.split_inclusive(std::path::is_separator) {
-        let name = part.trim_end_matches(std::path::is_separator);
-        text.push_str(&redact_secrets(name));
-        text.push_str(&part[name.len()..]);
+    path.split_inclusive(is_separator)
+        .map(|part| {
+            let name = part.trim_end_matches(is_separator);
+            plain_text(name) + &part[name.len()..]
+        })
+        .collect()
+}
+
+/// The options in order. A path is checked as one only where the exporter takes
+/// it. Anywhere else, a long text with slashes could be a key in base64.
+fn option_texts(options: &[OsString]) -> Vec<Value> {
+    let mut takes_path = false;
+    let text = |option: &OsString| {
+        let whole = option.to_string_lossy();
+        let is_path = std::mem::replace(&mut takes_path, PATH_OPTIONS.contains(&&*whole));
+        let text = match whole.split_once('=') {
+            _ if is_path => path_text(option.as_ref()),
+            Some((name, path)) if PATH_OPTIONS.contains(&name) => {
+                format!("{name}={}", path_text(path.as_ref()))
+            }
+            _ => plain_text(&whole),
+        };
+        text.into()
+    };
+    options.iter().map(text).collect()
+}
+
+/// A long option as its start and its length, which no whole option looks like.
+fn cut(option: Value) -> Value {
+    match option.as_str() {
+        Some(text) if text.len() > CUT_OPTION_BYTES => {
+            let start = &text[..text.floor_char_boundary(CUT_OPTION_BYTES)];
+            json!({"start": start, "bytes": text.len()})
+        }
+        _ => option,
     }
-    sanitize_line(&text)
 }
 
 /// As text: these numbers do not fit every JSON reader.
@@ -1003,32 +1041,105 @@ mod tests {
 
     // Check 4.
     #[test]
-    fn a_description_keeps_as_many_options_as_fit_and_never_fewer_paths() {
+    fn an_option_is_checked_as_a_path_only_where_it_is_one() {
+        let texts = |options: &[&str]| {
+            let options: Vec<_> = options.iter().map(OsString::from).collect();
+            Value::from(option_texts(&options))
+        };
+        let names = "Users/someone/Documents/Projects/Clients/Example";
+        for path in [names.into(), format!("/{names}"), format!("../{names}")] {
+            let (repo, plan) = (format!("--repo={path}"), format!("--apply-plan={path}"));
+            let options = [
+                "--repo",
+                &path,
+                &repo,
+                "--all",
+                "--apply-plan",
+                &path,
+                &plan,
+            ];
+            assert_eq!(texts(&options), json!(options));
+        }
+        // Anywhere else it could be a key.
+        assert_eq!(
+            texts(&[
+                names,
+                "--repo",
+                ".",
+                names,
+                "--repository",
+                names,
+                "--repo=.",
+                names
+            ]),
+            json!([
+                "[REDACTED]",
+                "--repo",
+                ".",
+                "[REDACTED]",
+                "--repository",
+                "[REDACTED]",
+                "--repo=.",
+                "[REDACTED]"
+            ])
+        );
+        assert_eq!(
+            texts(&[&format!("--key=/{names}")]),
+            json!(["--[REDACTED]"])
+        );
+        let path = format!("/ghp_{}/checkout", "a".repeat(36));
+        assert_eq!(
+            texts(&["--repo", &path, &format!("--repo={path}")]),
+            json!([
+                "--repo",
+                "/[REDACTED]/checkout",
+                "--repo=/[REDACTED]/checkout"
+            ])
+        );
+    }
+
+    // Check 4.
+    #[test]
+    fn options_are_whole_if_they_fit_and_else_the_long_ones_are_cut() {
         let described = json!({"operation": "same", "program": "/usr/bin/node"});
+        let size = |value: &Value| value.to_string().len();
         for option in [
             String::new(),
             "a".into(),
             "\"".repeat(9000),
             "\\".repeat(500),
             "é".repeat(300),
+            "x".to_owned() + &"é".repeat(5000),
         ] {
-            for count in [0, 1, 40, 5000] {
+            for count in [0, 1, 2, 40, 5000 / (option.len() / 100 + 1)] {
                 let options = vec![OsString::from(&option); count];
                 let ActionRecord { action, .. } =
                     ActionRecord::bounded("same", described.clone(), &options).unwrap();
-                let bytes = action.to_string().len();
-                assert!(bytes <= MAX_ACTION_BYTES, "{bytes} for {count}");
-                let kept = action["arguments"].as_array().unwrap().len();
-                let omitted = action.get("arguments_omitted");
-                assert_eq!(
-                    kept + omitted.map_or(0, |count| count.as_u64().unwrap() as usize),
-                    count
-                );
-                if omitted.is_some() {
-                    let next = Value::from(option.as_str()).to_string().len() + 1;
-                    assert!(bytes + next + OMITTED_BYTES > MAX_ACTION_BYTES, "{bytes}");
+                assert!(size(&action) <= MAX_ACTION_BYTES, "{count} of {option}");
+                let mut whole = described.clone();
+                whole["arguments"] = vec![option.as_str(); count].into();
+                if size(&whole) + OMITTED_BYTES < MAX_ACTION_BYTES {
+                    assert_eq!(action, whole);
+                    continue;
                 }
                 assert_eq!(action["program"], described["program"]);
+                let kept = action["arguments"].as_array().unwrap();
+                let omitted = action
+                    .get("arguments_omitted")
+                    .map_or(0, |count| count.as_u64().unwrap() as usize);
+                assert_eq!(kept.len() + omitted, count);
+                if option.len() <= CUT_OPTION_BYTES {
+                    assert!(kept.iter().all(|kept| *kept == option));
+                } else {
+                    let start = kept[0]["start"].as_str().unwrap();
+                    assert!(option.starts_with(start));
+                    // A character that does not fit in full is left out.
+                    assert!((CUT_OPTION_BYTES - 3..=CUT_OPTION_BYTES).contains(&start.len()));
+                    let cut = json!({"start": start, "bytes": option.len()});
+                    assert!(kept.iter().all(|kept| *kept == cut));
+                }
+                let next = size(&kept[0]) + 1;
+                assert!(omitted == 0 || size(&action) + next + OMITTED_BYTES > MAX_ACTION_BYTES);
             }
         }
         let path = "a".repeat(MAX_ACTION_BYTES);

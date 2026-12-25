@@ -54,7 +54,9 @@ use super::contracts::{
     AuditPersistenceStatus, Cancellation, EngineError, ReportCompletion, ReportOutcome, RequestId,
     RequestPhase, ShutdownChoice, SourceWatchState, SourceWatchStatus, MAX_RETAINED_REQUESTS,
 };
-use super::evidence::{ActionEnd, ActionRecord, Admission, EvidenceController, EvidenceState};
+use super::evidence::{
+    ActionEnd, ActionRecord, Admission, EvidenceController, EvidenceState, RetryClass,
+};
 use super::operations::{ProcessFacts, ProcessOutput, ProcessTerminal, ProcessWork};
 #[cfg(any(unix, windows))]
 use super::session::OperationId;
@@ -516,17 +518,28 @@ impl EngineClient {
 
     /// Ask for one more attempt to save evidence that is not saved yet, or to
     /// finish the recovery of earlier sessions. Never waits and never runs an
-    /// action again; [`Self::evidence_changes`] shows what came of it. Does
-    /// nothing when no evidence waits.
-    pub fn retry_evidence(&self) {
+    /// action again.
+    ///
+    /// `false` when an attempt could change nothing: no evidence waits, or only an
+    /// operator can correct it. After `true`, a feed that was taken from
+    /// [`Self::evidence_changes`] before has another state to show, which can equal
+    /// the last one, or it ends with the host. One state can answer several calls.
+    pub fn retry_evidence(&self) -> bool {
         let waits = matches!(
             &*self.shared.evidence.borrow(),
-            Some(EvidenceState::Unsaved { .. } | EvidenceState::Unrecovered { .. })
+            Some(
+                EvidenceState::Unrecovered { .. }
+                    | EvidenceState::Unsaved {
+                        retry: RetryClass::Transient,
+                        ..
+                    }
+            )
         );
         if waits {
             self.shared.retry_evidence.store(true, Ordering::Release);
             self.shared.control.notify_one();
         }
+        waits
     }
 
     /// Direct atomic control: ordinary queue saturation cannot block cancellation.
@@ -633,8 +646,9 @@ pub struct EvidenceFeed {
 }
 
 impl EvidenceFeed {
-    /// The first call yields the current value; later calls wait for a newer
-    /// one. `None` on a host without a journal, and once it is closed.
+    /// The first call yields the current value; later calls wait for the next
+    /// one, which is the same again after a retry that changed nothing. `None` on
+    /// a host without a journal, and once it is closed.
     pub async fn next(&mut self) -> Option<EvidenceState> {
         if !std::mem::take(&mut self.first) {
             self.state.changed().await.ok()?;
@@ -826,11 +840,8 @@ impl HostEvidence {
                 _ => cell.set_audit(AuditPersistenceStatus::Durable),
             }
         }
-        self.state.send_if_modified(|current| {
-            let changed = current.as_ref() != Some(&state);
-            *current = Some(state);
-            changed
-        });
+        // Also when it is the same: somebody may wait for what came of a retry.
+        self.state.send_replace(Some(state));
     }
 }
 
@@ -3671,6 +3682,47 @@ mod tests {
         host.join().unwrap();
         assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
         assert_eq!(journal.events(NEXT_OPERATION), [STARTED, SUCCEEDED]);
+    }
+
+    // Check 6: whoever asks for a retry can wait for what comes of it.
+    #[test]
+    fn every_retry_is_answered_and_a_pointless_one_is_refused() {
+        let (journal, controller) = Journal::unrecovered();
+        // Now even a read fails.
+        journal.db.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let mut feed = client.evidence_changes();
+        let mut next = || within(feed.next()).expect("the journal is open");
+        assert_eq!(next(), EvidenceState::Unrecovered { reason: None });
+        assert!(client.retry_evidence());
+        let locked = next();
+        assert!(
+            matches!(&locked, EvidenceState::Unrecovered { reason: Some(reason) }
+                if reason.contains("locked")),
+            "{locked}"
+        );
+        assert!(client.retry_evidence());
+        assert_eq!(next(), locked, "the same answer is an answer too");
+        journal.unlock();
+        assert!(client.retry_evidence());
+        assert_eq!(next(), EvidenceState::Ready);
+        assert!(!client.retry_evidence(), "nothing waits");
+
+        let (work, output) = journal.work(OPERATION, &["output-release", "30000"], LONG);
+        let ticket = client.submit(Work::Authorized(work)).unwrap();
+        within(output.streams()).expect("launched");
+        let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON operation_events
+                      BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+        journal.db.execute_batch(refuse).unwrap();
+        journal.release();
+        assert!(is_success(&within(ticket.wait()).unwrap()));
+        evidence_until(&client, |state| {
+            matches!(state, EvidenceState::Unsaved { retry: RetryClass::Permanent, reason: Some(reason), .. }
+                if reason.contains("refused"))
+        });
+        assert!(!client.retry_evidence(), "only an operator can correct it");
+        assert!(matches!(host.join(), Err(EngineError::EvidenceClose(_))));
+        assert!(!client.retry_evidence(), "the journal is closed");
     }
 
     // Check 10. Without a host, so that the cancel surely comes after dispatch.
