@@ -873,9 +873,10 @@ mod tests {
             assert_eq!(redact_name(text), text);
         }
         // No word ends in this "sk-", so it could be a key.
+        let key = format!("sk-{}", "management-platform-service");
         for before in ["", "a.", "7"] {
             assert_eq!(
-                redact_name(&format!("{before}sk-management-platform-service")),
+                redact_name(&format!("{before}{key}")),
                 format!("{before}[REDACTED]")
             );
         }

@@ -780,9 +780,12 @@ impl HostEvidence {
         let _ = self.controller.conclude(admission, &end, observed_at);
     }
 
-    /// Record the end of the launch whose outcome was just published.
-    fn finish(&mut self, observed_at: &str) {
-        if self.admission.is_some() {
+    /// Record the end of the launch of `cell`, whose outcome was just published.
+    /// If its start was refused there is none, and the record found here belongs
+    /// to a later launch, which may still run.
+    fn finish(&mut self, cell: &Arc<RequestCell>, observed_at: &str) {
+        let recording = self.recording.as_ref();
+        if recording.is_some_and(|recording| Arc::ptr_eq(recording, cell)) {
             self.conclude(observed_at);
             self.controller.save();
             self.publish();
@@ -1418,7 +1421,9 @@ async fn run_host(
                         if completed.recorded {
                             let (observed_at, evidence) = (clock::now_millis(), evidence.clone());
                             saves.spawn_blocking(move || {
-                                with_evidence(&evidence, |evidence| evidence.finish(&observed_at));
+                                with_evidence(&evidence, |evidence| {
+                                    evidence.finish(&completed.cell, &observed_at);
+                                });
                             });
                         }
                         continue;
@@ -3781,7 +3786,9 @@ mod tests {
         assert!(matches!(result, WorkResult::Cancelled));
         assert!(within(output.streams()).is_none(), "nothing was launched");
         cell.publish(RequestId(1), result);
-        with_evidence(&slot, |evidence| evidence.finish(&clock::now_millis()));
+        with_evidence(&slot, |evidence| {
+            evidence.finish(&cell, &clock::now_millis())
+        });
         assert_eq!(cell.audit(), AuditPersistenceStatus::Durable);
         assert_eq!(
             journal.events(OPERATION),
@@ -3874,6 +3881,29 @@ mod tests {
         host.join().unwrap();
         assert!(!journal.marker().exists());
         assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+    }
+
+    // Check 11. A refused launch has no end to record, and the next one may already
+    // run when the host comes to that.
+    #[test]
+    fn a_refused_launch_does_not_end_the_next_one() {
+        let (journal, controller) = Journal::open();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let (work, output) = journal.work(OPERATION, &["output-release", "30000"], LONG);
+        let ticket = client.submit(Work::Authorized(work)).unwrap();
+        let id = ticket.id();
+        within(output.streams()).expect("launched");
+        let refused = Arc::new(RequestCell::new(watch::channel(None).0));
+        with_evidence(&host.evidence, |evidence| {
+            evidence.finish(&refused, &clock::now_millis());
+        });
+        assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Pending));
+        assert_eq!(journal.events(OPERATION), [STARTED]);
+        journal.release();
+        assert!(is_success(&within(ticket.wait()).unwrap()));
+        saved(&client, id);
+        assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+        host.join().unwrap();
     }
 
     // Check 13.
