@@ -42,6 +42,9 @@ const PACKAGE: &str = r#"{
     "odd:options": "python3 -m unittest discover -s suites/unit -t tools",
     "odd:chain": "npm run validate:two & npm run one:file & npm run absent & wait",
     "odd:absent": "npm run absent",
+    "odd:either": "npm run one:file || npm run validate:two",
+    "odd:elsewhere": "cd tools && npm run one:file",
+    "with:setting": "node scripts/before.mjs --config=tools/plugin.mjs",
     "with:words": "node scripts/before.mjs apply --check --dry-run",
     "with:file": "node scripts/before.mjs plugin.mjs",
     "with:list": "node scripts/before.mjs --plugins=a,b",
@@ -469,18 +472,34 @@ fn a_package_script_lists_the_runtimes_its_shell_would_find() {
     }
 
     // One that a followed command needs has to be there. One that a command
-    // which is not followed only mentions does not.
+    // which is not followed only might use does not.
     std::fs::remove_file(program("python3")).unwrap();
     assert!(matches!(
         observe("one:file", &fixture.search()),
         Err(ManifestError::Helper(error)) if error.helper() == Helper::Python3
     ));
-    let manifest = observe("odd:python", &fixture.search()).unwrap();
-    assert_eq!(runtimes(&manifest), started);
+    for name in ["odd:python", "odd:either"] {
+        let manifest = observe(name, &fixture.search()).unwrap();
+        assert_eq!(runtimes(&manifest), started, "{name}");
+        assert!(manifest
+            .uncertainties()
+            .contains(&Uncertainty::NotFound(Helper::Python3)));
+    }
+    let nothing = HelperSearch::new(None);
     assert!(matches!(
-        observe("validate:two", &HelperSearch::new(None)),
+        observe("validate:two", &nothing),
         Err(ManifestError::Helper(error)) if error.helper() == Helper::Node
     ));
+    assert!(observe("odd:shell", &nothing)
+        .unwrap()
+        .uncertainties()
+        .contains(&Uncertainty::NotFound(Helper::Node)));
+
+    // An installed package can bring the one that is not on PATH.
+    let extension = if cfg!(windows) { ".cmd" } else { "" };
+    let installed = format!("node_modules/.bin/node{extension}");
+    self::program(&fixture.root.join(installed), "#!node");
+    assert!(observe("validate:two", &nothing).is_ok());
 }
 
 // npm puts these directories before PATH, so what is in them runs instead.
@@ -632,6 +651,31 @@ fn an_argument_that_can_name_a_file_is_shown_as_not_followed() {
     // A plain word is a file if there is one of that name.
     fixture.write("apply", "");
     assert!(not_followed("with:words"));
+
+    // A file is listed as well, so a change to it ends the trust.
+    for (name, file) in [
+        ("with:words", "apply"),
+        ("with:setting", "tools/plugin.mjs"),
+    ] {
+        let mut trusting = Trusting::new(&fixture);
+        trusting.trust(&script(name));
+        fixture.write(file, name);
+        assert_eq!(
+            prompt(trusting.launch(&script(name))).reason(),
+            &TrustReason::Changed(vec![InventoryChange::Changed(file.into())])
+        );
+    }
+}
+
+#[test]
+fn a_command_after_a_change_of_directory_is_not_followed() {
+    let fixture = Fixture::new();
+    let manifest = fixture.observe(&script("odd:elsewhere")).unwrap();
+    assert_eq!(paths(&manifest, FileRole::Script), [""; 0]);
+    assert!(manifest.uncertainties().contains(&Uncertainty::Command {
+        script: "odd:elsewhere".into(),
+        command: "cd tools && npm run one:file".into(),
+    }));
 }
 
 #[test]
@@ -641,6 +685,12 @@ fn package_scripts_are_followed_out_of_a_command_that_is_not() {
     assert_eq!(
         paths(&manifest, FileRole::Script),
         ["tests/one.py", "tests/three.test.mjs", "tests/two.test.mjs"]
+    );
+    // The files of the script it names, though not what the arguments mean.
+    let manifest = fixture.observe(&script("odd:arguments")).unwrap();
+    assert_eq!(
+        paths(&manifest, FileRole::Script),
+        ["tests/three.test.mjs", "tests/two.test.mjs"]
     );
     for name in ["odd:chain", "odd:absent"] {
         let manifest = fixture.observe(&script(name)).unwrap();

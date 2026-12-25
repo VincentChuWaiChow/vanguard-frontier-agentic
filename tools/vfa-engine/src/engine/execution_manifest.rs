@@ -177,7 +177,7 @@ impl fmt::Display for DeclaredEffect {
 pub enum FileRole {
     /// `package.json`, a lockfile or the project's `.npmrc`.
     Configuration,
-    /// A script that a command names.
+    /// A file that a command names.
     Script,
     /// A file that a listed script imports.
     Module,
@@ -220,6 +220,8 @@ pub enum Uncertainty {
     /// to be the runtime itself, as the launchers of version managers are. What
     /// it starts or loads is not listed.
     Launcher(Helper),
+    /// Package scripts would find no program under this name.
+    NotFound(Helper),
     /// A program that package scripts find under this name and that could not
     /// be read, so its content is not listed.
     Unreadable {
@@ -265,6 +267,10 @@ impl fmt::Display for Uncertainty {
                 formatter,
                 "{helper} is not the whole program: it starts or loads another file, as a \
                  version manager's launcher does, and that one is not listed"
+            ),
+            Self::NotFound(helper) => write!(
+                formatter,
+                "package scripts would not find {helper}: it is not on PATH"
             ),
             Self::Unreadable { helper, path } => write!(
                 formatter,
@@ -375,9 +381,8 @@ impl ExecutionManifest {
             runtimes: Vec::new(),
             uncertainties: BTreeSet::new(),
             visited: 0,
-            uses_node: false,
-            uses_python: false,
-            mentions_python: false,
+            guessing: false,
+            named: BTreeMap::new(),
         };
         let package = inventory
             .read("package.json", FileRole::Configuration)?
@@ -400,16 +405,7 @@ impl ExecutionManifest {
                 }
                 inventory.npm_settings(&npmrc.unwrap_or_default());
                 inventory.package_script(&package, name)?;
-                // The settings do not reach the script's shell, so what a
-                // command names has to be on PATH (R7.3).
-                let from_path = HelperSettings::default();
-                if inventory.uses_node {
-                    resolve_node(search, &from_path)?;
-                }
-                if inventory.uses_python {
-                    resolve_python3(search, &from_path)?;
-                }
-                inventory.found_by_name(search);
+                inventory.found_by_name(search)?;
             }
             HelperOperation::ExportPreview | HelperOperation::ExportApply => {
                 inventory.javascript(EXPORTER)?;
@@ -563,11 +559,10 @@ struct Inventory<'a> {
     runtimes: Vec<RuntimeFile>,
     uncertainties: BTreeSet<Uncertainty>,
     visited: usize,
-    /// A followed command names this runtime.
-    uses_node: bool,
-    uses_python: bool,
-    /// A command that is not followed mentions Python.
-    mentions_python: bool,
+    /// True while the package script being read is only one that might run.
+    guessing: bool,
+    /// Runtimes that commands name, and whether one that certainly runs does.
+    named: BTreeMap<Helper, bool>,
 }
 
 impl Inventory<'_> {
@@ -633,31 +628,50 @@ impl Inventory<'_> {
         Ok(())
     }
 
+    /// Note that a command names `helper`.
+    fn names(&mut self, helper: Helper, certainly: bool) {
+        *self.named.entry(helper).or_default() |= certainly && !self.guessing;
+    }
+
     /// List what the scripts' shell would start under the runtimes' names, as
     /// far as that is not listed yet. A setting or an installed package can make
-    /// it another program than the one that starts npm. Whether an unfollowed
-    /// command uses Node or npm is unknown, so those two are always looked up.
-    fn found_by_name(&mut self, search: &HelperSearch) {
-        let python = self.uses_python || self.mentions_python;
-        if python {
+    /// it another program than the one that starts npm. Only a runtime that is
+    /// certainly needed and cannot be started ends the listing (R7.3).
+    fn found_by_name(&mut self, search: &HelperSearch) -> Result<(), ManifestError> {
+        // Most installed commands are started by Node, whatever they are called.
+        self.names(Helper::Node, false);
+        self.names(Helper::NpmCli, false);
+        if self.named.contains_key(&Helper::Python3) {
             self.uncertain(Uncertainty::PythonModules);
         }
-        let python = python.then_some(Helper::Python3);
-        for helper in [Helper::Node, Helper::NpmCli].into_iter().chain(python) {
-            let Some(found) = find_from_package_script(helper, self.directory, search) else {
-                continue;
-            };
-            let mut listed = self.runtimes.iter();
-            if listed.any(|file| file.helper == helper && file.path == found.path()) {
-                continue;
+        for (helper, needed) in std::mem::take(&mut self.named) {
+            let found = find_from_package_script(helper, self.directory, search);
+            if let Some(found) = &found {
+                let mut listed = self.runtimes.iter();
+                if listed.any(|file| file.helper == helper && file.path == found.path())
+                    || self.runtime(found).is_ok()
+                {
+                    continue;
+                }
             }
-            if self.runtime(&found).is_err() {
-                self.uncertain(Uncertainty::Unreadable {
+            // The settings do not reach the shell, so they do not help here.
+            let settings = HelperSettings::default();
+            match helper {
+                Helper::Node if needed => drop(resolve_node(search, &settings)?),
+                Helper::Python3 if needed => drop(resolve_python3(search, &settings)?),
+                _ => {}
+            }
+            match found {
+                Some(found) => self.uncertain(Uncertainty::Unreadable {
                     helper,
                     path: found.found().display().to_string(),
-                });
+                }),
+                // It comes with Node, so a missing one is not worth a line.
+                None if helper == Helper::NpmCli => {}
+                None => self.uncertain(Uncertainty::NotFound(helper)),
             }
         }
+        Ok(())
     }
 
     /// Say that the project's `.npmrc` can change what a script runs: npm passes
@@ -807,8 +821,15 @@ impl Inventory<'_> {
             return Err(ManifestError::UnknownScript(name.into()));
         }
         let mut seen = BTreeSet::new();
+        // Scripts that certainly run come first, so that each is read as one.
         let mut pending = vec![name.to_owned()];
-        while let Some(name) = pending.pop() {
+        let mut possible = Vec::new();
+        loop {
+            let next = pending.pop();
+            self.guessing |= next.is_none();
+            let Some(name) = next.or_else(|| possible.pop()) else {
+                break;
+            };
             if !seen.insert(name.clone()) {
                 continue;
             }
@@ -820,12 +841,36 @@ impl Inventory<'_> {
                 let text = text.as_str().ok_or(ManifestError::InvalidPackage)?;
                 let Some(commands) = shell_words(text) else {
                     self.not_followed(&script, text);
-                    pending.extend(named_scripts(text, scripts));
+                    possible.extend(named_scripts(text, scripts));
                     continue;
                 };
                 for words in commands {
                     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-                    pending.extend(self.command(&script, &words, scripts)?);
+                    match words[..] {
+                        ["npm", "run", next] if scripts.contains_key(next) => {
+                            self.names(Helper::Node, true);
+                            let runs = if self.guessing {
+                                &mut possible
+                            } else {
+                                &mut pending
+                            };
+                            runs.push(next.to_owned());
+                        }
+                        // Any further word could name another package, such as
+                        // `--prefix`, or a file for the script to run.
+                        ["npm", ..] => {
+                            self.names(Helper::Node, true);
+                            let text = words.join(" ");
+                            self.not_followed(&script, &text);
+                            possible.extend(named_scripts(&text, scripts));
+                        }
+                        // The later commands name files of another directory.
+                        ["cd" | "chdir" | "pushd", ..] => {
+                            self.not_followed(&script, text);
+                            break;
+                        }
+                        _ => self.command(&script, &words)?,
+                    }
                 }
             }
         }
@@ -834,38 +879,22 @@ impl Inventory<'_> {
 
     /// Name a command that is not followed, or not completely.
     fn not_followed(&mut self, script: &str, command: &str) {
-        self.mentions_python |= command.contains("python3");
+        if command.contains("python3") {
+            self.names(Helper::Python3, false);
+        }
         self.uncertain(Uncertainty::Command {
             script: script.into(),
             command: command.into(),
         });
     }
 
-    /// List what one command names. Returns the package scripts it can run.
-    fn command(
-        &mut self,
-        script: &str,
-        words: &[&str],
-        scripts: &Map<String, Value>,
-    ) -> Result<Vec<String>, ManifestError> {
+    /// List the files that one command names.
+    fn command(&mut self, script: &str, words: &[&str]) -> Result<(), ManifestError> {
         let named = |word: &str| !word.starts_with('-');
         let (files, arguments): (&[&str], &[&str]) = match words {
-            ["npm", rest @ ..] => {
-                self.uses_node = true;
-                if let ["run", next] = rest {
-                    if scripts.contains_key(*next) {
-                        return Ok(vec![(*next).to_owned()]);
-                    }
-                }
-                // Any further word could name another package, such as
-                // `--prefix`, or a file for the script to run.
-                let text = words.join(" ");
-                self.not_followed(script, &text);
-                return Ok(named_scripts(&text, scripts));
-            }
             ["node", "--test", files @ ..] if files.iter().all(|word| named(word)) => (files, &[]),
             ["python3", "-m", "unittest", "discover", "-s", directory, options @ ..] => {
-                self.uses_python = true;
+                self.names(Helper::Python3, true);
                 let found = resolve("", directory).filter(|found| self.is_directory(found));
                 // These options choose among the listed files or print more. The
                 // others can name a directory to import from.
@@ -876,15 +905,18 @@ impl Inventory<'_> {
                 if let Some(directory) = found {
                     self.tree(&directory, FileRole::Neighbour)?;
                 }
-                return Ok(Vec::new());
+                return Ok(());
             }
             ["node" | "python3", file, arguments @ ..] if named(file) => {
                 (std::slice::from_ref(&words[1]), arguments)
             }
             _ => (&[], &[]),
         };
-        self.uses_node |= words[0] == "node";
-        self.uses_python |= words[0] == "python3";
+        match words[0] {
+            "node" => self.names(Helper::Node, true),
+            "python3" => self.names(Helper::Python3, true),
+            _ => {}
+        }
         // A pattern or a directory stands for files that are chosen at run time.
         let followed = files
             .iter()
@@ -897,7 +929,8 @@ impl Inventory<'_> {
                         .any(|file| file.contains(['*', '[', '{']) || self.is_directory(file))
             });
         // What a script does with a file it is given cannot be told, so only
-        // arguments that name none are taken as understood.
+        // arguments that name none are taken as understood. A file that can be
+        // read is listed too, so that a change to it is noticed.
         let plain = |word: &&str| {
             let text = word.trim_start_matches('-');
             text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -905,6 +938,12 @@ impl Inventory<'_> {
         };
         if followed.is_none() || !arguments.iter().all(plain) {
             self.not_followed(script, &words.join(" "));
+        }
+        for argument in arguments {
+            let value = argument.rsplit('=').next().unwrap_or_default();
+            if let Some(file) = resolve("", value) {
+                let _ = self.read(&file, FileRole::Script);
+            }
         }
         for file in followed.unwrap_or_default() {
             if words[0] == "node" {
@@ -917,7 +956,7 @@ impl Inventory<'_> {
                 self.tree(directory, FileRole::Neighbour)?;
             }
         }
-        Ok(Vec::new())
+        Ok(())
     }
 
     /// List a JavaScript file and everything it imports statically.
@@ -1115,9 +1154,11 @@ fn scan_javascript(source: &str) -> ModuleScan {
                 }
             }
             // An ordinary name too, so only where it reads as a property or as
-            // one of the names between braces.
+            // one of the names between braces. Two rough tests for the latter:
+            // each finds some that the other misses.
             "binding"
                 if before.ends_with(['.', '"', '\'', '`'])
+                    || is_taken_by_name(after)
                     || (before.ends_with(['{', ','])
                         && (after.starts_with([',', '}', ':']) || after.starts_with("as "))) =>
             {
@@ -1138,6 +1179,15 @@ fn string_literal(text: &str) -> Option<(&str, &str)> {
     let quote = text.chars().next().filter(|c| matches!(c, '"' | '\''))?;
     let (literal, tail) = text[1..].split_once(quote)?;
     (!literal.contains(['\\', '\n'])).then_some((literal, tail))
+}
+
+/// True when the next closing brace ends an `import { .. } from` or a
+/// `const { .. } =`.
+fn is_taken_by_name(after: &str) -> bool {
+    after.split_once('}').is_some_and(|(_, tail)| {
+        let tail = tail.trim_start();
+        tail.starts_with("from") || (tail.starts_with('=') && !tail.starts_with("=="))
+    })
 }
 
 fn is_import_meta(after: &str) -> bool {
@@ -1220,6 +1270,8 @@ mod tests {
             "const { binding, a = {} } = process",
             "const { a = { b: 1 }, binding, c = {} } = process",
             "(({ binding }) => binding(name))(process)",
+            "const { env, // a note\n  binding } = process",
+            "const { binding = null } = process",
             "process[`binding`](name)",
             "f(process.binding)",
             "process[\"binding\"](name)",
@@ -1273,9 +1325,8 @@ mod tests {
             runtimes: Vec::new(),
             uncertainties: BTreeSet::new(),
             visited: MAX_ENTRIES - 1,
-            uses_node: false,
-            uses_python: false,
-            mentions_python: false,
+            guessing: false,
+            named: BTreeMap::new(),
         };
         let role = FileRole::Configuration;
         assert!(inventory.read("package.json", role).unwrap().is_some());

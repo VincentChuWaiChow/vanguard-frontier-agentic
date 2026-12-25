@@ -14,3 +14,8 @@
 resolver = "2"
 members = ["vfa-tui", "vfa-engine"]
 exclude = ["vfa-desktop"]
+
+# Tests hash stand-in programs of real size. Unoptimized, that takes ten times
+# as long.
+[profile.dev.package.sha2]
+opt-level = 3

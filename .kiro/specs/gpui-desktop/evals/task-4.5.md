@@ -118,7 +118,7 @@ Added after the first code review of the finished work:
 - **Display.** Text from the checkout is shown on one line, with line breaks,
   invisible and direction-changing characters replaced (`sanitize_line`).
 
-Added after a second and a third review, which read the fixes above as well:
+Added after three more reviews, which read the fixes above as well:
 
 - **Programs by name.** npm's shell finds `node`, `npm` and `python3` by name.
   Settings do not reach it, and npm puts `node_modules/.bin` of the checkout and
@@ -131,13 +131,17 @@ Added after a second and a third review, which read the fixes above as well:
   passes on in place of the caller's.
 - **Listed, not refused.** The first version refused a script whose Node or
   Python was not the one in the settings. That blocked runs that R15.9 only
-  asks to disclose, so it is gone. A runtime that a followed command needs and
-  that is not on PATH is still refused (R7.3).
+  asks to disclose, so it is gone. What is still refused is a run that certainly
+  needs a runtime that is neither on PATH nor installed as a package (R7.3). A
+  script that only might run, or a command that only mentions Python, gets a
+  line in the prompt instead.
 - **Commands that are not followed.** Package scripts that such a command runs
-  through npm are followed all the same.
+  through npm are read all the same, as scripts that might run. After a `cd`,
+  the rest of a script is not followed.
 - **Arguments.** A command whose arguments hold anything but plain words that
-  name nothing in the checkout is shown as not followed completely. The files
-  they name are not listed. So are `unittest` options other than `-p` and `-v`.
+  name nothing in the checkout is shown as not followed completely. A file that
+  an argument names is listed when it can be read, without what it imports.
+  `unittest` options other than `-p` and `-v` are not followed either.
 - **`.npmrc`.** A project setting that is not on a short list of harmless ones
   makes a package script incomplete, such as `node-options`, which npm passes to
   every Node it starts. Nothing else from the file is shown, since it can hold
