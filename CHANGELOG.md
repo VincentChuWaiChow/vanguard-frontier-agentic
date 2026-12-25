@@ -1,3 +1,168 @@
+## 🛡️ v4.0.0-alpha.4 — *Provenance · Policy · Portability*
+_Released 2026-12-25_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **harness-profiles:** name Atlassian MCP read tools explicitly on every tool-list harness ([`5401424`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/54014249a1f2f5936d2bd0c4d83a5304705e2a45))
+  Give the four runtime Atlassian agents an explicit read-only tool list on
+  Gemini CLI, Kiro IDE and Kiro CLI, which pays down the last 12
+  implicit_grants entries of HR-GRANT-RUNTIME. The baseline key is now empty.
+
+  - Profiles gain an optional grant.mcp_tool template per tool-list harness,
+    each backed by a fact named mcp-tool-name:
+    - Claude Code mcp__{server}__{tool} (documented)
+    - Gemini CLI mcp_{server}_{tool} (observed in source)
+    - Kiro @{server}/{tool} (documented)
+    - Copilot {server}/{tool} (documented)
+  - AgentSpec.mcp_tools renders named MCP tools through the template. It
+    refuses: a static tier; a server name that is not a slug; empty,
+    duplicate or non-alphanumeric tool names; a harness without a template;
+    any rendered name over 63 characters (Gemini CLI would cut it).
+  - It also refuses a server named after one of the harness's own tools, so
+    a name like execute/runInTerminal cannot pass as an MCP tool. Refused:
+    mcp; the namespace of every name in the grant; Copilot's documented
+    tool aliases (new grant.reserved_servers).
+  - scripts/runtime_grants/hand-written.json gains mcp_sets. atlassian-read
+    holds the 24 read tools of the Atlassian risk table plus discover and
+    executeRead, and never executeWrite, executeDestructive or a direct
+    write tool. apply_runtime_grants.py replaces a grant where it stands.
+
+  Adapter output: the Claude Code and Copilot lists of the four agents
+  parse to the same tools as before. The Claude Code tools line changes
+  from unquoted to quoted csv, which parses the same. Gemini and Kiro gain
+  the read-only base list plus the 24 MCP names.
+
+  Assumes the consumer registers the server as `atlassian`. No live
+  install of any harness was tested.
+
+### 🐛 Bug Fixes
+
+* **tests:** adapt to fast-check 5 and npm 12 after the Dependabot bumps ([`5ecead9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5ecead93c9e0e7827a92c7c9cd7430cdaa909e37))
+  Dependabot (#277) raised fast-check to ^5.0.1 and @semantic-release/npm
+  to 14, which brings npm 12.2.3 into node_modules/.bin. Master went red:
+
+  - fast-check 5 removed the default export (its v4-to-v5 migration
+    guide); the fuzz test and the ultracode probe now use
+    `import * as fc from "fast-check"`.
+  - npm 12.0.0 changed `npm pack --json` from a list to an object keyed
+    by package name (npm changelog, breaking changes). `npm run` puts
+    node_modules/.bin first on PATH, so the rule-not-shipped test now
+    reads both shapes and asserts exactly one tarball. Shipping
+    .agents/rules/ still fails it.
+  - catalog/asset-integrity.json regenerated: the bumps changed hashed
+    files without refreshing it, which also failed master's release job.
+* **vfa-tui-release:** keep a waiting release when a newer push arrives ([`3f883fa`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3f883fa5b19730d6cdd772d5a9be706d04a39d8d))
+  GitHub keeps one pending run per concurrency group by default and a newer
+  push cancels it. release-plz publishes only from the run of the merged
+  release PR, so cancelling that run loses the release. `queue: max` lets
+  up to 100 runs wait.
+
+  Runs that used to be cancelled now execute, so the Release PR job checks
+  out the branch tip: from its own older commit it could open an outdated
+  release PR after the release was merged.
+
+### 📚 Documentation
+
+* **atlassian:** cite the Rovo MCP admin Permissions tab ([`c4816a9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c4816a927009a7bed8bbab14be690fa030f6a202))
+  Allow-list support.atlassian.com for skill ledgers, pinned to
+  /security-and-access-policies/docs/, so the organization-admin page can
+  be cited (ATL-E22): Read, Write and Search toggles per app under
+  Connectors > Atlassian MCP server > Permissions, the exact
+  access-denied error, immediate effect, and the "apply to future
+  additions" auto-grant. A test pins the path and rejects other product
+  docs, traversal, lookalike hosts, the community forum and http.
+
+  The auth reference adds this repo's own advice, labelled as such: turn
+  auto-grant off for Write so new write tools are reviewed.
+* **atlassian:** note the two access layers at Rovo MCP login ([`f3f4f05`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f3f4f05bfc17a792c109b461c7c2f904f35ffa09))
+  At OAuth login the user reviews and grants access on Atlassian's consent
+  screen, which decides the apps and scopes the client gets (ATL-E20).
+  The organization admin limits it again per permission group, can revoke
+  the app and restrict connecting AI tools and domains (ATL-E05, ATL-E21).
+  Whether a user can untick single scopes is not documented on the pages
+  read, so the reference marks it UNVERIFIED.
+
+  ATL-E10 moves to VERIFIED: the authentication page now names
+  delete_jira and manage_jira as disabled by default.
+* **atlassian:** require the MCP server name atlassian at setup ([`ac61d9d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ac61d9db6666a7b630e0e6d0b1a24e92ce2dc8a5))
+  The board's adapters name their Atlassian tools under the server name
+  `atlassian`, which tool-risk-tiers.md stated only inside the Claude
+  deny-list section. Make it a session-contract precondition in SKILL.md
+  and a setup paragraph in the auth reference, with how to check it on
+  Gemini CLI (`gemini mcp list`).
+
+  Record the Gemini behaviour behind it as an observed harness fact:
+  in v0.74.1 a subagent's tool list is matched against the session's
+  tools and an unmatched name is skipped without an error
+  (packages/core/src/agents/local-executor.ts at tag v0.74.1). It was
+  also exercised live: Gemini CLI 0.74.1's own loader accepted all 768
+  shipped Gemini adapters, and its naming functions produced the 24
+  mcp_atlassian_* names. Whether the other clients warn on a mismatched
+  name is not tested.
+* **gpui-desktop:** record the shared tools workspace in D1 and D13 ([`2034109`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/203410963097262b325e731e08f96ae8821c8c5c))
+  The workspace root moved from tools/vfa-tui to tools in cf2a1eda. The owner
+  approved this scoped amendment of the desktop design on 2026-12-22.
+
+  - design.md: D1 and D13 describe one virtual workspace at tools/Cargo.toml,
+    with tools/Cargo.lock and tools/target. The V1 check and the D13 local
+    commands use that manifest. Checks that belong to one crate (feature
+    boundary, cargo-deny) keep tools/vfa-tui/Cargo.toml.
+  - evals.md, tasks.md: the workspace-wide commands use the same manifest and
+    `cargo fmt --all`. With one crate's own manifest, `cargo test` would skip
+    the other crate's tests.
+  - state.json: records the approval verbatim with the new design hash. The
+    2026-12-13 approval and its hash are kept as design_prior_2026_12_13.
+
+  No requirement, task status or evidence record changes. There are still
+  exactly three crates, and vfa-desktop keeps its own toolchain, lockfile, CI
+  and release lifecycle.
+* **rust:** send readers to tools for the Rust gates ([`cfb17a8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/cfb17a80935532192bc78238d6fac3e63473ac9f))
+  The workspace root moved to tools, but three files still pointed at
+  tools/vfa-tui, where cargo test now skips vfa-engine's tests. Three more
+  said cargo covers only the current crate there; that holds for tests,
+  not for clippy or cargo fmt --all, so they now say exactly that.
+* **vfa-tui:** drop the changelog entry of the unpublished 0.0.32 ([`13f7c28`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/13f7c287f2ea654de2a36c2c4d1f3306af896f26))
+  The 2026-11-19 release failed with a 429 from crates.io, so 0.0.32 was
+  never published, tagged or released. release-plz leaves an existing
+  section alone, so the real 0.0.32 notes would have listed one bump.
+  Without it, release-plz writes the section in full.
+
+### 📦 Build & Dependencies
+
+* **vfa-tui:** move the Cargo workspace root up to tools ([`cf2a1ed`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/cf2a1eda860cdc9e98330113b21bb9a104ab315f))
+  release-plz (0.4.3 and 0.5.0) fails on any workspace member outside the
+  workspace root, so with the root at tools/vfa-tui it could not release
+  vfa-engine or vfa-tui once vfa-engine reached master.
+
+  - tools/Cargo.toml is a virtual workspace over vfa-tui and vfa-engine; it
+    holds their Cargo.lock and target directory. No crate moves and
+    vfa-desktop stays outside.
+  - CI, release, Dependabot, docs and helper scripts run from tools. From one
+    crate's own directory, cargo now covers that crate only.
+  - The Rust workflows also trigger on tools/Cargo.toml and tools/Cargo.lock.
+  - The SBOM step names vfa-tui, or the document would be called "tools".
+  - The preserved vfa-tui CI hash is re-pinned for the path changes.
+
+  .kiro/specs/gpui-desktop/design.md still describes the old root: its text is
+  bound to a recorded owner approval, so it is not edited here.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@4.0.0-alpha.4
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v4.0.0-alpha.3...v4.0.0-alpha.4
+
 ## 🛡️ v3.31.0 — *Provenance · Policy · Portability*
 _Released 2026-12-22_
 
