@@ -3952,6 +3952,14 @@ mod tests {
             }
             journal.release();
             assert!(is_success(&within(ticket.wait()).unwrap()));
+            if !stopping {
+                // Before anybody stops it: that would find the panic too.
+                within(async {
+                    while client.shared.status.load(Ordering::Acquire) != HOST_FAILED {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                });
+            }
             assert_eq!(host.join(), Err(EngineError::HostPanicked));
             assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Pending));
             taken.unwrap().close().unwrap();
