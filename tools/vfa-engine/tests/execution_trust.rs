@@ -36,7 +36,14 @@ const PACKAGE: &str = r#"{
     "odd:directory": "node --test tests",
     "odd:pattern": "node --test \"tests/*.mjs\"",
     "odd:suite": "python3 -m unittest discover -s nowhere",
-    "odd:missing": "node scripts/absent.mjs"
+    "odd:missing": "node scripts/absent.mjs",
+    "odd:python": "python3 tests/one.py | tee log",
+    "odd:environment": "MODE=1 node scripts/before.mjs",
+    "odd:options": "python3 -m unittest discover -s suites/unit -t tools",
+    "with:files": "node scripts/before.mjs tools/plugin.mjs --config=tools/plugin.json --check all",
+    "with:directory": "node scripts/before.mjs tools",
+    "with:pattern": "node scripts/before.mjs \"tools/*.mjs\"",
+    "with:outside": "node scripts/before.mjs --config=../outside.json"
   }
 }"#;
 
@@ -96,20 +103,18 @@ impl Fixture {
         std::fs::write(file, text).unwrap();
     }
 
-    /// A stand-in program. It is no script, so nothing takes it for a launcher.
+    /// A stand-in program. It is no script and as large as the smallest Node
+    /// that is taken for a whole one, so nothing takes it for a launcher.
     fn runtime(&self, name: &str) {
-        std::fs::create_dir_all(&self.bin).unwrap();
         self.program(name, "not a real program");
+        let file = std::fs::File::options()
+            .write(true)
+            .open(self.bin.join(name));
+        file.unwrap().set_len(16 * 1024 * 1024).unwrap();
     }
 
     fn program(&self, name: &str, text: &str) {
-        let file = self.bin.join(name);
-        std::fs::write(&file, text).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        program(&self.bin.join(name), text);
     }
 
     fn search(&self) -> HelperSearch {
@@ -149,6 +154,16 @@ impl Fixture {
             }
         }
         found
+    }
+}
+
+fn program(file: &Path, text: &str) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 }
 
@@ -443,9 +458,225 @@ fn a_package_script_refuses_a_runtime_that_path_would_not_start() {
         observe("validate:two", &other_node),
         Err(ManifestError::OtherRuntime(Helper::Node))
     ));
+    // Nor when the command is one that is not followed.
+    for name in ["odd:shell", "odd:environment"] {
+        assert!(matches!(
+            observe(name, &other_node),
+            Err(ManifestError::OtherRuntime(Helper::Node))
+        ));
+    }
+    assert!(matches!(
+        observe("odd:python", &other_python),
+        Err(ManifestError::OtherRuntime(Helper::Python3))
+    ));
     // Neither setting matters to a script that does not use that runtime.
     assert!(observe("prevalidate", &other_python).is_ok());
     assert!(observe("one:file", &other_node).is_ok());
+}
+
+// npm puts these directories before PATH, so what is in them runs instead.
+#[test]
+fn a_program_that_a_package_installed_under_a_runtime_name_is_not_missed() {
+    let extension = if cfg!(windows) { ".cmd" } else { "" };
+    let installed = |above: &Path, name: &str| {
+        above
+            .join("node_modules/.bin")
+            .join(format!("{name}{extension}"))
+    };
+    let validate = script("validate");
+
+    // This repository's own packages bring an npm, so it is listed as well.
+    let fixture = Fixture::new();
+    let root = std::fs::canonicalize(&fixture.root).unwrap();
+    let other_npm = installed(&root, "npm");
+    program(&other_npm, "one npm");
+    let mut trusting = Trusting::new(&fixture);
+    let question = trusting.prompt(&validate);
+    let listed: Vec<_> = question
+        .manifest()
+        .runtimes()
+        .iter()
+        .filter(|file| file.helper == Helper::NpmCli)
+        .collect();
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    assert_eq!(
+        listed[0].found,
+        fixture.bin.join("node_modules/npm/bin/npm-cli.js")
+    );
+    assert_eq!(listed[1].found, other_npm);
+    assert_eq!(listed[1].sha256, sha256(b"one npm"));
+    assert!(question
+        .manifest()
+        .uncertainties()
+        .contains(&Uncertainty::Launcher(Helper::NpmCli)));
+    trusting
+        .ledger
+        .approve(&trusting.session, question)
+        .unwrap();
+    program(&other_npm, "two npm");
+    assert_eq!(
+        prompt(trusting.launch(&validate)).reason(),
+        &TrustReason::Changed(vec![InventoryChange::Runtime(Helper::NpmCli)])
+    );
+
+    // Another Node or Python is refused, also above the checkout.
+    for (above, helper, name) in [
+        (&fixture.root, Helper::Node, "node"),
+        (&fixture.root, Helper::Python3, "python3"),
+        (&fixture.temp.path().to_path_buf(), Helper::Node, "node"),
+    ] {
+        let file = installed(above, name);
+        program(&file, "other");
+        assert!(matches!(
+            fixture.observe(&validate),
+            Err(ManifestError::OtherRuntime(refused)) if refused == helper
+        ));
+        // The export starts Node itself and looks nothing up.
+        assert!(fixture
+            .observe(&HelperOperation::ExportPreview)
+            .unwrap()
+            .is_complete());
+        std::fs::remove_file(file).unwrap();
+        fixture.observe(&validate).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_npm_on_path_is_listed_only_when_it_is_another_one() {
+    let fixture = Fixture::new();
+    let cli = "node_modules/npm/bin/npm-cli.js";
+    fixture.program(cli, "// npm\n");
+    std::os::unix::fs::symlink(cli, fixture.bin.join("npm")).unwrap();
+    let another = fixture.temp.path().join("another/npm-cli.js");
+    program(&another, "// another npm\n");
+    let session = fixture.session();
+    let snapshot = session.snapshot().unwrap();
+    let npms = |npm_cli: Option<PathBuf>, search: &HelperSearch| {
+        let settings = HelperSettings {
+            npm_cli,
+            ..HelperSettings::default()
+        };
+        ExecutionManifest::observe(snapshot.context(), &script("validate"), search, &settings).map(
+            |manifest| {
+                let all = manifest.runtimes().iter();
+                all.filter(|file| file.helper == Helper::NpmCli).count()
+            },
+        )
+    };
+    assert_eq!(npms(None, &fixture.search()).unwrap(), 1);
+    assert_eq!(npms(Some(another), &fixture.search()).unwrap(), 2);
+
+    // A relative PATH entry counts from the checkout, where npm runs scripts.
+    program(&fixture.root.join("node"), "other");
+    let relative = std::env::join_paths([Path::new("."), &fixture.bin]).unwrap();
+    assert!(matches!(
+        npms(None, &HelperSearch::new(Some(relative))),
+        Err(ManifestError::OtherRuntime(Helper::Node))
+    ));
+    // The shell passes over a file that cannot be run.
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::Permissions::from_mode(0o644);
+    std::fs::set_permissions(fixture.root.join("node"), mode).unwrap();
+    let relative = std::env::join_paths([Path::new("."), &fixture.bin]).unwrap();
+    assert_eq!(npms(None, &HelperSearch::new(Some(relative))).unwrap(), 1);
+}
+
+#[test]
+fn files_given_to_a_script_are_part_of_the_run() {
+    let fixture = Fixture::new();
+    let plugin = "tools/plugin.mjs";
+    fixture.write(plugin, "import \"./part.mjs\";\n");
+    fixture.write("tools/part.mjs", "");
+    fixture.write("tools/plugin.json", "{}");
+    fixture.write("tools/unrelated.md", "");
+    let given = script("with:files");
+    let manifest = fixture.observe(&given).unwrap();
+    assert_eq!(manifest.uncertainties(), [Uncertainty::NpmConfiguration]);
+    assert_eq!(
+        paths(&manifest, FileRole::Script),
+        ["scripts/before.mjs", "tools/plugin.json", plugin]
+    );
+    assert_eq!(paths(&manifest, FileRole::Module), ["tools/part.mjs"]);
+    assert!(manifest
+        .files()
+        .iter()
+        .all(|file| file.path != "tools/unrelated.md"));
+    let mut trusting = Trusting::new(&fixture);
+    trusting.trust(&given);
+    fixture.write(plugin, "");
+    assert_eq!(
+        prompt(trusting.launch(&given)).reason(),
+        &TrustReason::Changed(vec![
+            InventoryChange::Removed("tools/part.mjs".into()),
+            InventoryChange::Changed(plugin.into()),
+        ])
+    );
+
+    for name in [
+        "with:directory",
+        "with:pattern",
+        "with:outside",
+        "odd:options",
+    ] {
+        let manifest = fixture.observe(&script(name)).unwrap();
+        assert!(
+            manifest.uncertainties().iter().any(
+                |found| matches!(found, Uncertainty::Command { script, .. } if script == name)
+            ),
+            "{name}: {:?}",
+            manifest.uncertainties()
+        );
+    }
+}
+
+#[test]
+fn a_project_setting_that_can_change_what_npm_runs_is_named_without_its_value() {
+    let fixture = Fixture::new();
+    fixture.write(
+        ".npmrc",
+        "# a comment\r\n; another\n\nfund=false\n@scope:registry=https://example.invalid/\n\
+         //example.invalid/:_authToken=token-one\nnode-options = --import=./hook.mjs\n\
+         script-shell=./shell\ntoken_Two\n",
+    );
+    let manifest = fixture.observe(&script("prevalidate")).unwrap();
+    assert_eq!(
+        manifest.uncertainties()[1..],
+        [
+            "an npm setting that is not read",
+            "the npm setting node-options",
+            "the npm setting script-shell",
+        ]
+        .map(|what| Uncertainty::Loads {
+            path: ".npmrc".into(),
+            what: what.into()
+        })
+    );
+    let shown: String = manifest
+        .uncertainties()
+        .iter()
+        .map(|uncertainty| format!("{uncertainty}{uncertainty:?}"))
+        .collect();
+    assert!(!shown.contains("token"), "{shown}");
+    // An export starts Node without npm, so npm's settings do not reach it.
+    assert!(fixture
+        .observe(&HelperOperation::ExportPreview)
+        .unwrap()
+        .is_complete());
+}
+
+// What Volta puts in place of node.exe is a small program, and Debian's node
+// is one that loads the rest from a library.
+#[test]
+fn a_node_too_small_to_be_one_is_named() {
+    let fixture = Fixture::new();
+    let node = format!("node{}", std::env::consts::EXE_SUFFIX);
+    fixture.program(&node, "not a real program");
+    let manifest = fixture.observe(&HelperOperation::ExportPreview).unwrap();
+    assert_eq!(
+        manifest.uncertainties(),
+        [Uncertainty::Launcher(Helper::Node)]
+    );
 }
 
 #[cfg(unix)]
@@ -513,6 +744,14 @@ fn what_cannot_be_followed_makes_an_export_incomplete_and_is_named() {
         ("eval(text);", "eval"),
         ("await fetch(address);", "fetch"),
         ("import p from \"node:process\"; p.execve(a);", "execve"),
+        (
+            "import p from \"node:process\"; p.binding(a);",
+            "process.binding",
+        ),
+        (
+            "import crypto from \"node:crypto\"; crypto.setEngine(a);",
+            "setEngine",
+        ),
         (
             "import \"../lib\";",
             "an import that names no file in this checkout",
@@ -673,6 +912,7 @@ fn trust_in_a_complete_inventory_lasts_until_something_changes() {
 
     let changed = |path: &str| InventoryChange::Changed(path.into());
     let node = format!("node{}", std::env::consts::EXE_SUFFIX);
+    let other_node = "x".repeat(16 * 1024 * 1024);
     let (added, removed) = ("agents/aws/alpha/new.md", "skills/aws/alpha/SKILL.md");
     for (file, content, expected) in [
         (fixture.root.join(EXPORTER), Some(""), changed(EXPORTER)),
@@ -698,7 +938,7 @@ fn trust_in_a_complete_inventory_lasts_until_something_changes() {
         ),
         (
             fixture.bin.join(node),
-            Some("other"),
+            Some(&other_node),
             InventoryChange::Runtime(Helper::Node),
         ),
         (

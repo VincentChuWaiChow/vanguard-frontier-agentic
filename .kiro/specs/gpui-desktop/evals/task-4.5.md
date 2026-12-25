@@ -121,6 +121,31 @@ Added after the first code review of the finished work:
 - **Display.** Text from the checkout is shown on one line, with line breaks,
   invisible and direction-changing characters replaced (`sanitize_line`).
 
+Added after the second review, which read the fixes above as well:
+
+- **Programs by name.** npm puts `node_modules/.bin` of the checkout, and of
+  every directory above it, before PATH. This repository has such an entry
+  today: `semantic-release` installs its own npm, so `npm run validate` is
+  started by one npm and every `npm run` inside it by another. That second npm
+  is now listed and hashed. A Node or Python found that way is refused, as one
+  from PATH already was. The lookup also covers relative PATH entries and, on
+  Windows, the current directory and the `.cmd` and `.bat` forms.
+- **Commands that are not followed** count as using Node, and Python when they
+  say `python3`, so the refusal above cannot be avoided with a pipe.
+- **Arguments.** A file handed to a script is listed with what it imports. Its
+  directory is not. A directory, a pattern or a path outside the checkout is
+  named as not followed, and so are `unittest` options other than `-p` and `-v`.
+- **`.npmrc`.** Any project setting that is not on a short list of harmless ones
+  is named, such as `node-options`, which npm passes to every Node it starts.
+  Values are never shown, since they can be credentials.
+- **Small Node.** A `node` under 16 MiB makes the inventory incomplete. Volta's
+  stand-in for `node.exe` (2.0.2) is 5.7 MB, Debian 13's `node` is 27 kB and
+  loads `libnode`, and the official Windows builds checked (18.20.8, 20.19.0,
+  22.21.0, 24.12.0) are 64 to 90 MB. The Scoop and Chocolatey stand-ins were
+  not checked, and none was run.
+- **Scan.** `process.binding` by any route, `crypto.setEngine`, and code after a
+  string that continues onto a line starting with `//`.
+
 Correction to check 4: a missing lockfile makes a package script incomplete, not
 an export. The exporter loads no installed package, and one that did would be
 incomplete for that reason. A lockfile that appears later still ends the trust.

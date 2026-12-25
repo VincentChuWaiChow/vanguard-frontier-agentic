@@ -20,8 +20,8 @@ use sha2::{Digest, Sha256};
 
 use super::findings::{hash_regular, FileReadError, SafeRoot};
 use super::helper_runtime::{
-    resolve_node, resolve_npm_cli, resolve_python3, validate_script_name, Helper, HelperError,
-    HelperSearch, HelperSettings, ResolvedHelper,
+    find_from_package_script, resolve_node, resolve_npm_cli, resolve_python3, validate_script_name,
+    Helper, HelperError, HelperSearch, HelperSettings, ResolvedHelper,
 };
 use super::session::{ContextTag, NativeFileId};
 use crate::security::sanitize::sanitize_line;
@@ -35,6 +35,10 @@ const EXPORT_DATA: [&str; 3] = ["agents", "catalog", "skills"];
 /// The exporter's own source file limit.
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_RUNTIME_BYTES: u64 = 512 * 1024 * 1024;
+/// A smaller `node` does not hold Node itself. The official Windows builds of
+/// 18 to 24 are 64 MB or more. Volta's stand-in for `node.exe` is under 6 MB,
+/// and Debian's `node` is 27 kB that loads the rest from a shared library.
+const MIN_NODE_BYTES: u64 = 16 * 1024 * 1024;
 /// Files and directories visited for one manifest.
 const MAX_ENTRIES: usize = 50_000;
 
@@ -71,7 +75,7 @@ const INERT_NODE_MODULES: [&str; 26] = [
 
 /// Names through which JavaScript loads code, starts a program or uses the
 /// network without an import statement that says so.
-const LOADING_NAMES: [&str; 13] = [
+const LOADING_NAMES: [&str; 14] = [
     "EventSource",
     "Function",
     "WebAssembly",
@@ -85,7 +89,29 @@ const LOADING_NAMES: [&str; 13] = [
     "fetch",
     "getBuiltinModule",
     "require",
+    "setEngine",
 ];
+
+/// Settings in a project's `.npmrc` that change what npm installs or prints,
+/// not what `npm run` starts. Any other one is named in the manifest.
+const INERT_NPM_SETTINGS: [&str; 11] = [
+    "audit",
+    "engine-strict",
+    "fund",
+    "ignore-scripts",
+    "legacy-peer-deps",
+    "loglevel",
+    "package-lock",
+    "progress",
+    "registry",
+    "save-exact",
+    "update-notifier",
+];
+
+/// Characters that make a shell word or a script argument a pattern, and those
+/// that make it a path or a pattern.
+const PATTERN: [char; 3] = ['*', '[', '{'];
+const PATH_OR_PATTERN: [char; 4] = ['*', '[', '{', '/'];
 
 const UNNAMED_IMPORT: &str = "an import that names no file in this checkout";
 
@@ -195,8 +221,9 @@ pub enum Uncertainty {
     NpmConfiguration,
     PythonModules,
     NoLockfile,
-    /// The runtime is a script or carries another program's name, as the
-    /// launchers of version managers do. What it starts is not listed.
+    /// The runtime is a script, carries another program's name or is too small
+    /// to be the runtime itself, as the launchers of version managers are. What
+    /// it starts or loads is not listed.
     Launcher(Helper),
     /// A package script command that is not followed.
     Command {
@@ -235,8 +262,8 @@ impl fmt::Display for Uncertainty {
             }
             Self::Launcher(helper) => write!(
                 formatter,
-                "{helper} is started through another program, such as a version manager, that \
-                 chooses what runs"
+                "{helper} is not the whole program: it starts or loads another file, as a \
+                 version manager's launcher does, and that one is not listed"
             ),
             Self::Command { script, command } => write!(
                 formatter,
@@ -274,7 +301,10 @@ pub enum ManifestError {
     File { path: String, reason: String },
     #[error("a file name below {} is not valid Unicode", sanitize_line(.0))]
     FileName(String),
-    #[error("package scripts start {0} from PATH, which is not the one in your settings")]
+    #[error(
+        "package scripts find {0} by name, in a node_modules/.bin directory or on PATH, and that \
+         is not the one this application would list and start"
+    )]
     OtherRuntime(Helper),
     #[error("more than {MAX_ENTRIES} files and directories would be listed")]
     TooMany,
@@ -354,28 +384,43 @@ impl ExecutionManifest {
         for lockfile in ["package-lock.json", "npm-shrinkwrap.json"] {
             locked |= inventory.read(lockfile, FileRole::Configuration)?.is_some();
         }
-        inventory.read(".npmrc", FileRole::Configuration)?;
+        let npmrc = inventory.read(".npmrc", FileRole::Configuration)?;
 
         let node = resolve_node(search, settings)?;
         inventory.runtime(&node)?;
         match operation {
             HelperOperation::PackageScript(name) => {
                 validate_script_name(name)?;
-                inventory.runtime(&resolve_npm_cli(&node, search, settings)?)?;
+                let npm = resolve_npm_cli(&node, search, settings)?;
+                inventory.runtime(&npm)?;
                 inventory.uncertain(Uncertainty::NpmConfiguration);
                 if !locked {
                     inventory.uncertain(Uncertainty::NoLockfile);
                 }
+                inventory.npm_settings(&npmrc.unwrap_or_default());
                 inventory.package_script(&package, name)?;
-                // The script's shell finds both by name on PATH, whatever the
-                // settings say, so only a runtime that is found there is right.
-                let by_name = HelperSettings::default();
-                if inventory.uses_node && resolve_node(search, &by_name)?.path() != node.path() {
+                // The script's shell finds all three by name, whatever the
+                // settings say. Another npm is one more program to list, since
+                // packages do install one; another Node or Python is refused.
+                let by_name =
+                    |helper| find_from_package_script(helper, inventory.directory, search);
+                let (its_node, its_npm, its_python) = (
+                    by_name(Helper::Node),
+                    by_name(Helper::NpmCli),
+                    by_name(Helper::Python3),
+                );
+                let same = |found: Option<ResolvedHelper>, listed: &ResolvedHelper| {
+                    found.is_some_and(|found| found.path() == listed.path())
+                };
+                if inventory.uses_node && !same(its_node, &node) {
                     return Err(ManifestError::OtherRuntime(Helper::Node));
+                }
+                if let Some(other) = its_npm.filter(|found| found.path() != npm.path()) {
+                    inventory.runtime(&other)?;
                 }
                 if inventory.uses_python {
                     let python = resolve_python3(search, settings)?;
-                    if resolve_python3(search, &by_name)?.path() != python.path() {
+                    if !same(its_python, &python) {
                         return Err(ManifestError::OtherRuntime(Helper::Python3));
                     }
                     inventory.uncertain(Uncertainty::PythonModules);
@@ -420,7 +465,8 @@ impl ExecutionManifest {
     pub fn files(&self) -> &[ManifestFile] {
         &self.files
     }
-    /// The programs the launch starts with: Node first.
+    /// The programs the operation uses: Node first. npm is there twice when the
+    /// package scripts would find another one than the one that starts them.
     pub fn runtimes(&self) -> &[RuntimeFile] {
         &self.runtimes
     }
@@ -459,7 +505,11 @@ impl ExecutionManifest {
             }
         }
         for helper in [Helper::Node, Helper::NpmCli, Helper::Python3] {
-            if earlier.runtime(helper) != self.runtime(helper) {
+            let of = |manifest: &Self| -> Vec<RuntimeFile> {
+                let all = manifest.runtimes.iter();
+                all.filter(|file| file.helper == helper).cloned().collect()
+            };
+            if of(earlier) != of(self) {
                 changes.push(InventoryChange::Runtime(helper));
             }
         }
@@ -579,9 +629,9 @@ impl Inventory<'_> {
                 .is_some_and(|name| name.to_string_lossy().to_lowercase().starts_with(prefix))
         };
         let is_launcher = match helper {
-            Helper::Node => is_script || !named("node"),
+            Helper::Node => is_script || !named("node") || bytes < MIN_NODE_BYTES,
             Helper::Python3 => is_script || !(named("python") || named("pypy")),
-            Helper::NpmCli => false,
+            Helper::NpmCli => !named("npm-cli.js"),
         };
         if is_launcher {
             self.uncertain(Uncertainty::Launcher(helper));
@@ -596,8 +646,42 @@ impl Inventory<'_> {
         Ok(())
     }
 
+    /// Name the settings of the project's `.npmrc` that can change what a script
+    /// runs: npm passes `node-options` on to Node, for one. Values are never
+    /// repeated, nor is a line that is no plain setting: either can be a secret.
+    fn npm_settings(&mut self, npmrc: &[u8]) {
+        for line in String::from_utf8_lossy(npmrc).split(['\r', '\n']) {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with([';', '#']) {
+                continue;
+            }
+            let name = line.split_once('=').map_or(line, |(name, _)| name).trim();
+            // Credentials for one registry, and the registry of one scope.
+            if name.starts_with("//") || (name.starts_with('@') && name.ends_with(":registry")) {
+                continue;
+            }
+            if !INERT_NPM_SETTINGS.contains(&name) {
+                let plain = name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+                self.uncertain(Uncertainty::Loads {
+                    path: ".npmrc".into(),
+                    what: if plain {
+                        format!("the npm setting {name}")
+                    } else {
+                        "an npm setting that is not read".into()
+                    },
+                });
+            }
+        }
+    }
+
     fn is_directory(&self, path: &str) -> bool {
         std::fs::symlink_metadata(self.directory.join(path)).is_ok_and(|found| found.is_dir())
+    }
+
+    /// True for anything there that is not a directory; [`Self::read`] refuses
+    /// what is not a regular file.
+    fn is_file(&self, path: &str) -> bool {
+        std::fs::symlink_metadata(self.directory.join(path)).is_ok_and(|found| !found.is_dir())
     }
 
     /// List one file and return the bytes that were hashed, or `None` when
@@ -727,10 +811,7 @@ impl Inventory<'_> {
                 };
                 let text = text.as_str().ok_or(ManifestError::InvalidPackage)?;
                 let Some(commands) = shell_words(text) else {
-                    self.uncertain(Uncertainty::Command {
-                        script,
-                        command: text.into(),
-                    });
+                    self.not_followed(&script, text);
                     continue;
                 };
                 for words in commands {
@@ -744,6 +825,17 @@ impl Inventory<'_> {
         Ok(())
     }
 
+    /// Name a command, or a part of one, that was not followed. It could start
+    /// Node, as most installed commands do, and Python if it says so.
+    fn not_followed(&mut self, script: &str, command: &str) {
+        self.uses_node = true;
+        self.uses_python |= command.contains("python3");
+        self.uncertain(Uncertainty::Command {
+            script: script.into(),
+            command: command.into(),
+        });
+    }
+
     /// List what one command names. Returns the package script it runs.
     fn command(
         &mut self,
@@ -752,26 +844,33 @@ impl Inventory<'_> {
         scripts: &Map<String, Value>,
     ) -> Result<Option<String>, ManifestError> {
         let named = |word: &str| !word.starts_with('-');
-        let files: &[&str] = match words {
+        let (files, arguments): (&[&str], &[&str]) = match words {
             // Any further word could name another package, such as `--prefix`,
             // or a file for the script to run.
             ["npm", "run", next] if scripts.contains_key(*next) => {
                 self.uses_node = true;
                 return Ok(Some((*next).to_owned()));
             }
-            ["node", "--test", files @ ..] if files.iter().all(|word| named(word)) => files,
-            ["python3", "-m", "unittest", "discover", "-s", directory, ..] => {
+            ["node", "--test", files @ ..] if files.iter().all(|word| named(word)) => (files, &[]),
+            ["python3", "-m", "unittest", "discover", "-s", directory, options @ ..] => {
                 match resolve("", directory).filter(|found| self.is_directory(found)) {
                     Some(directory) => {
                         self.uses_python = true;
                         self.tree(&directory, FileRole::Neighbour)?;
+                        // These choose among the listed files or print more. The
+                        // others can name a directory to import from.
+                        if !matches!(options, [] | ["-v"] | ["-p", _] | ["-p", _, "-v"]) {
+                            self.not_followed(script, &words.join(" "));
+                        }
                         return Ok(None);
                     }
-                    None => &[],
+                    None => (&[], &[]),
                 }
             }
-            ["node" | "python3", file, ..] if named(file) => std::slice::from_ref(&words[1]),
-            _ => &[],
+            ["node" | "python3", file, arguments @ ..] if named(file) => {
+                (std::slice::from_ref(&words[1]), arguments)
+            }
+            _ => (&[], &[]),
         };
         self.uses_node |= words[0] == "node";
         self.uses_python |= words[0] == "python3";
@@ -784,29 +883,50 @@ impl Inventory<'_> {
                 !files.is_empty()
                     && !files
                         .iter()
-                        .any(|file| file.contains(['*', '[', '{']) || self.is_directory(file))
+                        .any(|file| file.contains(PATTERN) || self.is_directory(file))
             });
         let Some(files) = followed else {
-            self.uncertain(Uncertainty::Command {
-                script: script.into(),
-                command: words.join(" "),
-            });
+            self.not_followed(script, &words.join(" "));
             return Ok(None);
         };
         for file in files {
-            if words[0] == "python3" {
-                if self.read(&file, FileRole::Script)?.is_none() {
-                    self.uncertain(Uncertainty::Missing { path: file.clone() });
-                }
-            } else {
+            if words[0] == "node" {
                 self.javascript(&file)?;
+            } else {
+                self.argument(words[0], &file)?;
             }
             // A script in the root would list the whole checkout, so only it is.
             if let Some((directory, _)) = file.rsplit_once('/') {
                 self.tree(directory, FileRole::Neighbour)?;
             }
         }
+        // What the script does with a file it is given is its own choice, so
+        // the file counts as part of the run, but its directory does not.
+        for argument in arguments {
+            let value = argument
+                .split_once('=')
+                .map_or(*argument, |(_, value)| value);
+            match resolve("", value) {
+                Some(file) if self.is_file(&file) => self.argument(words[0], &file)?,
+                Some(file) if !self.is_directory(&file) && !value.contains(PATH_OR_PATTERN) => {}
+                _ => self.not_followed(script, &words.join(" ")),
+            }
+        }
         Ok(None)
+    }
+
+    /// List one file that a command hands to `program`, and what it imports if
+    /// it can be a module.
+    fn argument(&mut self, program: &str, file: &str) -> Result<(), ManifestError> {
+        let extension = file.rsplit_once('.').map_or("", |(_, extension)| extension);
+        let modules = ["cjs", "cts", "js", "mjs", "mts", "node", "ts", "wasm"];
+        if program == "node" && modules.contains(&extension) {
+            return self.javascript(file);
+        }
+        if self.read(file, FileRole::Script)?.is_none() {
+            self.uncertain(Uncertainty::Missing { path: file.into() });
+        }
+        Ok(())
     }
 
     /// List a JavaScript file and everything it imports statically.
@@ -940,16 +1060,20 @@ struct ModuleScan {
 /// skipped.
 fn scan_javascript(source: &str) -> ModuleScan {
     let mut text = String::with_capacity(source.len());
+    // True after a backslash at the end of a line, which continues a string.
+    let mut continued = false;
     for line in source.split_inclusive('\n') {
         // The other characters could end the comment, or show that the line is
         // inside a block comment or a template.
         let ends = ["*/", "`", "${", "\r", "\u{2028}", "\u{2029}"];
         let body = line.trim_end();
-        if body.trim_start().starts_with("//") && !ends.iter().any(|end| body.contains(end)) {
+        let comment = body.trim_start().starts_with("//");
+        if comment && !continued && !ends.iter().any(|end| body.contains(end)) {
             text.push('\n');
         } else {
             text.push_str(line);
         }
+        continued = body.ends_with('\\');
     }
 
     let mut scan = ModuleScan::default();
@@ -961,6 +1085,7 @@ fn scan_javascript(source: &str) -> ModuleScan {
             .find(|character| !part(character))
             .unwrap_or(rest.len());
         let (word, after) = rest.split_at(length);
+        let before = text[..start].trim_end();
         start += length.max(rest.chars().next().map_or(1, char::len_utf8));
         let after = after.trim_start();
         match word {
@@ -984,7 +1109,8 @@ fn scan_javascript(source: &str) -> ModuleScan {
                     scan.loads.insert(UNNAMED_IMPORT.into());
                 }
             }
-            "process" if after.starts_with(".binding") => {
+            // An ordinary name too, so only as a property or taken by name.
+            "binding" if before.ends_with(['.', '"', '\'']) || is_taken_by_name(after) => {
                 scan.loads.insert("process.binding".into());
             }
             name if LOADING_NAMES.contains(&name) => {
@@ -1002,6 +1128,14 @@ fn string_literal(text: &str) -> Option<(&str, &str)> {
     let quote = text.chars().next().filter(|c| matches!(c, '"' | '\''))?;
     let (literal, tail) = text[1..].split_once(quote)?;
     (!literal.contains(['\\', '\n'])).then_some((literal, tail))
+}
+
+/// True inside the braces of `import { .. } from` or `const { .. } =`.
+fn is_taken_by_name(after: &str) -> bool {
+    after.split_once('}').is_some_and(|(_, tail)| {
+        let tail = tail.trim_start_matches(|c: char| c.is_whitespace() || c == '}');
+        tail.starts_with("from") || tail.starts_with('=')
+    })
 }
 
 fn is_import_meta(after: &str) -> bool {
@@ -1049,6 +1183,7 @@ mod tests {
             "const a = await import(\"./a.mjs\");",
             "import(\"./a.mjs\", options)",
             "// an import in a comment\nimport \"./a.mjs\";",
+            "import \"./a.mjs\";\nlet binding = one(binding);\nf([a, binding], { b: binding });",
         ] {
             assert_eq!(imports(source), ["./a.mjs"], "{source}");
         }
@@ -1077,11 +1212,19 @@ mod tests {
             "export * from \"./\\x61.mjs\"",
             "new Function(text)",
             "module.require(name)",
+            "import p from \"node:process\"; p.binding(name)",
+            "import { binding } from \"node:process\"",
+            "import { env, binding as b, argv } from \"node:process\"",
+            "const { binding, a = {} } = process",
+            "process[\"binding\"](name)",
+            "crypto.setEngine(path)",
             // A line that only looks like a whole-line comment.
             "/*\n// */ import(name)",
             "// x\rimport(name)",
             "// x\u{2028}import(name)",
             "`\n// ${import(name)}`",
+            "a = \"x\\\n// \"; import(name)",
+            "a = 'x\\\r\n// '; import(name)",
         ] {
             let scan = scan_javascript(source);
             assert!(!scan.loads.is_empty(), "{source}: {scan:?}");
