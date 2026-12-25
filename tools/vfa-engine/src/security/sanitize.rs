@@ -121,8 +121,9 @@ pub fn sanitize_subprocess_output(input: &str) -> String {
                             i += 1;
                         }
                     }
-                    // A terminal restarts the sequence at a second ESC.
-                    0x1B => i += 1,
+                    // A terminal restarts the sequence at a second ESC, and a wide
+                    // character is no part of one.
+                    0x1B | 0x80.. => i += 1,
                     _ => {
                         // Other ESC sequences (e.g., ESC( ESC) etc.) - strip 2 bytes
                         i += 2;
@@ -372,5 +373,16 @@ mod tests {
     fn subprocess_second_esc_restarts_the_sequence() {
         let input = "hello\x1b\x1b]8;;https://user:pw@host/\x07link";
         assert_eq!(sanitize_subprocess_output(input), "hellolink");
+    }
+
+    #[test]
+    fn subprocess_keeps_a_wide_character_after_an_escape() {
+        for wide in ["\u{E9}", "\u{2014}", "\u{1F600}"] {
+            let input = format!("before\x1B{wide}after\x1B{wide}");
+            assert_eq!(
+                sanitize_subprocess_output(&input),
+                format!("before{wide}after{wide}")
+            );
+        }
     }
 }

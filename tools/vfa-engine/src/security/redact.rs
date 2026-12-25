@@ -186,6 +186,9 @@ fn skip_escape_sequence(bytes: &[u8], start: usize) -> usize {
             }
             i
         }
+        // As in a terminal: a second ESC starts again, and a wide character is
+        // no part of a sequence.
+        0x1B | 0x80.. => start + 1,
         _ => start + 2,
     }
 }
@@ -792,5 +795,21 @@ mod tests {
         ]
         .concat();
         assert_eq!(redact_secrets(&input), "[REDACTED]");
+    }
+
+    #[test]
+    fn redact_beside_an_escape_that_starts_no_sequence() {
+        let token = ["gh", "p_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmn"].concat();
+        for escape in ["\x1B\u{E9}", "\x1B\u{1F600}", "\x1B\x1B[31m"] {
+            for after in ["", " and more"] {
+                assert_eq!(
+                    redact_secrets(&format!("{escape} {token}{after}")),
+                    format!("{escape} [REDACTED]{after}")
+                );
+            }
+            let (start, end) = token.split_at(20);
+            let split = redact_secrets(&format!("{start}\x1B\x1B[31m{end}{escape}"));
+            assert_eq!(split, format!("[REDACTED]{escape}"));
+        }
     }
 }
