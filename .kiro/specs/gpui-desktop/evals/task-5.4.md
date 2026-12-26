@@ -101,8 +101,8 @@ and `EngineClient::is_stopped`. They change nothing the host does.
 ## Decisions from the review (2026-12-26)
 
 The first review found six points, the second two, the third three, the fourth
-two, the fifth one, the sixth one. All were real; the last four were mistakes in
-the rule D-13, which took four attempts. It reads two separate signals of the
+two, the fifth, sixth and seventh one each. All were real; four of them were
+mistakes in the rule D-13, which took four attempts. It reads two separate signals of the
 host; a host that records the answer on the request itself would be sounder.
 
 - D-10. A step runs only what its gate names when it starts. Review and start
@@ -119,6 +119,9 @@ host; a host that records the answer on the request itself would be sounder.
   checkout stays held; an answer that did arrive is taken as `finish` takes it.
   "Ended" is the host's own stop signal, or a host thread that died before it
   could give one. A host that is only failing has not ended.
+- D-16. A plan is refused when a step names a package script that
+  `package.json` does not have, or that is no script name. Otherwise the gates
+  before it would run first and the run could never finish.
 - D-15. A run keeps the host that took its last start, and `finish`, `lost` and
   `release_saved` ask that host. A step cannot be ended with another host's
   answers.

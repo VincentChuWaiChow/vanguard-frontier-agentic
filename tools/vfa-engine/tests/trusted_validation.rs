@@ -105,6 +105,17 @@ args = ["run", "validate:first", "--prefix", "elsewhere"]
 name = "other-runner"
 command = "yarn"
 args = ["run", "validate:first"]
+
+[[gate]]
+name = "typo"
+command = "npm"
+args = ["run", "validate:absent"]
+depends_on = ["first"]
+
+[[gate]]
+name = "option"
+command = "npm"
+args = ["run", "--silent"]
 "#;
 
 fn write(file: &Path, text: &str) {
@@ -459,6 +470,16 @@ fn a_gate_that_cannot_be_run_is_refused_by_name() {
     }
     let text = plan("odd").unwrap_err().to_string();
     assert!(text.contains("`cargo test`"), "{text}");
+    // A script that the package does not have, or that is no script name, is
+    // found before the gates before it are asked for.
+    for (asked, absent) in [("typo", "validate:absent"), ("option", "--silent")] {
+        match plan(asked) {
+            Err(ValidationError::NoScript { gate, script }) => {
+                assert_eq!((gate.as_str(), script.as_str()), (asked, absent));
+            }
+            other => panic!("{asked}: {other:?}"),
+        }
+    }
 
     let gates = checkout.root.join("gates.toml");
     let cycle = "[[gate]]\nname = \"a\"\ncommand = \"npm\"\ndepends_on = [\"b\"]\n\

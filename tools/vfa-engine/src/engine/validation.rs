@@ -26,7 +26,7 @@ use super::contracts::{
 };
 use super::evidence::{ActionEnd, EvidenceState};
 use super::execution_manifest::HelperOperation;
-use super::helper_runtime::{HelperSearch, HelperSettings};
+use super::helper_runtime::{validate_script_name, HelperSearch, HelperSettings};
 use super::operations::{ProcessFacts, ProcessOutput};
 use super::runtime::{EngineClient, ReportTicket};
 use super::session::{ContextTag, OperationId, SessionError, SourceSession};
@@ -68,6 +68,12 @@ pub enum ValidationError {
         sanitize_line(command)
     )]
     Unsupported { gate: String, command: String },
+    #[error(
+        "the gate {} runs the package script {}, which package.json does not have",
+        sanitize_line(gate),
+        sanitize_line(script)
+    )]
+    NoScript { gate: String, script: String },
 }
 
 /// One launch of a run: a gate, and the package script that is it.
@@ -120,6 +126,20 @@ impl ValidationPlan {
             }],
             ValidationTarget::Gate(name) => gate_steps(gate_definitions(session)?, name)?,
         };
+        // Before anything is asked or started: a later step that could never
+        // run must not be found after the earlier ones ran.
+        let scripts = package_scripts(snapshot.context().source().root())?;
+        for step in &steps {
+            let HelperOperation::PackageScript(script) = &step.operation else {
+                continue;
+            };
+            if validate_script_name(script).is_err() || !scripts.contains(script) {
+                return Err(ValidationError::NoScript {
+                    gate: step.gate.clone(),
+                    script: script.clone(),
+                });
+            }
+        }
         Ok(Self {
             context: snapshot.context().clone(),
             target,
@@ -136,6 +156,19 @@ impl ValidationPlan {
     pub fn steps(&self) -> &[ValidationStep] {
         &self.steps
     }
+}
+
+/// The names of the scripts of the checkout's `package.json`.
+fn package_scripts(root: &std::path::Path) -> Result<Vec<String>, ValidationError> {
+    let unusable = |detail: String| ValidationError::Definitions(format!("package.json: {detail}"));
+    let text = std::fs::read_to_string(root.join("package.json"))
+        .map_err(|error| unusable(error.to_string()))?;
+    let package: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| unusable(error.to_string()))?;
+    let scripts = package
+        .get("scripts")
+        .and_then(|scripts| scripts.as_object());
+    Ok(scripts.map_or_else(Vec::new, |scripts| scripts.keys().cloned().collect()))
 }
 
 /// `name` and everything it depends on, prerequisites first, in the order of
