@@ -113,6 +113,11 @@ args = ["run", "validate:absent"]
 depends_on = ["first"]
 
 [[gate]]
+name = "number"
+command = "npm"
+args = ["run", "number-script"]
+
+[[gate]]
 name = "option"
 command = "npm"
 args = ["run", "--silent"]
@@ -145,6 +150,7 @@ impl Checkout {
                 "validate:second": "node scripts/mark.mjs second",
                 "validate:bad": "node scripts/mark.mjs bad 3",
                 "validate:slow": "node scripts/slow.mjs",
+                "number-script": 1,
             },
         });
         for (file, text) in [
@@ -472,7 +478,11 @@ fn a_gate_that_cannot_be_run_is_refused_by_name() {
     assert!(text.contains("`cargo test`"), "{text}");
     // A script that the package does not have, or that is no script name, is
     // found before the gates before it are asked for.
-    for (asked, absent) in [("typo", "validate:absent"), ("option", "--silent")] {
+    for (asked, absent) in [
+        ("typo", "validate:absent"),
+        ("option", "--silent"),
+        ("number", "number-script"),
+    ] {
         match plan(asked) {
             Err(ValidationError::NoScript { gate, script }) => {
                 assert_eq!((gate.as_str(), script.as_str()), (asked, absent));

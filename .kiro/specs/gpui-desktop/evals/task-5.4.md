@@ -95,15 +95,16 @@ reviews, starts, finishes and gives up one step at a time; it starts nothing
 itself after an end, so every step waits for its own approval.
 
 Outside Paths, `engine/runtime.rs` gained two questions a caller can ask the
-host: `EngineClient::admits_launch` (would an authorized launch be taken now)
-and `EngineClient::is_stopped`. They change nothing the host does.
+host: `EngineClient::admits_launch` (would an authorized launch be taken now),
+`EngineClient::is_stopped` and `EngineClient::start_record`. For the last one
+the host notes on a request what came of saving its start. Nothing else the
+host does changes.
 
 ## Decisions from the review (2026-12-26)
 
 The first review found six points, the second two, the third three, the fourth
-two, the fifth, sixth and seventh one each. All were real; four of them were
-mistakes in the rule D-13, which took four attempts. It reads two separate signals of the
-host; a host that records the answer on the request itself would be sounder.
+two, the fifth to eighth one each, the ninth two. All were real. Five of them
+were mistakes in the rule D-13, until the guess behind it was replaced.
 
 - D-10. A step runs only what its gate names when it starts. Review and start
   read the definitions again and refuse with "plan it again" when the steps
@@ -120,16 +121,18 @@ host; a host that records the answer on the request itself would be sounder.
   "Ended" is the host's own stop signal, or a host thread that died before it
   could give one. A host that is only failing has not ended.
 - D-16. A plan is refused when a step names a package script that
-  `package.json` does not have, or that is no script name. Otherwise the gates
+  `package.json` does not have as text, or that is no script name. Otherwise the gates
   before it would run first and the run could never finish.
 - D-15. A run keeps the host that took its last start, and `finish`, `lost` and
   `release_saved` ask that host. A step cannot be ended with another host's
   answers.
 - D-13. A start that the host refused or cancelled keeps the host's status
-  unless it is unknown whether the start was saved. A failed record is a known
-  start only while the journal says that an end waits to be saved; with a
-  blocked or closed journal it is unknown. Then the step is INTERRUPTED, which
-  is what recovery would record.
+  unless it is unknown whether the start was saved. Then the step is
+  INTERRUPTED, which is what recovery would record. The host says which it is:
+  it records on each request whether its start is saved, not saved or unknown
+  (`EngineClient::start_record`), before the request has an outcome. Four
+  earlier versions of this rule guessed it from the audit and the journal
+  state, and each failed a review.
 - D-14. Text from the definitions is shown on one line, as other untrusted
   text is. A gate whose name cannot be shown as written is refused, because
   the name is shown beside results.
@@ -157,10 +160,9 @@ host; a host that records the answer on the request itself would be sounder.
 - The 60 minute limit of the full run is a decision, not a measurement.
 - Trust covers package scripts only, so a gate with any other command cannot be
   run from here. Every gate this repository infers is `npm run <script>`.
-- D-13 is tested as a rule in the unit tests, not end to end: no test can make
-  the journal unsure whether a start was saved, or cancel exactly while a
-  start is being saved. A fault that makes `finish` never ask the audit is not
-  noticed.
+- No test can make the journal unsure whether a start was saved, so the
+  "unknown" answer of `start_record` and the INTERRUPTED it leads to are tested
+  as a rule in a unit test only. "Saved" and "not saved" are tested on a host.
 - No test ends a host without an answer for a running step, because a host
   that ends gives every request an outcome first. `lost` is exercised with a
   released answer, a running host and a late answer.

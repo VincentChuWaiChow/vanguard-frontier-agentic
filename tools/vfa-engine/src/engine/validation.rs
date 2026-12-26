@@ -22,7 +22,7 @@ use std::ffi::OsString;
 use std::time::Duration;
 
 use super::contracts::{
-    AuditPersistenceStatus, EngineError, ReportCompletion, ReportOutcome, RequestId,
+    AuditPersistenceStatus, EngineError, ReportCompletion, ReportOutcome, RequestId, StartRecord,
 };
 use super::evidence::{ActionEnd, EvidenceState};
 use super::execution_manifest::HelperOperation;
@@ -166,10 +166,15 @@ fn package_scripts(root: &std::path::Path) -> Result<Vec<String>, ValidationErro
         .map_err(|error| unusable(error.to_string()))?;
     let package: serde_json::Value =
         serde_json::from_slice(&bytes).map_err(|error| unusable(error.to_string()))?;
+    // Only text can be run: the trust check refuses any other entry.
     let scripts = package
         .get("scripts")
         .and_then(|scripts| scripts.as_object());
-    Ok(scripts.map_or_else(Vec::new, |scripts| scripts.keys().cloned().collect()))
+    let runnable = scripts.into_iter().flatten();
+    Ok(runnable
+        .filter(|(_, command)| command.is_string())
+        .map(|(name, _)| name.clone())
+        .collect())
 }
 
 /// `name` and everything it depends on, prerequisites first, in the order of
@@ -538,10 +543,9 @@ impl ValidationRun {
         if outcome.request_id != request {
             return Err(NotThisStep);
         }
-        let audit = self.host.as_ref().map(|host| host.audit(request));
-        let evidence = self.host.as_ref().and_then(EngineClient::evidence);
-        let end_waits = matches!(evidence, Some(EvidenceState::Unsaved { .. }));
-        let start_unknown = start_unknown(audit, end_waits);
+        // The host's own word on the start, set before the outcome was.
+        let start = self.host.as_ref().map(|host| host.start_record(request));
+        let start_unknown = !matches!(start, Some(Ok(StartRecord::NotSaved | StartRecord::Saved)));
         let (status, facts, cancellation_requested, reason) =
             observed(&outcome.completion, start_unknown);
         end_operation(session, operation, status);
@@ -619,21 +623,6 @@ impl ValidationRun {
     }
 }
 
-/// Whether it is unknown that the start of a request was saved. Only then can
-/// the journal hold a start that the host's answer says nothing of. A failed
-/// record is a known start only while the journal says that an end waits to be
-/// saved. A blocked or closed journal says nothing, so the start is unknown.
-fn start_unknown(
-    audit: Option<Result<AuditPersistenceStatus, EngineError>>,
-    end_waits: bool,
-) -> bool {
-    match audit {
-        Some(Ok(AuditPersistenceStatus::Failed)) => !end_waits,
-        Some(Ok(_)) => false,
-        Some(Err(_)) | None => true,
-    }
-}
-
 /// A step's status, process facts, cancel request and reason, as the host's
 /// answer gives them. The status is the one the journal records for that end.
 fn observed(
@@ -700,21 +689,6 @@ fn end_operation(session: &mut SourceSession, operation: OperationId, status: Op
 mod tests {
     use super::*;
     use crate::engine::operations::ProcessTerminal;
-
-    #[test]
-    fn a_failed_record_is_a_known_start_only_while_an_end_waits() {
-        use AuditPersistenceStatus::{Durable, Failed, NotRecorded, Pending};
-        for known in [NotRecorded, Pending, Durable] {
-            assert!(!start_unknown(Some(Ok(known)), false), "{known:?}");
-            assert!(!start_unknown(Some(Ok(known)), true), "{known:?}");
-        }
-        // Failed while the journal says that an end waits: the start is saved.
-        assert!(!start_unknown(Some(Ok(Failed)), true));
-        // Failed with a blocked or closed journal: nothing says so.
-        assert!(start_unknown(Some(Ok(Failed)), false));
-        assert!(start_unknown(Some(Err(EngineError::Stopped)), false));
-        assert!(start_unknown(None, false));
-    }
 
     #[test]
     fn an_answer_without_an_observed_process_is_never_a_success() {
