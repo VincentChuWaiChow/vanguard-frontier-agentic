@@ -16,6 +16,7 @@
 //! Keep a run until its running step has ended: the step holds an operation in
 //! the session, and only `finish` or `lost` gives it back. The host keeps the
 //! request of an ended step until [`ValidationRun::release_saved`] releases it.
+//! A run remembers the host that took its last start and ends the step there.
 
 use std::ffi::OsString;
 use std::time::Duration;
@@ -282,16 +283,31 @@ pub enum NotLost {
 
 /// One run of a plan. It starts one step at a time and never a step whose
 /// prerequisites did not all succeed.
-#[derive(Debug)]
 pub struct ValidationRun {
     plan: ValidationPlan,
     states: Vec<StepState>,
+    /// The host that took the last start. A step ends where it started, so
+    /// nobody can end it with the answers of another host.
+    host: Option<EngineClient>,
+}
+
+impl std::fmt::Debug for ValidationRun {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ValidationRun")
+            .field("plan", &self.plan)
+            .field("states", &self.states)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ValidationRun {
     pub fn new(plan: ValidationPlan) -> Self {
         let states = plan.steps.iter().map(|_| StepState::Waiting).collect();
-        Self { plan, states }
+        Self {
+            plan,
+            states,
+            host: None,
+        }
     }
 
     pub fn plan(&self) -> &ValidationPlan {
@@ -357,7 +373,10 @@ impl ValidationRun {
     /// host keeps few requests, and refuses a start when they are all taken:
     /// call this once a run is over and its audits are read. [`Self::start`]
     /// does it for the earlier steps of its own run.
-    pub fn release_saved(&self, client: &EngineClient) {
+    pub fn release_saved(&self) {
+        let Some(host) = &self.host else {
+            return;
+        };
         let saved = [
             AuditPersistenceStatus::Durable,
             AuditPersistenceStatus::NotRecorded,
@@ -369,12 +388,12 @@ impl ValidationRun {
             let Some(request) = result.request else {
                 continue;
             };
-            if client
+            if host
                 .audit(request)
                 .is_ok_and(|audit| saved.contains(&audit))
             {
                 // Already released is the only refusal, and it is the aim.
-                let _ = client.release(request);
+                let _ = host.release(request);
             }
         }
     }
@@ -409,7 +428,7 @@ impl ValidationRun {
         environment: impl IntoIterator<Item = (OsString, OsString)>,
     ) -> Result<StartedStep, StartRefusal> {
         let index = self.startable(session)?;
-        self.release_saved(client);
+        self.release_saved();
         // Both are asked before the trust: a refused launch uses the approval up.
         match client.evidence() {
             Some(EvidenceState::Ready) => {}
@@ -446,6 +465,7 @@ impl ValidationRun {
             operation,
             request: ticket.id(),
         };
+        self.host = Some(client.clone());
         Ok(StartedStep {
             operation,
             ticket,
@@ -473,7 +493,6 @@ impl ValidationRun {
     pub fn finish(
         &mut self,
         session: &mut SourceSession,
-        client: &EngineClient,
         outcome: &ReportOutcome,
     ) -> Result<StepResult, NotThisStep> {
         let (index, operation, request) = self.running().ok_or(NotThisStep)?;
@@ -481,7 +500,8 @@ impl ValidationRun {
             return Err(NotThisStep);
         }
         // Only a start that is known not to be saved is a plain refusal.
-        let start_unknown = client.audit(request) != Ok(AuditPersistenceStatus::NotRecorded);
+        let audit = self.host.as_ref().map(|host| host.audit(request));
+        let start_unknown = audit != Some(Ok(AuditPersistenceStatus::NotRecorded));
         let (status, facts, cancellation_requested, reason) =
             observed(&outcome.completion, start_unknown);
         end_operation(session, operation, status);
@@ -497,27 +517,29 @@ impl ValidationRun {
         Ok(self.end(index, result))
     }
 
-    /// The host ended without an answer for the running step. Nobody saw how
-    /// the step ended, so it is interrupted, never a success (R9.8). Refused
-    /// while the host runs, because the step may still be running then; an
-    /// answer that did arrive is taken as [`Self::finish`] takes it.
-    pub fn lost(
-        &mut self,
-        session: &mut SourceSession,
-        client: &EngineClient,
-    ) -> Result<StepResult, NotLost> {
+    /// The step's ticket ended without an answer. Nobody saw how the step
+    /// ended, so it is interrupted, never a success (R9.8). Refused while the
+    /// host that started the step runs and still holds it, because the step
+    /// may be running then; an answer that did arrive is taken as
+    /// [`Self::finish`] takes it.
+    pub fn lost(&mut self, session: &mut SourceSession) -> Result<StepResult, NotLost> {
         let (index, operation, request) = self.running().ok_or(NotLost::NoRunningStep)?;
+        let host = self.host.clone().ok_or(NotLost::NoRunningStep)?;
         // Read whether the host ended first: no answer arrives after that, and
         // nothing that the host started still runs.
-        let stopped = client.is_stopped();
-        if let Ok(Some(outcome)) = client.outcome(request) {
-            return self
-                .finish(session, client, &outcome)
-                .map_err(|_| NotLost::NoRunningStep);
-        }
-        if !stopped {
-            return Err(NotLost::StillRunning);
-        }
+        let stopped = host.is_stopped();
+        let reason = match host.outcome(request) {
+            Ok(Some(outcome)) => {
+                return self
+                    .finish(session, &outcome)
+                    .map_err(|_| NotLost::NoRunningStep)
+            }
+            // Only an ended request can be released: the step is over, and
+            // its answer went unread.
+            Err(error @ EngineError::UnknownRequest(_)) => error,
+            _ if stopped => EngineError::Stopped,
+            _ => return Err(NotLost::StillRunning),
+        };
         let status = ActionEnd::NotObserved.status();
         end_operation(session, operation, status);
         let result = StepResult {
@@ -527,7 +549,7 @@ impl ValidationRun {
             request: Some(request),
             facts: None,
             cancellation_requested: false,
-            reason: Some(EngineError::Stopped.to_string()),
+            reason: Some(reason.to_string()),
         };
         Ok(self.end(index, result))
     }
@@ -576,9 +598,16 @@ fn observed(
             };
             (end.status(), facts.clone(), *cancellation_requested, None)
         }
-        ReportCompletion::CancelledBeforeStart => {
+        ReportCompletion::CancelledBeforeStart if !start_unknown => {
             (ActionEnd::CancelledBeforeLaunch.status(), None, true, None)
         }
+        // Cancelled while its start was being saved, and that may be saved.
+        ReportCompletion::CancelledBeforeStart => (
+            ActionEnd::NotObserved.status(),
+            None,
+            true,
+            Some("it is not known whether the start was saved".into()),
+        ),
         // The host started nothing, and said why. Its start is not saved
         // either, so the journal has nothing that could say otherwise.
         ReportCompletion::Failed(error @ EngineError::StartNotRecorded(_)) if !start_unknown => (
@@ -622,6 +651,10 @@ mod tests {
         let status = |completion| observed(&completion, false).0;
         let (cancelled, _, requested, _) = observed(&ReportCompletion::CancelledBeforeStart, false);
         assert_eq!((cancelled, requested), (OperationStatus::Cancelled, true));
+        let (unknown, _, requested, reason) =
+            observed(&ReportCompletion::CancelledBeforeStart, true);
+        assert_eq!((unknown, requested), (OperationStatus::Interrupted, true));
+        assert!(reason.is_some());
         let refused = EngineError::StartNotRecorded("database is locked".into());
         let refused = ReportCompletion::Failed(refused);
         let (failed, _, _, reason) = observed(&refused, false);

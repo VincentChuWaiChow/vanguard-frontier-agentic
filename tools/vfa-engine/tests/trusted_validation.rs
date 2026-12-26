@@ -218,7 +218,7 @@ impl Checkout {
         self.approve(run);
         let started = self.start(run, client).unwrap();
         let outcome = within(started.ticket.wait()).await.unwrap();
-        run.finish(&mut self.session, client, &outcome).unwrap()
+        run.finish(&mut self.session, &outcome).unwrap()
     }
 
     /// Check 12: no operation is left, so another checkout can be selected.
@@ -620,9 +620,7 @@ async fn a_start_that_cannot_be_recorded_does_not_use_the_approval_up() {
     until_ready(&recorded.client).await;
     let started = checkout.start(&mut run, &recorded.client).unwrap();
     let outcome = within(started.ticket.wait()).await.unwrap();
-    let result = run
-        .finish(&mut checkout.session, &recorded.client, &outcome)
-        .unwrap();
+    let result = run.finish(&mut checkout.session, &outcome).unwrap();
     assert_eq!(result.status, OperationStatus::Succeeded, "{result:?}");
     assert_eq!(result.operation, Some(started.operation));
     assert_eq!(checkout.ran(), "first\n");
@@ -659,9 +657,7 @@ async fn a_start_that_the_journal_cannot_save_runs_nothing() {
     recorded.db.execute_batch("ROLLBACK;").unwrap();
     assert!(within(started.output.streams()).await.is_none());
 
-    let result = run
-        .finish(&mut checkout.session, &recorded.client, &outcome)
-        .unwrap();
+    let result = run.finish(&mut checkout.session, &outcome).unwrap();
     assert_eq!(result.status, OperationStatus::Failed, "{result:?}");
     assert!(result.facts.is_none());
     let reason = result.reason.as_deref().unwrap();
@@ -698,9 +694,7 @@ async fn a_cancelled_gate_is_no_success_and_starts_nothing_after_it() {
     until_ran(&checkout, "slow\n").await;
     recorded.client.cancel(started.ticket.id()).unwrap();
     let outcome = within(started.ticket.wait()).await.unwrap();
-    let result = run
-        .finish(&mut checkout.session, &recorded.client, &outcome)
-        .unwrap();
+    let result = run.finish(&mut checkout.session, &outcome).unwrap();
     // A stop counts as a cancel only with a verified cleanup, which Unix cannot
     // give before task 2.2.
     let expected = if cfg!(windows) {
@@ -756,19 +750,15 @@ async fn a_result_of_another_request_and_a_lost_answer_never_succeed() {
     let started = checkout.start(&mut done, &recorded.client).unwrap();
     let other: Arc<ReportOutcome> = within(started.ticket.wait()).await.unwrap();
     assert_eq!(
-        done.finish(&mut checkout.session, &recorded.client, &other)
-            .unwrap()
-            .status,
+        done.finish(&mut checkout.session, &other).unwrap().status,
         OperationStatus::Succeeded
     );
     assert_eq!(
-        done.finish(&mut checkout.session, &recorded.client, &other)
-            .unwrap_err(),
+        done.finish(&mut checkout.session, &other).unwrap_err(),
         NotThisStep
     );
     assert_eq!(
-        done.lost(&mut checkout.session, &recorded.client)
-            .unwrap_err(),
+        done.lost(&mut checkout.session).unwrap_err(),
         NotLost::NoRunningStep
     );
     assert_eq!(done.state(), RunState::Succeeded);
@@ -778,8 +768,7 @@ async fn a_result_of_another_request_and_a_lost_answer_never_succeed() {
     checkout.approve(&run);
     let started = checkout.start(&mut run, &recorded.client).unwrap();
     assert_eq!(
-        run.finish(&mut checkout.session, &recorded.client, &other)
-            .unwrap_err(),
+        run.finish(&mut checkout.session, &other).unwrap_err(),
         NotThisStep
     );
     assert!(matches!(run.states()[0], StepState::Running { .. }));
@@ -789,8 +778,7 @@ async fn a_result_of_another_request_and_a_lost_answer_never_succeed() {
     // and its checkout stays held.
     until_ran(&checkout, "slow").await;
     assert_eq!(
-        run.lost(&mut checkout.session, &recorded.client)
-            .unwrap_err(),
+        run.lost(&mut checkout.session).unwrap_err(),
         NotLost::StillRunning
     );
     assert!(matches!(run.states()[0], StepState::Running { .. }));
@@ -810,7 +798,7 @@ async fn a_result_of_another_request_and_a_lost_answer_never_succeed() {
     )
     .await
     .unwrap();
-    let result = run.lost(&mut checkout.session, &recorded.client).unwrap();
+    let result = run.lost(&mut checkout.session).unwrap();
     assert_ne!(result.status, OperationStatus::Succeeded, "{result:?}");
     // The process was seen to end, so this is its end and not a guess.
     assert_ne!(result.status, OperationStatus::Interrupted, "{result:?}");
@@ -913,9 +901,7 @@ async fn definitions_that_changed_after_the_plan_start_nothing() {
     write(&gates, GATES);
     let started = checkout.start(&mut run, &recorded.client).unwrap();
     let outcome = within(started.ticket.wait()).await.unwrap();
-    let result = run
-        .finish(&mut checkout.session, &recorded.client, &outcome)
-        .unwrap();
+    let result = run.finish(&mut checkout.session, &outcome).unwrap();
     assert_eq!(result.status, OperationStatus::Succeeded, "{result:?}");
     assert_eq!(run.state(), RunState::Succeeded);
     checkout.assert_free();
@@ -949,8 +935,7 @@ async fn a_host_without_room_keeps_the_approval_and_released_steps_make_room() {
         match checkout.start(&mut run, &recorded.client) {
             Ok(started) => {
                 let outcome = within(started.ticket.wait()).await.unwrap();
-                run.finish(&mut checkout.session, &recorded.client, &outcome)
-                    .unwrap();
+                run.finish(&mut checkout.session, &outcome).unwrap();
                 kept.push(run);
                 assert!(kept.len() < 100, "the host never refused");
             }
@@ -968,13 +953,11 @@ async fn a_host_without_room_keeps_the_approval_and_released_steps_make_room() {
     checkout.review(&run).expect("the approval was not used up");
 
     for ended in &kept {
-        ended.release_saved(&recorded.client);
+        ended.release_saved();
     }
     let started = checkout.start(&mut run, &recorded.client).unwrap();
     let outcome = within(started.ticket.wait()).await.unwrap();
-    let result = run
-        .finish(&mut checkout.session, &recorded.client, &outcome)
-        .unwrap();
+    let result = run.finish(&mut checkout.session, &outcome).unwrap();
     assert_eq!(result.status, OperationStatus::Succeeded, "{result:?}");
     assert_eq!(checkout.ran(), format!("{ran}first\n"));
     checkout.assert_free();
@@ -999,14 +982,12 @@ async fn a_step_whose_end_is_not_saved_is_not_released() {
     recorded.db.execute_batch("BEGIN IMMEDIATE;").unwrap();
     recorded.client.cancel(request).unwrap();
     let outcome = within(started.ticket.wait()).await.unwrap();
-    let result = run
-        .finish(&mut checkout.session, &recorded.client, &outcome)
-        .unwrap();
+    let result = run.finish(&mut checkout.session, &outcome).unwrap();
     assert_ne!(result.status, OperationStatus::Succeeded, "{result:?}");
     let mut feed = recorded.client.evidence_changes();
     within(async { while !matches!(feed.next().await, Some(EvidenceState::Unsaved { .. })) {} })
         .await;
-    run.release_saved(&recorded.client);
+    run.release_saved();
     assert_eq!(
         recorded.client.audit(request),
         Ok(AuditPersistenceStatus::Failed)
@@ -1019,11 +1000,41 @@ async fn a_step_whose_end_is_not_saved_is_not_released() {
         recorded.client.audit(request),
         Ok(AuditPersistenceStatus::Durable)
     );
-    run.release_saved(&recorded.client);
+    run.release_saved();
     assert!(matches!(
         recorded.client.audit(request),
         Err(EngineError::UnknownRequest(_))
     ));
+    checkout.assert_free();
+    recorded.host.join().unwrap();
+}
+
+// Decision D-12: an answer that was released unread leaves a step that nobody
+// saw end. It is given up, never counted as a success, and frees the checkout.
+#[tokio::test]
+async fn a_step_whose_answer_was_released_unread_is_interrupted() {
+    let recorded = recorded();
+    let mut checkout = Checkout::with_gates("exit 9");
+    let mut run = checkout.gate("second");
+    until_ready(&recorded.client).await;
+    checkout.approve(&run);
+    let started = checkout.start(&mut run, &recorded.client).unwrap();
+    let request = started.ticket.id();
+    within(started.ticket.wait()).await.unwrap();
+    until_ready(&recorded.client).await;
+    recorded.client.release(request).unwrap();
+
+    let result = run.lost(&mut checkout.session).unwrap();
+    assert_eq!(result.status, OperationStatus::Interrupted, "{result:?}");
+    assert_eq!(result.operation, Some(started.operation));
+    assert!(result.facts.is_none() && result.reason.is_some());
+    assert_eq!(run.state(), RunState::Failed);
+    assert_eq!(waited_for(&run.states()[1]), Some("first"));
+    assert_eq!(checkout.ran(), "first\n");
+    assert_eq!(
+        run.lost(&mut checkout.session).unwrap_err(),
+        NotLost::NoRunningStep
+    );
     checkout.assert_free();
     recorded.host.join().unwrap();
 }

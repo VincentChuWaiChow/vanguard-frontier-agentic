@@ -443,7 +443,8 @@ impl EngineClient {
     /// runs any more, and every request it still held has its last outcome. A
     /// host that only refuses new work, or is failing, has not ended yet.
     pub fn is_stopped(&self) -> bool {
-        self.shared.stopped.borrow().is_some()
+        // A host thread that died before it could say so has ended as well.
+        self.shared.stopped.borrow().is_some() || self.shared.stopped.has_changed().is_err()
     }
 
     fn submit(&self, work: Work) -> Result<ReportTicket, EngineError> {
