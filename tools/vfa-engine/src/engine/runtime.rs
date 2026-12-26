@@ -410,6 +410,41 @@ impl EngineClient {
         Ok((self.submit(work)?, output))
     }
 
+    /// Whether [`Self::start_authorized`] would admit a launch now, with the
+    /// refusal it would give. Ask before asking for an authorization, because a
+    /// refused launch uses it up. Other callers can change the answer before
+    /// the launch arrives, so this lowers that cost and does not remove it.
+    #[cfg(any(unix, windows))]
+    pub fn admits_launch(&self) -> Result<(), EngineError> {
+        if !self.shared.records {
+            return Err(EngineError::StartNotRecorded(
+                "this engine was started without a journal".into(),
+            ));
+        }
+        if self.is_stopped() {
+            return Err(EngineError::Stopped);
+        }
+        if self.shared.shutdown.load(Ordering::Acquire) != 0 {
+            return Err(EngineError::ShuttingDown);
+        }
+        let registry = self
+            .shared
+            .registry
+            .lock()
+            .map_err(|_| EngineError::StatePoisoned)?;
+        self.shared.admits_launch(&registry)?;
+        if registry.requests.len() >= MAX_RETAINED_REQUESTS {
+            return Err(EngineError::Busy);
+        }
+        Ok(())
+    }
+
+    /// Whether the host has ended. A request without an outcome then never
+    /// gets one.
+    pub fn is_stopped(&self) -> bool {
+        self.shared.status.load(Ordering::Acquire) != HOST_RUNNING
+    }
+
     fn submit(&self, work: Work) -> Result<ReportTicket, EngineError> {
         if self.shared.status.load(Ordering::Acquire) != HOST_RUNNING {
             return Err(EngineError::Stopped);

@@ -503,7 +503,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: Existing gate definitions/dependencies and full npm validate pipeline keep their exact semantics; Run follows trust and durable authorization.
   - Negative: Missing runtime/gate, stale manifest or failed audit starts nothing; failed dependencies cannot yield aggregate success; retain actual exit/cleanup evidence.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
-  - Note (2026-12-26): the owner chose to build this and then 6.6. The engine can now plan a gate run from the existing definitions and start each step only after its own review and approval, with the start and the end recorded; a failed, stopped, timed-out or lost step is never a success and nothing after it starts. A gate that is not exactly `npm run <script>` is refused by name, because trust covers package scripts only. No screen calls this yet (6.6), Desktop still starts without a journal, and Windows and macOS have only headless CI. Evidence: evals/task-5.4.md. Full task unchecked.
+  - Note (2026-12-26): the owner chose to build this and then 6.6. The engine can now plan a gate run from the existing definitions and start each step only after its own review and approval, with the start and the end recorded; a failed, stopped, timed-out or lost step is never a success and nothing after it starts. A gate that is not exactly `npm run <script>` is refused by name, because trust covers package scripts only. It also adds two read-only questions to `engine/runtime.rs`, outside Paths. No screen calls this yet (6.6), Desktop still starts without a journal, and Windows and macOS have only headless CI. Evidence: evals/task-5.4.md. Full task unchecked.
 
 - [ ] 6. Native desktop workflows
 

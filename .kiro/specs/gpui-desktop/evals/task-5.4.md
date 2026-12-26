@@ -94,16 +94,45 @@ existing parser reads and orders them with the existing graph. `ValidationRun`
 reviews, starts, finishes and gives up one step at a time; it starts nothing
 itself after an end, so every step waits for its own approval.
 
+Outside Paths, `engine/runtime.rs` gained two questions a caller can ask the
+host: `EngineClient::admits_launch` (would an authorized launch be taken now)
+and `EngineClient::is_stopped`. They change nothing the host does.
+
+## Decisions from the review (2026-12-26)
+
+The first review found six points. All were real.
+
+- D-10. A step runs only what its gate names when it starts. Review and start
+  read the definitions again and refuse with "plan it again" when the steps
+  differ from the plan. The approval is kept.
+- D-11. The host keeps few requests (32). A start asks the host whether it has
+  room before it asks for the trust, so a full or busy host does not use the
+  approval up. A start releases the ended steps of its own run whose record is
+  complete, and `release_saved` does that for a run that is over. A step whose
+  end is not saved keeps its place.
+- D-12. A step is given up as lost only when the host has ended without an
+  answer. While the host runs, `lost` is refused and the checkout stays held;
+  an answer that did arrive is taken as `finish` takes it.
+- D-13. A start that the host refused is FAILED only when its start is known
+  not to be saved. If the journal may hold it, the step is INTERRUPTED, which
+  is what recovery would record.
+- D-14. Text from the definitions is shown on one line, as other untrusted
+  text is.
+
 ## Evidence (Linux x86_64, 2026-12-26)
 
-- `cargo test --locked -p vfa-engine --test trusted_validation`: 14 passed. They
-  use the installed Node and npm in a temporary checkout and a host with a real
-  journal. The same binary passed 12 times in a row and 8 copies at once.
+- `cargo test --locked -p vfa-engine --test trusted_validation`: 17 passed,
+  three times in a row. They use the installed Node and npm in a temporary
+  checkout and a host with a real journal.
 - One unit test in `validation.rs` for the answers a real host rarely gives.
-- 32 deliberate faults, one at a time, in `validation.rs`: 31 made a test fail at
-  once. One did not: accepting `<anything> run <script>` as a package script. A
-  gate that names another runner was added to the fixture, and the fault now
-  fails check 5.
+- 42 deliberate faults, one at a time, in `validation.rs`. 39 made a test fail
+  at once. Two did not, a test was added for each, and they fail now: accepting
+  `<anything> run <script>` as a package script, and releasing a step whose end
+  is not saved. One still does not, see Limits.
+- Workspace: `cargo fmt --all --check`, `cargo clippy --all-targets -- -D
+  warnings`, `cargo test` (all pass but the two `governance_contracts` tests
+  that fail for root in this container), clippy for `x86_64-pc-windows-gnu`,
+  `npm run validate`, codespell and markdownlint.
 
 ## Limits
 
@@ -113,3 +142,13 @@ itself after an end, so every step waits for its own approval.
 - The 60 minute limit of the full run is a decision, not a measurement.
 - Trust covers package scripts only, so a gate with any other command cannot be
   run from here. Every gate this repository infers is `npm run <script>`.
+- D-13 is tested as a rule in the unit test, not end to end: no test can make
+  the journal unsure whether a start was saved. A fault that makes `finish`
+  never ask the audit is not noticed.
+- No test ends a host without an answer for a running step, so the INTERRUPTED
+  branch of `lost` is not exercised; the refusal while the host runs and the
+  taking of a late answer are.
+- The question whether the host has room can be overtaken by another caller
+  before the launch arrives. Then the approval is still used up.
+- A run that is dropped while its step runs leaves the session holding that
+  step's operation. The caller has to keep the run until the step ends.

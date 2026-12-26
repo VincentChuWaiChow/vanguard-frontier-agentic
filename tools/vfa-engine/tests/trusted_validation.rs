@@ -11,17 +11,19 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 use tempfile::TempDir;
-use vfa_engine::engine::contracts::{AuditPersistenceStatus, EngineError, ReportOutcome};
+use vfa_engine::engine::contracts::{
+    AuditPersistenceStatus, EngineError, ReportOutcome, ShutdownChoice,
+};
 use vfa_engine::engine::evidence::{EvidenceController, EvidenceState};
 use vfa_engine::engine::execution_manifest::{DeclaredEffect, InventoryChange};
 use vfa_engine::engine::helper_runtime::{HelperSearch, HelperSettings};
 use vfa_engine::engine::profile::{ProfileOwner, ProfilePaths};
 use vfa_engine::engine::runtime::{EngineClient, EngineHost};
-use vfa_engine::engine::session::SourceSession;
+use vfa_engine::engine::session::{SessionError, SourceSession};
 use vfa_engine::engine::trust::{TrustLedger, TrustPrompt, TrustReason, TrustRefusal};
 use vfa_engine::engine::validation::{
-    gate_definitions, NotThisStep, RunState, StartRefusal, StartedStep, StepResult, StepState,
-    ValidationError, ValidationPlan, ValidationRun, ValidationTarget, FULL_VALIDATION,
+    gate_definitions, NotLost, NotThisStep, RunState, StartRefusal, StartedStep, StepResult,
+    StepState, ValidationError, ValidationPlan, ValidationRun, ValidationTarget, FULL_VALIDATION,
 };
 use vfa_engine::persistence::operations::{OperationJournal, OperationStatus};
 use vfa_engine::subprocess::bounded::StopReason;
@@ -216,18 +218,24 @@ impl Checkout {
         self.approve(run);
         let started = self.start(run, client).unwrap();
         let outcome = within(started.ticket.wait()).await.unwrap();
-        run.finish(&mut self.session, &outcome).unwrap()
+        run.finish(&mut self.session, client, &outcome).unwrap()
     }
 
     /// Check 12: no operation is left, so another checkout can be selected.
     fn assert_free(&mut self) {
+        let other = self.other();
+        self.session.select(&other).expect("no operation is left");
+    }
+
+    /// A second checkout that could be selected.
+    fn other(&self) -> PathBuf {
         let other = self.temp.path().join("other");
         write(
             &other.join("package.json"),
             "{\"name\": \"@raishin/vanguard-frontier-agentic\"}",
         );
         write(&other.join("catalog/agents.json"), "[]");
-        self.session.select(&other).expect("no operation is left");
+        other
     }
 }
 
@@ -459,6 +467,12 @@ fn a_gate_that_cannot_be_run_is_refused_by_name() {
         write(&gates, unusable);
         assert!(matches!(plan("a"), Err(ValidationError::Definitions(_))));
     }
+    // A name from the file cannot bring a line or a direction of its own.
+    let forged = "[[gate]]\nname = \"a\"\ncommand = \"npm\"\ndepends_on = [\"b\\nOK\\u202E\"]\n";
+    write(&gates, forged);
+    let text = plan("a").unwrap_err().to_string();
+    assert!(text.contains("OK"), "{text}");
+    assert!(!text.contains(['\n', '\u{202e}']), "{text:?}");
     // Without gates.toml the gates are the package's own validate scripts.
     std::fs::remove_file(&gates).unwrap();
     let names: Vec<String> = gate_definitions(&checkout.session)
@@ -606,7 +620,9 @@ async fn a_start_that_cannot_be_recorded_does_not_use_the_approval_up() {
     until_ready(&recorded.client).await;
     let started = checkout.start(&mut run, &recorded.client).unwrap();
     let outcome = within(started.ticket.wait()).await.unwrap();
-    let result = run.finish(&mut checkout.session, &outcome).unwrap();
+    let result = run
+        .finish(&mut checkout.session, &recorded.client, &outcome)
+        .unwrap();
     assert_eq!(result.status, OperationStatus::Succeeded, "{result:?}");
     assert_eq!(result.operation, Some(started.operation));
     assert_eq!(checkout.ran(), "first\n");
@@ -643,7 +659,9 @@ async fn a_start_that_the_journal_cannot_save_runs_nothing() {
     recorded.db.execute_batch("ROLLBACK;").unwrap();
     assert!(within(started.output.streams()).await.is_none());
 
-    let result = run.finish(&mut checkout.session, &outcome).unwrap();
+    let result = run
+        .finish(&mut checkout.session, &recorded.client, &outcome)
+        .unwrap();
     assert_eq!(result.status, OperationStatus::Failed, "{result:?}");
     assert!(result.facts.is_none());
     let reason = result.reason.as_deref().unwrap();
@@ -680,7 +698,9 @@ async fn a_cancelled_gate_is_no_success_and_starts_nothing_after_it() {
     until_ran(&checkout, "slow\n").await;
     recorded.client.cancel(started.ticket.id()).unwrap();
     let outcome = within(started.ticket.wait()).await.unwrap();
-    let result = run.finish(&mut checkout.session, &outcome).unwrap();
+    let result = run
+        .finish(&mut checkout.session, &recorded.client, &outcome)
+        .unwrap();
     // A stop counts as a cancel only with a verified cleanup, which Unix cannot
     // give before task 2.2.
     let expected = if cfg!(windows) {
@@ -736,17 +756,20 @@ async fn a_result_of_another_request_and_a_lost_answer_never_succeed() {
     let started = checkout.start(&mut done, &recorded.client).unwrap();
     let other: Arc<ReportOutcome> = within(started.ticket.wait()).await.unwrap();
     assert_eq!(
-        done.finish(&mut checkout.session, &other).unwrap().status,
+        done.finish(&mut checkout.session, &recorded.client, &other)
+            .unwrap()
+            .status,
         OperationStatus::Succeeded
     );
     assert_eq!(
-        done.finish(&mut checkout.session, &other).unwrap_err(),
+        done.finish(&mut checkout.session, &recorded.client, &other)
+            .unwrap_err(),
         NotThisStep
     );
     assert_eq!(
-        done.lost(&mut checkout.session, &EngineError::Stopped)
+        done.lost(&mut checkout.session, &recorded.client)
             .unwrap_err(),
-        NotThisStep
+        NotLost::NoRunningStep
     );
     assert_eq!(done.state(), RunState::Succeeded);
 
@@ -755,17 +778,43 @@ async fn a_result_of_another_request_and_a_lost_answer_never_succeed() {
     checkout.approve(&run);
     let started = checkout.start(&mut run, &recorded.client).unwrap();
     assert_eq!(
-        run.finish(&mut checkout.session, &other).unwrap_err(),
+        run.finish(&mut checkout.session, &recorded.client, &other)
+            .unwrap_err(),
         NotThisStep
     );
     assert!(matches!(run.states()[0], StepState::Running { .. }));
     assert_eq!(run.state(), RunState::Unfinished);
 
-    // The host is gone without an answer: nobody saw how the step ended.
-    let result = run
-        .lost(&mut checkout.session, &EngineError::Stopped)
-        .unwrap();
-    assert_eq!(result.status, OperationStatus::Interrupted);
+    // While the host runs, the step may still be running: it is not lost,
+    // and its checkout stays held.
+    until_ran(&checkout, "slow").await;
+    assert_eq!(
+        run.lost(&mut checkout.session, &recorded.client)
+            .unwrap_err(),
+        NotLost::StillRunning
+    );
+    assert!(matches!(run.states()[0], StepState::Running { .. }));
+    let other_checkout = checkout.other();
+    assert!(matches!(
+        checkout.session.select(&other_checkout),
+        Err(SessionError::Busy)
+    ));
+
+    // The host ends. What it saw of the step is what the step gets, and a
+    // step that was stopped is no success.
+    within(
+        recorded
+            .host
+            .request_shutdown(ShutdownChoice::Cancel)
+            .wait(),
+    )
+    .await
+    .unwrap();
+    let result = run.lost(&mut checkout.session, &recorded.client).unwrap();
+    assert_ne!(result.status, OperationStatus::Succeeded, "{result:?}");
+    // The process was seen to end, so this is its end and not a guess.
+    assert_ne!(result.status, OperationStatus::Interrupted, "{result:?}");
+    assert!(result.facts.is_some(), "{result:?}");
     assert_eq!(result.operation, Some(started.operation));
     assert_eq!(run.state(), RunState::Failed);
     assert_eq!(waited_for(&run.states()[1]), Some("slow"));
@@ -817,5 +866,162 @@ async fn a_plan_for_another_checkout_starts_nothing() {
         Err(StartRefusal::StaleContext)
     ));
     assert_eq!(checkout.ran(), "");
+    recorded.host.join().unwrap();
+}
+
+// Decision D-10: a step runs only what its gate names when it starts.
+#[tokio::test]
+async fn definitions_that_changed_after_the_plan_start_nothing() {
+    let recorded = recorded();
+    let mut checkout = Checkout::with_gates("exit 9");
+    let gates = checkout.root.join("gates.toml");
+    let mut run = checkout.gate("second");
+    assert_eq!(
+        checkout.step(&mut run, &recorded.client).await.gate,
+        "first"
+    );
+    until_ready(&recorded.client).await;
+    checkout.approve(&run);
+
+    for changed in [
+        // The gate now names another script, has another limit, or is gone.
+        GATES.replace("validate:second\"]", "validate:first\"]"),
+        GATES.replace("name = \"second\"", "name = \"second\"\ntimeout_secs = 7"),
+        GATES.replace("name = \"second\"", "name = \"renamed\""),
+        "[[gate]\nname = ".into(),
+    ] {
+        assert_ne!(changed, GATES);
+        write(&gates, &changed);
+        let refusals = [
+            checkout.review(&run).unwrap_err(),
+            checkout.start(&mut run, &recorded.client).err().unwrap(),
+        ];
+        for refusal in refusals {
+            assert!(
+                matches!(
+                    refusal,
+                    StartRefusal::PlanChanged | StartRefusal::Definitions(_)
+                ),
+                "{refusal:?}"
+            );
+        }
+    }
+    assert_eq!(checkout.ran(), "first\n");
+    assert!(matches!(run.states()[1], StepState::Waiting));
+
+    // The same definitions again: the approval was not used up.
+    write(&gates, GATES);
+    let started = checkout.start(&mut run, &recorded.client).unwrap();
+    let outcome = within(started.ticket.wait()).await.unwrap();
+    let result = run
+        .finish(&mut checkout.session, &recorded.client, &outcome)
+        .unwrap();
+    assert_eq!(result.status, OperationStatus::Succeeded, "{result:?}");
+    assert_eq!(run.state(), RunState::Succeeded);
+    checkout.assert_free();
+    recorded.host.join().unwrap();
+}
+
+// Decision D-11: the host keeps few requests. A start that it cannot take is
+// refused before the approval is used, and ended steps give their place back.
+#[tokio::test]
+async fn a_host_without_room_keeps_the_approval_and_released_steps_make_room() {
+    let recorded = recorded();
+    let mut checkout = Checkout::with_gates("exit 9");
+
+    // Within one run, a start releases the steps that ended before it.
+    let mut two = checkout.gate("second");
+    let first = checkout.step(&mut two, &recorded.client).await;
+    let first = first.request.unwrap();
+    assert!(recorded.client.audit(first).is_ok());
+    checkout.step(&mut two, &recorded.client).await;
+    assert!(matches!(
+        recorded.client.audit(first),
+        Err(EngineError::UnknownRequest(_))
+    ));
+
+    // Runs that nobody releases fill the host.
+    let mut kept = vec![two];
+    let refused = loop {
+        let mut run = checkout.gate("first");
+        until_ready(&recorded.client).await;
+        checkout.approve(&run);
+        match checkout.start(&mut run, &recorded.client) {
+            Ok(started) => {
+                let outcome = within(started.ticket.wait()).await.unwrap();
+                run.finish(&mut checkout.session, &recorded.client, &outcome)
+                    .unwrap();
+                kept.push(run);
+                assert!(kept.len() < 100, "the host never refused");
+            }
+            Err(refusal) => break (run, refusal),
+        }
+    };
+    let (mut run, refusal) = refused;
+    assert!(
+        matches!(refusal, StartRefusal::Engine(EngineError::Busy)),
+        "{refusal:?}"
+    );
+    let ran = checkout.ran();
+    // Nothing ran, nothing is held, and the approval is still there.
+    assert!(matches!(run.states()[0], StepState::Waiting));
+    checkout.review(&run).expect("the approval was not used up");
+
+    for ended in &kept {
+        ended.release_saved(&recorded.client);
+    }
+    let started = checkout.start(&mut run, &recorded.client).unwrap();
+    let outcome = within(started.ticket.wait()).await.unwrap();
+    let result = run
+        .finish(&mut checkout.session, &recorded.client, &outcome)
+        .unwrap();
+    assert_eq!(result.status, OperationStatus::Succeeded, "{result:?}");
+    assert_eq!(checkout.ran(), format!("{ran}first\n"));
+    checkout.assert_free();
+    recorded.host.join().unwrap();
+}
+
+// Decision D-11: a step whose end is not saved keeps its place, so its audit
+// can still be asked.
+#[tokio::test]
+async fn a_step_whose_end_is_not_saved_is_not_released() {
+    let recorded = recorded();
+    let mut checkout = Checkout::with_gates("exit 9");
+    let mut run = checkout.gate("limited");
+    until_ready(&recorded.client).await;
+    checkout.approve(&run);
+    let started = checkout.start(&mut run, &recorded.client).unwrap();
+    let request = started.ticket.id();
+    until_ran(&checkout, "slow").await;
+
+    // The start is saved. The end cannot be while another writer holds the file.
+    recorded.db.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    let outcome = within(started.ticket.wait()).await.unwrap();
+    let result = run
+        .finish(&mut checkout.session, &recorded.client, &outcome)
+        .unwrap();
+    assert_ne!(result.status, OperationStatus::Succeeded, "{result:?}");
+    let mut feed = recorded.client.evidence_changes();
+    within(async { while !matches!(feed.next().await, Some(EvidenceState::Unsaved { .. })) {} })
+        .await;
+    run.release_saved(&recorded.client);
+    assert_eq!(
+        recorded.client.audit(request),
+        Ok(AuditPersistenceStatus::Failed)
+    );
+
+    recorded.db.execute_batch("ROLLBACK;").unwrap();
+    assert!(recorded.client.retry_evidence());
+    until_ready(&recorded.client).await;
+    assert_eq!(
+        recorded.client.audit(request),
+        Ok(AuditPersistenceStatus::Durable)
+    );
+    run.release_saved(&recorded.client);
+    assert!(matches!(
+        recorded.client.audit(request),
+        Err(EngineError::UnknownRequest(_))
+    ));
+    checkout.assert_free();
     recorded.host.join().unwrap();
 }
