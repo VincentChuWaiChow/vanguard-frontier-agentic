@@ -167,6 +167,11 @@ fn gate_steps(
         .filter(|gate| needed.contains(gate))
         .filter_map(|gate| definition(gate))
         .map(|gate| {
+            // The name is shown beside results: it must read as written.
+            if sanitize_line(&gate.name) != gate.name {
+                let detail = format!("the gate name {} cannot be shown as written", gate.name);
+                return Err(ValidationError::Definitions(detail));
+            }
             let script = match (gate.command.as_str(), gate.args.as_slice()) {
                 ("npm", [run, script]) if run == "run" => script.clone(),
                 _ => {
@@ -499,9 +504,8 @@ impl ValidationRun {
         if outcome.request_id != request {
             return Err(NotThisStep);
         }
-        // Only a start that is known not to be saved is a plain refusal.
         let audit = self.host.as_ref().map(|host| host.audit(request));
-        let start_unknown = audit != Some(Ok(AuditPersistenceStatus::NotRecorded));
+        let start_unknown = start_unknown(audit);
         let (status, facts, cancellation_requested, reason) =
             observed(&outcome.completion, start_unknown);
         end_operation(session, operation, status);
@@ -579,6 +583,13 @@ impl ValidationRun {
     }
 }
 
+/// Whether it is unknown that the start of a request was saved. Only then can
+/// the journal hold a start that the host's answer says nothing of.
+fn start_unknown(audit: Option<Result<AuditPersistenceStatus, EngineError>>) -> bool {
+    use AuditPersistenceStatus::{Durable, NotRecorded, Pending};
+    !matches!(audit, Some(Ok(NotRecorded | Pending | Durable)))
+}
+
 /// A step's status, process facts, cancel request and reason, as the host's
 /// answer gives them. The status is the one the journal records for that end.
 fn observed(
@@ -645,6 +656,17 @@ fn end_operation(session: &mut SourceSession, operation: OperationId, status: Op
 mod tests {
     use super::*;
     use crate::engine::operations::ProcessTerminal;
+
+    #[test]
+    fn only_a_failed_record_leaves_the_start_unknown() {
+        use AuditPersistenceStatus::{Durable, Failed, NotRecorded, Pending};
+        for known in [NotRecorded, Pending, Durable] {
+            assert!(!start_unknown(Some(Ok(known))), "{known:?}");
+        }
+        assert!(start_unknown(Some(Ok(Failed))));
+        assert!(start_unknown(Some(Err(EngineError::Stopped))));
+        assert!(start_unknown(None));
+    }
 
     #[test]
     fn an_answer_without_an_observed_process_is_never_a_success() {

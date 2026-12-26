@@ -473,6 +473,16 @@ fn a_gate_that_cannot_be_run_is_refused_by_name() {
     let text = plan("a").unwrap_err().to_string();
     assert!(text.contains("OK"), "{text}");
     assert!(!text.contains(['\n', '\u{202e}']), "{text:?}");
+    // Nor can the name of a gate that would run, which is shown with results.
+    let forged = "[[gate]]\nname = \"a\\nSUCCEEDED\\u202E\"\ncommand = \"npm\"\n\
+                  args = [\"run\", \"validate:first\"]\n";
+    write(&gates, forged);
+    let asked = checkout.plan(ValidationTarget::Gate("a\nSUCCEEDED\u{202e}".into()));
+    let text = match asked {
+        Err(error @ ValidationError::Definitions(_)) => error.to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert!(!text.contains(['\n', '\u{202e}']), "{text:?}");
     // Without gates.toml the gates are the package's own validate scripts.
     std::fs::remove_file(&gates).unwrap();
     let names: Vec<String> = gate_definitions(&checkout.session)
