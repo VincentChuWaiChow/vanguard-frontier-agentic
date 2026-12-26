@@ -1,3 +1,154 @@
+## 🛡️ v4.0.0-alpha.6 — *Provenance · Policy · Portability*
+_Released 2026-12-26_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **vfa-engine:** record authorized launches in the operation journal ([`517943d`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/517943d0a5e9b834d339f292d1aad7696f064a0c))
+  Task 4.3, first half. The evidence controller could admit inert test probes
+  only, so no real action could be recorded. It now takes an action built from
+  an AuthorizedLaunch: its start is committed before anything may be started,
+  and the token for that start is needed to record the end, once. A lost token
+  leaves the record interrupted with unknown effects.
+
+  A record says what was authorized: operation, checkout, program, script,
+  options and trust. Credential patterns are redacted, and long option lists
+  are cut at the end with a count. A failed save never changes the known
+  outcome, and its retry saves the same event.
+
+  The journal itself now refuses to change the status of an ended operation.
+
+  The acceptance checks and decisions were written before the code. The owner
+  had not yet answered whether to start this task.
+* **vfa-engine:** start authorized launches only after their start is saved ([`a91f99e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a91f99ef0dd088c69a7bb20fd1004b548274656d))
+  `EngineClient::start_authorized` takes an authorized launch and the operation
+  ID that the source session gave out. The host saves the start, launches,
+  publishes the outcome, and saves the end after that beside its other work.
+
+  - If the start cannot be saved, nothing is started.
+  - If the end cannot be saved, the outcome stays as it is and no other launch is
+    admitted. Only a request, or the shutdown, tries to save it again. A shutdown
+    that still cannot names the operation in its result.
+  - A host with a journal refuses `start_process`, so nothing runs there without
+    a record.
+
+### 🐛 Bug Fixes
+
+* **vfa-engine:** claim no effects for a failed launch only where that is known ([`e4a4a3f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e4a4a3f2cc03cc82edb39a53eef96c0939cd4ae4))
+  A fifth code review found that a launch that failed was recorded with
+  "none_verified" effects. An error can come after the program was started,
+  for example when its pipes cannot be registered or when Windows finds its
+  thread already running, so the engine cannot say that nothing ran. Only an
+  action that it never tried to start keeps that statement.
+
+  The retry of evidence loses its check for a stopping host: with one attempt
+  at a time nothing needs it, and no test could notice it.
+* **vfa-engine:** close the gaps a code review found in action records ([`c18590a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/c18590a45d0c8558238ca30eeff8e211f7db3800))
+  - A path given to --repo or --apply-plan is recorded whole. Taken as one text,
+    an ordinary long path looks like base64 and became [REDACTED].
+  - A credential that an invisible or control character splits is found.
+  - "sk-" inside a word and long dotted names no longer count as credentials in a
+    record, so an agent ID with "task-" in it stays readable. The redaction of
+    logs is unchanged.
+  - Options that do not all fit first lose the end of the long ones, marked as
+    cut. Before, one long list of agents hid every option after it.
+  - Every retry of unsaved evidence is answered on the feed, also when nothing
+    changed, and the call says whether an attempt was asked for. Before, a caller
+    could wait for an answer that never came.
+* **vfa-engine:** end a recorded launch only for its own request ([`8deea3a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/8deea3a2b03a04304c68af351c87eb2c5a21e272))
+  A sixth code review found that the host also comes to the end of a launch
+  whose start was refused. If the next launch had been admitted by then, that
+  late call took its record: saved for good as INTERRUPTED while the program
+  still ran, and its real outcome was never recorded. A real host did not show
+  it in 9,000 tries, but nothing ruled it out. The end now belongs to the
+  request it is for.
+
+  One made-up key in a test is put together from two parts, because the
+  plugin scanner took it for a real one.
+* **vfa-engine:** free the profile when its owner is dropped ([`9d9a9dc`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9d9a9dcca6460c0815d9612e098cc37cc40cd626))
+  The lock lasted until the last copy of its handle was closed. On Unix a
+  program that another thread was just starting had such a copy until it ran, so
+  a new owner could find the profile "already owned" for a moment after the old
+  one was gone. The owner now unlocks before it closes the file.
+
+  Seen as rare failures of three host tests under load, on develop too.
+* **vfa-engine:** hide credentials in records by the documented patterns alone ([`36edf89`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/36edf89ca0f3d9171bd781eeae34584cfd6e6856))
+  An eighth code review pointed out that the record had an exception to R15.5
+  whose price was not written down in full. Two of the patterns also match
+  ordinary names, and a match that read as words stayed readable. So could a
+  random key, now and then.
+
+  In today's catalog that kept one agent's name whole. It is not worth an
+  exception to an approved requirement, so records now follow the documented
+  patterns like logs do.
+* **vfa-engine:** keep every token in three parts out of action records ([`9c18558`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9c18558490b0397ad1f2451d0aed75da8694d3a7))
+  A third code review found that a dotted token without the start of a JSON
+  object, such as three parts in hex, stayed readable. Both patterns that
+  ordinary names match now use one rule: a match is a name only if it reads
+  as words. That is less to explain than the search for JSON was.
+* **vfa-engine:** keep more credentials out of action records ([`6990709`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/6990709fc2c7fb313c9060af5b6915610ae51b3e))
+  A second code review found three ways to leave one readable:
+
+  - An "sk-" key or an encrypted JWT directly behind a letter or digit. A
+    match inside a word now counts as a name only if it reads as words.
+  - A key in base64 behind a "--repo" without its folder. Only an absolute
+    path is now checked name by name.
+  - A credential split by the text of a terminal sequence, such as ESC ( B.
+    Nothing of a name with such a sequence is shown any more.
+
+  The function for logs is again the one before task 4.3, with only the
+  fix for an escape before a wide character.
+* **vfa-engine:** make one attempt at a time to save evidence ([`cdebc6c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/cdebc6c4b82e36f367c0648d1c2258a2ee3e3c91))
+  A fourth code review, over all of task 4.3, found that every request for a
+  retry started an attempt of its own. Beside a locked journal they gathered,
+  each on a blocked thread, and a shutdown or a report could wait for them.
+  Requests that come while an attempt runs now lead to one more, and a host
+  that stops starts none, because its close makes the last attempt itself.
+* **vfa-engine:** read a wide character after an escape ([`e5d8a52`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/e5d8a528012890b829e58817b891c39a2e65c93d))
+  An ESC took the next byte with it, whatever it was. When that was the first
+  byte of a non-ASCII character, cleaning the output of a script panicked. So
+  could the redaction of credentials, or it left a credential in the text or cut
+  in the wrong place. The character now stays, as in a terminal.
+
+  Found while reviewing task 4.3, whose records use the same redaction. The
+  fault is older than that task.
+* **vfa-engine:** read a wide character after an escape in live output ([`8f1c174`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/8f1c174bc610d190080d65e807ae61f475f6c2c8))
+  The reader of live output had the fault that e5d8a528 fixed in the other
+
+### 📚 Documentation
+
+* **gpui-desktop:** correct the record of task 4.3 against the code ([`adf26cc`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/adf26ccb106926a330ee968d51245c1956280432))
+  Each statement was checked against the code after the ninth review round.
+  Added are limits that were missing: which errors a retry covers, a failed
+  cleanup on Windows after exit code 0, a journal that takes events from any
+  caller, an export's record without its target, and no kept output. An escape
+  byte directly before a key does not leave it readable in the logs, as an
+  earlier version said. The exception for ordinary names is out of the text, as
+  it is out of the code.
+* **gpui-desktop:** record what task 4.3 built and what stays open ([`3cc5860`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3cc58603b99483fb0a2c9f6e59238137a8a844fd))
+* **gpui-desktop:** record what the review of task 4.3 changed ([`df9596e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/df9596ec4530f5a6cb0ae7c94e46b6fa5007daad))
+  The record now says what the seven rounds of review changed in the
+  decisions, which older faults were fixed on the way, how the final code was
+  checked, and which gaps stay open. One rule is for the owner to accept: in a
+  record, an ordinary name that two of the documented credential patterns
+  match stays readable.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@4.0.0-alpha.6
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v4.0.0-alpha.5...v4.0.0-alpha.6
+
 ## 🛡️ v4.0.0-alpha.5 — *Provenance · Policy · Portability*
 _Released 2026-12-25_
 
