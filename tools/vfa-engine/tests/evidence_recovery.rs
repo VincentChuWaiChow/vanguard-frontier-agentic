@@ -1086,7 +1086,7 @@ fn private_and_invisible_text_stays_out_and_ordinary_paths_stay_whole() {
     let token = token();
     let split = token.replacen("aaaa", "aaaa\u{200b}", 1);
     let colored = token.replacen("aaaa", "aaaa\u{1b}[0m", 1);
-    let target = checkout.root.join("task-management-platform-service");
+    let target = checkout.root.join("platform-service");
     let target = target.to_str().unwrap();
     let inline = format!("--repo={target}");
     let record = checkout.record(&[

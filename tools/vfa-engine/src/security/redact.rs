@@ -67,17 +67,13 @@ pub fn is_secret_env_var(name: &str) -> bool {
 /// - PEM private key blocks
 /// - Base64-like strings >40 contiguous characters from `[A-Za-z0-9+/=]`
 pub fn redact_secrets(input: &str) -> String {
-    redact(input, detection_view_without_ansi(input), false)
+    redact(input, detection_view_without_ansi(input))
 }
 
-/// [`redact_secrets`] for an option or a file name in a record, which is there to
-/// say what was used. So what matches a pattern but is an ordinary name stays, see
-/// [`is_name`].
-///
-/// The characters that a record marks ([`is_marked`]) split no secret. The text of
-/// a terminal sequence could, and no name needs one, so nothing of the input is
-/// shown then.
-pub(crate) fn redact_name(input: &str) -> String {
+/// [`redact_secrets`] for one text of a record. The characters that a record marks
+/// ([`is_marked`]) split no secret. The text of a terminal sequence could, and
+/// nothing that a record names needs one, so then the whole input goes.
+pub(crate) fn redact_recorded(input: &str) -> String {
     if input.contains(|c| matches!(c, '\x1B' | '\u{80}'..='\u{9F}')) {
         return "[REDACTED]".to_string();
     }
@@ -87,20 +83,13 @@ pub(crate) fn redact_name(input: &str) -> String {
         detection_input.push(c);
         index_map.extend(at..at + c.len_utf8());
     }
-    redact(input, (detection_input, index_map), true)
+    redact(input, (detection_input, index_map))
 }
 
-fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>), name: bool) -> String {
+fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>)) -> String {
     // First pass: identify spans to redact (start, end) using pattern matching.
     let mut redactions: Vec<(usize, usize)> = Vec::new();
 
-    // Find sk- keys
-    find_prefixed_spans(&detection_input, "sk-", 20, is_sk_char, &mut redactions);
-    // Find JWT-shaped strings
-    find_jwt_spans(&detection_input, &mut redactions);
-    if name {
-        redactions.retain(|&(start, end)| !is_name(&detection_input, start, end));
-    }
     // Find ghp_ tokens
     find_prefixed_spans(&detection_input, "ghp_", 36, is_alnum, &mut redactions);
     // Find GitHub fine-grained tokens
@@ -119,11 +108,15 @@ fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>), name:
         is_npm_token_char,
         &mut redactions,
     );
+    // Find sk- keys
+    find_prefixed_spans(&detection_input, "sk-", 20, is_sk_char, &mut redactions);
     // Find Slack-style tokens
     find_prefixed_spans(&detection_input, "xoxb-", 20, is_sk_char, &mut redactions);
     find_prefixed_spans(&detection_input, "xoxp-", 20, is_sk_char, &mut redactions);
     // Find AKIA keys
     find_akia_spans(&detection_input, &mut redactions);
+    // Find JWT-shaped strings
+    find_jwt_spans(&detection_input, &mut redactions);
     // Find PEM private key blocks
     find_private_key_spans(&detection_input, &mut redactions);
     // Find base64 spans >40 chars
@@ -162,22 +155,6 @@ fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>), name:
     }
 
     result
-}
-
-/// Whether what matched as an "sk-" key or a JWT reads as words. In those, no letter
-/// follows a digit and no two capitals follow a small letter, as in
-/// "Contoso.KeyManagement-v2" and almost never in a random key. An "sk-" also has to
-/// end a word, as in "task-".
-fn is_name(text: &str, start: usize, end: usize) -> bool {
-    let digit_first = |w: &[u8]| w[0].is_ascii_digit() && w[1].is_ascii_alphabetic();
-    let mixed = |w: &[u8]| {
-        w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase() && w[2].is_ascii_uppercase()
-    };
-    let bytes = &text.as_bytes()[start..end];
-    let in_word = text[..start].ends_with(|c: char| c.is_ascii_alphabetic());
-    (in_word || !bytes.starts_with(b"sk-"))
-        && !bytes.windows(2).any(digit_first)
-        && !bytes.windows(3).any(mixed)
 }
 
 fn detection_view_without_ansi(input: &str) -> (String, Vec<usize>) {
@@ -857,47 +834,6 @@ mod tests {
     }
 
     #[test]
-    fn a_name_in_a_record_stays_readable() {
-        for name in [
-            "task-management-platform-service",
-            "aws-non-destructive-task-automation-advisor-agent",
-            "risk-assessment-of-2026-final-version.tar.gz",
-            "Ask-README-and-DataModel-changes-v2",
-            "Contoso.Infrastructure.Deployment.Automation",
-            "KeyManagement.PreviewEnvironment.Configuration2026",
-        ] {
-            assert!(redact_secrets(name).contains("[REDACTED]"), "{name}");
-            assert_eq!(redact_name(name), name);
-        }
-        for text in ["", "plain", "a\u{200B}b", "a\tb\n"] {
-            assert_eq!(redact_name(text), text);
-        }
-        // No word ends in this "sk-", so it could be a key.
-        let key = format!("sk-{}", "management-platform-service");
-        for before in ["", "a.", "7"] {
-            assert_eq!(
-                redact_name(&format!("{before}{key}")),
-                format!("{before}[REDACTED]")
-            );
-        }
-    }
-
-    #[test]
-    fn a_key_in_a_record_is_found_right_behind_a_letter() {
-        for part in ["a1", "aBC"].map(|part| part.repeat(12)) {
-            for key in [format!("sk-{part}"), format!("{part}.{part}.{part}")] {
-                for before in ["x", "task-", "a.7", "role%3D"] {
-                    let redacted = redact_name(&format!("{before}{key}"));
-                    assert!(
-                        redacted.ends_with("[REDACTED]"),
-                        "{before}{key}: {redacted}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
     fn nothing_of_a_terminal_sequence_is_in_a_record() {
         for sequence in [
             "\x1B",
@@ -908,9 +844,12 @@ mod tests {
             "\u{80}",
             "\u{9F}",
         ] {
-            assert_eq!(redact_name(&format!("one{sequence}two")), "[REDACTED]");
+            let text = format!("one{sequence}two");
+            assert_eq!(redact_recorded(&text), "[REDACTED]");
         }
-        assert_eq!(redact_name("one\u{7F}two\u{A0}"), "one\u{7F}two\u{A0}");
+        for text in ["", "one\u{7F}two\u{A0}", "one\u{200B}two", "one\ttwo\n"] {
+            assert_eq!(redact_recorded(text), text);
+        }
     }
 
     #[test]
@@ -933,7 +872,7 @@ mod tests {
                 for before in ["", "a ", "\u{E9}=", "x", "7", "x\n", "x\u{200B}"] {
                     for after in ["", " z", "\x07"] {
                         let text = format!("{before}{start}{split}{end}{after}");
-                        let redacted = redact_name(&text);
+                        let redacted = redact_recorded(&text);
                         assert!(
                             redacted.contains("[REDACTED]") && !redacted.contains(PART),
                             "{text:?} became {redacted:?}"

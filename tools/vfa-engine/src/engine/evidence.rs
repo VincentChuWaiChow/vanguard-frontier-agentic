@@ -33,7 +33,7 @@ use crate::persistence::operations::{
     CommitReceipt, JournalError, OperationEvent, OperationJournal, OperationStatus,
     MAX_PAYLOAD_BYTES,
 };
-use crate::security::redact::redact_name;
+use crate::security::redact::redact_recorded;
 use crate::security::sanitize::sanitize_line;
 use crate::subprocess::bounded::{IoOperation, StopReason, StreamStats};
 
@@ -777,7 +777,7 @@ fn rejected(message: &str) -> JournalError {
 
 /// `text` on one line, without known credentials.
 fn plain_text(text: &str) -> String {
-    sanitize_line(&redact_name(text))
+    sanitize_line(&redact_recorded(text))
 }
 
 /// A path. The credential patterns see one name of an absolute path at a time: the
