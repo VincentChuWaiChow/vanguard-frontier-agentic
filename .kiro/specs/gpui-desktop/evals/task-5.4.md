@@ -101,8 +101,9 @@ and `EngineClient::is_stopped`. They change nothing the host does.
 ## Decisions from the review (2026-12-26)
 
 The first review found six points, the second two, the third three, the fourth
-two, the fifth one. All were real; the last three were mistakes in the rule
-D-13, which took three attempts. No review ran after the fifth fix.
+two, the fifth one, the sixth one. All were real; the last four were mistakes in
+the rule D-13, which took four attempts. It reads two separate signals of the
+host; a host that records the answer on the request itself would be sounder.
 
 - D-10. A step runs only what its gate names when it starts. Review and start
   read the definitions again and refuse with "plan it again" when the steps
@@ -122,9 +123,10 @@ D-13, which took three attempts. No review ran after the fifth fix.
   `release_saved` ask that host. A step cannot be ended with another host's
   answers.
 - D-13. A start that the host refused or cancelled keeps the host's status
-  unless it is unknown whether the start was saved, which only a failed record
-  in a blocked journal says. Then the step is INTERRUPTED, which is what
-  recovery would record.
+  unless it is unknown whether the start was saved. A failed record is a known
+  start only while the journal says that an end waits to be saved; with a
+  blocked or closed journal it is unknown. Then the step is INTERRUPTED, which
+  is what recovery would record.
 - D-14. Text from the definitions is shown on one line, as other untrusted
   text is. A gate whose name cannot be shown as written is refused, because
   the name is shown beside results.

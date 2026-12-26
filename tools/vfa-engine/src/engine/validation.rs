@@ -506,8 +506,8 @@ impl ValidationRun {
         }
         let audit = self.host.as_ref().map(|host| host.audit(request));
         let evidence = self.host.as_ref().and_then(EngineClient::evidence);
-        let blocked = matches!(evidence, Some(EvidenceState::Blocked { .. }));
-        let start_unknown = start_unknown(audit, blocked);
+        let end_waits = matches!(evidence, Some(EvidenceState::Unsaved { .. }));
+        let start_unknown = start_unknown(audit, end_waits);
         let (status, facts, cancellation_requested, reason) =
             observed(&outcome.completion, start_unknown);
         end_operation(session, operation, status);
@@ -587,14 +587,14 @@ impl ValidationRun {
 
 /// Whether it is unknown that the start of a request was saved. Only then can
 /// the journal hold a start that the host's answer says nothing of. A failed
-/// record says so only while the journal is blocked: otherwise the start is
-/// saved, and it is the end that waits.
+/// record is a known start only while the journal says that an end waits to be
+/// saved. A blocked or closed journal says nothing, so the start is unknown.
 fn start_unknown(
     audit: Option<Result<AuditPersistenceStatus, EngineError>>,
-    blocked: bool,
+    end_waits: bool,
 ) -> bool {
     match audit {
-        Some(Ok(AuditPersistenceStatus::Failed)) => blocked,
+        Some(Ok(AuditPersistenceStatus::Failed)) => !end_waits,
         Some(Ok(_)) => false,
         Some(Err(_)) | None => true,
     }
@@ -668,15 +668,16 @@ mod tests {
     use crate::engine::operations::ProcessTerminal;
 
     #[test]
-    fn only_a_failed_record_in_a_blocked_journal_leaves_the_start_unknown() {
+    fn a_failed_record_is_a_known_start_only_while_an_end_waits() {
         use AuditPersistenceStatus::{Durable, Failed, NotRecorded, Pending};
         for known in [NotRecorded, Pending, Durable] {
             assert!(!start_unknown(Some(Ok(known)), false), "{known:?}");
             assert!(!start_unknown(Some(Ok(known)), true), "{known:?}");
         }
-        // Failed with a journal that still works: the end is what waits.
-        assert!(!start_unknown(Some(Ok(Failed)), false));
-        assert!(start_unknown(Some(Ok(Failed)), true));
+        // Failed while the journal says that an end waits: the start is saved.
+        assert!(!start_unknown(Some(Ok(Failed)), true));
+        // Failed with a blocked or closed journal: nothing says so.
+        assert!(start_unknown(Some(Ok(Failed)), false));
         assert!(start_unknown(Some(Err(EngineError::Stopped)), false));
         assert!(start_unknown(None, false));
     }
