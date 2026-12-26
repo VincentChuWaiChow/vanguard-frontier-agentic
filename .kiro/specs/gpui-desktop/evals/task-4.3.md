@@ -74,8 +74,10 @@ Files outside the task's Paths, for the owner to accept: `engine/runtime.rs` and
 `engine/contracts.rs` (the host is what starts a process, so "durable start gates
 action" can only be enforced there), `engine/trust.rs` and `engine/session.rs`
 (small additions so that a record can name what was trusted and which operation
-it is), `engine/profile.rs` (a fault that the new tests showed, see Built) and one
-comment in `engine/operations.rs`.
+it is), `engine/profile.rs`, `security/redact.rs` and `security/sanitize.rs` (how a
+record names things, and older faults, see Built), one comment in
+`engine/operations.rs`, and two test files, `tests/streaming_redaction.rs` and
+`tests/support/process_helper.rs`.
 
 ## Decisions
 
@@ -196,17 +198,70 @@ on and seeing a test fail. Linux results do not stand in for Windows or macOS.
   first. The new tests start more programs at the same time and showed it: 4 of 12
   runs of `evidence_recovery` failed beside busy loops. On the code before this
   task, 1 of 40 runs of the host tests failed the same way.
+- `security/redact.rs`: `redact_name`, the credential patterns for a text that is
+  in a record to name something.
+- `security/redact.rs` and `security/sanitize.rs`, in two commits of their own:
+  another older fault, found in the review. An escape byte directly before a wide
+  character, such as é, took the first byte of that character with it. The
+  clean-up of a script's output then panicked, and a credential beside it could
+  stay readable. The character is now kept, as in a terminal.
+
+## Changed after the code review (2026-12-25)
+
+Seven rounds of review followed, from the fourth one on over the whole change.
+They reported 5, 3, 3, 1, 2, 2 and 0 findings. This change had caused 11 of them,
+and each one is fixed with a test. The other five are older. Two of those are
+fixed too, and the other three are two gaps that Open names.
+
+The decisions above stay as they were made. These parts of them changed:
+
+- **D-5, effects.** A launch that failed has `unknown` effects as well. Its error
+  can come after the program was started, so only an action that the engine never
+  tried to start keeps `none_verified`.
+- **D-9, retries.** One attempt runs at a time. Requests that come meanwhile
+  together ask for one more. A request says whether an attempt could change
+  anything, and each accepted one is answered with a state, even when that is the
+  same as before.
+- **D-11, options.** They are whole if they all fit. If not, each one over 1,000
+  bytes becomes its start and its length. Only if that is not enough are the last
+  ones counted instead.
+- **D-11, paths.** In the options, only an absolute path after `--repo` or
+  `--apply-plan` is checked name by name. Everything else is checked as one text.
+- **D-11, names.** Two of the documented patterns, for `sk-` keys and for tokens in
+  three parts, also match ordinary names such as `task-management-platform-service`.
+  In a record, a match stays readable if it reads as words: no letter follows a
+  digit, no two capitals follow a small letter, and an `sk-` is the end of a word.
+  **For the owner to accept:** this is less strict than the "documented redaction
+  patterns" of R15.5. It is so in records only, not in logs or live output.
+- **D-11, terminal sequences.** A text with an escape byte, or with one of the
+  control characters U+0080 to U+009F, shows as `[REDACTED]` as a whole. The
+  hidden part of a sequence could split a credential.
+
+One rule is new. The end of a launch is recorded only for its own request. Before
+that, a launch whose start was refused could end the record of the next one while
+its program was still running. A real host did not show it in 9,000 tries, but
+nothing ruled it out.
 
 ## Evidence (Linux x86_64)
 
-- New tests: 14 in `tests/evidence_recovery.rs`, 9 in `runtime.rs`, 4 in
-  `evidence.rs` and 1 in `profile.rs`. All pass, and so do the older ones.
+- New tests: 15 in `tests/evidence_recovery.rs`, 12 in `runtime.rs`, 5 each in
+  `evidence.rs` and `redact.rs`, and 1 each in `sanitize.rs` and `profile.rs`. All
+  pass, and so do the older ones.
 - After the fix of the profile lock, 30 runs of `evidence_recovery` and 40 runs of
   the engine's unit tests passed beside 8 busy loops on 4 processors.
-- Deliberate breaks of the code, one at a time: 40, of which one survived at
-  first (a host that does not wait for a save when it stops). A test was extended
-  for it.
-- Windows and macOS: compiled and linted for Windows here, and nothing was run.
+- Deliberate breaks of the code, one at a time: 40 before the review and 109 during
+  it. Four survived at first. For one of them (a host that does not wait for a save
+  when it stops) a test was extended, and the code of the other three is gone. At
+  the end, the 106 that still fit the final code ran once more. The tests noticed
+  105. The last one, a host that ignores a failed save, slipped through a test that
+  depended on timing. That test was changed and noticed it 8 times of 8 after that.
+- The full gates in CLAUDE.md, the checks without default features, and the lints
+  for `x86_64-pc-windows-gnu` pass. Two `governance_contracts` tests refuse to run
+  as root, as on develop, and pass as an ordinary user.
+- Windows and macOS: GitHub's jobs ran the headless tests on `8deea3a2`, the last
+  commit that changed more than a test, and all passed: 1,625 and 1,616 for the
+  engine and the terminal UI, 114 and 112 for Desktop. That is not native
+  acceptance.
 
 ## Open
 
@@ -220,10 +275,19 @@ on and seeing a test fail. Linux results do not stand in for Windows or macOS.
   cancelled first too.
 - The record has no destination and no plan digest. An export's target is in it
   only as an option. Both come with task 5.3.
-- A long destination path inside an option can show as `[REDACTED]` on Unix,
-  because it looks like base64 to the credential patterns.
-- A long list of agents can push later options out of the record. The count of
-  the missing ones is there, but a caller should put such a list last.
+- A record can hide something harmless. A relative path with more than 40 letters,
+  digits and slashes in a row shows as `[REDACTED]`. So does a name with 20 characters
+  after an `sk-`, or with three dotted parts of 10 characters, if it does not read as
+  words.
+- A record can show something secret. A key in base64 that starts like an absolute
+  path and is given as the export folder stays readable. So does a random `sk-` key
+  directly behind a letter when it happens to read as words: about 1 in 940 keys of
+  20 letters and digits, 1 in 100,000 of 32 and 1 in 49 million of 48 (computed).
+- Older, and not changed here: an escape byte directly before a key takes the key's
+  first letter with it, as in a terminal, and the rest stays readable in logs and in
+  live output. The function for logs also misses a key inside a terminal string,
+  such as a window title, and behind one without an end. A script's output reaches
+  it only after such strings are removed.
 - The approval itself is not an event. The record carries the revision that was
   trusted and whether the trust covered one launch or the session.
 - The host does not check that the operation ID and the launch come from the same
