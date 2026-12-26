@@ -1,8 +1,9 @@
 //! Desktop operation evidence with real transactional commit acknowledgments.
 //!
 //! A dedicated thread owns its connection and the profile owner until closure.
-//! This journal does not execute/replay actions, redact payloads, enforce the
-//! later lifecycle controller, or claim immutable/tamper-proof history.
+//! This journal does not execute/replay actions, redact payloads or claim
+//! immutable/tamper-proof history. It refuses a second terminal status for an
+//! operation; the order of the states before that is its caller's concern.
 //! Blocking calls belong on an engine worker, not a UI callback. No runtime is
 //! constructed per request. Use `close` to observe orderly connection errors.
 
@@ -102,7 +103,12 @@ pub enum OperationStatus {
 }
 
 impl OperationStatus {
-    fn as_str(self) -> &'static str {
+    /// Whether the operation has ended. A terminal status never changes.
+    pub fn is_terminal(self) -> bool {
+        !matches!(self, Self::Queued | Self::Running | Self::Cancelling)
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Queued => "QUEUED",
             Self::Running => "RUNNING",
@@ -602,6 +608,13 @@ fn commit_event(
             expected,
             actual: event.sequence,
         });
+    }
+    // A later note may add to an ended operation, never give it another end.
+    if current.is_some_and(|current| current.status.is_terminal() && current.status != event.status)
+    {
+        return Err(JournalError::InvalidData(
+            "an ended operation keeps its status".into(),
+        ));
     }
     transaction.execute(
         "INSERT INTO operation_events (operation_id, session_id, operation_kind, event_kind, status, sequence, observed_at, payload)

@@ -1,5 +1,7 @@
 use std::ffi::OsString;
 
+use super::sanitize::is_marked;
+
 /// Check if an environment variable name indicates it contains a secret value.
 /// Case-insensitive match for exact names and substring patterns.
 /// For `_KEY`, only matches when the name ends with `_KEY` or contains `_KEY_`
@@ -65,8 +67,26 @@ pub fn is_secret_env_var(name: &str) -> bool {
 /// - PEM private key blocks
 /// - Base64-like strings >40 contiguous characters from `[A-Za-z0-9+/=]`
 pub fn redact_secrets(input: &str) -> String {
-    let (detection_input, index_map) = detection_view_without_ansi(input);
+    redact(input, detection_view_without_ansi(input))
+}
 
+/// [`redact_secrets`] for one text of a record. The characters that a record marks
+/// ([`is_marked`]) split no secret. The text of a terminal sequence could, and
+/// nothing that a record names needs one, so then the whole input goes.
+pub(crate) fn redact_recorded(input: &str) -> String {
+    if input.contains(|c| matches!(c, '\x1B' | '\u{80}'..='\u{9F}')) {
+        return "[REDACTED]".to_string();
+    }
+    let mut detection_input = String::with_capacity(input.len());
+    let mut index_map = Vec::with_capacity(input.len());
+    for (at, c) in input.char_indices().filter(|&(_, c)| !is_marked(c)) {
+        detection_input.push(c);
+        index_map.extend(at..at + c.len_utf8());
+    }
+    redact(input, (detection_input, index_map))
+}
+
+fn redact(input: &str, (detection_input, index_map): (String, Vec<usize>)) -> String {
     // First pass: identify spans to redact (start, end) using pattern matching.
     let mut redactions: Vec<(usize, usize)> = Vec::new();
 
@@ -186,6 +206,9 @@ fn skip_escape_sequence(bytes: &[u8], start: usize) -> usize {
             }
             i
         }
+        // As in a terminal: a second ESC starts again, and a wide character is
+        // no part of a sequence.
+        0x1B | 0x80.. => start + 1,
         _ => start + 2,
     }
 }
@@ -792,5 +815,71 @@ mod tests {
         ]
         .concat();
         assert_eq!(redact_secrets(&input), "[REDACTED]");
+    }
+
+    #[test]
+    fn redact_beside_an_escape_that_starts_no_sequence() {
+        let token = ["gh", "p_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmn"].concat();
+        for escape in ["\x1B\u{E9}", "\x1B\u{1F600}", "\x1B\x1B[31m"] {
+            for after in ["", " and more"] {
+                assert_eq!(
+                    redact_secrets(&format!("{escape} {token}{after}")),
+                    format!("{escape} [REDACTED]{after}")
+                );
+            }
+            let (start, end) = token.split_at(20);
+            let split = redact_secrets(&format!("{start}\x1B\x1B[31m{end}{escape}"));
+            assert_eq!(split, format!("[REDACTED]{escape}"));
+        }
+    }
+
+    #[test]
+    fn nothing_of_a_terminal_sequence_is_in_a_record() {
+        for sequence in [
+            "\x1B",
+            "\x1B[0m",
+            "\x1B(B",
+            "\x1B]0;title\x07",
+            "\u{9B}31m",
+            "\u{80}",
+            "\u{9F}",
+        ] {
+            let text = format!("one{sequence}two");
+            assert_eq!(redact_recorded(&text), "[REDACTED]");
+        }
+        for text in ["", "one\u{7F}two\u{A0}", "one\u{200B}two", "one\ttwo\n"] {
+            assert_eq!(redact_recorded(text), text);
+        }
+    }
+
+    #[test]
+    fn nothing_unseen_splits_a_credential_in_a_record() {
+        const PART: &str = "QZ7";
+        let (short, long) = (PART.repeat(7), PART.repeat(14));
+        for secret in [
+            format!("ghp_{long}"),
+            format!("github_pat_{long}"),
+            format!("npm_{long}"),
+            format!("sk-{long}"),
+            format!("xoxb-{long}"),
+            format!("AKIA{long}"),
+            format!("eyJ{short}.eyJ{short}.{short}"),
+            format!("{short}.{short}.{short}.{short}.{short}"),
+            format!("{long}+{long}="),
+        ] {
+            let (start, end) = secret.split_at(secret.len() / 2);
+            for split in ["", "\u{200B}", "\n", "\t", "\0", "\u{FFFD}", "\r\n\u{200B}"] {
+                for before in ["", "a ", "\u{E9}=", "x", "7", "x\n", "x\u{200B}"] {
+                    for after in ["", " z", "\x07"] {
+                        let text = format!("{before}{start}{split}{end}{after}");
+                        let redacted = redact_recorded(&text);
+                        assert!(
+                            redacted.contains("[REDACTED]") && !redacted.contains(PART),
+                            "{text:?} became {redacted:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

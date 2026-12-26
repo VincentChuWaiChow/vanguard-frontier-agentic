@@ -2,8 +2,9 @@
 //! read-only reports and bounded process operations.
 //!
 //! Request IDs are local to one host. A process operation's 2.6 identity is its
-//! `RequestId` (D-5); binding it to journal operation IDs and Desktop session or
-//! source contexts is later work (4.3, 5.x). The host also owns at most one
+//! `RequestId` (D-5). An authorized launch is also recorded under the operation
+//! ID that its caller registered in the source session (4.3); showing that
+//! operation's state is Desktop work (5.x). The host also owns at most one
 //! latest-wins source watch, outside the request queue; it publishes change
 //! signals only and never reloads a catalog itself. Native foreground
 //! delivery and full Desktop lifecycle remain adapter work.
@@ -55,9 +56,14 @@ pub enum EngineError {
     WorkFailed(String),
     #[error("engine host thread panicked")]
     HostPanicked,
-    /// The host's evidence controller failed its explicit close at shutdown
-    /// (record D-5). Carries the journal error text and any earlier host
-    /// failure; never reported as a clean stop.
+    /// A host with a journal starts nothing before its start is saved, and this
+    /// one was not. Carries the reason.
+    #[error("nothing was started, because its start could not be recorded: {0}")]
+    StartNotRecorded(String),
+    /// At shutdown, the end of an operation could still not be saved, or the
+    /// host's evidence controller failed its explicit close (record D-5).
+    /// Carries that text and any earlier host failure; never reported as a
+    /// clean stop.
     #[error("evidence controller close failed; shutdown is not clean: {0}")]
     EvidenceClose(String),
     /// The host's source watch could not be torn down cleanly: a watcher's
@@ -112,6 +118,21 @@ pub enum RequestPhase {
     /// the request had started or not.
     Cancelling,
     Terminal,
+}
+
+/// How far the record of one request got in the operation journal. This and the
+/// request's outcome are separate facts, and neither changes the other (R9.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuditPersistenceStatus {
+    /// Nothing is recorded: a report, a process on a host without a journal, or
+    /// a launch that was cancelled or refused before its start was saved.
+    NotRecorded,
+    /// The start is saved, and the end not yet.
+    Pending,
+    /// The start and the end are saved.
+    Durable,
+    /// The end could not be saved so far, or a refused start may have been.
+    Failed,
 }
 
 /// Cancellation is admission/observation control, not evidence of cleanup.

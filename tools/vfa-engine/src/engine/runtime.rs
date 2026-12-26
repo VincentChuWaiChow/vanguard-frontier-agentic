@@ -6,6 +6,13 @@
 //! bounded registry until explicit release. No profile/journal is opened here:
 //! `start_with_evidence` hands the host an already open evidence controller,
 //! which shutdown closes explicitly after the active work's exit is observed.
+//!
+//! A host with that controller starts only authorized launches, each after its
+//! start is durable. The outcome is published first and recorded after that, off
+//! this host's loop, so a slow or failing journal neither hides an outcome nor
+//! holds up reports, a cancel or a cleanup. An end that was not saved stays
+//! pending: only a request, or the shutdown, tries again.
+//!
 //! A running report scan stops at its next cooperative cancellation check, and
 //! its cancelled outcome is published only after its worker's JoinHandle
 //! completed. A running process operation is stopped only through its request cell's
@@ -28,28 +35,34 @@
 //! before it drops the runtime, on the clean, fail-closed and panic paths.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{mpsc as std_mpsc, Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, watch, Notify};
 
+use crate::clock;
 use crate::headless::reporter::ScanCancelled;
 use crate::headless::{ReportRequest, ReportService};
-use crate::persistence::operations::JournalError;
 use crate::subprocess::bounded::OutputProtocol;
 use crate::subprocess::program::ProgramSpec;
 
 use crate::catalog::watcher::{WatcherEvent, WatcherHandle};
 
 use super::contracts::{
-    Cancellation, EngineError, ReportCompletion, ReportOutcome, RequestId, RequestPhase,
-    ShutdownChoice, SourceWatchState, SourceWatchStatus, MAX_RETAINED_REQUESTS,
+    AuditPersistenceStatus, Cancellation, EngineError, ReportCompletion, ReportOutcome, RequestId,
+    RequestPhase, ShutdownChoice, SourceWatchState, SourceWatchStatus, MAX_RETAINED_REQUESTS,
 };
-use super::evidence::EvidenceController;
+use super::evidence::{
+    ActionEnd, ActionRecord, Admission, EvidenceController, EvidenceState, RetryClass,
+};
 use super::operations::{ProcessFacts, ProcessOutput, ProcessTerminal, ProcessWork};
+#[cfg(any(unix, windows))]
+use super::session::OperationId;
 use super::session::{arm_source_watch, watcher_detail, ContextTag};
+#[cfg(any(unix, windows))]
+use super::trust::AuthorizedLaunch;
 
 const QUEUED: u8 = 0;
 const RUNNING: u8 = 1;
@@ -73,6 +86,7 @@ struct RequestCell {
     /// Signalled once, on RUNNING -> CANCELLED_RUNNING. notify_one stores a
     /// permit, so a cancel that lands before running work waits is kept.
     stop: Notify,
+    audit: Mutex<AuditPersistenceStatus>,
 }
 
 impl RequestCell {
@@ -81,7 +95,16 @@ impl RequestCell {
             phase: AtomicU8::new(QUEUED),
             outcome,
             stop: Notify::new(),
+            audit: Mutex::new(AuditPersistenceStatus::NotRecorded),
         }
+    }
+
+    fn audit(&self) -> AuditPersistenceStatus {
+        *self.audit.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn set_audit(&self, status: AuditPersistenceStatus) {
+        *self.audit.lock().unwrap_or_else(PoisonError::into_inner) = status;
     }
 
     /// publish() swaps TERMINAL before it stores the outcome. Wait until the
@@ -198,11 +221,34 @@ struct Shared {
     watch_request: watch::Sender<Option<ContextTag>>,
     /// Published by the watch supervisor; closed once it has returned.
     watch_state: watch::Receiver<SourceWatchState>,
+    /// Whether this host was given a journal.
+    records: bool,
+    /// Published by [`HostEvidence`]. `None` without a journal, and once it is
+    /// closed.
+    evidence: watch::Receiver<Option<EvidenceState>>,
+    /// Set by a client, taken by the host loop.
+    retry_evidence: AtomicBool,
     #[cfg(test)]
     watch_test: WatchTest,
 }
 
 impl Shared {
+    /// Whether an authorized launch may be queued now, under the registry's lock.
+    /// The outcomes come first: once a recorded launch shows one, the state below
+    /// has long said that its end is not saved yet.
+    fn admits_launch(&self, registry: &Registry) -> Result<(), EngineError> {
+        let mut requests = registry.requests.values();
+        if requests.any(|cell| cell.outcome.borrow().is_none()) {
+            return Err(EngineError::Busy);
+        }
+        match &*self.evidence.borrow() {
+            Some(EvidenceState::Ready) => Ok(()),
+            Some(EvidenceState::Recording { .. }) => Err(EngineError::Busy),
+            Some(state) => Err(EngineError::StartNotRecorded(state.to_string())),
+            None => Err(EngineError::Stopped),
+        }
+    }
+
     fn shutdown(&self, choice: ShutdownChoice) -> ShutdownTicket {
         let requested = match choice {
             ShutdownChoice::Wait => 1,
@@ -249,8 +295,16 @@ impl Shared {
 enum Work {
     Report(ReportRequest),
     Process(ProcessWork),
+    Authorized(Box<AuthorizedWork>),
     #[cfg(test)]
     Probe(Probe),
+}
+
+/// A process that starts only after its start is saved under `operation`.
+struct AuthorizedWork {
+    operation: String,
+    action: ActionRecord,
+    process: ProcessWork,
 }
 
 struct Request {
@@ -304,14 +358,56 @@ impl EngineClient {
     /// added here (D-9): pass an already validated `ProgramSpec`. Cancel before
     /// launch spawns nothing; cancel or timeout after launch stops and reaps
     /// the tree before the single outcome is published.
+    ///
+    /// Refused on a host with a journal, where nothing runs without a record:
+    /// use [`Self::start_authorized`] there.
     pub fn start_process(
         &self,
         spec: ProgramSpec,
         timeout: Duration,
         protocol: OutputProtocol,
     ) -> Result<(ReportTicket, ProcessOutput), EngineError> {
+        if self.shared.records {
+            return Err(EngineError::StartNotRecorded(
+                "only an authorized launch can be".into(),
+            ));
+        }
         let (work, output) = ProcessWork::new(spec, timeout, protocol);
         Ok((self.submit(Work::Process(work))?, output))
+    }
+
+    /// Admit one authorized launch as [`Self::start_process`] admits a process,
+    /// recorded in the journal under `operation`. Its start is saved before
+    /// anything runs: if that fails, the request ends with
+    /// `EngineError::StartNotRecorded` and nothing was started. Its outcome is
+    /// published first and saved after that; [`Self::audit`] says how far.
+    ///
+    /// An authorization is as fresh as its check, so it never waits in line. It
+    /// is refused as `Busy` while other work is queued or running, or while the
+    /// end of the last launch is being saved. Check [`Self::evidence`] before
+    /// asking for an authorization, because a refusal here uses it up.
+    #[cfg(any(unix, windows))]
+    pub fn start_authorized(
+        &self,
+        operation: OperationId,
+        launch: AuthorizedLaunch,
+        timeout: Duration,
+        protocol: OutputProtocol,
+    ) -> Result<(ReportTicket, ProcessOutput), EngineError> {
+        if !self.shared.records {
+            return Err(EngineError::StartNotRecorded(
+                "this engine was started without a journal".into(),
+            ));
+        }
+        let action = ActionRecord::launch(&launch)
+            .map_err(|error| EngineError::StartNotRecorded(error.to_string()))?;
+        let (process, output) = ProcessWork::new(launch.into_spec(), timeout, protocol);
+        let work = Work::Authorized(Box::new(AuthorizedWork {
+            operation: operation.to_string(),
+            action,
+            process,
+        }));
+        Ok((self.submit(work)?, output))
     }
 
     fn submit(&self, work: Work) -> Result<ReportTicket, EngineError> {
@@ -333,6 +429,9 @@ impl EngineClient {
         }
         if self.shared.shutdown.load(Ordering::Acquire) != 0 {
             return Err(EngineError::ShuttingDown);
+        }
+        if matches!(work, Work::Authorized(_)) {
+            self.shared.admits_launch(&registry)?;
         }
         if registry.requests.len() >= MAX_RETAINED_REQUESTS {
             return Err(EngineError::Busy);
@@ -396,6 +495,51 @@ impl EngineClient {
         let cell = self.shared.cell(id)?;
         let outcome = cell.outcome.borrow().clone();
         Ok(outcome)
+    }
+
+    /// How far the record of a request got, whatever its outcome is.
+    pub fn audit(&self, id: RequestId) -> Result<AuditPersistenceStatus, EngineError> {
+        Ok(self.shared.cell(id)?.audit())
+    }
+
+    /// What the journal can take next, and what holds it up. `None` on a host
+    /// without one, and once it is closed.
+    pub fn evidence(&self) -> Option<EvidenceState> {
+        self.shared.evidence.borrow().clone()
+    }
+
+    /// A feed of [`Self::evidence`], starting with the current value.
+    pub fn evidence_changes(&self) -> EvidenceFeed {
+        EvidenceFeed {
+            state: self.shared.evidence.clone(),
+            first: true,
+        }
+    }
+
+    /// Ask for one more attempt to save evidence that is not saved yet, or to
+    /// finish the recovery of earlier sessions. Never waits and never runs an
+    /// action again. While an attempt runs, all calls together ask for one more.
+    ///
+    /// `false` when an attempt could change nothing: no evidence waits, or only an
+    /// operator can correct it. After `true`, a feed that was taken from
+    /// [`Self::evidence_changes`] before has another state to show, which can equal
+    /// the last one, or it ends with the host. One state can answer several calls.
+    pub fn retry_evidence(&self) -> bool {
+        let waits = matches!(
+            &*self.shared.evidence.borrow(),
+            Some(
+                EvidenceState::Unrecovered { .. }
+                    | EvidenceState::Unsaved {
+                        retry: RetryClass::Transient,
+                        ..
+                    }
+            )
+        );
+        if waits {
+            self.shared.retry_evidence.store(true, Ordering::Release);
+            self.shared.control.notify_one();
+        }
+        waits
     }
 
     /// Direct atomic control: ordinary queue saturation cannot block cancellation.
@@ -494,6 +638,25 @@ impl SourceFeed {
     }
 }
 
+/// Runtime-neutral observations of the host's journal, with the contract of
+/// [`SourceFeed`]: values coalesce to the latest.
+pub struct EvidenceFeed {
+    state: watch::Receiver<Option<EvidenceState>>,
+    first: bool,
+}
+
+impl EvidenceFeed {
+    /// The first call yields the current value; later calls wait for the next
+    /// one, which is the same again after a retry that changed nothing. `None` on
+    /// a host without a journal, and once it is closed.
+    pub async fn next(&mut self) -> Option<EvidenceState> {
+        if !std::mem::take(&mut self.first) {
+            self.state.changed().await.ok()?;
+        }
+        self.state.borrow_and_update().clone()
+    }
+}
+
 pub struct ReportTicket {
     id: RequestId,
     cell: Arc<RequestCell>,
@@ -560,7 +723,153 @@ pub struct EngineHost {
 }
 
 /// Held so a failed thread spawn still leaves the controller to the caller.
-type EvidenceSlot = Arc<Mutex<Option<EvidenceController>>>;
+type EvidenceSlot = Arc<Mutex<Option<HostEvidence>>>;
+
+/// The host's journal. Its lock is held for as long as a commit takes, so only
+/// blocking threads take it. A client reads what [`Self::publish`] left.
+struct HostEvidence {
+    controller: EvidenceController,
+    /// Of the launch whose end is not known here yet.
+    admission: Option<Admission>,
+    /// The request whose end is not saved yet.
+    recording: Option<Arc<RequestCell>>,
+    state: watch::Sender<Option<EvidenceState>>,
+}
+
+impl HostEvidence {
+    /// Save the start of `action`. Nothing may be launched after an error.
+    fn admit(
+        &mut self,
+        operation: &str,
+        action: &ActionRecord,
+        cell: &Arc<RequestCell>,
+    ) -> Result<(), EngineError> {
+        let admitted = self
+            .controller
+            .admit(operation, &clock::now_millis(), action);
+        let result = match admitted {
+            Ok(admission) => {
+                self.admission = Some(admission);
+                self.recording = Some(cell.clone());
+                Ok(())
+            }
+            Err(error) => {
+                // Only then is it unknown whether the start was saved.
+                if matches!(self.controller.state(), EvidenceState::Blocked { .. }) {
+                    cell.set_audit(AuditPersistenceStatus::Failed);
+                }
+                Err(EngineError::StartNotRecorded(error.to_string()))
+            }
+        };
+        self.publish();
+        result
+    }
+
+    /// Keep the end that the request's outcome shows. Memory only, and nothing
+    /// without an admission.
+    fn conclude(&mut self, observed_at: &str) {
+        let Some(admission) = self.admission.take() else {
+            return;
+        };
+        let end = match &self.recording {
+            Some(cell) => action_end(cell.outcome.borrow().as_deref()),
+            None => ActionEnd::NotObserved,
+        };
+        // It fails only for the admission of another controller, and would leave
+        // this record interrupted.
+        let _ = self.controller.conclude(admission, &end, observed_at);
+    }
+
+    /// Record the end of the launch of `cell`, whose outcome was just published.
+    /// If its start was refused there is none, and the record found here belongs
+    /// to a later launch, which may still run.
+    fn finish(&mut self, cell: &Arc<RequestCell>, observed_at: &str) {
+        let recording = self.recording.as_ref();
+        if recording.is_some_and(|recording| Arc::ptr_eq(recording, cell)) {
+            self.conclude(observed_at);
+            self.controller.save();
+            self.publish();
+        }
+    }
+
+    /// One attempt to save what is not saved, then the rest of the recovery, if
+    /// any. `stopping` ends that between two of its pages.
+    fn retry(&mut self, stopping: impl Fn() -> bool) {
+        let mut done =
+            self.controller.pending().is_some() && self.controller.retry_pending().is_err();
+        while !done && !stopping() {
+            done = !matches!(
+                self.controller.recover_step(&clock::now_millis()),
+                Ok(false)
+            );
+        }
+        self.publish();
+    }
+
+    /// The last attempt to save an end, then the controller's explicit close.
+    fn close(mut self) -> Result<(), String> {
+        self.conclude(&clock::now_millis());
+        if self.controller.pending().is_some() {
+            // A failure shows in the state below.
+            let _ = self.controller.retry_pending();
+            self.publish();
+        }
+        let unsaved = match self.controller.state() {
+            state @ EvidenceState::Unsaved { .. } => Err(state.to_string()),
+            _ => Ok(()),
+        };
+        let closed = self.controller.close().map_err(|error| error.to_string());
+        self.state.send_replace(None);
+        match (unsaved, closed) {
+            (Err(unsaved), Err(error)) => Err(format!("{unsaved}; {error}")),
+            (unsaved, closed) => unsaved.and(closed),
+        }
+    }
+
+    /// Say where the record stands: first for its request, so that whoever sees
+    /// the new state finds the same answer there.
+    fn publish(&mut self) {
+        let state = self.controller.state();
+        if let Some(cell) = self.recording.take() {
+            match state {
+                EvidenceState::Recording { .. } => {
+                    cell.set_audit(AuditPersistenceStatus::Pending);
+                    self.recording = Some(cell);
+                }
+                EvidenceState::Unsaved { .. } => {
+                    cell.set_audit(AuditPersistenceStatus::Failed);
+                    self.recording = Some(cell);
+                }
+                _ => cell.set_audit(AuditPersistenceStatus::Durable),
+            }
+        }
+        // Also when it is the same: somebody may wait for what came of a retry.
+        self.state.send_replace(Some(state));
+    }
+}
+
+/// How a launch ended, as far as its one published outcome shows.
+fn action_end(outcome: Option<&ReportOutcome>) -> ActionEnd {
+    match outcome.map(|outcome| &outcome.completion) {
+        Some(ReportCompletion::Process {
+            terminal,
+            facts,
+            cancellation_requested,
+        }) => ActionEnd::Process {
+            terminal: *terminal,
+            facts: facts.clone(),
+            cancellation_requested: *cancellation_requested,
+        },
+        Some(ReportCompletion::CancelledBeforeStart) => ActionEnd::CancelledBeforeLaunch,
+        _ => ActionEnd::NotObserved,
+    }
+}
+
+/// Run `task` on the host's journal. Blocks for as long as a commit takes.
+fn with_evidence<T>(slot: &EvidenceSlot, task: impl FnOnce(&mut HostEvidence) -> T) -> T {
+    let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    task(slot.as_mut().expect("only a host with a journal records"))
+}
 
 impl EngineHost {
     /// Start once, outside render/input callbacks. Startup waits for runtime creation.
@@ -571,20 +880,32 @@ impl EngineHost {
 
     /// As [`Self::start`], but the host owns `controller` (record D-5): a Wait
     /// or Cancel shutdown stops admission, cancels or drains the active work
-    /// and observes its worker's exit, then closes the controller with its
-    /// explicit `close` (draining admitted appends, joining the writer and
-    /// releasing the profile lock), then drops the runtime, then acknowledges.
+    /// and observes its worker's exit, then drops the runtime, then closes the
+    /// controller with its explicit `close` (draining admitted appends, joining
+    /// the writer and releasing the profile lock), then acknowledges.
     /// A close error is the shutdown result. Every exit path, startup and
     /// host failure included, closes the controller explicitly, never by Drop.
-    /// The host adds no evidence semantics: work never uses the controller.
+    ///
+    /// Such a host starts only authorized launches and records each one. An end
+    /// that could not be saved is tried once more before the close; if it still
+    /// cannot, the shutdown result names the operation.
     pub fn start_with_evidence(
         controller: EvidenceController,
     ) -> Result<(Self, EngineClient), EngineError> {
         Self::launch(Some(controller))
     }
 
-    fn launch(evidence: Option<EvidenceController>) -> Result<(Self, EngineClient), EngineError> {
-        let evidence: EvidenceSlot = Arc::new(Mutex::new(evidence));
+    fn launch(controller: Option<EvidenceController>) -> Result<(Self, EngineClient), EngineError> {
+        let records = controller.is_some();
+        let (state, evidence_state) =
+            watch::channel(controller.as_ref().map(EvidenceController::state));
+        let evidence: EvidenceSlot =
+            Arc::new(Mutex::new(controller.map(|controller| HostEvidence {
+                controller,
+                admission: None,
+                recording: None,
+                state,
+            })));
         let worker_evidence = evidence.clone();
         let (sender, receiver) = mpsc::channel(MAX_RETAINED_REQUESTS);
         let (stopped_sender, stopped) = watch::channel(None);
@@ -604,6 +925,9 @@ impl EngineHost {
             stopped,
             watch_request,
             watch_state,
+            records,
+            evidence: evidence_state,
+            retry_evidence: AtomicBool::new(false),
             #[cfg(test)]
             watch_test: WatchTest::new(),
         });
@@ -640,7 +964,7 @@ impl EngineHost {
                 // A panic on this thread (for example spawn_blocking refused a
                 // thread) must fail closed like a work panic, not strand cells.
                 let hosted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    runtime.block_on(run_host(worker_shared.clone(), receiver))
+                    runtime.block_on(run_host(worker_shared.clone(), &worker_evidence, receiver))
                 }));
                 // The runtime is still alive on every path here, clean,
                 // fail-closed or panicked: stop the source watch and join its
@@ -748,23 +1072,24 @@ impl Drop for EngineHost {
 }
 
 /// D-5: the slot's explicit close, never a Drop, so a close error is
-/// observed. Poison is tolerated: the slot is only taken, never left partial.
-fn close_evidence(slot: &Mutex<Option<EvidenceController>>) -> Result<(), JournalError> {
+/// observed. Poison is tolerated: a task that panicked fails the host, and what
+/// it left is what is saved here.
+fn close_evidence(slot: &EvidenceSlot) -> Result<(), String> {
     let evidence = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
-    evidence.map_or(Ok(()), EvidenceController::close)
+    evidence.map_or(Ok(()), HostEvidence::close)
 }
 
 /// D-5: a close error is the shutdown result, never success. An earlier host
 /// failure is kept in its text rather than discarded.
 fn closed_result(
     hosted: Result<(), EngineError>,
-    closed: Result<(), JournalError>,
+    closed: Result<(), String>,
 ) -> Result<(), EngineError> {
     let Err(error) = closed else {
         return hosted;
     };
     Err(EngineError::EvidenceClose(match hosted {
-        Ok(()) => error.to_string(),
+        Ok(()) => error,
         Err(failure) => format!("{error}; after host failure: {failure}"),
     }))
 }
@@ -1038,15 +1363,31 @@ fn fail_closed(shared: &Shared, failure: EngineError) {
 struct Active {
     id: RequestId,
     cell: Arc<RequestCell>,
+    /// An authorized launch, whose end is recorded.
+    recorded: bool,
     task: tokio::task::JoinHandle<WorkResult>,
 }
 
 async fn run_host(
     shared: Arc<Shared>,
+    evidence: &EvidenceSlot,
     mut receiver: mpsc::Receiver<Request>,
 ) -> Result<(), EngineError> {
     let mut active: Option<Active> = None;
+    // Work on the journal beside the active request. The slot's lock orders it.
+    let mut saves = tokio::task::JoinSet::new();
+    let mut retry: Option<tokio::task::AbortHandle> = None;
     loop {
+        // One attempt at a time, or a locked journal gathers blocked threads.
+        if retry.as_ref().is_none_or(|retry| retry.is_finished())
+            && shared.retry_evidence.swap(false, Ordering::AcqRel)
+        {
+            let (shared, evidence) = (shared.clone(), evidence.clone());
+            retry = Some(saves.spawn_blocking(move || {
+                let stopping = || shared.shutdown.load(Ordering::Acquire) != 0;
+                with_evidence(&evidence, |evidence| evidence.retry(stopping));
+            }));
+        }
         let shutdown = shared.shutdown.load(Ordering::Acquire);
         if shutdown != 0 {
             receiver.close();
@@ -1067,6 +1408,8 @@ async fn run_host(
         tokio::select! {
             biased;
             _ = shared.control.notified() => {}
+            // A panic there fails the host closed, as any on this thread does.
+            Some(saved) = saves.join_next() => saved.expect("evidence work completed"),
             result = async { (&mut active.as_mut().expect("active branch is enabled").task).await }, if has_active => {
                 let completed = active.take().expect("tracked active work");
                 // A panicked work task and a failed output supervisor (decision
@@ -1075,6 +1418,14 @@ async fn run_host(
                     Ok(WorkResult::SupervisorFailed(failure)) => failure,
                     Ok(result) => {
                         completed.cell.publish(completed.id, result);
+                        if completed.recorded {
+                            let (observed_at, evidence) = (clock::now_millis(), evidence.clone());
+                            saves.spawn_blocking(move || {
+                                with_evidence(&evidence, |evidence| {
+                                    evidence.finish(&completed.cell, &observed_at);
+                                });
+                            });
+                        }
                         continue;
                     }
                     Err(error) => EngineError::WorkFailed(error.to_string()),
@@ -1105,36 +1456,75 @@ async fn run_host(
                                 _ => None,
                             };
                             let cell = request.cell.clone();
-                            active = Some(Active { id: request.id, task: start_work(request.work, cell.clone()), cell });
+                            active = Some(Active {
+                                id: request.id,
+                                recorded: matches!(request.work, Work::Authorized(_)),
+                                task: start_work(request.work, cell.clone(), evidence),
+                                cell,
+                            });
                             #[cfg(test)]
                             if let Some(launch_observed) = launch_observed { launch_observed.wait(); }
                         }
                     }
-                    None => return Ok(()),
+                    None => {
+                        while let Some(saved) = saves.join_next().await {
+                            saved.expect("evidence work completed");
+                        }
+                        return Ok(());
+                    }
                 }
             }
         }
     }
 }
 
-fn start_work(work: Work, cell: Arc<RequestCell>) -> tokio::task::JoinHandle<WorkResult> {
+fn start_work(
+    work: Work,
+    cell: Arc<RequestCell>,
+    evidence: &EvidenceSlot,
+) -> tokio::task::JoinHandle<WorkResult> {
     match work {
         Work::Report(request) => {
             tokio::task::spawn_blocking(move || report_worker(&cell, &request, &|| {}))
         }
         // Async, so the supervisor keeps the host runtime context throughout.
-        Work::Process(work) => tokio::spawn(async move {
-            if !cell.begin() {
-                // Dropping `work` drops its delivery sender: nothing launched.
-                return WorkResult::Cancelled;
-            }
-            match work.run(&cell.stop).await {
-                Ok((terminal, facts)) => WorkResult::Process { terminal, facts },
-                Err(error) => WorkResult::SupervisorFailed(error),
-            }
-        }),
+        Work::Process(work) => tokio::spawn(async move { run_process(work, &cell).await }),
+        Work::Authorized(work) => {
+            let AuthorizedWork {
+                operation,
+                action,
+                process,
+            } = *work;
+            let evidence = evidence.clone();
+            tokio::spawn(async move {
+                // Still queued meanwhile: a cancel now prevents the launch.
+                let admitted = cell.clone();
+                let start = tokio::task::spawn_blocking(move || {
+                    with_evidence(&evidence, |evidence| {
+                        evidence.admit(&operation, &action, &admitted)
+                    })
+                });
+                match start.await.expect("saving the start completed") {
+                    Ok(()) => run_process(process, &cell).await,
+                    // Dropping `process` drops its delivery sender.
+                    Err(error) => WorkResult::Failed(error),
+                }
+            })
+        }
         #[cfg(test)]
         Work::Probe(probe) => start_probe(probe, cell),
+    }
+}
+
+/// Launch, unless a cancel came first.
+async fn run_process(work: ProcessWork, cell: &RequestCell) -> WorkResult {
+    if !cell.begin() {
+        // Dropping `work` drops its delivery sender: nothing launched.
+        return WorkResult::Cancelled;
+    }
+    match work.run(&cell.stop).await {
+        Ok((terminal, facts)) => WorkResult::Process { terminal, facts },
+        Err(error) => WorkResult::SupervisorFailed(error),
     }
 }
 
@@ -1389,6 +1779,7 @@ mod windows_process;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::persistence::operations::JournalError;
     use futures_util::FutureExt;
     use std::future::Future;
     use std::task::{Context, Poll, Wake, Waker};
@@ -1488,7 +1879,10 @@ mod tests {
         assert_eq!(cell.cancel(), Cancellation::PreventedLaunch);
         // start_work spawns, so it runs inside the runtime context.
         let result = runtime
-            .block_on(async { start_work(Work::Process(work), cell.clone()).await })
+            .block_on(async {
+                let no_evidence = EvidenceSlot::default();
+                start_work(Work::Process(work), cell.clone(), &no_evidence).await
+            })
             .unwrap();
         assert!(matches!(result, WorkResult::Cancelled));
         assert!(block_on(output.streams()).is_none(), "nothing was launched");
@@ -2339,7 +2733,7 @@ mod tests {
     /// failure; the host-level test below drives it through the host thread.
     #[test]
     fn close_error_is_the_shutdown_result() {
-        let journal = || JournalError::WorkerPanicked;
+        let journal = || JournalError::WorkerPanicked.to_string();
         assert_eq!(closed_result(Ok(()), Ok(())), Ok(()));
         assert_eq!(
             closed_result(Err(EngineError::HostPanicked), Ok(())),
@@ -2347,14 +2741,14 @@ mod tests {
         );
         assert_eq!(
             closed_result(Ok(()), Err(journal())),
-            Err(EngineError::EvidenceClose(journal().to_string()))
+            Err(EngineError::EvidenceClose(journal()))
         );
         let Err(EngineError::EvidenceClose(text)) =
             closed_result(Err(EngineError::HostPanicked), Err(journal()))
         else {
             panic!("a close error after a host failure must stay the result");
         };
-        assert!(text.contains(&journal().to_string()));
+        assert!(text.contains(&journal()));
         assert!(text.contains(&EngineError::HostPanicked.to_string()));
     }
 
@@ -2732,7 +3126,7 @@ mod tests {
             .block_on(async {
                 tokio::time::timeout(Duration::from_secs(10), future)
                     .await
-                    .expect("a bounded source watch observation")
+                    .expect("a bounded observation")
             })
     }
 
@@ -3067,5 +3461,558 @@ mod tests {
             assert_eq!(last_value(feed).status, SourceWatchStatus::Idle);
             assert_eq!(host.join(), stopped);
         }
+    }
+
+    // ── Recorded launches ───────────────────────────────────────────────
+    // The numbered checks are in `.kiro/specs/gpui-desktop/evals/task-4.3.md`.
+
+    use crate::subprocess::bounded::StopReason;
+
+    const OPERATION: &str = "3f0d4c1e-8a52-4b7d-9e61-5c2a7f9b0d13";
+    const NEXT_OPERATION: &str = "90b1c7de-2f43-4a68-8d05-b7e4a1c3f926";
+    const LONG: Duration = Duration::from_secs(60);
+
+    /// A journal that is ready for a launch, a second connection to it, and a
+    /// directory for the program to run in.
+    struct Journal {
+        directory: tempfile::TempDir,
+        db: rusqlite::Connection,
+    }
+
+    impl Journal {
+        fn open() -> (Self, EvidenceController) {
+            let (journal, mut controller) = Self::unrecovered();
+            assert!(controller.recover_step(&clock::now_millis()).unwrap());
+            (journal, controller)
+        }
+
+        fn unrecovered() -> (Self, EvidenceController) {
+            use crate::engine::profile::{private_temp_dir, ProfileOwner, ProfilePaths};
+            let (directory, root) = private_temp_dir();
+            let paths = ProfilePaths::resolve(Some(&root)).unwrap();
+            let file = paths.journal().to_path_buf();
+            let owner = Arc::new(ProfileOwner::acquire(paths).unwrap());
+            let journal = crate::persistence::operations::OperationJournal::open(owner).unwrap();
+            let session = "c5a0f1d7-6b32-4e98-a4c7-1f8e2d9b3a60";
+            let controller = EvidenceController::new(journal, session).unwrap();
+            let db = rusqlite::Connection::open(file).unwrap();
+            (Self { directory, db }, controller)
+        }
+
+        /// The test helper as a recorded launch, with a made-up description: only
+        /// an authorized launch has a real one, and `evidence_recovery.rs` runs
+        /// those.
+        fn work(
+            &self,
+            operation: &str,
+            arguments: &[&str],
+            timeout: Duration,
+        ) -> (Box<AuthorizedWork>, ProcessOutput) {
+            let helper = fixture_dir::compiled_helper(
+                "output-budget",
+                "output-helper",
+                "vfa_output_helper",
+                include_str!("../../tests/support/process_helper.rs"),
+            );
+            let arguments = arguments.iter().map(Into::into).collect();
+            let spec =
+                ProgramSpec::resolve(&helper, arguments, self.directory.path(), vec![]).unwrap();
+            let (process, output) = ProcessWork::new(spec, timeout, OutputProtocol::Text);
+            let described = serde_json::json!({"operation": "a test"});
+            let work = AuthorizedWork {
+                operation: operation.into(),
+                action: ActionRecord::bounded("package_script", described, &[]).unwrap(),
+                process,
+            };
+            (Box::new(work), output)
+        }
+
+        /// Status, effects and end of every event of `operation`, in order.
+        fn events(&self, operation: &str) -> Vec<String> {
+            let sql = "SELECT status, payload FROM operation_events
+                       WHERE operation_id = ?1 ORDER BY sequence";
+            let mut query = self.db.prepare(sql).unwrap();
+            let rows = query.query_map([operation], |row| Ok((row.get(0)?, row.get(1)?)));
+            rows.unwrap()
+                .map(|row| {
+                    let (status, payload): (String, String) = row.unwrap();
+                    let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
+                    let text = |key: &str| payload[key].as_str().unwrap_or("-").to_owned();
+                    format!("{status} {} {}", text("effects"), text("end"))
+                })
+                .collect()
+        }
+
+        fn lock(&self) {
+            self.db.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        }
+
+        fn unlock(&self) {
+            self.db.execute_batch("ROLLBACK;").unwrap();
+        }
+
+        /// Lets `output-release` finish.
+        fn release(&self) {
+            std::fs::write(self.directory.path().join("release"), "").unwrap();
+        }
+
+        /// One line for each run of `output-release`.
+        fn runs(&self) -> String {
+            std::fs::read_to_string(self.directory.path().join("runs")).unwrap()
+        }
+
+        /// What `output-marker` leaves behind.
+        fn marker(&self) -> std::path::PathBuf {
+            self.directory.path().join("must-not-launch")
+        }
+    }
+
+    fn host_evidence(controller: EvidenceController) -> HostEvidence {
+        HostEvidence {
+            controller,
+            admission: None,
+            recording: None,
+            state: watch::channel(None).0,
+        }
+    }
+
+    fn evidence_until(
+        client: &EngineClient,
+        wanted: impl Fn(&EvidenceState) -> bool,
+    ) -> EvidenceState {
+        let mut feed = client.evidence_changes();
+        within(async {
+            loop {
+                let state = feed.next().await.expect("the journal is open");
+                if wanted(&state) {
+                    return state;
+                }
+            }
+        })
+    }
+
+    fn saved(client: &EngineClient, id: RequestId) {
+        evidence_until(client, |state| *state == EvidenceState::Ready);
+        assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Durable));
+    }
+
+    fn is_success(outcome: &ReportOutcome) -> bool {
+        matches!(
+            outcome.completion,
+            ReportCompletion::Process {
+                terminal: ProcessTerminal::Exited { code: Some(0) },
+                cancellation_requested: false,
+                ..
+            }
+        )
+    }
+
+    const STARTED: &str = "RUNNING none_verified -";
+    const SUCCEEDED: &str = "SUCCEEDED unknown exited";
+
+    // Check 9. Holding the slot holds the save.
+    #[test]
+    fn an_outcome_and_a_report_do_not_wait_for_the_record() {
+        let (journal, controller) = Journal::open();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let (work, output) = journal.work(OPERATION, &["output-release", "30000"], LONG);
+        let ticket = client.submit(Work::Authorized(work)).unwrap();
+        let id = ticket.id();
+        within(output.streams()).expect("launched");
+        assert_eq!(journal.events(OPERATION), [STARTED]);
+        let held = host.evidence.lock().unwrap();
+        journal.release();
+        let outcome = within(ticket.wait()).unwrap();
+        assert!(is_success(&outcome), "{outcome:?}");
+        assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Pending));
+        assert_eq!(
+            client.evidence(),
+            Some(EvidenceState::Recording {
+                operation_id: OPERATION.into()
+            })
+        );
+        let report = client.build_report(fixture_request(journal.directory.path()));
+        assert!(matches!(
+            within(report.unwrap().wait()).unwrap().completion,
+            ReportCompletion::Report { .. }
+        ));
+        let (next, _output) = journal.work(NEXT_OPERATION, &["output-marker"], LONG);
+        assert!(matches!(
+            client.submit(Work::Authorized(next)),
+            Err(EngineError::Busy)
+        ));
+        assert_eq!(journal.events(OPERATION), [STARTED]);
+        drop(held);
+        saved(&client, id);
+        assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+        let after = client.outcome(id).unwrap().unwrap();
+        assert!(Arc::ptr_eq(&outcome, &after));
+        host.join().unwrap();
+        assert_eq!(client.evidence(), None);
+        assert!(!journal.marker().exists());
+    }
+
+    // Check 6.
+    #[test]
+    fn an_unsaved_end_changes_no_outcome_and_is_saved_on_request_only() {
+        let (journal, controller) = Journal::open();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let (work, output) = journal.work(OPERATION, &["output-release", "30000"], LONG);
+        let ticket = client.submit(Work::Authorized(work)).unwrap();
+        let id = ticket.id();
+        within(output.streams()).expect("launched");
+        journal.lock();
+        journal.release();
+        let outcome = within(ticket.wait()).unwrap();
+        assert!(is_success(&outcome), "{outcome:?}");
+        let unsaved = |expected: usize| move |state: &EvidenceState| matches!(state, EvidenceState::Unsaved { retries, .. } if *retries == expected);
+        let state = evidence_until(&client, unsaved(0));
+        assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Failed));
+        let (next, _output) = journal.work(NEXT_OPERATION, &["output-marker"], LONG);
+        let Err(EngineError::StartNotRecorded(reason)) = client.submit(Work::Authorized(next))
+        else {
+            panic!("a launch was admitted beside an unsaved end");
+        };
+        assert_eq!(reason, state.to_string());
+        assert!(reason.contains(OPERATION) && reason.contains("(SUCCEEDED)"));
+        let report = client.build_report(fixture_request(journal.directory.path()));
+        assert!(matches!(
+            within(report.unwrap().wait()).unwrap().completion,
+            ReportCompletion::Report { .. }
+        ));
+        client.retry_evidence();
+        evidence_until(&client, unsaved(1));
+        journal.unlock();
+        client.retry_evidence();
+        saved(&client, id);
+        assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+        let after = client.outcome(id).unwrap().unwrap();
+        assert!(Arc::ptr_eq(&outcome, &after));
+        // With nothing left to save, a retry does nothing and a launch runs.
+        client.retry_evidence();
+        let (next, _output) = journal.work(NEXT_OPERATION, &["output-marker"], LONG);
+        let next = client.submit(Work::Authorized(next)).unwrap();
+        assert!(is_success(&within(next.wait()).unwrap()));
+        host.join().unwrap();
+        assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+        assert_eq!(journal.events(NEXT_OPERATION), [STARTED, SUCCEEDED]);
+        assert_eq!(journal.runs(), "run\n", "a retry never runs the program");
+    }
+
+    // Check 6: whoever asks for a retry can wait for what comes of it.
+    #[test]
+    fn every_retry_is_answered_and_a_pointless_one_is_refused() {
+        let (journal, controller) = Journal::unrecovered();
+        // Now even a read fails.
+        journal.db.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let mut feed = client.evidence_changes();
+        let mut next = || within(feed.next()).expect("the journal is open");
+        assert_eq!(next(), EvidenceState::Unrecovered { reason: None });
+        assert!(client.retry_evidence());
+        let locked = next();
+        assert!(
+            matches!(&locked, EvidenceState::Unrecovered { reason: Some(reason) }
+                if reason.contains("locked")),
+            "{locked}"
+        );
+        assert!(client.retry_evidence());
+        assert_eq!(next(), locked, "the same answer is an answer too");
+        journal.unlock();
+        assert!(client.retry_evidence());
+        assert_eq!(next(), EvidenceState::Ready);
+        assert!(!client.retry_evidence(), "nothing waits");
+
+        let (work, output) = journal.work(OPERATION, &["output-release", "30000"], LONG);
+        let ticket = client.submit(Work::Authorized(work)).unwrap();
+        within(output.streams()).expect("launched");
+        let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON operation_events
+                      BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+        journal.db.execute_batch(refuse).unwrap();
+        journal.release();
+        assert!(is_success(&within(ticket.wait()).unwrap()));
+        evidence_until(&client, |state| {
+            matches!(state, EvidenceState::Unsaved { retry: RetryClass::Permanent, reason: Some(reason), .. }
+                if reason.contains("refused"))
+        });
+        assert!(!client.retry_evidence(), "only an operator can correct it");
+        assert!(matches!(host.join(), Err(EngineError::EvidenceClose(_))));
+        assert!(!client.retry_evidence(), "the journal is closed");
+    }
+
+    // Check 6. Holding the slot holds an attempt, as a locked journal does for a
+    // while.
+    #[test]
+    fn attempts_to_save_do_not_gather() {
+        let (journal, controller) = Journal::unrecovered();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let asked = || client.shared.retry_evidence.load(Ordering::Acquire);
+        let taken = || async {
+            while asked() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        let held = host.evidence.lock().unwrap();
+        assert!(client.retry_evidence());
+        within(taken());
+        for _ in 0..3 {
+            assert!(client.retry_evidence());
+            let report = client.build_report(fixture_request(journal.directory.path()));
+            within(report.unwrap().wait()).unwrap();
+            assert!(asked(), "the host has seen it, but one attempt still runs");
+        }
+        drop(held);
+        evidence_until(&client, |state| *state == EvidenceState::Ready);
+        within(taken());
+        host.join().unwrap();
+    }
+
+    // Check 10. Without a host, so that the cancel surely comes after dispatch.
+    #[test]
+    fn a_cancel_while_the_start_is_being_saved_launches_nothing() {
+        let (journal, controller) = Journal::open();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let slot: EvidenceSlot = Arc::new(Mutex::new(Some(host_evidence(controller))));
+        let (work, output) = journal.work(OPERATION, &["output-marker"], LONG);
+        let (sender, _receiver) = watch::channel(None);
+        let cell = Arc::new(RequestCell::new(sender));
+        let held = slot.lock().unwrap();
+        let task = {
+            let _entered = runtime.enter();
+            start_work(Work::Authorized(work), cell.clone(), &slot)
+        };
+        assert_eq!(cell.phase(), RequestPhase::Queued);
+        assert_eq!(cell.cancel(), Cancellation::PreventedLaunch);
+        drop(held);
+        let result = runtime.block_on(task).unwrap();
+        assert!(matches!(result, WorkResult::Cancelled));
+        assert!(within(output.streams()).is_none(), "nothing was launched");
+        cell.publish(RequestId(1), result);
+        with_evidence(&slot, |evidence| {
+            evidence.finish(&cell, &clock::now_millis())
+        });
+        assert_eq!(cell.audit(), AuditPersistenceStatus::Durable);
+        assert_eq!(
+            journal.events(OPERATION),
+            [STARTED, "CANCELLED none_verified cancelled_before_launch"]
+        );
+        assert!(!journal.marker().exists());
+        close_evidence(&slot).unwrap();
+    }
+
+    // Check 10.
+    #[test]
+    fn a_stop_does_not_wait_for_a_locked_journal() {
+        for (reason, timeout) in [
+            (StopReason::Requested, LONG),
+            (StopReason::Timeout, Duration::from_secs(2)),
+        ] {
+            let (journal, controller) = Journal::open();
+            let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+            let (work, output) = journal.work(OPERATION, &["output-hold", "30000"], timeout);
+            let ticket = client.submit(Work::Authorized(work)).unwrap();
+            let id = ticket.id();
+            let _streams = within(output.streams()).expect("launched");
+            journal.lock();
+            if reason == StopReason::Requested {
+                assert_eq!(client.cancel(id), Ok(Cancellation::RequestedForStartedWork));
+            }
+            let outcome = within(ticket.wait()).unwrap();
+            // Only Windows can verify the cleanup before task 2.2.
+            let (expected, end) = match reason {
+                _ if cfg!(not(windows)) => (
+                    ProcessTerminal::CleanupUnverified {
+                        reason: Some(reason),
+                    },
+                    "FAILED unknown cleanup_unverified",
+                ),
+                StopReason::Timeout => (
+                    ProcessTerminal::Stopped { reason },
+                    "TIMED_OUT unknown stopped",
+                ),
+                _ => (
+                    ProcessTerminal::Stopped { reason },
+                    "CANCELLED unknown stopped",
+                ),
+            };
+            let ReportCompletion::Process { terminal, .. } = &outcome.completion else {
+                panic!("expected a process outcome, got {outcome:?}");
+            };
+            assert_eq!(*terminal, expected);
+            evidence_until(&client, |state| {
+                matches!(state, EvidenceState::Unsaved { .. })
+            });
+            journal.unlock();
+            client.retry_evidence();
+            saved(&client, id);
+            assert_eq!(journal.events(OPERATION), [STARTED, end]);
+            host.join().unwrap();
+        }
+    }
+
+    // Check 11.
+    #[test]
+    fn a_launch_never_waits_in_line_and_never_repeats_an_operation() {
+        let (journal, controller) = Journal::open();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let launch = || {
+            let (work, _output) = journal.work(OPERATION, &["output-marker"], LONG);
+            client.submit(Work::Authorized(work))
+        };
+        let (running, gate) = held(&client);
+        assert!(matches!(launch(), Err(EngineError::Busy)));
+        gate.0.release();
+        within(running.wait()).unwrap();
+
+        let ticket = launch().unwrap();
+        let id = ticket.id();
+        assert!(is_success(&within(ticket.wait()).unwrap()));
+        saved(&client, id);
+        std::fs::remove_file(journal.marker()).unwrap();
+
+        let ticket = launch().unwrap();
+        let id = ticket.id();
+        let outcome = within(ticket.wait()).unwrap();
+        assert!(
+            matches!(&outcome.completion, ReportCompletion::Failed(EngineError::StartNotRecorded(reason))
+                if reason.contains("already used")),
+            "{outcome:?}"
+        );
+        assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::NotRecorded));
+        assert_eq!(client.evidence(), Some(EvidenceState::Ready));
+        host.join().unwrap();
+        assert!(!journal.marker().exists());
+        assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+    }
+
+    // Check 11. A refused launch has no end to record, and the next one may already
+    // run when the host comes to that.
+    #[test]
+    fn a_refused_launch_does_not_end_the_next_one() {
+        let (journal, controller) = Journal::open();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let (work, output) = journal.work(OPERATION, &["output-release", "30000"], LONG);
+        let ticket = client.submit(Work::Authorized(work)).unwrap();
+        let id = ticket.id();
+        within(output.streams()).expect("launched");
+        let refused = Arc::new(RequestCell::new(watch::channel(None).0));
+        with_evidence(&host.evidence, |evidence| {
+            evidence.finish(&refused, &clock::now_millis());
+        });
+        assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Pending));
+        assert_eq!(journal.events(OPERATION), [STARTED]);
+        journal.release();
+        assert!(is_success(&within(ticket.wait()).unwrap()));
+        saved(&client, id);
+        assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+        host.join().unwrap();
+    }
+
+    // Check 13.
+    #[test]
+    fn a_failed_supervisor_leaves_an_interrupted_record() {
+        let (journal, controller) = Journal::open();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let (mut work, output) = journal.work(OPERATION, &["output-hold", "30000"], LONG);
+        let trigger = Arc::new(Notify::new());
+        work.process.fail_supervisor = Some(trigger.clone());
+        let ticket = client.submit(Work::Authorized(work)).unwrap();
+        let id = ticket.id();
+        let _streams = within(output.streams()).expect("launched");
+        trigger.notify_one();
+        assert!(matches!(
+            within(ticket.wait()).unwrap().completion,
+            ReportCompletion::Failed(EngineError::WorkFailed(_))
+        ));
+        let stopped = within(client.request_shutdown(ShutdownChoice::Wait).wait());
+        assert!(
+            matches!(stopped, Err(EngineError::WorkFailed(_))),
+            "{stopped:?}"
+        );
+        assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Durable));
+        assert_eq!(
+            journal.events(OPERATION),
+            [STARTED, "INTERRUPTED unknown not_observed"]
+        );
+        assert_eq!(host.join(), stopped);
+    }
+
+    // Check 13: a save that panics, here because its journal is gone, fails the
+    // host closed. The outcome was known by then, and the close still saves it.
+    #[test]
+    fn a_panic_while_saving_fails_the_host_and_keeps_the_outcome() {
+        for stopping in [false, true] {
+            let (journal, controller) = Journal::open();
+            let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+            let (work, output) = journal.work(OPERATION, &["output-release", "30000"], LONG);
+            let ticket = client.submit(Work::Authorized(work)).unwrap();
+            let id = ticket.id();
+            within(output.streams()).expect("launched");
+            let taken = host.evidence.lock().unwrap().take();
+            if stopping {
+                client.request_shutdown(ShutdownChoice::Wait);
+            }
+            journal.release();
+            assert!(is_success(&within(ticket.wait()).unwrap()));
+            if !stopping {
+                // Before anybody stops it: that would find the panic too.
+                within(async {
+                    while client.shared.status.load(Ordering::Acquire) != HOST_FAILED {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                });
+            }
+            assert_eq!(host.join(), Err(EngineError::HostPanicked));
+            assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Pending));
+            taken.unwrap().close().unwrap();
+            assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Durable));
+            assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+        }
+    }
+
+    // The checks of earlier sessions can take many pages.
+    #[test]
+    fn a_shutdown_ends_a_recovery_between_two_pages() {
+        let (_journal, controller) = Journal::unrecovered();
+        let mut evidence = host_evidence(controller);
+        evidence.retry(|| true);
+        assert!(matches!(
+            evidence.controller.state(),
+            EvidenceState::Unrecovered { reason: None }
+        ));
+        evidence.retry(|| false);
+        assert_eq!(evidence.controller.state(), EvidenceState::Ready);
+        evidence.close().unwrap();
+    }
+
+    // Check 14. Holding the slot holds the save. The window only gives an early
+    // acknowledgment time to show.
+    #[test]
+    fn a_shutdown_that_waits_ends_after_the_record_is_saved() {
+        let (journal, controller) = Journal::open();
+        let (host, client) = EngineHost::start_with_evidence(controller).unwrap();
+        let (work, output) = journal.work(OPERATION, &["output-release", "30000"], LONG);
+        let ticket = client.submit(Work::Authorized(work)).unwrap();
+        within(output.streams()).expect("launched");
+        let held = host.evidence.lock().unwrap();
+        let stopped = client.request_shutdown(ShutdownChoice::Wait);
+        let (acknowledged, answer) = std_mpsc::channel();
+        let waiter = thread::spawn(move || acknowledged.send(block_on(stopped.wait())).unwrap());
+        journal.release();
+        assert!(is_success(&within(ticket.wait()).unwrap()));
+        assert_eq!(
+            answer.recv_timeout(Duration::from_millis(200)),
+            Err(std_mpsc::RecvTimeoutError::Timeout),
+            "acknowledged before the end was saved"
+        );
+        drop(held);
+        assert_eq!(answer.recv_timeout(Duration::from_secs(10)), Ok(Ok(())));
+        assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
+        waiter.join().unwrap();
+        host.join().unwrap();
     }
 }

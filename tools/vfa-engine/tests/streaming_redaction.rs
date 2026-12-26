@@ -420,6 +420,8 @@ fn malformed_or_unterminated_escapes_do_not_swallow_later_lines() {
             b"hello\x1b\x1b]8;;https://user:pw@host/\x07link\n",
             "hellolink\n",
         ),
+        // And a wide character is no part of one.
+        ("a\x1bé\x1b🦀b\n".as_bytes(), "aé🦀b\n"),
     ] {
         for split in 0..=input.len() {
             assert_eq!(project(input, split), want, "{split}");

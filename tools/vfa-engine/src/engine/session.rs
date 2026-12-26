@@ -5,6 +5,7 @@
 //! Other platforms fail explicitly instead of substituting path strings, sizes
 //! or timestamps.
 
+use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,13 @@ impl ContextTag {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct OperationId(Uuid);
 
+/// The form in which the journal stores it.
+impl fmt::Display for OperationId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
 #[derive(Debug)]
 pub struct SessionOperation {
     context: ContextTag,
@@ -128,7 +136,7 @@ impl SourceSession {
             }
         }
         // Busy guards replacement only; re-selecting the current source is not one.
-        if self.operations.values().any(|op| !is_terminal(op.status)) {
+        if self.operations.values().any(|op| !op.status.is_terminal()) {
             return Err(SessionError::Busy);
         }
         let epoch = self
@@ -241,9 +249,9 @@ impl SourceSession {
                         | OperationStatus::Interrupted
                 ),
                 OperationStatus::Running => {
-                    next == OperationStatus::Cancelling || is_terminal(next)
+                    next == OperationStatus::Cancelling || next.is_terminal()
                 }
-                OperationStatus::Cancelling => is_terminal(next),
+                OperationStatus::Cancelling => next.is_terminal(),
                 _ => false,
             };
         if !valid {
@@ -258,7 +266,7 @@ impl SourceSession {
             .operations
             .get(&id)
             .ok_or(SessionError::UnknownOperation)?;
-        if !is_terminal(operation.status) {
+        if !operation.status.is_terminal() {
             return Err(SessionError::OperationNotTerminal);
         }
         self.operations.remove(&id);
@@ -415,13 +423,6 @@ pub(crate) fn watcher_detail(error: &crate::error::TuiError) -> String {
         crate::error::TuiError::LogDestination { path, reason } => format!("{path}: {reason}"),
         other => other.to_string(),
     }
-}
-
-fn is_terminal(status: OperationStatus) -> bool {
-    !matches!(
-        status,
-        OperationStatus::Queued | OperationStatus::Running | OperationStatus::Cancelling
-    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
