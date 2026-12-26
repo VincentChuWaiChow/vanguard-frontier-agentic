@@ -161,10 +161,11 @@ impl ValidationPlan {
 /// The names of the scripts of the checkout's `package.json`.
 fn package_scripts(root: &std::path::Path) -> Result<Vec<String>, ValidationError> {
     let unusable = |detail: String| ValidationError::Definitions(format!("package.json: {detail}"));
-    let text = std::fs::read_to_string(root.join("package.json"))
+    // The bounded reader of the gate definitions: a regular file of limited size.
+    let bytes = crate::catalog::loader::read_catalog_bytes(&root.join("package.json"))
         .map_err(|error| unusable(error.to_string()))?;
     let package: serde_json::Value =
-        serde_json::from_str(&text).map_err(|error| unusable(error.to_string()))?;
+        serde_json::from_slice(&bytes).map_err(|error| unusable(error.to_string()))?;
     let scripts = package
         .get("scripts")
         .and_then(|scripts| scripts.as_object());

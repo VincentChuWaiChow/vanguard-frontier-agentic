@@ -504,6 +504,22 @@ fn a_gate_that_cannot_be_run_is_refused_by_name() {
         other => panic!("{other:?}"),
     };
     assert!(!text.contains(['\n', '\u{202e}']), "{text:?}");
+    // A package.json that is no regular file is refused and never waited for.
+    #[cfg(unix)]
+    {
+        let package = checkout.root.join("package.json");
+        let kept = std::fs::read(&package).unwrap();
+        std::fs::remove_file(&package).unwrap();
+        let made = std::process::Command::new("mkfifo").arg(&package).status();
+        assert!(made.unwrap().success());
+        let full = checkout.plan(ValidationTarget::Full);
+        assert!(
+            matches!(full, Err(ValidationError::Definitions(_))),
+            "{full:?}"
+        );
+        std::fs::remove_file(&package).unwrap();
+        std::fs::write(&package, kept).unwrap();
+    }
     // Without gates.toml the gates are the package's own validate scripts.
     std::fs::remove_file(&gates).unwrap();
     let names: Vec<String> = gate_definitions(&checkout.session)
