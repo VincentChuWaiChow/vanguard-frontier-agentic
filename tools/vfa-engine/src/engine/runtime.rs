@@ -3556,6 +3556,11 @@ mod tests {
             std::fs::write(self.directory.path().join("release"), "").unwrap();
         }
 
+        /// One line for each run of `output-release`.
+        fn runs(&self) -> String {
+            std::fs::read_to_string(self.directory.path().join("runs")).unwrap()
+        }
+
         /// What `output-marker` leaves behind.
         fn marker(&self) -> std::path::PathBuf {
             self.directory.path().join("must-not-launch")
@@ -3691,6 +3696,7 @@ mod tests {
         host.join().unwrap();
         assert_eq!(journal.events(OPERATION), [STARTED, SUCCEEDED]);
         assert_eq!(journal.events(NEXT_OPERATION), [STARTED, SUCCEEDED]);
+        assert_eq!(journal.runs(), "run\n", "a retry never runs the program");
     }
 
     // Check 6: whoever asks for a retry can wait for what comes of it.

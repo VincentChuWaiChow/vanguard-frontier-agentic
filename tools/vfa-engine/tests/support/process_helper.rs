@@ -202,8 +202,15 @@ fn await_release(name: &str, limit: u64) -> Result<(), String> {
 
 // Root with no descendant that reports `waiting` on stdout, then exits 0 only
 // once the test creates `release` in its cwd: it cannot finish on its own
-// before the test decides, so a test can order events around it.
+// before the test decides, so a test can order events around it. Each run adds a
+// line to `runs` there.
 fn release(limit: u64) -> Result<u8, String> {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("runs")
+        .and_then(|mut runs| runs.write_all(b"run\n"))
+        .map_err(|e| e.to_string())?;
     let mut out = io::stdout().lock();
     out.write_all(b"waiting\n")
         .and_then(|_| out.flush())

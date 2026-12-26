@@ -1598,6 +1598,8 @@ async fn a_shutdown_tries_to_save_an_end_once_more_and_names_what_is_lost() {
         let stopped = within(client.request_shutdown(ShutdownChoice::Wait).wait()).await;
         assert_eq!(host.join(), stopped);
         assert_eq!(client.evidence(), None);
+        let runs = std::fs::read_to_string(checkout.root.join("runs")).unwrap();
+        assert_eq!(runs, "run\n", "the last attempt never runs the program");
         if recovers {
             assert_eq!(stopped, Ok(()));
             assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Durable));
