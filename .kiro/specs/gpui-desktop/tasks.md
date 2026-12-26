@@ -405,7 +405,7 @@ not listed; the checked 2.5 slice rests on it.
     was removed. One pending evidence event is still the bound; transient retry
     attempts are no longer capped
     (`transient_retries_are_unbounded_and_commit_identical_evidence_after_recovery`).
-  - Note (2026-12-25): authorized launches are recorded now. A host with a journal saves the start before the program runs, publishes the outcome, and saves the end after that. If the end cannot be saved, the outcome stays and nothing else is launched. The owner had been asked whether to start this and had not answered, so it is a draft to accept or to drop. It changes files outside Paths, which the owner has to accept too: `engine/runtime.rs`, `engine/contracts.rs`, `engine/trust.rs`, `engine/session.rs`, `engine/profile.rs`, `security/redact.rs`, `security/sanitize.rs`, a comment in `engine/operations.rs` and two test files. Nothing in Desktop uses this yet (5.3, 5.4), and Windows and macOS have only headless CI. Evidence: evals/task-4.3.md. Full task unchecked.
+  - Note (2026-12-25): authorized launches are recorded now. A host with a journal saves the start before the program runs, publishes the outcome, and saves the end after that. If the end cannot be saved, the outcome stays and nothing else is launched. The owner had been asked whether to start this and had not answered when it was built; the owner then merged it (pull request 284, 2026-12-26). It changes files outside Paths: `engine/runtime.rs`, `engine/contracts.rs`, `engine/trust.rs`, `engine/session.rs`, `engine/profile.rs`, `security/redact.rs`, `security/sanitize.rs`, a comment in `engine/operations.rs` and two test files. Nothing in Desktop uses this yet (5.3, 5.4), and Windows and macOS have only headless CI. Evidence: evals/task-4.3.md. Full task unchecked.
 
 - [ ] 4.4 Resolve native helpers and validated launch specifications
   - Depends: 1.2, 2.6
@@ -503,6 +503,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: Existing gate definitions/dependencies and full npm validate pipeline keep their exact semantics; Run follows trust and durable authorization.
   - Negative: Missing runtime/gate, stale manifest or failed audit starts nothing; failed dependencies cannot yield aggregate success; retain actual exit/cleanup evidence.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Note (2026-12-26): the owner chose to build this and then 6.6. The engine can now plan a gate run from the existing definitions and start each step only after its own review and approval, with the start and the end recorded; a failed, stopped, timed-out or lost step is never a success and nothing after it starts. A gate that is not exactly `npm run <script>` is refused by name, because trust covers package scripts only. It also adds three read-only questions to `engine/runtime.rs` and a note of whether a request's start was saved, outside Paths. No screen calls this yet (6.6), Desktop still starts without a journal, and Windows and macOS have only headless CI. Evidence: evals/task-5.4.md. Full task unchecked.
 
 - [ ] 6. Native desktop workflows
 

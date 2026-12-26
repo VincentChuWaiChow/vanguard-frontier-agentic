@@ -52,7 +52,8 @@ use crate::catalog::watcher::{WatcherEvent, WatcherHandle};
 
 use super::contracts::{
     AuditPersistenceStatus, Cancellation, EngineError, ReportCompletion, ReportOutcome, RequestId,
-    RequestPhase, ShutdownChoice, SourceWatchState, SourceWatchStatus, MAX_RETAINED_REQUESTS,
+    RequestPhase, ShutdownChoice, SourceWatchState, SourceWatchStatus, StartRecord,
+    MAX_RETAINED_REQUESTS,
 };
 use super::evidence::{
     ActionEnd, ActionRecord, Admission, EvidenceController, EvidenceState, RetryClass,
@@ -87,7 +88,13 @@ struct RequestCell {
     /// permit, so a cancel that lands before running work waits is kept.
     stop: Notify,
     audit: Mutex<AuditPersistenceStatus>,
+    /// A `START_*` value: what came of saving this request's start.
+    start: AtomicU8,
 }
+
+const START_NOT_SAVED: u8 = 0;
+const START_SAVED: u8 = 1;
+const START_UNKNOWN: u8 = 2;
 
 impl RequestCell {
     fn new(outcome: watch::Sender<RetainedOutcome>) -> Self {
@@ -96,6 +103,15 @@ impl RequestCell {
             outcome,
             stop: Notify::new(),
             audit: Mutex::new(AuditPersistenceStatus::NotRecorded),
+            start: AtomicU8::new(START_NOT_SAVED),
+        }
+    }
+
+    fn start_record(&self) -> StartRecord {
+        match self.start.load(Ordering::Acquire) {
+            START_NOT_SAVED => StartRecord::NotSaved,
+            START_SAVED => StartRecord::Saved,
+            _ => StartRecord::Unknown,
         }
     }
 
@@ -410,6 +426,43 @@ impl EngineClient {
         Ok((self.submit(work)?, output))
     }
 
+    /// Whether [`Self::start_authorized`] would admit a launch now, with the
+    /// refusal it would give. Ask before asking for an authorization, because a
+    /// refused launch uses it up. Other callers can change the answer before
+    /// the launch arrives, so this lowers that cost and does not remove it.
+    #[cfg(any(unix, windows))]
+    pub fn admits_launch(&self) -> Result<(), EngineError> {
+        if !self.shared.records {
+            return Err(EngineError::StartNotRecorded(
+                "this engine was started without a journal".into(),
+            ));
+        }
+        if self.shared.status.load(Ordering::Acquire) != HOST_RUNNING {
+            return Err(EngineError::Stopped);
+        }
+        if self.shared.shutdown.load(Ordering::Acquire) != 0 {
+            return Err(EngineError::ShuttingDown);
+        }
+        let registry = self
+            .shared
+            .registry
+            .lock()
+            .map_err(|_| EngineError::StatePoisoned)?;
+        self.shared.admits_launch(&registry)?;
+        if registry.requests.len() >= MAX_RETAINED_REQUESTS {
+            return Err(EngineError::Busy);
+        }
+        Ok(())
+    }
+
+    /// Whether the host has ended: its runtime is gone, nothing it started
+    /// runs any more, and every request it still held has its last outcome. A
+    /// host that only refuses new work, or is failing, has not ended yet.
+    pub fn is_stopped(&self) -> bool {
+        // A host thread that died before it could say so has ended as well.
+        self.shared.stopped.borrow().is_some() || self.shared.stopped.has_changed().is_err()
+    }
+
     fn submit(&self, work: Work) -> Result<ReportTicket, EngineError> {
         if self.shared.status.load(Ordering::Acquire) != HOST_RUNNING {
             return Err(EngineError::Stopped);
@@ -500,6 +553,12 @@ impl EngineClient {
     /// How far the record of a request got, whatever its outcome is.
     pub fn audit(&self, id: RequestId) -> Result<AuditPersistenceStatus, EngineError> {
         Ok(self.shared.cell(id)?.audit())
+    }
+
+    /// Whether the journal holds the start of a request. It is set before the
+    /// request has an outcome and does not change after that.
+    pub fn start_record(&self, id: RequestId) -> Result<StartRecord, EngineError> {
+        Ok(self.shared.cell(id)?.start_record())
     }
 
     /// What the journal can take next, and what holds it up. `None` on a host
@@ -749,6 +808,7 @@ impl HostEvidence {
             .admit(operation, &clock::now_millis(), action);
         let result = match admitted {
             Ok(admission) => {
+                cell.start.store(START_SAVED, Ordering::Release);
                 self.admission = Some(admission);
                 self.recording = Some(cell.clone());
                 Ok(())
@@ -756,6 +816,7 @@ impl HostEvidence {
             Err(error) => {
                 // Only then is it unknown whether the start was saved.
                 if matches!(self.controller.state(), EvidenceState::Blocked { .. }) {
+                    cell.start.store(START_UNKNOWN, Ordering::Release);
                     cell.set_audit(AuditPersistenceStatus::Failed);
                 }
                 Err(EngineError::StartNotRecorded(error.to_string()))
@@ -3594,6 +3655,7 @@ mod tests {
     fn saved(client: &EngineClient, id: RequestId) {
         evidence_until(client, |state| *state == EvidenceState::Ready);
         assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Durable));
+        assert_eq!(client.start_record(id), Ok(StartRecord::Saved));
     }
 
     fn is_success(outcome: &ReportOutcome) -> bool {
@@ -3668,6 +3730,8 @@ mod tests {
         let unsaved = |expected: usize| move |state: &EvidenceState| matches!(state, EvidenceState::Unsaved { retries, .. } if *retries == expected);
         let state = evidence_until(&client, unsaved(0));
         assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::Failed));
+        // The end is what failed: the start stays saved.
+        assert_eq!(client.start_record(id), Ok(StartRecord::Saved));
         let (next, _output) = journal.work(NEXT_OPERATION, &["output-marker"], LONG);
         let Err(EngineError::StartNotRecorded(reason)) = client.submit(Work::Authorized(next))
         else {
@@ -3883,6 +3947,7 @@ mod tests {
             "{outcome:?}"
         );
         assert_eq!(client.audit(id), Ok(AuditPersistenceStatus::NotRecorded));
+        assert_eq!(client.start_record(id), Ok(StartRecord::NotSaved));
         assert_eq!(client.evidence(), Some(EvidenceState::Ready));
         host.join().unwrap();
         assert!(!journal.marker().exists());

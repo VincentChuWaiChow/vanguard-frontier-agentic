@@ -135,6 +135,18 @@ pub enum AuditPersistenceStatus {
     Failed,
 }
 
+/// Whether the journal holds the start of one request. Set once, when the host
+/// tries to save it, and never changed by what happens to the end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartRecord {
+    /// No start is saved: nothing was tried, or the attempt is known to have
+    /// saved nothing.
+    NotSaved,
+    Saved,
+    /// The attempt failed in a way that may have saved it all the same.
+    Unknown,
+}
+
 /// Cancellation is admission/observation control, not evidence of cleanup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cancellation {
