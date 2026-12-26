@@ -507,7 +507,8 @@ impl ValidationRun {
         client: &EngineClient,
     ) -> Result<StepResult, NotLost> {
         let (index, operation, request) = self.running().ok_or(NotLost::NoRunningStep)?;
-        // Read whether the host ended first: an answer cannot arrive after that.
+        // Read whether the host ended first: no answer arrives after that, and
+        // nothing that the host started still runs.
         let stopped = client.is_stopped();
         if let Ok(Some(outcome)) = client.outcome(request) {
             return self

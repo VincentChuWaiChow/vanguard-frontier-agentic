@@ -987,15 +987,17 @@ async fn a_host_without_room_keeps_the_approval_and_released_steps_make_room() {
 async fn a_step_whose_end_is_not_saved_is_not_released() {
     let recorded = recorded();
     let mut checkout = Checkout::with_gates("exit 9");
-    let mut run = checkout.gate("limited");
+    let mut run = checkout.gate("slow");
     until_ready(&recorded.client).await;
     checkout.approve(&run);
     let started = checkout.start(&mut run, &recorded.client).unwrap();
     let request = started.ticket.id();
+    // The script runs, so its start is saved, and it does not end by itself.
     until_ran(&checkout, "slow").await;
 
-    // The start is saved. The end cannot be while another writer holds the file.
+    // The end cannot be saved while another writer holds the file.
     recorded.db.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    recorded.client.cancel(request).unwrap();
     let outcome = within(started.ticket.wait()).await.unwrap();
     let result = run
         .finish(&mut checkout.session, &recorded.client, &outcome)

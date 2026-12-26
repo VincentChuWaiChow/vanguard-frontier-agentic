@@ -421,7 +421,7 @@ impl EngineClient {
                 "this engine was started without a journal".into(),
             ));
         }
-        if self.is_stopped() {
+        if self.shared.status.load(Ordering::Acquire) != HOST_RUNNING {
             return Err(EngineError::Stopped);
         }
         if self.shared.shutdown.load(Ordering::Acquire) != 0 {
@@ -439,10 +439,11 @@ impl EngineClient {
         Ok(())
     }
 
-    /// Whether the host has ended. A request without an outcome then never
-    /// gets one.
+    /// Whether the host has ended: its runtime is gone, nothing it started
+    /// runs any more, and every request it still held has its last outcome. A
+    /// host that only refuses new work, or is failing, has not ended yet.
     pub fn is_stopped(&self) -> bool {
-        self.shared.status.load(Ordering::Acquire) != HOST_RUNNING
+        self.shared.stopped.borrow().is_some()
     }
 
     fn submit(&self, work: Work) -> Result<ReportTicket, EngineError> {
