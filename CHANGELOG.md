@@ -1,3 +1,104 @@
+## 🛡️ v4.0.0-alpha.7 — *Provenance · Policy · Portability*
+_Released 2026-12-28_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **vfa-engine:** run gates under trust, one recorded launch per step ([`0e85cd2`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0e85cd258c480d80f451c0f0f55a863c18b80fe2))
+  Task 5.4. A validation plan is read from the existing gate definitions
+  and ordered by the existing graph. Each step is one package script and
+  starts only after its own review and approval, on a host that records
+  the start and the end. A failed, stopped, timed-out or lost step is
+  never a success, and no later step starts after it.
+
+  A gate that is not exactly `npm run <script>` is refused by name:
+  session trust covers package scripts only.
+
+  Nothing calls this yet. Desktop still starts its host without a
+  journal, so the screen (6.6) needs the startup that opens one.
+
+  Also corrects the 4.3 notes: the owner merged that change.
+
+### 🐛 Bug Fixes
+
+* **vfa-engine:** call a host stopped only once it has ended ([`31d18f6`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/31d18f60dc03211e74075d4b01de3f7a4db6df44))
+  is_stopped read the host's status, which turns to failed before the
+  last outcomes are published and, with a poisoned registry, while work
+  still runs. It now reads the stopped signal, which is set after the
+  runtime is gone and every held request has its outcome.
+
+  The test for an unsaved end no longer needs npm to start within the
+  gate's two second limit.
+* **vfa-engine:** close six review points in the trusted gate runs ([`f70f78c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/f70f78c6e7d11dfb3ac69de18aa58dbb1f835198))
+  A step reads the gate definitions again when it is reviewed and when
+  it starts, and is refused when they no longer give the planned steps.
+
+  A start asks the host whether it has room before it asks for trust, so
+  a busy or full host does not use the approval up. Ended steps whose
+  record is complete give their place back to the host.
+
+  A step is lost only once the host has ended without an answer. A
+  refused start whose record may be saved is interrupted, not failed.
+  Text from the definitions is shown on one line.
+
+  EngineClient gains admits_launch and is_stopped, both read-only.
+* **vfa-engine:** end a step on the host that started it ([`ff2501c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ff2501ce6ac5185504cacabd59d407041ea84295))
+  A run keeps the host that took its last start, so finish, lost and
+  release_saved cannot be answered by another host. A step whose answer
+  was released unread is given up as interrupted instead of holding its
+  checkout for good.
+
+  A start that was cancelled while it was being saved is interrupted
+  when the journal may hold it. A host thread that died before it could
+  signal its stop counts as stopped.
+* **vfa-engine:** keep the host's status when the start is saved ([`a320263`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a320263c29d9a410b89bade4ed616d9b9622f5ce))
+  Only a failed record leaves it unknown whether a start was saved. A
+  start that was cancelled after it was saved is cancelled, as the
+  journal records it, not interrupted.
+
+  A gate whose name cannot be shown as written is refused, because the
+  name is shown beside results.
+* **vfa-engine:** let the host say whether a request's start was saved ([`9c241e5`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9c241e5dd27d3b7735ebeec1ffbb9c18aded3999))
+  The validation code guessed it from the audit and the journal state,
+  two separate reads that the host writes at different moments. The
+  host now notes it on the request before the outcome is published, and
+  EngineClient::start_record reads it.
+
+  A plan also counts only text entries of package.json as scripts, as
+  the trust check does.
+* **vfa-engine:** read a failed record as an unknown start only when blocked ([`dcf3443`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/dcf3443ae8fe993d1f37946554bb17e21c44f9d4))
+  A failed record also means that a saved start's end could not be saved
+  yet. That start is known, so the step keeps the host's status. The
+  start is unknown only while the journal is blocked.
+* **vfa-engine:** read package.json for a plan through the bounded reader ([`a90b6b7`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a90b6b775379fb7a08b25d1dce42084314dc6068))
+  The plan read it with no size limit and would wait on a pipe. It now
+  uses the reader of the gate definitions, which takes a regular file of
+  limited size.
+* **vfa-engine:** refuse a plan whose step names a script that does not exist ([`060fb00`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/060fb006b952934e9d4e869fe1a439fdb6c82918))
+  Such a step was refused only when it was reviewed, after the gates
+  before it had run. The plan now checks every step's script against
+  package.json first and refuses by gate name.
+* **vfa-engine:** treat a failed record as a known start only while an end waits ([`b7fb1ea`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/b7fb1ea1237888cdca908892ed7ba389d462f0a2))
+  A blocked or a closed journal says nothing about a failed record, so
+  the start is unknown then and the step is interrupted. Reading "not
+  blocked" as known was wrong once the host had closed its journal.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@4.0.0-alpha.7
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v4.0.0-alpha.6...v4.0.0-alpha.7
+
 ## 🛡️ v4.0.0-alpha.6 — *Provenance · Policy · Portability*
 _Released 2026-12-26_
 
