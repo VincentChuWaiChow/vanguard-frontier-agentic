@@ -14,6 +14,6 @@
     "esbuild": "0.28.2",
     "mermaid": "13.0.0",
     "tailwindcss": "4.3.5",
-    "three": "0.187.0"
+    "three": "0.188.0"
   }
 }
