@@ -16,3 +16,5 @@ pub mod session;
 pub mod snapshot;
 #[cfg(any(unix, windows))]
 pub mod trust;
+#[cfg(any(unix, windows))]
+pub mod validation;

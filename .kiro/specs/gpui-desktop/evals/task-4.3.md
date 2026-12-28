@@ -67,8 +67,9 @@ and requirements R9.2, R9.8, R10.1, R10.5 and R10.9 to R10.11. Before this,
 evidence existed only for inert test probes, so no task could record a real action.
 
 Authority: the owner had been asked whether to start this task and had not
-answered when the work began. It is a draft for the owner to accept or to drop.
-Nothing below is an owner decision, and task 4.3 stays unchecked.
+answered when the work began. The owner then merged it from their own account
+(pull request 284, 2026-12-26), which accepts the change. The decisions below were
+made while building it, and task 4.3 stays unchecked until its dependencies are.
 
 Files outside the task's Paths, for the owner to accept: `engine/runtime.rs` and
 `engine/contracts.rs` (the host is what starts a process, so "durable start gates
