@@ -377,6 +377,12 @@ pub struct EvidenceController {
 }
 
 impl EvidenceController {
+    /// As [`Self::new`], for a session that begins now: its identity is made
+    /// here, so every start of an application is a session of its own (D8).
+    pub fn new_session(journal: OperationJournal) -> Result<Self, JournalError> {
+        Self::new(journal, &Uuid::new_v4().to_string())
+    }
+
     pub fn new(mut journal: OperationJournal, session: &str) -> Result<Self, JournalError> {
         let session = identity(session)?;
         journal.claim_evidence_authority()?;

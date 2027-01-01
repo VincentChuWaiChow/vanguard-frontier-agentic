@@ -1,0 +1,884 @@
+//! Task 6.6: the validation surface through Kit's in-process harness, over a
+//! real engine host with a journal in a temporary profile and real `npm` runs
+//! in a temporary checkout (record evals/task-6.6.md, checks 1 to 14).
+//! Headless: not native rendering, input or AT evidence.
+
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
+
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{
+    AnyWindowHandle, AppContext as _, Bounds, Entity, SharedString, TestAppContext, WindowBounds,
+    WindowOptions, px, size,
+};
+use vfa_desktop::app::{Closing, DesktopApp, Surface, open_desktop_recording};
+use vfa_desktop::engine_start::{EngineStart, start_engine};
+use vfa_desktop::jobs::tail::TAIL_LINES;
+use vfa_desktop::jobs::{NOT_TRUSTED, Phase};
+use vfa_engine::engine::contracts::ShutdownChoice;
+use vfa_engine::engine::runtime::EngineHost;
+use vfa_engine::engine::validation::RunState;
+
+use super::catalog::{click, text_of};
+use super::context::{checkout, look};
+
+/// Appends its name to a log beside the checkout, prints a line and exits
+/// with the code it was given.
+const MARK: &str = r#"import fs from "node:fs";
+fs.appendFileSync("../ran.log", process.argv[2] + "\n");
+console.log("marked " + process.argv[2]);
+process.exit(Number(process.argv[3] ?? 0));
+"#;
+
+/// Marks that it runs and then stays until it is stopped.
+const SLOW: &str = r#"import fs from "node:fs";
+fs.appendFileSync("../ran.log", "slow\n");
+console.log("slow started");
+setInterval(() => {}, 1000);
+"#;
+
+/// More lines than the screen keeps, then a value shaped like a token. The
+/// value is built from parts, here and in the script.
+const LOUD: &str = r#"for (let line = 0; line < 260; line += 1) console.log("line " + line);
+console.log("token " + "gh" + "p_" + "a".repeat(40));
+"#;
+
+const GATES: &str = r#"
+[[gate]]
+name = "first"
+command = "npm"
+args = ["run", "validate:first"]
+
+[[gate]]
+name = "second"
+command = "npm"
+args = ["run", "validate:second"]
+depends_on = ["first"]
+
+[[gate]]
+name = "bad"
+command = "npm"
+args = ["run", "validate:bad"]
+
+[[gate]]
+name = "after-bad"
+command = "npm"
+args = ["run", "validate:second"]
+depends_on = ["bad"]
+
+[[gate]]
+name = "slow"
+command = "npm"
+args = ["run", "validate:slow"]
+
+[[gate]]
+name = "loud"
+command = "npm"
+args = ["run", "validate:loud"]
+
+[[gate]]
+name = "odd"
+command = "cargo"
+args = ["test"]
+
+[[gate]]
+name = "typo"
+command = "npm"
+args = ["run", "validate:absent"]
+"#;
+
+/// The gates above, by their place in the list.
+const SECOND: &str = "jobs-target-gate-1";
+const BAD: &str = "jobs-target-gate-2";
+const AFTER_BAD: &str = "jobs-target-gate-3";
+const SLOW_GATE: &str = "jobs-target-gate-4";
+const LOUD_GATE: &str = "jobs-target-gate-5";
+const ODD: &str = "jobs-target-gate-6";
+const TYPO: &str = "jobs-target-gate-7";
+const FULL: &str = "jobs-target-full";
+
+fn write(file: &Path, text: &str) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+}
+
+/// A loadable checkout whose package scripts are the fixtures above.
+fn project(temp: &Path) -> PathBuf {
+    let root = checkout(temp, "checkout");
+    let package = serde_json::json!({
+        "name": "@raishin/vanguard-frontier-agentic",
+        "scripts": {
+            "validate": "node scripts/mark.mjs full",
+            "validate:first": "node scripts/mark.mjs first",
+            "validate:second": "node scripts/mark.mjs second",
+            "validate:bad": "node scripts/mark.mjs bad 3",
+            "validate:slow": "node scripts/slow.mjs",
+            "validate:loud": "node scripts/loud.mjs",
+        },
+    });
+    for (file, text) in [
+        ("package.json", package.to_string().as_str()),
+        ("package-lock.json", "{}"),
+        ("scripts/mark.mjs", MARK),
+        ("scripts/slow.mjs", SLOW),
+        ("scripts/loud.mjs", LOUD),
+        ("gates.toml", GATES),
+    ] {
+        write(&root.join(file), text);
+    }
+    root
+}
+
+/// What the scripts wrote, in the order they ran.
+fn ran(temp: &Path) -> String {
+    std::fs::read_to_string(temp.join("ran.log")).unwrap_or_default()
+}
+
+/// The production start, with its profile in the test's own directory.
+fn recorded(temp: &Path) -> EngineStart {
+    start_engine(Some(&temp.join("profile"))).expect("the engine host starts")
+}
+
+fn open_with(
+    cx: &mut TestAppContext,
+    root: PathBuf,
+    start: &EngineStart,
+) -> (AnyWindowHandle, Entity<DesktopApp>) {
+    cx.update(gpui_kit::init);
+    let engine = Ok((start.client.clone(), start.unrecorded.clone()));
+    let opened = cx.update(|cx| {
+        let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+        open_desktop_recording(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            Some(root),
+            engine,
+        )
+        .expect("the shell opens on the test platform")
+    });
+    cx.run_until_parked();
+    opened
+}
+
+/// A real host answers in real time: tick the scheduler until it has. npm
+/// takes a moment to start, and a loaded machine longer.
+fn wait_until(
+    cx: &mut TestAppContext,
+    what: &str,
+    mut done: impl FnMut(&mut TestAppContext) -> bool,
+) {
+    for _ in 0..12_000 {
+        cx.run_until_parked();
+        if done(cx) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    panic!("{what} within 60 s");
+}
+
+fn stop(start: EngineStart) {
+    let EngineStart { host, client, .. } = start;
+    drop(client.request_shutdown(ShutdownChoice::Wait));
+    join(host);
+}
+
+/// Join off the foreground, as tests/bridge.rs does.
+fn join(host: EngineHost) {
+    thread::spawn(move || host.join().unwrap()).join().unwrap();
+}
+
+fn shown(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) -> Option<String> {
+    let id = SharedString::from(id.to_string());
+    look(cx, handle, move |window, _| {
+        window.try_find(id).map(|found| {
+            found
+                .label()
+                .or(found.value())
+                .unwrap_or_default()
+                .to_string()
+        })
+    })
+}
+
+fn is_disabled(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) -> bool {
+    let id = SharedString::from(id.to_string());
+    look(cx, handle, move |window, _| {
+        window.find(id).disabled() == Some(true)
+    })
+}
+
+fn phase(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> Phase {
+    cx.read(|cx| view.read(cx).jobs().read(cx).phase().clone())
+}
+
+fn run_state(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> Option<RunState> {
+    cx.read(|cx| view.read(cx).jobs().read(cx).run_state())
+}
+
+fn settled(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> bool {
+    cx.read(|cx| !view.read(cx).jobs().read(cx).is_working())
+}
+
+/// Every output line the screen holds.
+fn output(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> Vec<String> {
+    cx.read(|cx| {
+        let jobs = view.read(cx).jobs().read(cx);
+        jobs.tail().lines().map(|line| line.text.clone()).collect()
+    })
+}
+
+/// Open the validation surface of a loaded checkout and wait for its gates.
+fn opened(
+    cx: &mut TestAppContext,
+    temp: &Path,
+    start: &EngineStart,
+) -> (AnyWindowHandle, Entity<DesktopApp>) {
+    let (handle, view) = open_with(cx, project(temp), start);
+    wait_until(cx, "the checkout is loaded", |cx| {
+        cx.read(|cx| view.read(cx).state().loaded().is_some())
+    });
+    click(cx, handle, "nav-validation");
+    wait_until(cx, "the gates are listed", |cx| {
+        shown(cx, handle, "jobs-listing").is_some_and(|text| text.contains("gates are defined"))
+    });
+    wait_until(cx, "the records are ready", |cx| {
+        shown(cx, handle, "jobs-recording").as_deref() == Some("Records: ready.")
+    });
+    (handle, view)
+}
+
+/// Choose a target and wait for the engine's trust question.
+fn asked(cx: &mut TestAppContext, handle: AnyWindowHandle, view: &Entity<DesktopApp>, id: &str) {
+    click(cx, handle, id);
+    wait_until(cx, "the trust question", |cx| {
+        matches!(phase(cx, view), Phase::Question(_))
+    });
+}
+
+/// Trust the question, then Run, then wait for the step's end.
+fn trusted_run(cx: &mut TestAppContext, handle: AnyWindowHandle, view: &Entity<DesktopApp>) {
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, view) == Phase::Trusted
+    });
+    click(cx, handle, "jobs-run");
+    wait_until(cx, "the step has ended", |cx| {
+        settled(cx, view) && !matches!(phase(cx, view), Phase::Trusted | Phase::Running { .. })
+    });
+}
+
+fn saved(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) {
+    wait_until(cx, "the record is saved", |cx| {
+        shown(cx, handle, id).as_deref() == Some("Record: the start and the end are saved.")
+    });
+}
+
+// Checks 1 and 3.
+#[gpui_kit::test]
+fn a_full_run_by_pointer_succeeds_only_as_the_engine_reports(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    assert_eq!(shown(cx, handle, "jobs-run-state"), None, "no run yet");
+
+    asked(cx, handle, &view, FULL);
+    let title = text_of(cx, handle, "jobs-question-title");
+    assert!(title.contains("validate"), "{title}");
+    // What the engine asks is what is shown (R15.8): why, how far the answer
+    // reaches, what the run may do, its programs and its files.
+    let Phase::Question(question) = phase(cx, &view) else {
+        unreachable!("asked above")
+    };
+    assert!(
+        question.reason.starts_with("You have not trusted"),
+        "{question:?}"
+    );
+    assert!(!question.scope.is_empty());
+    assert!(
+        question.privileges.ends_with("This is not a sandbox."),
+        "{question:?}"
+    );
+    assert!(
+        question
+            .effects
+            .iter()
+            .any(|effect| effect == "may use the network"),
+        "{question:?}"
+    );
+    assert!(
+        question
+            .programs
+            .iter()
+            .any(|program| program.starts_with("Node.js (node): ")),
+        "{question:?}"
+    );
+    for file in ["package.json", "scripts/mark.mjs"] {
+        assert!(
+            question.first_files.iter().any(|path| path == file),
+            "{question:?}"
+        );
+    }
+    assert!(question.files >= question.first_files.len());
+    let lines: Vec<String> = (0..40)
+        .filter_map(|index| shown(cx, handle, &format!("jobs-question-{index}")))
+        .collect();
+    for said in [
+        question.reason.as_str(),
+        question.scope.as_str(),
+        question.privileges.as_str(),
+        "File scripts/mark.mjs",
+    ] {
+        assert!(
+            lines.iter().any(|line| line == said),
+            "{said:?} is not shown: {lines:?}"
+        );
+    }
+    assert_eq!(shown(cx, handle, "jobs-run"), None, "no Run before trust");
+    assert_eq!(ran(temp.path()), "", "choosing a target starts nothing");
+
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted
+    });
+    let note = text_of(cx, handle, "jobs-trusted");
+    assert!(
+        note.ends_with("Nothing runs until you choose Run."),
+        "{note}"
+    );
+    // Real time passes, and still nothing has run.
+    thread::sleep(Duration::from_millis(300));
+    cx.run_until_parked();
+    assert_eq!(ran(temp.path()), "", "trust starts nothing");
+    assert_eq!(run_state(cx, &view), Some(RunState::Unfinished));
+    let state = text_of(cx, handle, "jobs-run-state");
+    assert!(state.ends_with("Run: not finished."), "{state}");
+
+    click(cx, handle, "jobs-run");
+    wait_until(cx, "the run has ended", |cx| {
+        phase(cx, &view) == Phase::Done
+    });
+    assert_eq!(ran(temp.path()), "full\n");
+    assert_eq!(run_state(cx, &view), Some(RunState::Succeeded));
+    let state = text_of(cx, handle, "jobs-run-state");
+    assert!(state.ends_with("Run: SUCCEEDED."), "{state}");
+    let step = text_of(cx, handle, "jobs-step-0");
+    assert!(step.contains("validate: SUCCEEDED."), "{step}");
+    assert!(
+        step.contains("The process ended with exit code 0."),
+        "{step}"
+    );
+    saved(cx, handle, "jobs-step-0-record");
+    wait_until(cx, "the output arrived", |cx| {
+        output(cx, &view).iter().any(|line| line == "marked full")
+    });
+    stop(start);
+}
+
+// Check 2: the same run with the keyboard alone.
+#[gpui_kit::test]
+fn a_full_run_by_keyboard_alone(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = open_with(cx, project(temp.path()), &start);
+    wait_until(cx, "the checkout is loaded", |cx| {
+        cx.read(|cx| view.read(cx).state().loaded().is_some())
+    });
+    // Tab to the control, then activate it with `key`.
+    let activate = |cx: &mut TestAppContext, id: &'static str, key: &str| {
+        look(cx, handle, |window, cx| {
+            for _ in 0..200 {
+                if window.try_find(id).and_then(|found| found.focused()) == Some(true) {
+                    window.press(key, cx);
+                    return;
+                }
+                window.press("tab", cx);
+                window.render_frame(cx);
+            }
+            panic!("Tab never reached {id}");
+        });
+    };
+    activate(cx, "nav-validation", "enter");
+    assert_eq!(cx.read(|cx| view.read(cx).surface()), Surface::Validation);
+    wait_until(cx, "the gates and the records", |cx| {
+        shown(cx, handle, FULL).is_some()
+            && shown(cx, handle, "jobs-recording").as_deref() == Some("Records: ready.")
+            && settled(cx, &view)
+    });
+    activate(cx, FULL, "space");
+    wait_until(cx, "the trust question", |cx| {
+        matches!(phase(cx, &view), Phase::Question(_)) && settled(cx, &view)
+    });
+    activate(cx, "jobs-trust", "enter");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted && settled(cx, &view)
+    });
+    assert_eq!(ran(temp.path()), "");
+    activate(cx, "jobs-run", "enter");
+    wait_until(cx, "the run has ended", |cx| {
+        phase(cx, &view) == Phase::Done
+    });
+    assert_eq!(ran(temp.path()), "full\n");
+    assert_eq!(run_state(cx, &view), Some(RunState::Succeeded));
+    stop(start);
+}
+
+// Check 4.
+#[gpui_kit::test]
+fn not_trusting_starts_nothing_and_can_be_reviewed_again(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    asked(cx, handle, &view, FULL);
+    click(cx, handle, "jobs-distrust");
+    wait_until(cx, "the refusal", |cx| {
+        phase(cx, &view) == Phase::Refused(NOT_TRUSTED.into())
+    });
+    assert_eq!(text_of(cx, handle, "jobs-refusal"), NOT_TRUSTED);
+    assert_eq!(shown(cx, handle, "jobs-run"), None);
+    assert_eq!(run_state(cx, &view), Some(RunState::Unfinished));
+
+    click(cx, handle, "jobs-review");
+    wait_until(cx, "the question again", |cx| {
+        matches!(phase(cx, &view), Phase::Question(_))
+    });
+    assert_eq!(ran(temp.path()), "");
+    stop(start);
+}
+
+// Check 5.
+#[gpui_kit::test]
+fn a_failing_script_is_failed_with_its_exit_code(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    asked(cx, handle, &view, BAD);
+    trusted_run(cx, handle, &view);
+    assert_eq!(phase(cx, &view), Phase::Done);
+    assert_eq!(run_state(cx, &view), Some(RunState::Failed));
+    let step = text_of(cx, handle, "jobs-step-0");
+    assert!(step.contains("bad: FAILED."), "{step}");
+    assert!(step.contains("exit code 3"), "{step}");
+    let state = text_of(cx, handle, "jobs-run-state");
+    assert!(state.ends_with("Run: FAILED."), "{state}");
+    assert!(!state.contains("SUCCEEDED"), "{state}");
+    // The outcome and the record are separate facts: a failure is saved too.
+    saved(cx, handle, "jobs-step-0-record");
+    stop(start);
+}
+
+// Check 6.
+#[gpui_kit::test]
+fn each_step_needs_its_own_review_and_its_own_run(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    asked(cx, handle, &view, SECOND);
+    let waiting = text_of(cx, handle, "jobs-step-1");
+    assert!(waiting.contains("second: WAITING."), "{waiting}");
+    trusted_run(cx, handle, &view);
+    // The first step succeeded. The second is asked about and has not run.
+    assert!(matches!(phase(cx, &view), Phase::Question(_)));
+    assert_eq!(ran(temp.path()), "first\n");
+    assert_eq!(
+        run_state(cx, &view),
+        Some(RunState::Unfinished),
+        "one step of two is no success"
+    );
+    let state = text_of(cx, handle, "jobs-run-state");
+    assert!(state.ends_with("Run: not finished."), "{state}");
+    trusted_run(cx, handle, &view);
+    assert_eq!(ran(temp.path()), "first\nsecond\n");
+    assert_eq!(run_state(cx, &view), Some(RunState::Succeeded));
+    saved(cx, handle, "jobs-step-0-record");
+    saved(cx, handle, "jobs-step-1-record");
+
+    // A failed prerequisite: the step after it is never started.
+    asked(cx, handle, &view, AFTER_BAD);
+    trusted_run(cx, handle, &view);
+    assert_eq!(phase(cx, &view), Phase::Done);
+    assert_eq!(run_state(cx, &view), Some(RunState::Failed));
+    let after = text_of(cx, handle, "jobs-step-1");
+    assert!(after.contains("after-bad: NOT_STARTED."), "{after}");
+    assert!(after.contains("because bad did not succeed"), "{after}");
+    assert_eq!(ran(temp.path()), "first\nsecond\nbad\n");
+    stop(start);
+}
+
+// Checks 7 and 8.
+#[gpui_kit::test]
+fn a_running_step_locks_the_checkout_and_cancel_is_no_success(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    let other = checkout(temp.path(), "other");
+    asked(cx, handle, &view, SLOW_GATE);
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted
+    });
+    click(cx, handle, "jobs-run");
+    wait_until(cx, "the script runs", |_| ran(temp.path()) == "slow\n");
+    wait_until(cx, "its output is shown", |cx| {
+        output(cx, &view).iter().any(|line| line == "slow started")
+    });
+    let running = text_of(cx, handle, "jobs-running");
+    assert!(running.starts_with("RUNNING slow, operation "), "{running}");
+    assert!(cx.read(|cx| view.read(cx).is_locked()));
+    assert!(is_disabled(cx, handle, FULL), "no other run beside it");
+
+    // Another checkout cannot be loaded while the step runs.
+    view.update(cx, |app, cx| app.load(other.clone(), cx));
+    cx.run_until_parked();
+    let loaded = |cx: &mut TestAppContext| {
+        cx.read(|cx| {
+            let app = view.read(cx);
+            app.state()
+                .loaded()
+                .map(|snapshot| snapshot.context().source().root().to_path_buf())
+        })
+    };
+    assert_ne!(loaded(cx), std::fs::canonicalize(&other).ok());
+    assert!(matches!(phase(cx, &view), Phase::Running { .. }));
+
+    click(cx, handle, "jobs-cancel");
+    let note = text_of(cx, handle, "jobs-cancel-note");
+    assert!(note.starts_with("Cancellation was asked for."), "{note}");
+    wait_until(cx, "the step has ended", |cx| {
+        phase(cx, &view) == Phase::Done
+    });
+    assert_eq!(run_state(cx, &view), Some(RunState::Failed));
+    // The engine's own word: CANCELLED where it verified that the child
+    // processes ended (Windows), FAILED where it could not (Unix).
+    let step = text_of(cx, handle, "jobs-step-0");
+    assert!(
+        step.contains("slow: CANCELLED.")
+            || (step.contains("slow: FAILED.")
+                && step.contains("It is not verified that its child processes ended.")),
+        "{step}"
+    );
+    assert!(
+        step.contains("The engine stopped the process on request"),
+        "{step}"
+    );
+    assert!(step.contains("Cancellation was asked for."), "{step}");
+    assert!(!step.contains("SUCCEEDED"), "{step}");
+    saved(cx, handle, "jobs-step-0-record");
+
+    // Ended: the checkout is free again.
+    wait_until(cx, "the lock is gone", |cx| {
+        cx.read(|cx| !view.read(cx).is_locked())
+    });
+    view.update(cx, |app, cx| app.load(other.clone(), cx));
+    wait_until(cx, "the other checkout is loaded", |cx| {
+        loaded(cx) == std::fs::canonicalize(&other).ok()
+    });
+    // The run was of the first checkout: it is gone with it.
+    wait_until(cx, "the run is forgotten", |cx| {
+        settled(cx, &view) && phase(cx, &view) == Phase::Idle
+    });
+    assert_eq!(run_state(cx, &view), None);
+    stop(start);
+}
+
+// Check 9.
+#[gpui_kit::test]
+fn the_output_is_a_bounded_tail_without_the_token(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    asked(cx, handle, &view, LOUD_GATE);
+    trusted_run(cx, handle, &view);
+    assert_eq!(run_state(cx, &view), Some(RunState::Succeeded));
+    wait_until(cx, "the last line arrived", |cx| {
+        output(cx, &view)
+            .iter()
+            .any(|line| line.starts_with("token "))
+    });
+    let lines = output(cx, &view);
+    assert_eq!(lines.len(), TAIL_LINES);
+    let token = format!("{}{}", "gh", "p_");
+    assert!(
+        lines.iter().all(|line| !line.contains(&token)),
+        "a token-shaped value is shown: {:?}",
+        lines.last()
+    );
+    assert!(
+        !lines.iter().any(|line| line == "line 0"),
+        "the tail forgot"
+    );
+    let note = text_of(cx, handle, "jobs-output-note");
+    assert!(
+        note.starts_with(&format!("Showing the last {TAIL_LINES} delivered lines.")),
+        "{note}"
+    );
+    assert!(note.contains("earlier lines are not shown"), "{note}");
+    let title = text_of(cx, handle, "jobs-output-title");
+    assert!(title.starts_with("Output of loud"), "{title}");
+    stop(start);
+}
+
+// Checks 10 and 14: no journal, so nothing runs, and the catalog works.
+#[gpui_kit::test]
+fn without_a_journal_the_screen_says_why_and_offers_no_run(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    // A relative profile path is refused; nothing stands in for it.
+    let start = start_engine(Some(Path::new("relative/profile"))).unwrap();
+    let reason = start.unrecorded.clone().expect("no journal");
+    assert!(reason.contains("must be absolute"), "{reason}");
+    assert!(!Path::new("relative/profile").exists());
+
+    let (handle, view) = open_with(cx, project(temp.path()), &start);
+    wait_until(cx, "the checkout is loaded", |cx| {
+        cx.read(|cx| view.read(cx).state().loaded().is_some())
+    });
+    click(cx, handle, "nav-validation");
+    wait_until(cx, "the gates are listed", |cx| {
+        shown(cx, handle, FULL).is_some() && settled(cx, &view)
+    });
+    let recording = text_of(cx, handle, "jobs-recording");
+    assert!(
+        recording.starts_with("Runs are off, because nothing can be recorded:"),
+        "{recording}"
+    );
+    assert!(recording.contains("must be absolute"), "{recording}");
+    assert_eq!(shown(cx, handle, "jobs-retry-records"), None);
+
+    asked(cx, handle, &view, FULL);
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted && settled(cx, &view)
+    });
+    assert!(is_disabled(cx, handle, "jobs-run"));
+    let note = text_of(cx, handle, "jobs-trusted");
+    assert!(
+        note.ends_with("nothing can be recorded now, so Run is off."),
+        "{note}"
+    );
+    // Neither the control nor the action behind it starts anything.
+    click(cx, handle, "jobs-run");
+    view.update(cx, |app, cx| {
+        app.jobs().clone().update(cx, |jobs, cx| jobs.run(cx))
+    });
+    thread::sleep(Duration::from_millis(300));
+    cx.run_until_parked();
+    assert_eq!(phase(cx, &view), Phase::Trusted);
+    assert_eq!(ran(temp.path()), "");
+
+    // Browsing works as before.
+    click(cx, handle, "nav-catalog");
+    assert_eq!(cx.read(|cx| view.read(cx).surface()), Surface::Catalog);
+    assert!(shown(cx, handle, "collection-agents").is_some());
+    stop(start);
+}
+
+// Check 11.
+#[gpui_kit::test]
+fn a_second_owner_of_the_profile_browses_only(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let first = recorded(temp.path());
+    assert_eq!(first.unrecorded, None);
+    let second = recorded(temp.path());
+    let reason = second.unrecorded.clone().expect("the profile is owned");
+    assert!(
+        reason.contains("already owned by another session"),
+        "{reason}"
+    );
+
+    // The first owner still runs and records.
+    let (handle, view) = opened(cx, temp.path(), &first);
+    asked(cx, handle, &view, FULL);
+    trusted_run(cx, handle, &view);
+    assert_eq!(run_state(cx, &view), Some(RunState::Succeeded));
+    saved(cx, handle, "jobs-step-0-record");
+    stop(second);
+    stop(first);
+}
+
+// Check 12.
+#[gpui_kit::test]
+fn a_gate_that_cannot_be_run_from_here_is_refused_by_name(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    for (id, said) in [
+        (
+            ODD,
+            "The gate odd runs `cargo test`, and only `npm run <script>`",
+        ),
+        (
+            TYPO,
+            "The gate typo runs the package script validate:absent, which package.json",
+        ),
+    ] {
+        click(cx, handle, id);
+        wait_until(cx, "the refusal", |cx| {
+            settled(cx, &view) && matches!(phase(cx, &view), Phase::Refused(_))
+        });
+        let refusal = text_of(cx, handle, "jobs-refusal");
+        assert!(refusal.starts_with(said), "{refusal}");
+        assert_eq!(run_state(cx, &view), None, "no run was planned");
+        assert_eq!(shown(cx, handle, "jobs-run"), None);
+        assert_eq!(shown(cx, handle, "jobs-review"), None, "nothing to review");
+    }
+    assert_eq!(ran(temp.path()), "");
+    stop(start);
+}
+
+/// Ask the application whether its window may close, as the window's close
+/// hook does. Kit's harness cannot press the close button itself, so the
+/// hook's own registration is not covered here. `true`: it may close.
+fn close(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> bool {
+    let closes = view.update(cx, |app, cx| app.should_close(cx));
+    cx.run_until_parked();
+    closes
+}
+
+fn is_open(cx: &mut TestAppContext, handle: AnyWindowHandle) -> bool {
+    cx.update_window(handle, |_, _, _| ()).is_ok()
+}
+
+/// Start the slow gate and wait until its script runs.
+fn slow_step(
+    cx: &mut TestAppContext,
+    temp: &Path,
+    handle: AnyWindowHandle,
+    view: &Entity<DesktopApp>,
+) {
+    asked(cx, handle, view, SLOW_GATE);
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, view) == Phase::Trusted
+    });
+    click(cx, handle, "jobs-run");
+    wait_until(cx, "the script runs", |_| ran(temp) == "slow\n");
+}
+
+fn closing(cx: &mut TestAppContext, view: &Entity<DesktopApp>) -> Option<Closing> {
+    cx.read(|cx| view.read(cx).closing())
+}
+
+// R9.7: a close while a step runs needs a wait-or-cancel choice.
+#[gpui_kit::test]
+fn closing_with_a_running_step_waits_for_a_choice_and_for_the_step(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    slow_step(cx, temp.path(), handle, &view);
+
+    assert!(!close(cx, &view), "the window stays while the step runs");
+    assert_eq!(closing(cx, &view), Some(Closing::Asked));
+    let text = text_of(cx, handle, "closing-text");
+    assert!(text.starts_with("A validation step is running."), "{text}");
+    let focused = look(cx, handle, |window, _| window.find("closing-bar").focused());
+    assert_eq!(focused, Some(true), "the choice has the keyboard focus");
+
+    // Keep it open: nothing closes and nothing is cancelled.
+    click(cx, handle, "closing-stay");
+    assert_eq!(closing(cx, &view), None);
+    assert_eq!(shown(cx, handle, "closing-bar"), None);
+    assert!(matches!(
+        phase(cx, &view),
+        Phase::Running { cancel: None, .. }
+    ));
+
+    // Wait: the window stays until the step has ended, and the step runs on.
+    assert!(!close(cx, &view));
+    click(cx, handle, "closing-wait");
+    assert_eq!(closing(cx, &view), Some(Closing::Waiting));
+    assert_eq!(shown(cx, handle, "closing-wait"), None, "chosen once");
+    thread::sleep(Duration::from_millis(300));
+    cx.run_until_parked();
+    assert!(is_open(cx, handle));
+    assert!(matches!(
+        phase(cx, &view),
+        Phase::Running { cancel: None, .. }
+    ));
+    assert!(!close(cx, &view), "a second close asks nothing new");
+    assert_eq!(closing(cx, &view), Some(Closing::Waiting));
+
+    // The step ends (here because it is cancelled): the window closes.
+    click(cx, handle, "jobs-cancel");
+    wait_until(cx, "the window closed", |cx| !is_open(cx, handle));
+    assert_eq!(
+        phase(cx, &view),
+        Phase::Done,
+        "closed after the end, not before"
+    );
+    assert_eq!(run_state(cx, &view), Some(RunState::Failed));
+    stop(start);
+}
+
+// R9.7: the other choice, and a close with nothing running.
+#[gpui_kit::test]
+fn cancel_then_close_ends_the_step_first(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    slow_step(cx, temp.path(), handle, &view);
+    assert!(!close(cx, &view));
+    click(cx, handle, "closing-cancel");
+    assert_eq!(closing(cx, &view), Some(Closing::Cancelling));
+    assert!(is_open(cx, handle), "not before the engine reports the end");
+    wait_until(cx, "the window closed", |cx| !is_open(cx, handle));
+    assert_eq!(phase(cx, &view), Phase::Done);
+    assert_eq!(run_state(cx, &view), Some(RunState::Failed));
+    let step = cx.read(|cx| view.read(cx).jobs().read(cx).steps()[0].text.clone());
+    assert!(!step.succeeded);
+    assert!(
+        step.details
+            .iter()
+            .any(|line| line == "Cancellation was asked for.")
+    );
+    stop(start);
+
+    // Nothing runs: the window closes at once, with no question.
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    asked(cx, handle, &view, FULL);
+    assert!(close(cx, &view), "a question is not a running step");
+    assert_eq!(ran(temp.path()), "");
+    stop(start);
+}
+
+// R9.7: the step ends before a choice is made, so nothing is left to decide.
+#[gpui_kit::test]
+fn a_close_that_was_never_answered_does_not_close_later(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    slow_step(cx, temp.path(), handle, &view);
+    assert!(!close(cx, &view));
+    assert_eq!(closing(cx, &view), Some(Closing::Asked));
+    click(cx, handle, "jobs-cancel");
+    wait_until(cx, "the step has ended", |cx| {
+        phase(cx, &view) == Phase::Done && settled(cx, &view)
+    });
+    cx.run_until_parked();
+    assert!(
+        is_open(cx, handle),
+        "no choice was made, so the window stays"
+    );
+    assert_eq!(closing(cx, &view), None);
+    assert_eq!(shown(cx, handle, "closing-bar"), None);
+    assert!(close(cx, &view), "nothing runs now");
+    stop(start);
+}

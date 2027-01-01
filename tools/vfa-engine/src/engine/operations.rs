@@ -22,8 +22,10 @@ use crate::subprocess::SubprocessExecutor;
 
 use super::contracts::EngineError;
 
+/// One output stream of a process: its redacted lines, in order, until it ends.
+pub type OutputStream = mpsc::Receiver<OutputRecord>;
 /// The two safe display record streams of one launched operation.
-pub type ProcessStreams = (mpsc::Receiver<OutputRecord>, mpsc::Receiver<OutputRecord>);
+pub type ProcessStreams = (OutputStream, OutputStream);
 
 /// Owned copy of the supervisor's terminal facts (`OutputCompletion` without
 /// its private export parser and budget reservation).

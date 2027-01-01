@@ -1,0 +1,445 @@
+//! The words of the validation screen (record task-6.6 D-4, D-9, D-10). Every
+//! function copies what the engine reported; none derives an outcome. Only
+//! `RunState::Succeeded` and `OperationStatus::Succeeded` read as a success.
+
+use vfa_engine::engine::contracts::AuditPersistenceStatus;
+use vfa_engine::engine::evidence::{EvidenceState, RetryClass};
+use vfa_engine::engine::operations::{ProcessFacts, ProcessTerminal, terminal};
+use vfa_engine::engine::trust::{TrustPrompt, TrustReason, TrustScope};
+use vfa_engine::engine::validation::{RunState, StepResult, StepState};
+use vfa_engine::persistence::operations::OperationStatus;
+use vfa_engine::security::sanitize::sanitize_line;
+use vfa_engine::subprocess::bounded::StopReason;
+
+/// The status as the journal writes it.
+pub fn status_word(status: OperationStatus) -> &'static str {
+    match status {
+        OperationStatus::Queued => "QUEUED",
+        OperationStatus::Running => "RUNNING",
+        OperationStatus::Cancelling => "CANCELLING",
+        OperationStatus::Succeeded => "SUCCEEDED",
+        OperationStatus::Failed => "FAILED",
+        OperationStatus::Cancelled => "CANCELLED",
+        OperationStatus::TimedOut => "TIMED_OUT",
+        OperationStatus::Interrupted => "INTERRUPTED",
+    }
+}
+
+/// One step of a run, in words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepText {
+    pub word: &'static str,
+    /// The facts behind the word, one sentence each.
+    pub details: Vec<String>,
+    pub succeeded: bool,
+}
+
+pub fn step_text(state: &StepState) -> StepText {
+    match state {
+        StepState::Waiting => StepText {
+            word: "WAITING",
+            details: Vec::new(),
+            succeeded: false,
+        },
+        StepState::Running { operation, .. } => StepText {
+            word: "RUNNING",
+            details: vec![format!("Operation {operation}.")],
+            succeeded: false,
+        },
+        StepState::NotStarted { waited_for } => StepText {
+            word: "NOT_STARTED",
+            details: vec![format!(
+                "Not started, because {} did not succeed.",
+                sanitize_line(waited_for)
+            )],
+            succeeded: false,
+        },
+        StepState::Ended(result) => ended_text(result),
+    }
+}
+
+fn ended_text(result: &StepResult) -> StepText {
+    let mut details = Vec::new();
+    if let Some(operation) = result.operation {
+        details.push(format!("Operation {operation}."));
+    }
+    match &result.facts {
+        Some(facts) => details.extend(fact_lines(facts)),
+        None => details.push("No process was observed.".into()),
+    }
+    if result.cancellation_requested {
+        details.push("Cancellation was asked for.".into());
+    }
+    if let Some(reason) = &result.reason {
+        details.push(format!("{}.", sanitize_line(reason.trim_end_matches('.'))));
+    }
+    StepText {
+        word: status_word(result.status),
+        details,
+        succeeded: result.status == OperationStatus::Succeeded,
+    }
+}
+
+fn stop_words(reason: StopReason) -> &'static str {
+    match reason {
+        StopReason::Requested => "on request",
+        StopReason::Timeout => "at its time limit",
+        StopReason::Protocol => "after output that broke the protocol",
+        StopReason::Io => "after an output error",
+    }
+}
+
+/// The process's own facts: how it ended, and what of its output was lost.
+fn fact_lines(facts: &ProcessFacts) -> Vec<String> {
+    let mut lines = Vec::new();
+    let code = |code: Option<i32>| match code {
+        Some(code) => format!("exit code {code}"),
+        None => "no exit code".to_string(),
+    };
+    lines.push(match terminal(facts) {
+        ProcessTerminal::Exited { code: exit } => format!("The process ended with {}.", code(exit)),
+        ProcessTerminal::Stopped { reason } => format!(
+            "The engine stopped the process {}; its child processes were cleaned up.",
+            stop_words(reason)
+        ),
+        ProcessTerminal::CleanupUnverified {
+            reason: Some(reason),
+        } => format!(
+            "The engine stopped the process {}. It is not verified that its child processes \
+             ended.",
+            stop_words(reason)
+        ),
+        ProcessTerminal::CleanupUnverified { reason: None } => format!(
+            "The process ended with {}. It is not verified that its child processes ended.",
+            code(facts.exit_code)
+        ),
+        ProcessTerminal::LaunchFailed => "The process could not be started.".to_string(),
+    });
+    let dropped = facts.stdout.dropped_records + facts.stderr.dropped_records;
+    let cut = facts.stdout.truncated_records + facts.stderr.truncated_records;
+    if dropped > 0 || cut > 0 {
+        lines.push(format!(
+            "Output was lost: {dropped} lines were dropped and {cut} lines were cut short."
+        ));
+    }
+    if !(facts.stdout.eof && facts.stderr.eof) {
+        lines.push("The end of the output was not observed.".into());
+    }
+    lines
+}
+
+/// The run as a whole. `true` only for the engine's success.
+pub fn run_text(state: RunState) -> (&'static str, bool) {
+    match state {
+        RunState::Unfinished => ("Run: not finished", false),
+        RunState::Succeeded => ("Run: SUCCEEDED", true),
+        RunState::Failed => ("Run: FAILED", false),
+    }
+}
+
+/// How far a step's record got, as far as the screen knows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Record {
+    /// Not asked yet.
+    Unknown,
+    Status(AuditPersistenceStatus),
+    /// The engine no longer answers for this step.
+    Unanswered(String),
+}
+
+impl Record {
+    /// Nothing more will change it.
+    pub fn is_settled(&self) -> bool {
+        matches!(
+            self,
+            Self::Status(AuditPersistenceStatus::Durable | AuditPersistenceStatus::NotRecorded)
+        )
+    }
+}
+
+pub fn record_text(record: &Record) -> String {
+    match record {
+        Record::Unknown => "Record: not checked yet.".into(),
+        Record::Status(AuditPersistenceStatus::NotRecorded) => {
+            "Record: nothing was recorded, because nothing was started.".into()
+        }
+        Record::Status(AuditPersistenceStatus::Pending) => {
+            "Record: the start is saved, the end is not saved yet.".into()
+        }
+        Record::Status(AuditPersistenceStatus::Durable) => {
+            "Record: the start and the end are saved.".into()
+        }
+        Record::Status(AuditPersistenceStatus::Failed) => {
+            "Record: NOT SAVED. The end could not be saved so far.".into()
+        }
+        Record::Unanswered(reason) => format!(
+            "Record: unknown. The engine gave no answer: {}.",
+            sanitize_line(reason)
+        ),
+    }
+}
+
+/// Whether anything can be recorded now, and so whether a run can start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recording {
+    pub text: String,
+    /// The engine would admit a start.
+    pub ready: bool,
+    /// Another attempt can help, so it is offered.
+    pub retry: bool,
+}
+
+pub fn recording(
+    engine: bool,
+    unrecorded: Option<&str>,
+    evidence: Option<&EvidenceState>,
+) -> Recording {
+    let off = |text: String| Recording {
+        text,
+        ready: false,
+        retry: false,
+    };
+    if !engine {
+        return off("Runs are off: the engine is not available.".into());
+    }
+    match (evidence, unrecorded) {
+        (None, Some(reason)) => off(format!(
+            "Runs are off, because nothing can be recorded: {}. Browsing works as before.",
+            sanitize_line(reason.trim_end_matches('.'))
+        )),
+        (None, None) => off("Runs are off, because no journal is open.".into()),
+        (Some(EvidenceState::Ready), _) => Recording {
+            text: "Records: ready.".into(),
+            ready: true,
+            retry: false,
+        },
+        (Some(state), _) => Recording {
+            text: format!(
+                "Records: {}. Nothing can be started now.",
+                sanitize_line(&state.to_string())
+            ),
+            ready: false,
+            retry: matches!(
+                state,
+                EvidenceState::Unrecovered { .. }
+                    | EvidenceState::Unsaved {
+                        retry: RetryClass::Transient,
+                        ..
+                    }
+            ),
+        },
+    }
+}
+
+/// One trust question, as text to show before anything runs (R15.8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub title: String,
+    pub reason: String,
+    pub scope: String,
+    pub privileges: String,
+    pub effects: Vec<String>,
+    pub programs: Vec<String>,
+    pub uncertainties: Vec<String>,
+    /// How many files of the checkout the run would execute or read as code.
+    pub files: usize,
+    /// The first of them, by path.
+    pub first_files: Vec<String>,
+}
+
+/// The most file paths a question lists; the rest are counted.
+pub const QUESTION_FILES: usize = 100;
+
+impl Question {
+    pub fn of(prompt: &TrustPrompt) -> Self {
+        let manifest = prompt.manifest();
+        Self {
+            title: format!(
+                "Trust this step: {}?",
+                sanitize_line(&manifest.operation().to_string())
+            ),
+            reason: match prompt.reason() {
+                TrustReason::NotTrusted => {
+                    "You have not trusted this run in this checkout in this session.".into()
+                }
+                TrustReason::Changed(changes) => format!(
+                    "What this run executes changed since you trusted it: {}.",
+                    changes
+                        .iter()
+                        .map(|change| change.to_string())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                ),
+            },
+            scope: match prompt.scope() {
+                TrustScope::Revision => "Your answer covers every start of this run in this \
+                                         session, until one of these files or programs changes."
+                    .into(),
+                TrustScope::OneLaunch => "Your answer covers the next start only, because not \
+                                          everything this run executes could be listed."
+                    .into(),
+            },
+            privileges: prompt.privileges().into(),
+            effects: prompt
+                .effects()
+                .iter()
+                .map(|effect| effect.to_string())
+                .collect(),
+            programs: manifest
+                .runtimes()
+                .iter()
+                .map(|runtime| {
+                    format!(
+                        "{}: {}",
+                        runtime.helper,
+                        sanitize_line(&runtime.path.display().to_string())
+                    )
+                })
+                .collect(),
+            uncertainties: manifest
+                .uncertainties()
+                .iter()
+                .map(|uncertainty| uncertainty.to_string())
+                .collect(),
+            files: manifest.files().len(),
+            first_files: manifest
+                .files()
+                .iter()
+                .take(QUESTION_FILES)
+                .map(|file| sanitize_line(&file.path))
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vfa_engine::subprocess::bounded::StreamStats;
+
+    fn facts(exit_code: Option<i32>) -> ProcessFacts {
+        let seen = StreamStats {
+            eof: true,
+            ..Default::default()
+        };
+        ProcessFacts {
+            exit_code,
+            stop_reason: None,
+            root_wait_observed: true,
+            root_reaped: true,
+            descendant_cleanup_verified: false,
+            io_error: None,
+            protocol_error: None,
+            stdout: seen,
+            stderr: seen,
+        }
+    }
+
+    fn ended(status: OperationStatus, facts: Option<ProcessFacts>) -> StepState {
+        StepState::Ended(StepResult {
+            gate: "gate".into(),
+            status,
+            operation: None,
+            request: None,
+            facts,
+            cancellation_requested: false,
+            reason: None,
+        })
+    }
+
+    #[test]
+    fn only_the_succeeded_status_reads_as_a_success() {
+        for status in [
+            OperationStatus::Queued,
+            OperationStatus::Running,
+            OperationStatus::Cancelling,
+            OperationStatus::Failed,
+            OperationStatus::Cancelled,
+            OperationStatus::TimedOut,
+            OperationStatus::Interrupted,
+        ] {
+            // Exit code 0 in the facts must not turn another status into one.
+            let text = step_text(&ended(status, Some(facts(Some(0)))));
+            assert!(!text.succeeded, "{status:?}");
+            assert_ne!(text.word, "SUCCEEDED");
+        }
+        let text = step_text(&ended(OperationStatus::Succeeded, Some(facts(Some(0)))));
+        assert!(text.succeeded);
+        assert_eq!(text.word, "SUCCEEDED");
+        for state in [
+            StepState::Waiting,
+            StepState::NotStarted {
+                waited_for: "first".into(),
+            },
+        ] {
+            assert!(!step_text(&state).succeeded);
+        }
+        assert_eq!(run_text(RunState::Succeeded), ("Run: SUCCEEDED", true));
+        assert!(!run_text(RunState::Unfinished).1);
+        assert!(!run_text(RunState::Failed).1);
+    }
+
+    #[test]
+    fn lost_output_and_an_unverified_cleanup_are_said_in_words() {
+        let mut lossy = facts(Some(0));
+        lossy.stdout.dropped_records = 2;
+        lossy.stderr.truncated_records = 1;
+        lossy.stop_reason = Some(StopReason::Requested);
+        let text = step_text(&ended(OperationStatus::Cancelled, Some(lossy)));
+        let all = text.details.join(" ");
+        assert!(
+            all.contains("2 lines were dropped and 1 lines were cut short"),
+            "{all}"
+        );
+        assert!(
+            all.contains("not verified that its child processes ended"),
+            "{all}"
+        );
+        assert!(!all.to_lowercase().contains("complete"), "{all}");
+
+        let mut open = facts(Some(0));
+        open.stderr.eof = false;
+        let all = step_text(&ended(OperationStatus::Failed, Some(open)))
+            .details
+            .join(" ");
+        assert!(
+            all.contains("The end of the output was not observed"),
+            "{all}"
+        );
+
+        let none = step_text(&ended(OperationStatus::Interrupted, None));
+        assert_eq!(none.details, ["No process was observed."]);
+    }
+
+    #[test]
+    fn a_run_can_start_only_when_the_engine_says_ready() {
+        assert!(recording(true, None, Some(&EvidenceState::Ready)).ready);
+        let none = recording(true, Some("profile is already owned"), None);
+        assert!(!none.ready && !none.retry);
+        assert!(
+            none.text.contains("profile is already owned"),
+            "{}",
+            none.text
+        );
+        assert!(!recording(false, None, Some(&EvidenceState::Ready)).ready);
+        let unrecovered = recording(
+            true,
+            None,
+            Some(&EvidenceState::Unrecovered { reason: None }),
+        );
+        assert!(!unrecovered.ready && unrecovered.retry);
+        let blocked = recording(true, None, Some(&EvidenceState::Blocked { reason: None }));
+        assert!(!blocked.ready && !blocked.retry);
+    }
+
+    #[test]
+    fn a_record_that_is_not_saved_never_reads_as_saved() {
+        let failed = record_text(&Record::Status(AuditPersistenceStatus::Failed));
+        assert!(failed.contains("NOT SAVED"), "{failed}");
+        let pending = record_text(&Record::Status(AuditPersistenceStatus::Pending));
+        assert!(pending.contains("not saved yet"), "{pending}");
+        assert!(!Record::Status(AuditPersistenceStatus::Pending).is_settled());
+        assert!(!Record::Status(AuditPersistenceStatus::Failed).is_settled());
+        assert!(Record::Status(AuditPersistenceStatus::Durable).is_settled());
+    }
+}

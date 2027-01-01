@@ -1,0 +1,189 @@
+# Task 6.6: the validation screen, and the startup it needs (2027-01-01)
+
+Scope: task 6.6 in tasks.md (design D4, D7 and D8; requirements R7.1 to R7.6,
+R9.1 to R9.9 and R13.1 to R13.3), and the part of design D8 that no task owns:
+the Desktop opens its private profile and journal when it starts.
+
+Authority: on 2026-12-26 the owner chose "Build both parts" for the validation
+workflow: task 5.4, then 6.6 with the application startup it needs, as separate
+pull requests. Every merge stays the owner's decision. The task stays unchecked
+until its dependencies (5.4, 6.1) are.
+
+## Decisions
+
+Made before the code, from the approved design. Each one narrows what the design
+leaves open; none changes it.
+
+- **D-1, the profile is opened once, before the window.** The thread that owns
+  the engine host resolves the per-user profile, takes its owner lock, opens the
+  journal and starts the host with it. The window opens after that. The host
+  checks the records of earlier sessions itself, in the background; nothing is
+  started before that check has ended.
+- **D-2, no journal means browse only, with the reason.** When the profile
+  cannot be resolved, is owned by another running Desktop, or its journal cannot
+  be opened, the host starts without a journal. The catalog works as before. The
+  validation screen says why nothing can be recorded and offers no run. Nothing
+  falls back to another directory (D8).
+- **D-3, another profile only by an explicit full path.** The command-line
+  option `--profile <directory>` names the profile in place of the per-user one
+  ("selects another explicit profile", D8). A path the engine refuses, such as a
+  relative one, gives D-2 and never the per-user profile. A command line that is
+  not understood starts nothing and opens nothing, so a misspelt option cannot
+  be read as "the per-user profile". Every automated test that starts the binary
+  passes a temporary directory, so no test writes the real profile. (First
+  written as an environment variable; changed before the first commit, because
+  an argument is explicit on every start and is not inherited by programs the
+  Desktop starts, and because the Windows start-up test can pass one.)
+- **D-4, the screen asks the engine and decides nothing.** Plans, trust,
+  prerequisites, launch, records and outcomes are the engine's (task 5.4). The
+  screen copies what the engine reports into text and never derives a success.
+  Only `RunState::Succeeded` is shown as a success (R7.5).
+- **D-5, one step, three explicit actions.** Choosing a target plans the run and
+  reviews its next step. A trust question is answered with "Trust" or "Do not
+  trust". A trusted step starts only on "Run" (R7.6). Each later step of the
+  same run needs its own review, its own answer where the engine asks, and its
+  own "Run".
+- **D-6, no file is read on the UI thread.** Gate definitions, plans, reviews
+  and starts run on the background executor. While one of them holds the source
+  session, the catalog's own actions that would take the session on the UI
+  thread wait or are refused, as they are during a load.
+- **D-7, a running step locks the checkout.** The operation of a running step is
+  one of the application's nonterminal operations, so another checkout cannot be
+  loaded until it has ended (R1.6). The screen keeps the run until the engine
+  reports an end; it never gives a running step up by itself.
+- **D-8, the output is a bounded tail.** The screen keeps the last lines that
+  the engine delivers, already redacted by the engine (R15.5), up to a fixed
+  number of lines and bytes. It says how many earlier lines it no longer shows,
+  and it shows the engine's own counts of dropped and truncated output. Output
+  is never called complete when either count is not zero.
+- **D-9, the end is the engine's facts, in words.** A step's line gives its
+  status word, the exit code when one was observed, whether cancellation was
+  asked, whether the cleanup of child processes was verified, and the reason
+  when nothing ran or the end is unknown. Status is text; color only repeats it
+  (R13.3).
+- **D-10, the record is a separate fact.** Whether a step's record is saved is
+  shown beside its outcome and never folded into it (D8). "Try to save again"
+  is offered only while the engine says another attempt can help.
+- **D-11, keyboard and pointer use the same controls.** Every action is a Kit
+  button with a stable ID and an accessible name, reachable by Tab and activated
+  by Enter or Space (R13.1). When the control that was used disappears with a
+  change of state, the run's own region takes the focus, so the next Tab reaches
+  the next action.
+- **D-12, a close waits for the running step (R9.7).** Closing the window while
+  a step runs does not close it. The operator chooses: close when the step has
+  ended, cancel the step and then close, or keep the window open. Either way the
+  window closes only after the engine has reported the step's end. When the step
+  ends before a choice is made, nothing closes.
+
+## Observable checks defined before implementation
+
+1. With a journal, a full run started by pointer ends as the engine reports it:
+   the step and the run show success only after exit code 0, and the journal
+   holds the start and the end.
+2. The same by keyboard alone.
+3. Nothing starts without "Run": after choosing a target and after "Trust", no
+   process has run.
+4. "Do not trust" starts nothing, and the run can be reviewed again.
+5. A failing script shows FAILED with its exit code, and the run is not a
+   success.
+6. A gate with a prerequisite: the second step needs its own review and its own
+   "Run". When the first fails, the second is shown as not started, with the
+   gate it waited for.
+7. "Cancel" on a running step ends it as the engine reports (not a success),
+   and the line says that cancellation was asked.
+8. While a step runs, loading another checkout is refused. After it has ended,
+   it is possible.
+9. Output lines appear while the step runs. More lines than the tail keeps are
+   reported as not shown. A token-shaped value in the output is not shown.
+10. Without a journal the screen says why and has no "Run". The catalog works.
+11. A second owner of the same profile gives check 10 with the "already owned"
+    reason, and changes nothing in the first owner's journal.
+12. A gate that is not a package script, and a script that `package.json` lacks,
+    are refused by name and start nothing.
+13. Output loss and unverified cleanup reported by the engine are shown in
+    words, and the step's text never says "complete output".
+14. A relative `--profile` path gives check 10. A command line with anything
+    else than one `--profile <directory>` is refused.
+15. Closing the window while a step runs asks for the choice of D-12. Neither
+    choice closes the window before the step has ended; "keep open" changes
+    nothing; a close with no running step closes at once.
+
+## Graders
+
+Code graders only: the headless GPUI tests in `tools/vfa-desktop/tests/ui/jobs.rs`
+(real engine host with a journal in a temporary profile, real `npm` in a
+temporary checkout), unit tests of the wording, and the engine's own tests for
+what the screen relies on. No native acceptance: see Limits.
+
+## Built
+
+- `tools/vfa-desktop/src/engine_start.rs`: reads the command line, opens the
+  profile and the journal on the thread that owns the host, and starts the host
+  with the journal or, when that fails, without one and with the reason.
+- `tools/vfa-desktop/src/jobs/`: the Validation surface. `mod.rs` holds the
+  state and sends each question to the engine from a background worker, one at a
+  time; `text.rs` words the engine's reports; `tail.rs` is the bounded output;
+  `view.rs` draws it.
+- `tools/vfa-desktop/src/app.rs`: the Catalog and Validation buttons in the
+  sidebar, the refusal to load or refresh while a step runs, and the choice on
+  close (D-12).
+- `tools/vfa-engine`: `EvidenceController::new_session` (the session identity is
+  made in the engine, so the Desktop needs no identifier library of its own) and
+  two names for the output streams a started step returns. No behaviour of the
+  engine changed.
+
+The Desktop decides nothing about a run. Which gates exist, their order, what a
+step's program and files are, whether it may start, how it ended and whether
+its record is saved all come from the engine. The Desktop holds the answers and
+draws them.
+
+## Limits
+
+- Headless evidence on Linux x86_64 only, plus what GitHub's Linux, Windows and
+  macOS jobs compile and run. No native acceptance: no real window, no screen
+  reader, no keyboard on a real desktop (R13.4 and R13.7 stay open).
+- `tests/native_smoke.rs` and the Windows start-up test in `tests/startup.rs`
+  were changed for the new sidebar buttons and the `--profile` argument and
+  cannot run in the container that wrote them. That the sidebar entries are
+  reported to assistive technology as buttons named "Catalog, current surface"
+  and "Validation" is an inference until the Windows probe shows it.
+- The window's close hook is registered in `open_desktop_recording`; the
+  headless harness cannot close a window, so the tests call the same decision
+  (`should_close`) directly. That the platform calls the hook is not shown here.
+- A step whose host never reports its end keeps a window that was asked to
+  close open. "Keep open" is not offered once a choice is made; the operator
+  can still cancel.
+- Opening the profile happens before the window, on the host's thread. A slow
+  disk delays the window; nothing shows progress for it.
+- The trust question lists at most 100 files and says how many more there are.
+- On Linux and macOS the engine reports a cancelled step as FAILED with
+  "cleanup not verified", because it cannot prove that every child process has
+  gone. The screen repeats that; it does not say CANCELLED there.
+- Two guards have no deterministic test: the refusal of the pointer-thread
+  actions that need the engine while a background worker holds it, and the
+  read of the step's record state just before a start.
+- When a run that has not finished is replaced by another choice, the engine
+  may keep that run's unsaved requests until the Desktop closes.
+- Task 6.6 stays unchecked: it depends on 6.1, which is unchecked, and on the
+  native evidence above.
+
+## Evidence (Linux x86_64 container, 2027-01-01)
+
+- Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
+  `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
+  lint pass. `cargo test --locked`: 12 unit tests and 95 headless tests pass
+  (13 of them in `tests/ui/jobs.rs`), with the other targets.
+- Engine workspace: format and lint pass; every test passes except the two
+  `governance_contracts` tests that fail only because the container runs as
+  root.
+- Deliberate faults: 25 single faults were put into the new code one at a
+  time, each a way the screen could lie or overstep (a start without Run, a
+  trust that also starts, a failure worded as success, a hidden loss of output,
+  an unsaved record worded as saved, a close that does not wait, an ignored
+  argument, and the like). A test failed for each of the 25. A 26th, a trust
+  question that leaves out its file list, could not be planted by the script
+  and is covered by the assertions on the question's content only.
+- Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
+  `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
+  wording is tested on the engine's facts directly, not by making a real
+  process lose output.

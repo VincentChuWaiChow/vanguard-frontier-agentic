@@ -8,7 +8,11 @@ pub mod assets;
 pub mod catalog;
 pub mod checkout_picker;
 pub mod engine_bridge;
+pub mod engine_start;
+pub mod jobs;
 
+use std::ffi::OsString;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
@@ -21,7 +25,9 @@ use gpui_kit::{
     QuitMode, Render, Styled as _, Window, WindowOptions, div,
 };
 use vfa_engine::engine::contracts::ShutdownChoice;
-use vfa_engine::engine::runtime::{EngineClient, EngineHost};
+use vfa_engine::engine::runtime::EngineClient;
+
+use crate::engine_start::{EngineStart, profile_from_arguments, start_engine};
 
 /// A small observable control shared by real native and in-process bootstrap tests.
 #[derive(Default)]
@@ -111,36 +117,43 @@ pub fn open_bootstrap(
 
 /// The engine host, started and joined on its own OS thread: `EngineHost`
 /// starts outside every GPUI callback and its blocking join never runs on
-/// the UI thread.
+/// the UI thread. That thread also opens the private profile and its journal
+/// (design D8), so the window opens after the owner lock is decided.
 struct OwnedHost {
     finish: mpsc::Sender<()>,
     owner: JoinHandle<Result<(), String>>,
 }
 
 impl OwnedHost {
-    fn start() -> Result<(Self, EngineClient), String> {
+    /// The client, and why the host records nothing, if it does not.
+    /// `profile` names the profile directory; `None` is the per-user one.
+    fn start(profile: Option<PathBuf>) -> Result<(Self, EngineClient, Option<String>), String> {
         let (ready, started) = mpsc::sync_channel(1);
         let (finish, finished) = mpsc::channel::<()>();
         let owner = thread::Builder::new()
             .name("vfa-engine-host".into())
             .spawn(move || {
-                let (host, client) = match EngineHost::start() {
+                let EngineStart {
+                    host,
+                    client,
+                    unrecorded,
+                } = match start_engine(profile.as_deref()) {
                     Ok(started) => started,
                     Err(error) => {
-                        let _ = ready.send(Err(error.to_string()));
+                        let _ = ready.send(Err(error));
                         return Ok(());
                     }
                 };
                 // A lost foreground (no client taken, or no finish signal)
                 // cancels; the normal path waits, as the quit hook asked.
-                if ready.send(Ok(client)).is_err() || finished.recv().is_err() {
+                if ready.send(Ok((client, unrecorded))).is_err() || finished.recv().is_err() {
                     host.request_shutdown(ShutdownChoice::Cancel);
                 }
                 host.join().map_err(|error| error.to_string())
             })
             .map_err(|error| format!("cannot start the engine host thread: {error}"))?;
         match started.recv() {
-            Ok(Ok(client)) => Ok((Self { finish, owner }, client)),
+            Ok(Ok((client, unrecorded))) => Ok((Self { finish, owner }, client, unrecorded)),
             Ok(Err(error)) => {
                 let _ = owner.join();
                 Err(error)
@@ -164,8 +177,12 @@ impl OwnedHost {
     }
 }
 
-pub fn run() -> Result<(), String> {
+/// Run the Desktop. `arguments` are the command line after the program's name.
+pub fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     use std::cell::RefCell;
+    // First: a command line that is not understood starts nothing and opens
+    // no profile.
+    let profile = profile_from_arguments(arguments)?;
     // GPUI starts headless, drawing nothing and never exiting, when neither variable names a
     // display server (its `select_backend` test): refuse that start with a diagnostic instead.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -181,8 +198,8 @@ pub fn run() -> Result<(), String> {
     }
     // Before the event loop, outside every callback. A failed start leaves
     // the Desktop usable with Refresh only, and says why.
-    let (host, engine) = match OwnedHost::start() {
-        Ok((host, client)) => (Some(host), Ok(client)),
+    let (host, engine) = match OwnedHost::start(profile) {
+        Ok((host, client, unrecorded)) => (Some(host), Ok((client, unrecorded))),
         Err(error) => (None, Err(error)),
     };
     let error = Rc::new(RefCell::new(None));
@@ -207,7 +224,7 @@ pub fn run() -> Result<(), String> {
             // quit observers run, so the view's own quit hook does not fire.
             // GPUI polls this for at most 200 ms; on Windows and Linux the
             // owner's join after run() returns is what proves the stop.
-            if let Ok(client) = &engine {
+            if let Ok((client, _)) = &engine {
                 let client = client.clone();
                 cx.on_app_quit(move |_| {
                     let ticket = client.request_shutdown(ShutdownChoice::Wait);
@@ -217,7 +234,7 @@ pub fn run() -> Result<(), String> {
                 })
                 .detach();
             }
-            if let Err(failure) = app::open_desktop_with_engine(cx, options, None, engine) {
+            if let Err(failure) = app::open_desktop_recording(cx, options, None, engine) {
                 // GPUI's reason ("cannot open windows while headless") does not say what to do.
                 // Added to every failure on this path; tested for the headless one only.
                 #[cfg(windows)]

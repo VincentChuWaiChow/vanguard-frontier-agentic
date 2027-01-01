@@ -2997,7 +2997,8 @@ fn a11y_failures(value: &Value, child_ms: f64) -> Vec<String> {
         ("Group", "Entry details. Arrow and page keys scroll."),
         ("Text", "Alpha IAM"),
         ("Text", "ID: alpha-agent"),
-        ("Text", "Catalog, current surface"),
+        ("Button", "Catalog, current surface"),
+        ("Button", "Validation"),
     ] {
         expect(&format!("{kind} named {name}"), has(kind, name));
     }
@@ -3095,7 +3096,7 @@ const BRAND_ICON_SIZES: [u64; 9] = [16, 20, 24, 32, 40, 48, 64, 128, 256];
 /// The empty start as assistive technology names it (tests/ui/context.rs and
 /// the a11y scenario). The reader polls until all of these are there; the
 /// parent then judges them one by one.
-const EMPTY_START: [(&str, &str); 7] = [
+const EMPTY_START: [(&str, &str); 8] = [
     ("Edit", "Checkout folder path"),
     ("Button", "Load path"),
     ("Button", "Choose folder…"),
@@ -3105,7 +3106,8 @@ const EMPTY_START: [(&str, &str); 7] = [
         "StatusBar",
         "No checkout selected. Choose a folder to load its catalog.",
     ),
-    ("Text", "Catalog, current surface"),
+    ("Button", "Catalog, current surface"),
+    ("Button", "Validation"),
 ];
 /// The reader's own start-up, before the application is started.
 const LAUNCH_WARM: Duration = Duration::from_secs(20);
@@ -3644,8 +3646,8 @@ fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, Stri
         .ok_or("no surface-nav")?
         .bounds();
     let current = window
-        .try_find("nav-catalog")
-        .ok_or("no nav-catalog")?
+        .try_find("nav-validation")
+        .ok_or("no nav-validation")?
         .bounds();
     // The mark's own box holds img(..).size_5() and nothing else; where the
     // brand row puts that box depends on the text size.
@@ -3664,7 +3666,7 @@ fn logo_check(capture: &image::RgbaImage, window: &Window) -> Result<Value, Stri
     let near = logo_reference(&logo_near_miss()?, size, background)?;
     let (mdx, mdy, mmean, mfraction) =
         best_match(capture, &near, x, y).ok_or("mark outside the capture")?;
-    // Empty sidebar two rems below the current-surface marker.
+    // Empty sidebar two rems below the last surface item.
     let empty_top = f32::from(current.origin.y + current.size.height) + rem * 2.;
     let nav_bottom = f32::from(nav.origin.y + nav.size.height);
     if empty_top + logical > nav_bottom {
@@ -4357,7 +4359,7 @@ fn luminance(pixel: &image::Rgba<u8>) -> f64 {
 }
 
 /// The darkest and lightest pixel of an empty stretch of the sidebar in the
-/// raw frame: four rems tall, two rems below the current-surface marker, one
+/// raw frame: four rems tall, two rems below the last surface item, one
 /// quarter rem inside the sidebar's edges.
 fn sidebar_luminance(capture: &image::RgbaImage, window: &Window) -> Result<Value, String> {
     let scale = window.scale_factor();
@@ -4367,8 +4369,8 @@ fn sidebar_luminance(capture: &image::RgbaImage, window: &Window) -> Result<Valu
         .ok_or("no surface-nav")?
         .bounds();
     let current = window
-        .try_find("nav-catalog")
-        .ok_or("no nav-catalog")?
+        .try_find("nav-validation")
+        .ok_or("no nav-validation")?
         .bounds();
     let left = f32::from(nav.origin.x) + rem * 0.25;
     let right = f32::from(nav.origin.x + nav.size.width) - rem * 0.25;
@@ -5676,6 +5678,11 @@ fn run() -> Result<(), String> {
         Some((directory, _)) => {
             let mut command = Command::new(APPLICATION);
             command.current_dir(directory.path());
+            // A profile of its own, so the launch never opens the profile of
+            // whoever runs the test (design D8).
+            command
+                .arg(vfa_desktop::engine_start::PROFILE_OPTION)
+                .arg(directory.path().join("profile"));
             command
         }
         None => {

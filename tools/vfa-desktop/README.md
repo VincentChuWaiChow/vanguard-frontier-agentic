@@ -4,7 +4,8 @@ Task 1.4 adds the native GPUI Kit foundation, not the finished catalog applicati
 The normal entry point now opens the shell with an explicit checkout picker, the
 catalog lists and details, search, provider and harness filters, and manual and
 automatic refresh. This is scoped Windows preparation of tasks 6.1 to 6.3, which
-stay unchecked. There is no trusted execution, export or validation job yet.
+stay unchecked. A second surface, Validation, runs the checkout's gates through the
+engine (task 6.6, see "Profile and validation runs" below). There is no export yet.
 The approved Linux-only task 1.5 preparation adds `engine_bridge`: bounded report
 subscriptions deliver existing engine outcomes to weak GPUI entities. It does not
 complete application lifecycle or the cross-platform task; native process
@@ -86,6 +87,43 @@ process's real stderr and still counts as passed. The sentence of guidance is ad
 every window-open failure on Windows and is tested for this cause only. A failure to
 create the DirectX devices is not covered: GPUI panics there before the Desktop can
 report anything. macOS has no such test.
+
+## Profile and validation runs
+
+When it starts, the Desktop opens its private profile and the operations journal in
+it (design D8), on the thread that owns the engine host, before the window opens. The
+profile is `vanguard-frontier-agentic/desktop` under the per-user data directory: an
+absolute `XDG_DATA_HOME` or `$HOME/.local/share` on Linux, Application Support on
+macOS and the local AppData directory on Windows. `vfa-desktop --profile <full path>`
+opens that directory instead. Any other argument is refused with a usage line, and
+nothing is opened.
+
+When the profile cannot be opened, the Desktop starts without a journal: the catalog
+works as before, and the Validation surface says why and starts nothing. That covers
+a relative `--profile` path, a profile another running Desktop owns, and a journal
+that cannot be read. Nothing falls back to another directory.
+
+The Validation surface lists the gates the checkout defines (`gates.toml`, or the
+`validate:*` scripts of `package.json`) and the full validation. Choosing one plans a
+run and asks the engine to review its next step. The engine's trust question is shown
+with its files, programs and declared effects; "Trust this step" records the answer
+and starts nothing. Only "Run" starts a step, and each later step of the same run
+needs its own review and its own Run. A running step can be cancelled. While it runs,
+another checkout cannot be loaded, and closing the window asks whether to wait for the
+step or to cancel it; the window closes after the engine has reported the step's end.
+
+What the surface shows is the engine's own report: the status word, the exit code,
+whether cancellation was asked for, whether the cleanup of child processes is
+verified, and how much output was lost. Whether the step's record is saved is a
+separate line. The output pane keeps the last 200 lines the engine delivered, with
+secrets already replaced by the engine, and says how many earlier lines it no longer
+shows.
+
+The tests in `tests/ui/jobs.rs` run real `npm` scripts in a temporary checkout through
+a real engine host whose journal is in a temporary profile. They need `node` and `npm`
+on `PATH`. Every test that starts the shipped binary passes `--profile` with a
+temporary directory, so no test opens the profile of whoever runs it. This is
+headless evidence on the platform that ran it, not native acceptance.
 
 ## Explicit native bootstrap
 

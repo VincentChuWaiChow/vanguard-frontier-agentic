@@ -1,0 +1,832 @@
+//! The validation screen's state (task 6.6, record evals/task-6.6.md): which
+//! gates the checkout defines, one run of the chosen target, its trust
+//! question, its output tail and how each step ended.
+//!
+//! The engine plans, asks for trust, starts, records and classifies (task
+//! 5.4). This view asks it and shows its answers; it decides no outcome. Every
+//! call that reads files runs on the background executor, one at a time, and
+//! holds the source session while it does (D-6).
+
+pub mod tail;
+pub mod text;
+mod view;
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use gpui_kit::{Context, EventEmitter, FocusHandle, Task};
+use vfa_engine::engine::contracts::{Cancellation, ReportOutcome, RequestId};
+use vfa_engine::engine::evidence::EvidenceState;
+use vfa_engine::engine::helper_runtime::{HelperSearch, HelperSettings};
+use vfa_engine::engine::operations::OutputStream;
+use vfa_engine::engine::runtime::{EngineClient, ReportTicket};
+use vfa_engine::engine::session::{ContextTag, OperationId, SourceSession};
+use vfa_engine::engine::trust::{TrustLedger, TrustPrompt, TrustRefusal};
+use vfa_engine::engine::validation::{
+    FULL_VALIDATION, NotLost, RunState, StartRefusal, StartedStep, StepState, ValidationPlan,
+    ValidationRun, ValidationTarget, gate_definitions,
+};
+use vfa_engine::security::sanitize::sanitize_line;
+
+use crate::catalog::search::{self, SharedEngine};
+use tail::{Stream, Tail};
+use text::{Question, Record, Recording, StepText, recording, step_text};
+
+/// Shown when the operator answers a trust question with no.
+pub const NOT_TRUSTED: &str = "You did not trust this step. Nothing was started.";
+const NO_ENGINE: &str = "The engine is not available, so nothing can be started.";
+const NO_ANSWER: &str =
+    "The engine gave no answer for this step. It may still be running; check again.";
+
+/// One gate the checkout defines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GateChoice {
+    pub name: String,
+    pub description: String,
+    pub dependencies: Vec<String>,
+}
+
+/// The gate definitions of the loaded checkout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listing {
+    NotLoaded,
+    Loading,
+    Loaded(Vec<GateChoice>),
+    Failed(String),
+}
+
+/// What the next action on the run is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Phase {
+    /// No run is chosen.
+    Idle,
+    /// The engine asks for trust in the next step.
+    Question(Question),
+    /// The next step is trusted. Only an explicit Run starts it (R7.6).
+    Trusted,
+    /// The next step cannot be started now, and why.
+    Refused(String),
+    Running {
+        operation: OperationId,
+        request: RequestId,
+        /// What came of asking to cancel.
+        cancel: Option<String>,
+        /// The engine stopped answering for the step.
+        unanswered: bool,
+    },
+    /// No step is left.
+    Done,
+}
+
+/// One step of the run, as shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepLine {
+    pub gate: String,
+    pub text: StepText,
+    pub record: Record,
+    request: Option<RequestId>,
+}
+
+pub enum JobsEvent {
+    /// Whether a step runs, or which one, may have changed.
+    Changed,
+}
+
+/// The trust decisions and the run. Locked only on background workers, after
+/// the source session.
+#[derive(Default)]
+struct Worker {
+    ledger: TrustLedger,
+    run: Option<ValidationRun>,
+    prompt: Option<TrustPrompt>,
+}
+
+enum Job {
+    List,
+    Plan(ValidationTarget),
+    Review,
+    Trust,
+    Distrust,
+    Start,
+    /// The running step's answer, or `None` when its ticket ended without one.
+    Finish(Option<Arc<ReportOutcome>>),
+    /// Ask how far the records of ended steps got.
+    Settle,
+    /// The checkout changed: the run and its question are for another one.
+    Forget,
+}
+
+struct RunView {
+    target: ValidationTarget,
+    steps: Vec<(String, StepText, Option<RequestId>)>,
+    state: RunState,
+    next: Option<String>,
+}
+
+/// What one background job found, applied on the foreground.
+#[derive(Default)]
+struct Report {
+    listing: Option<Result<Vec<GateChoice>, String>>,
+    /// `Some(None)`: there is no run now.
+    run: Option<Option<RunView>>,
+    phase: Option<Phase>,
+    started: Option<StartedStep>,
+    records: Vec<(RequestId, Record)>,
+    again: Option<ReportTicket>,
+}
+
+pub struct Jobs {
+    engine: SharedEngine,
+    /// True while a background job may hold the source session. The shell
+    /// reads it before it would take the session on the UI thread.
+    held: Arc<AtomicBool>,
+    client: Option<EngineClient>,
+    unrecorded: Option<String>,
+    worker: Arc<Mutex<Worker>>,
+    context: Option<ContextTag>,
+    visible: bool,
+    listing: Listing,
+    target: Option<ValidationTarget>,
+    steps: Vec<StepLine>,
+    run_state: Option<RunState>,
+    next_gate: Option<String>,
+    phase: Phase,
+    tail: Tail,
+    /// The gate whose output the tail holds.
+    tail_gate: Option<String>,
+    /// Counts started steps, so a late line of an earlier step is not shown.
+    step_serial: u64,
+    evidence: Option<EvidenceState>,
+    queue: VecDeque<Job>,
+    working: bool,
+    /// The run pane's own focus, and whether the next frame must look for a
+    /// focus that a vanished control left behind (R13.1).
+    pane_focus: FocusHandle,
+    refocus: bool,
+    _work: Option<Task<()>>,
+    _wait: Option<Task<()>>,
+    _output: Option<Task<()>>,
+    _streams: [Option<Task<()>>; 2],
+    _evidence: Option<Task<()>>,
+}
+
+impl EventEmitter<JobsEvent> for Jobs {}
+
+fn tools() -> (HelperSearch, HelperSettings) {
+    (HelperSearch::from_process_path(), HelperSettings::default())
+}
+
+fn sentence(error: impl std::fmt::Display) -> String {
+    let text = sanitize_line(&error.to_string());
+    let mut text = text.trim_end_matches('.').to_string();
+    if let Some(first) = text.chars().next() {
+        let upper: String = first.to_uppercase().collect();
+        text.replace_range(..first.len_utf8(), &upper);
+    }
+    format!("{text}.")
+}
+
+fn view_of(run: &ValidationRun) -> RunView {
+    let steps = run
+        .plan()
+        .steps()
+        .iter()
+        .zip(run.states())
+        .map(|(step, state)| {
+            let request = match state {
+                StepState::Running { request, .. } => Some(*request),
+                StepState::Ended(result) => result.request,
+                StepState::Waiting | StepState::NotStarted { .. } => None,
+            };
+            (step.gate.clone(), step_text(state), request)
+        })
+        .collect();
+    RunView {
+        target: run.plan().target().clone(),
+        steps,
+        state: run.state(),
+        next: run.next_step().map(|step| step.gate.clone()),
+    }
+}
+
+/// The step that runs, if one does.
+fn running_of(run: &ValidationRun) -> Option<(OperationId, RequestId)> {
+    run.states().iter().find_map(|state| match state {
+        StepState::Running { operation, request } => Some((*operation, *request)),
+        _ => None,
+    })
+}
+
+/// Ask the engine whether the next step could start, and keep its question.
+fn reviewed(worker: &mut Worker, session: &SourceSession) -> Phase {
+    let Worker {
+        ledger,
+        run,
+        prompt,
+    } = worker;
+    *prompt = None;
+    let Some(run) = run else {
+        return Phase::Idle;
+    };
+    if let Some((operation, request)) = running_of(run) {
+        return Phase::Running {
+            operation,
+            request,
+            cancel: None,
+            unanswered: false,
+        };
+    }
+    let (search, settings) = tools();
+    match run.review(session, ledger, &search, &settings) {
+        Ok(()) => Phase::Trusted,
+        Err(StartRefusal::Trust(TrustRefusal::TrustRequired(asked))) => {
+            let question = Question::of(&asked);
+            *prompt = Some(*asked);
+            Phase::Question(question)
+        }
+        Err(StartRefusal::Finished) => Phase::Done,
+        Err(refusal) => Phase::Refused(sentence(refusal)),
+    }
+}
+
+/// How far the records of the run's ended steps got, as the host says now.
+fn records_of(run: &ValidationRun, client: Option<&EngineClient>) -> Vec<(RequestId, Record)> {
+    let Some(client) = client else {
+        return Vec::new();
+    };
+    run.states()
+        .iter()
+        .filter_map(|state| match state {
+            StepState::Ended(result) => result.request,
+            _ => None,
+        })
+        .map(|request| {
+            let record = match client.audit(request) {
+                Ok(status) => Record::Status(status),
+                Err(error) => Record::Unanswered(error.to_string()),
+            };
+            (request, record)
+        })
+        .collect()
+}
+
+/// One job, on a background worker. Takes the session, then the run.
+fn perform(
+    job: Job,
+    engine: &Mutex<search::Engine>,
+    worker: &Mutex<Worker>,
+    client: Option<&EngineClient>,
+) -> Report {
+    let refused = |reason: String| Report {
+        phase: Some(Phase::Refused(reason)),
+        ..Report::default()
+    };
+    let mut engine = match search::lock(engine) {
+        Ok(engine) => engine,
+        Err(reason) => return refused(reason),
+    };
+    let Ok(mut worker) = worker.lock() else {
+        return refused(search::POISONED.into());
+    };
+    let session = &mut engine.session;
+    let mut report = Report::default();
+    match job {
+        Job::List => {
+            report.listing = Some(
+                gate_definitions(session)
+                    .map(|gates| {
+                        gates
+                            .into_iter()
+                            .map(|gate| GateChoice {
+                                name: gate.name,
+                                description: gate.description,
+                                dependencies: gate.dependencies,
+                            })
+                            .collect()
+                    })
+                    .map_err(sentence),
+            );
+            return report;
+        }
+        Job::Plan(target) => {
+            // A running step keeps its run: nothing replaces it (D-7).
+            if worker.run.as_ref().and_then(running_of).is_none() {
+                if let Some(old) = worker.run.take() {
+                    old.release_saved();
+                }
+                worker.prompt = None;
+                match ValidationPlan::observe(session, target) {
+                    Ok(plan) => {
+                        worker.run = Some(ValidationRun::new(plan));
+                        report.phase = Some(reviewed(&mut worker, session));
+                    }
+                    Err(error) => report.phase = Some(Phase::Refused(sentence(error))),
+                }
+            }
+        }
+        Job::Review => report.phase = Some(reviewed(&mut worker, session)),
+        Job::Trust => {
+            if let Some(prompt) = worker.prompt.take()
+                && let Err(refusal) = worker.ledger.approve(session, prompt)
+            {
+                report.phase = Some(Phase::Refused(sentence(refusal)));
+            } else {
+                // The engine's own word that the step is trusted now.
+                report.phase = Some(reviewed(&mut worker, session));
+            }
+        }
+        Job::Distrust => {
+            worker.prompt = None;
+            report.phase = Some(match worker.run {
+                Some(_) => Phase::Refused(NOT_TRUSTED.into()),
+                None => Phase::Idle,
+            });
+        }
+        Job::Start => {
+            let Worker {
+                ledger,
+                run,
+                prompt,
+            } = &mut *worker;
+            *prompt = None;
+            report.phase = Some(match (run, client) {
+                (None, _) => Phase::Idle,
+                (Some(_), None) => Phase::Refused(NO_ENGINE.into()),
+                (Some(run), Some(client)) => {
+                    // A start releases the saved steps of this run: read how
+                    // far their records got first.
+                    report.records = records_of(run, Some(client));
+                    let (search, settings) = tools();
+                    let environment = std::env::vars_os();
+                    match run.start(session, ledger, client, &search, &settings, environment) {
+                        Ok(started) => {
+                            let phase = Phase::Running {
+                                operation: started.operation,
+                                request: started.ticket.id(),
+                                cancel: None,
+                                unanswered: false,
+                            };
+                            report.started = Some(started);
+                            phase
+                        }
+                        Err(StartRefusal::Trust(TrustRefusal::TrustRequired(asked))) => {
+                            let question = Question::of(&asked);
+                            *prompt = Some(*asked);
+                            Phase::Question(question)
+                        }
+                        Err(StartRefusal::Finished) => Phase::Done,
+                        Err(refusal) => Phase::Refused(sentence(refusal)),
+                    }
+                }
+            });
+        }
+        Job::Finish(outcome) => {
+            if let Some(run) = worker.run.as_mut() {
+                let taken = outcome.is_some_and(|outcome| run.finish(session, &outcome).is_ok());
+                let still = !taken && matches!(run.lost(session), Err(NotLost::StillRunning));
+                if still && let Some((operation, request)) = running_of(run) {
+                    // The host still holds the step: wait for it again, and
+                    // say so when even that is refused.
+                    report.again = client.and_then(|client| client.observe(request).ok());
+                    report.phase = Some(Phase::Running {
+                        operation,
+                        request,
+                        cancel: None,
+                        unanswered: report.again.is_none(),
+                    });
+                } else {
+                    report.records = records_of(run, client);
+                    report.phase = Some(reviewed(&mut worker, session));
+                }
+            }
+        }
+        Job::Settle => {
+            if let Some(run) = worker.run.as_ref() {
+                report.records = records_of(run, client);
+                if run.state() != RunState::Unfinished {
+                    run.release_saved();
+                }
+            }
+            return report;
+        }
+        Job::Forget => {
+            if worker.run.as_ref().and_then(running_of).is_none() {
+                if let Some(old) = worker.run.take() {
+                    old.release_saved();
+                }
+                worker.prompt = None;
+                report.phase = Some(Phase::Idle);
+            }
+        }
+    }
+    report.run = Some(worker.run.as_ref().map(view_of));
+    report
+}
+
+impl Jobs {
+    /// `unrecorded` is why the engine host has no journal, when it has none.
+    pub fn new(
+        engine: SharedEngine,
+        held: Arc<AtomicBool>,
+        client: Option<EngineClient>,
+        unrecorded: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let feed = client.as_ref().map(EngineClient::evidence_changes);
+        let evidence = feed.map(|mut feed| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    let state = feed.next().await;
+                    let ended = state.is_none();
+                    let delivered = this.update(cx, |jobs, cx| jobs.evidence_changed(state, cx));
+                    if ended || delivered.is_err() {
+                        return;
+                    }
+                }
+            })
+        });
+        Self {
+            engine,
+            held,
+            client,
+            unrecorded,
+            worker: Arc::default(),
+            context: None,
+            visible: false,
+            listing: Listing::NotLoaded,
+            target: None,
+            steps: Vec::new(),
+            run_state: None,
+            next_gate: None,
+            phase: Phase::Idle,
+            tail: Tail::default(),
+            tail_gate: None,
+            step_serial: 0,
+            evidence: None,
+            queue: VecDeque::new(),
+            working: false,
+            // A tracked handle carries its own tab stop.
+            pane_focus: cx.focus_handle().tab_stop(true),
+            refocus: false,
+            _work: None,
+            _wait: None,
+            _output: None,
+            _streams: [None, None],
+            _evidence: evidence,
+        }
+    }
+
+    pub fn listing(&self) -> &Listing {
+        &self.listing
+    }
+    pub fn target(&self) -> Option<&ValidationTarget> {
+        self.target.as_ref()
+    }
+    pub fn steps(&self) -> &[StepLine] {
+        &self.steps
+    }
+    pub fn run_state(&self) -> Option<RunState> {
+        self.run_state
+    }
+    pub fn phase(&self) -> &Phase {
+        &self.phase
+    }
+    pub fn tail(&self) -> &Tail {
+        &self.tail
+    }
+    /// The gate the next Run would start.
+    pub fn next_gate(&self) -> Option<&str> {
+        self.next_gate.as_deref()
+    }
+
+    /// Whether anything can be recorded, and so started, now.
+    pub fn recording(&self) -> Recording {
+        recording(
+            self.client.is_some(),
+            self.unrecorded.as_deref(),
+            self.evidence.as_ref(),
+        )
+    }
+
+    /// A background job runs or waits. The operator's actions wait for it.
+    pub fn is_working(&self) -> bool {
+        self.working || !self.queue.is_empty()
+    }
+
+    /// The operation of the step that runs. While there is one, the checkout
+    /// cannot be replaced (D-7).
+    pub fn running_operation(&self) -> Option<OperationId> {
+        match self.phase {
+            Phase::Running { operation, .. } => Some(operation),
+            _ => None,
+        }
+    }
+
+    fn enqueue(&mut self, job: Job, cx: &mut Context<Self>) {
+        self.queue.push_back(job);
+        self.pump(cx);
+    }
+
+    fn pump(&mut self, cx: &mut Context<Self>) {
+        if self.working {
+            return;
+        }
+        let Some(job) = self.queue.pop_front() else {
+            self.held.store(false, Ordering::Release);
+            cx.emit(JobsEvent::Changed);
+            cx.notify();
+            return;
+        };
+        self.working = true;
+        self.held.store(true, Ordering::Release);
+        let (engine, worker) = (Arc::clone(&self.engine), Arc::clone(&self.worker));
+        let client = self.client.clone();
+        let work = cx
+            .background_executor()
+            .spawn(async move { perform(job, &engine, &worker, client.as_ref()) });
+        self._work = Some(cx.spawn(async move |this, cx| {
+            let report = work.await;
+            let _ = this.update(cx, |jobs, cx| jobs.apply(report, cx));
+        }));
+        cx.emit(JobsEvent::Changed);
+        cx.notify();
+    }
+
+    fn apply(&mut self, report: Report, cx: &mut Context<Self>) {
+        self.working = false;
+        if let Some(listing) = report.listing {
+            self.listing = match listing {
+                Ok(gates) => Listing::Loaded(gates),
+                Err(reason) => Listing::Failed(reason),
+            };
+        }
+        if let Some(run) = report.run {
+            let mut known = std::mem::take(&mut self.steps);
+            match run {
+                Some(run) => {
+                    self.steps = run
+                        .steps
+                        .into_iter()
+                        .map(|(gate, text, request)| {
+                            // A record belongs to its request, not to its row.
+                            let record = known
+                                .iter_mut()
+                                .find(|line| line.request.is_some() && line.request == request)
+                                .map_or(Record::Unknown, |line| {
+                                    std::mem::replace(&mut line.record, Record::Unknown)
+                                });
+                            StepLine {
+                                gate,
+                                text,
+                                record,
+                                request,
+                            }
+                        })
+                        .collect();
+                    self.run_state = Some(run.state);
+                    self.next_gate = run.next;
+                    self.target = Some(run.target);
+                }
+                None => {
+                    self.run_state = None;
+                    self.next_gate = None;
+                    self.target = None;
+                }
+            }
+        }
+        for (request, record) in report.records {
+            if let Some(line) = self
+                .steps
+                .iter_mut()
+                .find(|line| line.request == Some(request))
+                // The host forgets a saved step once it is released: what was
+                // read before that stands.
+                && !line.record.is_settled()
+            {
+                line.record = record;
+            }
+        }
+        if let Some(phase) = report.phase {
+            // The control that was used may be gone with the old phase.
+            self.refocus |= phase != self.phase;
+            self.phase = phase;
+        }
+        if let Some(started) = report.started {
+            self.follow(started, cx);
+        }
+        if let Some(ticket) = report.again {
+            self.wait_for(ticket, cx);
+        }
+        self.pump(cx);
+        cx.emit(JobsEvent::Changed);
+        cx.notify();
+    }
+
+    /// Follow a started step: its output, then its answer.
+    fn follow(&mut self, started: StartedStep, cx: &mut Context<Self>) {
+        let StartedStep { ticket, output, .. } = started;
+        self.step_serial += 1;
+        let serial = self.step_serial;
+        self.tail.clear();
+        self.tail_gate = self
+            .steps
+            .iter()
+            .find(|line| line.request == Some(ticket.id()))
+            .map(|line| line.gate.clone());
+        self._streams = [None, None];
+        self._output = Some(cx.spawn(async move |this, cx| {
+            // `None`: nothing was launched, so there is no output to show.
+            if let Some((out, err)) = output.streams().await {
+                let _ = this.update(cx, |jobs, cx| {
+                    jobs._streams = [
+                        Some(jobs.read(Stream::Out, out, serial, cx)),
+                        Some(jobs.read(Stream::Err, err, serial, cx)),
+                    ];
+                });
+            }
+        }));
+        self.wait_for(ticket, cx);
+    }
+
+    fn read(
+        &mut self,
+        stream: Stream,
+        mut records: OutputStream,
+        serial: u64,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            while let Some(first) = records.recv().await {
+                // Copy and give each record back at once: the engine counts
+                // what it holds against its own bound.
+                let mut lines = vec![(first.text().to_string(), first.truncated)];
+                drop(first);
+                while lines.len() < 64
+                    && let Ok(next) = records.try_recv()
+                {
+                    lines.push((next.text().to_string(), next.truncated));
+                }
+                let shown = this.update(cx, |jobs, cx| {
+                    if jobs.step_serial == serial {
+                        for (text, truncated) in &lines {
+                            jobs.tail.push(stream, text, *truncated);
+                        }
+                        cx.notify();
+                    }
+                });
+                if shown.is_err() {
+                    return;
+                }
+            }
+        })
+    }
+
+    fn wait_for(&mut self, ticket: ReportTicket, cx: &mut Context<Self>) {
+        self._wait = Some(cx.spawn(async move |this, cx| {
+            let outcome = ticket.wait().await.ok();
+            let _ = this.update(cx, |jobs, cx| jobs.enqueue(Job::Finish(outcome), cx));
+        }));
+    }
+
+    fn evidence_changed(&mut self, state: Option<EvidenceState>, cx: &mut Context<Self>) {
+        self.evidence = state;
+        if self.steps.iter().any(|line| {
+            line.request.is_some() && line.text.word != "RUNNING" && !line.record.is_settled()
+        }) {
+            self.enqueue(Job::Settle, cx);
+        }
+        cx.notify();
+    }
+
+    /// The shell shows or hides this surface. Shown, it reads the gate
+    /// definitions of the loaded checkout once.
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        self.visible = visible;
+        self.list_if_needed(cx);
+    }
+
+    fn list_if_needed(&mut self, cx: &mut Context<Self>) {
+        if self.visible && self.context.is_some() && self.listing == Listing::NotLoaded {
+            self.listing = Listing::Loading;
+            self.enqueue(Job::List, cx);
+        }
+    }
+
+    /// The shell published a snapshot of `context`, or has none. A run and a
+    /// question belong to one checkout; the gate definitions are read again
+    /// after every change.
+    pub fn source_observed(&mut self, context: Option<&ContextTag>, cx: &mut Context<Self>) {
+        if self.context.as_ref() != context {
+            self.context = context.cloned();
+            self.enqueue(Job::Forget, cx);
+        }
+        if self.listing != Listing::Loading {
+            self.listing = Listing::NotLoaded;
+        }
+        self.list_if_needed(cx);
+        cx.notify();
+    }
+
+    /// The operator's actions wait for the job that runs.
+    fn ready_for_action(&self) -> bool {
+        !self.is_working() && self.context.is_some()
+    }
+
+    /// Plan a run of `target` and review its first step. Starts nothing.
+    pub fn choose(&mut self, target: ValidationTarget, cx: &mut Context<Self>) {
+        if self.ready_for_action() && self.running_operation().is_none() {
+            self.tail.clear();
+            self.tail_gate = None;
+            self.enqueue(Job::Plan(target), cx);
+        }
+    }
+
+    /// Ask the engine again whether the next step could start.
+    pub fn review(&mut self, cx: &mut Context<Self>) {
+        if self.ready_for_action() && matches!(self.phase, Phase::Refused(_) | Phase::Trusted) {
+            self.enqueue(Job::Review, cx);
+        }
+    }
+
+    /// The operator trusts exactly what the question showed. Starts nothing.
+    pub fn trust(&mut self, cx: &mut Context<Self>) {
+        if self.ready_for_action() && matches!(self.phase, Phase::Question(_)) {
+            self.enqueue(Job::Trust, cx);
+        }
+    }
+
+    pub fn distrust(&mut self, cx: &mut Context<Self>) {
+        if self.ready_for_action() && matches!(self.phase, Phase::Question(_)) {
+            self.enqueue(Job::Distrust, cx);
+        }
+    }
+
+    /// The explicit Run (R7.6): start the trusted next step.
+    pub fn run(&mut self, cx: &mut Context<Self>) {
+        if self.ready_for_action() && self.phase == Phase::Trusted && self.recording().ready {
+            self.enqueue(Job::Start, cx);
+        }
+    }
+
+    /// Ask the engine to cancel the running step. Its end is the engine's.
+    pub fn cancel(&mut self, cx: &mut Context<Self>) {
+        let Phase::Running {
+            request, cancel, ..
+        } = &mut self.phase
+        else {
+            return;
+        };
+        let asked = match self.client.as_ref().map(|client| client.cancel(*request)) {
+            Some(Ok(Cancellation::PreventedLaunch)) => {
+                "Cancellation was asked for before the process started.".to_string()
+            }
+            Some(Ok(Cancellation::RequestedForStartedWork)) => {
+                "Cancellation was asked for. Waiting for the process to stop.".to_string()
+            }
+            Some(Ok(Cancellation::AlreadyTerminal)) => {
+                "The step had already ended when cancellation was asked for.".to_string()
+            }
+            Some(Err(error)) => format!("Cancellation could not be asked for: {}", sentence(error)),
+            None => NO_ENGINE.to_string(),
+        };
+        *cancel = Some(asked);
+        cx.notify();
+    }
+
+    /// The engine stopped answering for the running step: ask once more.
+    pub fn check(&mut self, cx: &mut Context<Self>) {
+        if !self.is_working()
+            && matches!(
+                self.phase,
+                Phase::Running {
+                    unanswered: true,
+                    ..
+                }
+            )
+        {
+            self.enqueue(Job::Finish(None), cx);
+        }
+    }
+
+    /// Ask the engine for another attempt to save or check its records.
+    pub fn retry_records(&mut self, cx: &mut Context<Self>) {
+        if let Some(client) = &self.client {
+            client.retry_evidence();
+        }
+        cx.notify();
+    }
+
+    /// What to say while the engine gives no answer for the running step.
+    pub fn unanswered_text() -> &'static str {
+        NO_ANSWER
+    }
+
+    /// The label of the target, as the list and the run show it.
+    pub fn target_name(target: &ValidationTarget) -> String {
+        match target {
+            ValidationTarget::Full => format!("Full validation (npm run {FULL_VALIDATION})"),
+            ValidationTarget::Gate(name) => format!("Gate {}", sanitize_line(name)),
+        }
+    }
+}

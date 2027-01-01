@@ -411,7 +411,13 @@ mod station {
             };
             assert_ne!(inherited, 0, "{}", io::Error::last_os_error());
             let application = wide(program);
-            let mut command_line = wide(format!("\"{program}\""));
+            // A profile of its own, inside the test's directory: the start opens the
+            // profile before it knows that no window can open (design D8).
+            let mut command_line = wide(format!(
+                "\"{program}\" {} \"{}\"",
+                vfa_desktop::engine_start::PROFILE_OPTION,
+                directory.join("profile").display()
+            ));
             let directory = wide(directory);
             let mut desktop = wide(desktop);
             let startup = StartupInfo {
