@@ -111,6 +111,15 @@ and starts nothing. Only "Run" starts a step, and each later step of the same ru
 needs its own review and its own Run. A running step can be cancelled. While it runs,
 another checkout cannot be loaded, and closing the window asks whether to wait for the
 step or to cancel it; the window closes after the engine has reported the step's end.
+A quit that does not go through the window's close (the Dock or the application menu on
+macOS) cannot be refused with this GPUI version: no choice is shown there, the running
+step is asked to stop, and the Desktop exits without waiting for its end.
+
+The engine looks for `node` on the `PATH` of the Desktop process and nowhere else, and
+the Desktop has no setting for another place yet. A Desktop started from Finder, the
+Dock or a desktop launcher often has a `PATH` without the directory of a Homebrew or
+nvm installation; every step is then refused with the engine's "not found" message.
+Start the Desktop from a shell whose `PATH` has `node` until a setting exists.
 
 What the surface shows is the engine's own report: the status word, the exit code,
 whether cancellation was asked for, whether the cleanup of child processes is

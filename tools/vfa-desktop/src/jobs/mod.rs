@@ -134,6 +134,8 @@ struct Report {
     started: Option<StartedStep>,
     records: Vec<(RequestId, Record)>,
     again: Option<ReportTicket>,
+    /// This is the answer to a Run, whatever came of it.
+    start: bool,
 }
 
 pub struct Jobs {
@@ -160,6 +162,14 @@ pub struct Jobs {
     evidence: Option<EvidenceState>,
     queue: VecDeque<Job>,
     working: bool,
+    /// A Run was asked for and its answer has not been applied. Until then
+    /// nobody knows whether a step runs.
+    starting: bool,
+    /// Cancellation was asked for while the Run's answer was still out.
+    cancel_wanted: bool,
+    /// The host's record state changed while a job ran, so what that job
+    /// read about the records may already be old.
+    evidence_moved: bool,
     /// The run pane's own focus, and whether the next frame must look for a
     /// focus that a vanished control left behind (R13.1).
     pane_focus: FocusHandle,
@@ -344,6 +354,7 @@ fn perform(
             });
         }
         Job::Start => {
+            report.start = true;
             let Worker {
                 ledger,
                 run,
@@ -466,6 +477,9 @@ impl Jobs {
             evidence: None,
             queue: VecDeque::new(),
             working: false,
+            starting: false,
+            cancel_wanted: false,
+            evidence_moved: false,
             // A tracked handle carries its own tab stop.
             pane_focus: cx.focus_handle().tab_stop(true),
             refocus: false,
@@ -521,6 +535,22 @@ impl Jobs {
             Phase::Running { operation, .. } => Some(operation),
             _ => None,
         }
+    }
+
+    /// A Run was asked for and it is not known yet whether a step started.
+    pub fn is_starting(&self) -> bool {
+        self.starting
+    }
+
+    /// A step runs, or a Run may still start one.
+    pub fn is_active(&self) -> bool {
+        self.starting || self.running_operation().is_some()
+    }
+
+    fn unsettled(&self) -> bool {
+        self.steps.iter().any(|line| {
+            line.request.is_some() && line.text.word != "RUNNING" && !line.record.is_settled()
+        })
     }
 
     fn enqueue(&mut self, job: Job, cx: &mut Context<Self>) {
@@ -618,6 +648,19 @@ impl Jobs {
         if let Some(ticket) = report.again {
             self.wait_for(ticket, cx);
         }
+        if report.start {
+            self.starting = false;
+            // Asked for while the answer was out: ask the engine now that
+            // there is a step to name. Nothing started: nothing to cancel.
+            if std::mem::take(&mut self.cancel_wanted) {
+                self.cancel(cx);
+            }
+        }
+        // The host's records moved while this job ran: what it read about
+        // them may be old, and no further change need follow.
+        if std::mem::take(&mut self.evidence_moved) && self.unsettled() {
+            self.queue.push_back(Job::Settle);
+        }
         self.pump(cx);
         cx.emit(JobsEvent::Changed);
         cx.notify();
@@ -691,9 +734,10 @@ impl Jobs {
 
     fn evidence_changed(&mut self, state: Option<EvidenceState>, cx: &mut Context<Self>) {
         self.evidence = state;
-        if self.steps.iter().any(|line| {
-            line.request.is_some() && line.text.word != "RUNNING" && !line.record.is_settled()
-        }) {
+        if self.is_working() {
+            // The rows are as the last job left them: decide when it is done.
+            self.evidence_moved = true;
+        } else if self.unsettled() {
             self.enqueue(Job::Settle, cx);
         }
         cx.notify();
@@ -765,6 +809,8 @@ impl Jobs {
     /// The explicit Run (R7.6): start the trusted next step.
     pub fn run(&mut self, cx: &mut Context<Self>) {
         if self.ready_for_action() && self.phase == Phase::Trusted && self.recording().ready {
+            self.starting = true;
+            self.cancel_wanted = false;
             self.enqueue(Job::Start, cx);
         }
     }
@@ -775,6 +821,8 @@ impl Jobs {
             request, cancel, ..
         } = &mut self.phase
         else {
+            // No step to name yet: remembered for the Run's answer.
+            self.cancel_wanted = self.starting;
             return;
         };
         let asked = match self.client.as_ref().map(|client| client.cancel(*request)) {

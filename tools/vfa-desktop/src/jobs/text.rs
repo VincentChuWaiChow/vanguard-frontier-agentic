@@ -312,6 +312,20 @@ impl Question {
     }
 }
 
+/// What the list says under a gate. The checkout wrote both parts, so each
+/// is kept to one line without control or direction characters (R15.5).
+pub fn gate_about(description: &str, dependencies: &[String]) -> String {
+    let about = sanitize_line(description);
+    if dependencies.is_empty() {
+        return about;
+    }
+    let after: Vec<String> = dependencies
+        .iter()
+        .map(|name| sanitize_line(name))
+        .collect();
+    format!("{about} Runs after: {}.", after.join(", "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,5 +455,18 @@ mod tests {
         assert!(!Record::Status(AuditPersistenceStatus::Pending).is_settled());
         assert!(!Record::Status(AuditPersistenceStatus::Failed).is_settled());
         assert!(Record::Status(AuditPersistenceStatus::Durable).is_settled());
+    }
+
+    #[test]
+    fn a_gate_description_cannot_imitate_another_line() {
+        let about = gate_about(
+            "ok\n\nRecords: ready.\u{202E}",
+            &["first\u{2028}Trusted".to_string()],
+        );
+        assert_eq!(
+            about,
+            "ok\u{FFFD}\u{FFFD}Records: ready.\u{FFFD} Runs after: first\u{FFFD}Trusted."
+        );
+        assert_eq!(gate_about("Plain.", &[]), "Plain.");
     }
 }

@@ -359,11 +359,12 @@ impl DesktopApp {
             }));
             // GPUI clears the windows, then polls this for at most its
             // shutdown timeout (200 ms); the future owns the ticket.
-            app._subscriptions.push(cx.on_app_quit(|app, _| {
+            app._subscriptions.push(cx.on_app_quit(|app, cx| {
+                let choice = app.quit_choice(cx);
                 let ticket = app
                     .client
                     .as_ref()
-                    .map(|client| client.request_shutdown(ShutdownChoice::Wait));
+                    .map(|client| client.request_shutdown(choice));
                 async move {
                     if let Some(ticket) = ticket {
                         let _ = ticket.wait().await;
@@ -445,6 +446,20 @@ impl DesktopApp {
         cx.notify();
     }
 
+    /// What the host is asked when the application quits while this view
+    /// still exists, which closing the window never does: that path has
+    /// already waited for the step. GPUI offers no way to refuse such a quit
+    /// (the Dock or the application menu on macOS), so no choice can be shown
+    /// there; a running step is asked to stop rather than left running with
+    /// nobody to see its end.
+    pub fn quit_choice(&self, cx: &App) -> ShutdownChoice {
+        if self.jobs.read(cx).is_active() {
+            ShutdownChoice::Cancel
+        } else {
+            ShutdownChoice::Wait
+        }
+    }
+
     pub fn closing(&self) -> Option<Closing> {
         self.closing
     }
@@ -453,7 +468,8 @@ impl DesktopApp {
     /// validation step runs it stays, and the operator is asked to wait for
     /// the step or to cancel it (R9.7).
     pub fn should_close(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.jobs.read(cx).running_operation().is_none() {
+        // A Run whose answer is still out may start a step after this.
+        if !self.jobs.read(cx).is_active() {
             return true;
         }
         self.closing.get_or_insert(Closing::Asked);

@@ -73,7 +73,15 @@ leaves open; none changes it.
   a step runs does not close it. The operator chooses: close when the step has
   ended, cancel the step and then close, or keep the window open. Either way the
   window closes only after the engine has reported the step's end. When the step
-  ends before a choice is made, nothing closes.
+  ends before a choice is made, nothing closes. A Run whose answer from the
+  engine is still out counts as a running step, because it may start one; a
+  cancel chosen in that moment is sent as soon as there is a step to name.
+- **D-13, review round 1 (2027-01-01).** Text the checkout wrote under a gate
+  (its description and the names it runs after) is shown through the engine's
+  one-line sanitizer, like every other text from the checkout. A change of the
+  host's record state that arrives while a job runs is looked at again when the
+  job is done, so a saved end is not left shown as unsaved. A quit that is not
+  the window's close asks a running step to stop (see Limits).
 
 ## Observable checks defined before implementation
 
@@ -150,6 +158,18 @@ draws them.
 - The window's close hook is registered in `open_desktop_recording`; the
   headless harness cannot close a window, so the tests call the same decision
   (`should_close`) directly. That the platform calls the hook is not shown here.
+- A quit that does not go through the window's close (the Dock or the
+  application menu on macOS) cannot be refused: GPUI 0.9.1 gives its quit
+  observers 200 ms and no veto. No wait-or-cancel choice is shown on that path,
+  so R9.7 is not met there. The running step is asked to stop, and the Desktop
+  exits without its end; the next start finds the step's start without an end
+  in the journal. Not exercised on a Mac.
+- The engine finds `node` only on the `PATH` of the Desktop process, and the
+  Desktop has no setting for another place (the preferences writer is task
+  4.6). Started from Finder or a desktop launcher, every step may be refused as
+  "not found". The README says to start from a shell until then.
+- The second look at the records after a job (D-13) has no deterministic test:
+  it needs the host to save between two reads of one background job.
 - A step whose host never reports its end keeps a window that was asked to
   close open. "Keep open" is not offered once a choice is made; the operator
   can still cancel.
@@ -171,8 +191,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 12 unit tests and 95 headless tests pass
-  (13 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 13 unit tests and 97 headless tests pass
+  (15 of them in `tests/ui/jobs.rs`), with the other targets.
 - Engine workspace: format and lint pass; every test passes except the two
   `governance_contracts` tests that fail only because the container runs as
   root.
@@ -182,7 +202,10 @@ draws them.
   an unsaved record worded as saved, a close that does not wait, an ignored
   argument, and the like). A test failed for each of the 25. A 26th, a trust
   question that leaves out its file list, could not be planted by the script
-  and is covered by the assertions on the question's content only.
+  and is covered by the assertions on the question's content only. Four more
+  faults were planted in the fixes of review round 1 (a close that ignores a
+  pending Run, a dropped pending cancel, a quit that never cancels, unsanitized
+  gate text); a test failed for each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

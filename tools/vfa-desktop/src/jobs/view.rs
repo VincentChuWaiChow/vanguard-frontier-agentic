@@ -14,7 +14,7 @@ use gpui_kit::{
 use vfa_engine::engine::validation::ValidationTarget;
 
 use super::tail::TAIL_LINES;
-use super::text::{QUESTION_FILES, Question, record_text, run_text};
+use super::text::{QUESTION_FILES, Question, gate_about, record_text, run_text};
 use super::{Jobs, Listing, Phase};
 
 /// The output pane's height: some sixteen lines at the default text size.
@@ -116,10 +116,7 @@ impl Jobs {
                     ));
                 for (index, gate) in gates.iter().enumerate() {
                     let target = ValidationTarget::Gate(gate.name.clone());
-                    let mut about = gate.description.clone();
-                    if !gate.dependencies.is_empty() {
-                        about = format!("{about} Runs after: {}.", gate.dependencies.join(", "));
-                    }
+                    let about = gate_about(&gate.description, &gate.dependencies);
                     list = list.child(
                         div()
                             .flex()

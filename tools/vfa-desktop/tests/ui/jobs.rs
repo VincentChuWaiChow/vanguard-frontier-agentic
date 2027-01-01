@@ -882,3 +882,61 @@ fn a_close_that_was_never_answered_does_not_close_later(cx: &mut TestAppContext)
     assert!(close(cx, &view), "nothing runs now");
     stop(start);
 }
+
+// R9.7: a Run whose answer is still out may start a step, so a close asks too.
+#[gpui_kit::test]
+fn a_close_right_after_run_waits_for_what_the_run_started(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    asked(cx, handle, &view, SLOW_GATE);
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted
+    });
+    // Run, close and the cancel choice before the engine has answered the Run.
+    let (closes, choice) = view.update(cx, |app, cx| {
+        app.jobs().clone().update(cx, |jobs, cx| jobs.run(cx));
+        let starting = app.jobs().read(cx).is_starting();
+        assert!(starting, "the answer to the Run is still out");
+        assert_eq!(app.jobs().read(cx).running_operation(), None);
+        let closes = app.should_close(cx);
+        let choice = app.quit_choice(cx);
+        app.close_after_step(true, cx);
+        (closes, choice)
+    });
+    assert!(!closes, "a step may still start");
+    assert!(matches!(choice, ShutdownChoice::Cancel));
+    assert_eq!(closing(cx, &view), Some(Closing::Cancelling));
+    assert!(is_open(cx, handle));
+    wait_until(cx, "the window closed", |cx| !is_open(cx, handle));
+    // Whatever the Run started was asked to cancel and has ended.
+    assert!(!matches!(phase(cx, &view), Phase::Running { .. }));
+    assert_ne!(run_state(cx, &view), Some(RunState::Succeeded));
+    let jobs = cx.read(|cx| view.read(cx).jobs().clone());
+    assert!(!cx.read(|cx| jobs.read(cx).is_starting()));
+    let step = cx.read(|cx| jobs.read(cx).steps()[0].text.clone());
+    assert!(!step.succeeded);
+    stop(start);
+}
+
+// A quit that is not the window's close cannot be refused: a running step is
+// asked to stop, and with none the host is only waited for.
+#[gpui_kit::test]
+fn a_quit_asks_a_running_step_to_stop(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    let choice = |cx: &mut TestAppContext| cx.read(|cx| view.read(cx).quit_choice(cx));
+    assert!(matches!(choice(cx), ShutdownChoice::Wait));
+    slow_step(cx, temp.path(), handle, &view);
+    assert!(matches!(choice(cx), ShutdownChoice::Cancel));
+    click(cx, handle, "jobs-cancel");
+    wait_until(cx, "the step has ended", |cx| {
+        phase(cx, &view) == Phase::Done && settled(cx, &view)
+    });
+    assert!(matches!(choice(cx), ShutdownChoice::Wait));
+    stop(start);
+}
