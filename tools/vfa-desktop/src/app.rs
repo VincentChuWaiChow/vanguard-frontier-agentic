@@ -198,8 +198,8 @@ pub struct DesktopApp {
     /// it at once (R13.1).
     closing_focus: FocusHandle,
     closing_asked: bool,
-    /// The close question was removed, perhaps with the focus in it.
-    closing_gone: bool,
+    /// The focus of the close question's three buttons: wait, cancel, stay.
+    closing_buttons: [FocusHandle; 3],
     /// The focus of the two surface buttons, in the order of `Surface::ALL`.
     nav_focus: [FocusHandle; 2],
     /// A search and a row choice that a validation job held back.
@@ -337,7 +337,7 @@ impl DesktopApp {
             closing: None,
             closing_focus: cx.focus_handle().tab_stop(true),
             closing_asked: false,
-            closing_gone: false,
+            closing_buttons: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             nav_focus: [
                 cx.focus_handle().tab_stop(true),
                 cx.focus_handle().tab_stop(true),
@@ -447,8 +447,7 @@ impl DesktopApp {
             match self.closing.take() {
                 // The step ended before a choice was made: nothing is left
                 // to decide, and the window stays.
-                Some(Closing::Asked) => self.closing_gone = true,
-                None => {}
+                Some(Closing::Asked) | None => {}
                 // The choice was to close after the step's end, which the
                 // engine has now reported.
                 Some(Closing::Waiting | Closing::Cancelling) => {
@@ -522,15 +521,12 @@ impl DesktopApp {
         } else {
             Closing::Waiting
         });
-        // The button that was used is gone: the bar keeps the focus.
-        self.closing_asked = true;
         cx.notify();
     }
 
     /// The operator keeps the window open after all.
     pub fn keep_open(&mut self, cx: &mut Context<Self>) {
         self.closing = None;
-        self.closing_gone = true;
         cx.notify();
     }
 
@@ -574,12 +570,14 @@ impl DesktopApp {
             bar = bar
                 .child(
                     Button::new("closing-wait")
+                        .track_focus(&self.closing_buttons[0])
                         .label("Close when it has ended")
                         .small()
                         .on_click(cx.listener(|app, _, _, cx| app.close_after_step(false, cx))),
                 )
                 .child(
                     Button::new("closing-cancel")
+                        .track_focus(&self.closing_buttons[1])
                         .label("Cancel the step, then close")
                         .small()
                         .on_click(cx.listener(|app, _, _, cx| app.close_after_step(true, cx))),
@@ -588,6 +586,7 @@ impl DesktopApp {
         Some(
             bar.child(
                 Button::new("closing-stay")
+                    .track_focus(&self.closing_buttons[2])
                     .label("Keep the window open")
                     .small()
                     .on_click(cx.listener(|app, _, _, cx| app.keep_open(cx))),
@@ -2046,15 +2045,23 @@ impl Render for DesktopApp {
         }
         // The close question went away with the focus in it: the button of
         // the surface that is shown stays, and takes it (R13.1).
-        if std::mem::take(&mut self.closing_gone)
-            && (self.closing_focus.is_focused(window) || window.focused(cx).is_none())
-        {
-            let shown = Surface::ALL
-                .iter()
-                .position(|surface| *surface == self.surface);
-            if let Some(handle) = shown.and_then(|index| self.nav_focus.get(index)) {
-                window.focus(handle, cx);
+        // A control of the close question that had the focus is not drawn
+        // any more: the bar takes it while it is there, and the button of
+        // the shown surface when it is gone (R13.1).
+        let [wait, cancel, stay] = &self.closing_buttons;
+        let choice = wait.is_focused(window) || cancel.is_focused(window);
+        match self.closing {
+            Some(Closing::Asked) => {}
+            Some(_) if choice => window.focus(&self.closing_focus, cx),
+            Some(_) => {}
+            None if choice || stay.is_focused(window) || self.closing_focus.is_focused(window) => {
+                let shown = Surface::ALL
+                    .iter()
+                    .position(|surface| *surface == self.surface)
+                    .unwrap_or_default();
+                window.focus(&self.nav_focus[shown], cx);
             }
+            None => {}
         }
         let stacked = stacked(window);
         let theme = cx.theme();

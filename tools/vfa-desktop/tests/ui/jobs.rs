@@ -1145,14 +1145,22 @@ fn the_keyboard_focus_is_kept_and_kept_in_view(cx: &mut TestAppContext) {
     look(cx, handle, |window, cx| window.press("enter", cx));
     assert_eq!(closing(cx, &view), Some(Closing::Waiting));
     assert!(focused(cx, handle, "closing-bar"));
-    view.update(cx, |app, cx| app.keep_open(cx));
+    tab_to(cx, handle, "closing-stay");
+    look(cx, handle, |window, cx| window.press("enter", cx));
     cx.run_until_parked();
     assert_eq!(shown(cx, handle, "closing-bar"), None);
     assert!(focused(cx, handle, "nav-validation"));
-    tab_to(cx, handle, "jobs-cancel");
-    look(cx, handle, |window, cx| window.press("enter", cx));
+
+    // A control that stays keeps the focus when the step ends by itself:
+    // the operator reading the output is not moved away from it.
+    tab_to(cx, handle, "jobs-output");
+    view.update(cx, |app, cx| {
+        app.jobs().clone().update(cx, |jobs, cx| jobs.cancel(cx));
+    });
     wait_until(cx, "the step has ended", |cx| {
         phase(cx, &view) == Phase::Done && settled(cx, &view)
     });
+    cx.run_until_parked();
+    assert!(focused(cx, handle, "jobs-output"));
     stop(start);
 }

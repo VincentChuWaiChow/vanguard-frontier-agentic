@@ -15,7 +15,9 @@ use vfa_engine::engine::validation::ValidationTarget;
 
 use super::tail::TAIL_LINES;
 use super::text::{QUESTION_FILES, Question, gate_about, record_text, run_text};
-use super::{Jobs, Listing, Phase};
+use super::{
+    CANCEL, CHECK, DISTRUST, Jobs, Listing, OUTPUT, Phase, QUESTION, RETRY, REVIEW, RUN, TRUST,
+};
 
 /// The output pane's height: some sixteen lines at the default text size.
 const OUTPUT_HEIGHT: f32 = 16.;
@@ -193,7 +195,7 @@ impl Jobs {
                 div()
                     .id("jobs-question-facts")
                     .test_support()
-                    .track_focus(&self.question_focus)
+                    .track_focus(self.held(QUESTION))
                     .role(Role::Region)
                     .aria_label("What this step runs. Scrolls.")
                     .w_full()
@@ -224,6 +226,7 @@ impl Jobs {
                     .gap_2()
                     .child(
                         Button::new("jobs-trust")
+                            .track_focus(self.held(TRUST))
                             .label("Trust this step")
                             .primary()
                             .small()
@@ -233,6 +236,7 @@ impl Jobs {
                     )
                     .child(
                         Button::new("jobs-distrust")
+                            .track_focus(self.held(DISTRUST))
                             .label("Do not trust")
                             .small()
                             .disabled(waiting)
@@ -249,6 +253,7 @@ impl Jobs {
         let gate = self.next_gate().unwrap_or_default().to_string();
         let review = |cx: &mut Context<Self>| {
             Button::new("jobs-review")
+                .track_focus(self.held(REVIEW))
                 .label("Review again")
                 .small()
                 .disabled(waiting)
@@ -272,6 +277,7 @@ impl Jobs {
                     .child(said("jobs-trusted", note, Role::Status))
                     .child(
                         Button::new("jobs-run")
+                            .track_focus(self.held(RUN))
                             .label(format!("Run {gate}"))
                             .primary()
                             .small()
@@ -308,6 +314,7 @@ impl Jobs {
                     ))
                     .child(
                         Button::new("jobs-cancel")
+                            .track_focus(self.held(CANCEL))
                             .label("Cancel")
                             .small()
                             .on_click(cx.listener(|jobs, _, _, cx| jobs.cancel(cx))),
@@ -324,6 +331,7 @@ impl Jobs {
                         ))
                         .child(
                             Button::new("jobs-check")
+                                .track_focus(self.held(CHECK))
                                 .label("Check again")
                                 .small()
                                 .disabled(waiting)
@@ -399,7 +407,7 @@ impl Jobs {
                     div()
                         .id("jobs-output")
                         .test_support()
-                        .track_focus(&self.output_focus)
+                        .track_focus(self.held(OUTPUT))
                         .role(Role::Region)
                         .aria_label("Output lines. Scrolls.")
                         .h(rems(OUTPUT_HEIGHT))
@@ -444,15 +452,28 @@ impl Jobs {
 
 impl Render for Jobs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // A control of the run pane that had the focus is gone after a phase
-        // change, and with it the place Tab continues from. The pane takes
-        // the focus then, so the next Tab reaches the next action (R13.1).
-        if std::mem::take(&mut self.refocus)
-            && !self.pane_focus.is_focused(window)
-            && (self.pane_focus.contains_focused(window, cx) || window.focused(cx).is_none())
-        {
+        self.drawn.set(0);
+        let surface = self.draw(window, cx);
+        // A control that had the focus is not drawn in this frame, and with
+        // it the place Tab continues from is gone: the pane takes the focus,
+        // so the next Tab reaches the next action. A control that is still
+        // drawn keeps it, whatever changed around it (R13.1).
+        let drawn = self.drawn.get();
+        let gone = self
+            .controls
+            .iter()
+            .enumerate()
+            .any(|(control, handle)| drawn & (1 << control) == 0 && handle.is_focused(window));
+        let nowhere = std::mem::take(&mut self.refocus) && window.focused(cx).is_none();
+        if gone || nowhere {
             window.focus(&self.pane_focus, cx);
         }
+        surface
+    }
+}
+
+impl Jobs {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // The list scrolls to the target button that took the focus. The
         // title and the count come before the buttons.
         let focused = self
@@ -489,6 +510,7 @@ impl Render for Jobs {
             surface = surface.child(
                 div().flex().flex_row().child(
                     Button::new("jobs-retry-records")
+                        .track_focus(self.held(RETRY))
                         .label("Try again")
                         .small()
                         .on_click(cx.listener(|jobs, _, _, cx| jobs.retry_records(cx))),
@@ -496,11 +518,13 @@ impl Render for Jobs {
             );
         }
         if self.context.is_none() {
-            return surface.child(said(
-                "jobs-no-checkout",
-                "Load a checkout first. Its gates are listed here.",
-                Role::Label,
-            ));
+            return surface
+                .child(said(
+                    "jobs-no-checkout",
+                    "Load a checkout first. Its gates are listed here.",
+                    Role::Label,
+                ))
+                .into_any_element();
         }
         if self.is_working() {
             surface = surface.child(said("jobs-working", "Working…", Role::Status));
@@ -508,33 +532,35 @@ impl Render for Jobs {
         // The gates beside the run, as the catalog puts its list beside the
         // details: a long list scrolls by itself and never pushes the next
         // action out of view. In a narrow window the run wraps below it.
-        surface.child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .items_start()
-                .gap_3()
-                .child(self.targets(cx))
-                .child(
-                    div()
-                        .id("jobs-run-pane")
-                        .test_support()
-                        .track_focus(&self.pane_focus)
-                        .role(Role::Region)
-                        .aria_label("The run and its next action")
-                        .border_1()
-                        .border_color(gpui_kit::transparent_black())
-                        .focus(move |style| style.border_color(ring))
-                        .flex_1()
-                        .min_w(rems(RUN_MIN_WIDTH))
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .children(self.run_block(cx))
-                        .children(self.action(cx))
-                        .children(self.output(cx)),
-                ),
-        )
+        surface
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_start()
+                    .gap_3()
+                    .child(self.targets(cx))
+                    .child(
+                        div()
+                            .id("jobs-run-pane")
+                            .test_support()
+                            .track_focus(&self.pane_focus)
+                            .role(Role::Region)
+                            .aria_label("The run and its next action")
+                            .border_1()
+                            .border_color(gpui_kit::transparent_black())
+                            .focus(move |style| style.border_color(ring))
+                            .flex_1()
+                            .min_w(rems(RUN_MIN_WIDTH))
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .children(self.run_block(cx))
+                            .children(self.action(cx))
+                            .children(self.output(cx)),
+                    ),
+            )
+            .into_any_element()
     }
 }

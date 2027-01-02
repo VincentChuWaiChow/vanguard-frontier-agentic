@@ -11,6 +11,7 @@ pub mod tail;
 pub mod text;
 mod view;
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -100,6 +101,37 @@ struct Worker {
     ledger: TrustLedger,
     run: Option<ValidationRun>,
     prompt: Option<TrustPrompt>,
+    /// Replaced runs with an ended step whose record is not saved yet. The
+    /// host keeps a place for each such step, and has few: they are given
+    /// back when the record is saved.
+    kept: Vec<ValidationRun>,
+}
+
+/// Whether the host still keeps a place for an ended step of `run`.
+fn holds_places(run: &ValidationRun, client: Option<&EngineClient>) -> bool {
+    let Some(client) = client else {
+        return false;
+    };
+    run.states().iter().any(|state| match state {
+        StepState::Ended(result) => result
+            .request
+            .is_some_and(|request| client.audit(request).is_ok()),
+        _ => false,
+    })
+}
+
+impl Worker {
+    /// Drop the run, which has no running step, and its question. What the
+    /// host can give back now is given back; the rest is kept for later.
+    fn set_aside(&mut self, client: Option<&EngineClient>) {
+        if let Some(old) = self.run.take() {
+            old.release_saved();
+            if holds_places(&old, client) {
+                self.kept.push(old);
+            }
+        }
+        self.prompt = None;
+    }
 }
 
 enum Job {
@@ -138,6 +170,10 @@ struct Report {
     start: bool,
     /// The run was dropped with its checkout.
     forgotten: bool,
+    /// Why the running step's answer could not be taken up.
+    stuck: Option<String>,
+    /// How many replaced runs still wait for their records to be saved.
+    kept: usize,
 }
 
 pub struct Jobs {
@@ -186,11 +222,14 @@ pub struct Jobs {
     targets_scroll: ScrollHandle,
     /// The output stays at its newest line until the operator scrolls away.
     output_follows: bool,
+    kept: usize,
     /// The scroll positions of the two regions that scroll by keyboard.
     question_scroll: ScrollHandle,
     output_scroll: ScrollHandle,
-    question_focus: FocusHandle,
-    output_focus: FocusHandle,
+    /// The focus of every control of this surface that comes and goes, by
+    /// the indexes above, and which of them the frame being built draws.
+    controls: [FocusHandle; CONTROLS],
+    drawn: Cell<u16>,
     /// The run pane's own focus, and whether the next frame must look for a
     /// focus that a vanished control left behind (R13.1).
     pane_focus: FocusHandle,
@@ -203,6 +242,18 @@ pub struct Jobs {
 }
 
 impl EventEmitter<JobsEvent> for Jobs {}
+
+// The controls that come and go with the state, as indexes of their focus.
+const TRUST: usize = 0;
+const DISTRUST: usize = 1;
+const REVIEW: usize = 2;
+const RUN: usize = 3;
+const CANCEL: usize = 4;
+const CHECK: usize = 5;
+const RETRY: usize = 6;
+const QUESTION: usize = 7;
+const OUTPUT: usize = 8;
+const CONTROLS: usize = 9;
 
 fn tools() -> (HelperSearch, HelperSettings) {
     (HelperSearch::from_process_path(), HelperSettings::default())
@@ -255,6 +306,7 @@ fn reviewed(worker: &mut Worker, session: &SourceSession) -> Phase {
         ledger,
         run,
         prompt,
+        ..
     } = worker;
     *prompt = None;
     let Some(run) = run else {
@@ -310,10 +362,18 @@ fn perform(
     client: Option<&EngineClient>,
 ) -> Report {
     // A refusal still answers the job: the Run is over, the list has failed.
+    // Only a job the operator asked for may change the next action; the
+    // jobs that follow a running step leave it running and say why (D-7).
     let (start, list) = (matches!(job, Job::Start), matches!(job, Job::List));
+    let asked = matches!(
+        job,
+        Job::Plan(_) | Job::Review | Job::Trust | Job::Distrust | Job::Start
+    );
+    let finish = matches!(job, Job::Finish(_));
     let refused = |reason: String| Report {
         listing: list.then(|| Err(reason.clone())),
-        phase: (!list).then_some(Phase::Refused(reason)),
+        phase: asked.then(|| Phase::Refused(reason.clone())),
+        stuck: finish.then_some(reason),
         start,
         ..Report::default()
     };
@@ -342,15 +402,13 @@ fn perform(
                     })
                     .map_err(sentence),
             );
+            report.kept = worker.kept.len();
             return report;
         }
         Job::Plan(target) => {
             // A running step keeps its run: nothing replaces it (D-7).
             if worker.run.as_ref().and_then(running_of).is_none() {
-                if let Some(old) = worker.run.take() {
-                    old.release_saved();
-                }
-                worker.prompt = None;
+                worker.set_aside(client);
                 match ValidationPlan::observe(session, target) {
                     Ok(plan) => {
                         worker.run = Some(ValidationRun::new(plan));
@@ -384,6 +442,7 @@ fn perform(
                 ledger,
                 run,
                 prompt,
+                ..
             } = &mut *worker;
             *prompt = None;
             report.phase = Some(match (run, client) {
@@ -458,20 +517,24 @@ fn perform(
                     );
                 }
             }
+            // Runs that were replaced before their records were saved.
+            worker.kept.retain(|old| {
+                old.release_saved();
+                holds_places(old, client)
+            });
+            report.kept = worker.kept.len();
             return report;
         }
         Job::Forget => {
             if worker.run.as_ref().and_then(running_of).is_none() {
-                if let Some(old) = worker.run.take() {
-                    old.release_saved();
-                }
-                worker.prompt = None;
+                worker.set_aside(client);
                 report.phase = Some(Phase::Idle);
                 report.forgotten = true;
             }
         }
     }
     report.run = Some(worker.run.as_ref().map(view_of));
+    report.kept = worker.kept.len();
     report
 }
 
@@ -522,6 +585,7 @@ impl Jobs {
             evidence_moved: false,
             relist: false,
             list_if_needed_later: false,
+            kept: 0,
             stale: false,
             rereading: false,
             target_focus: vec![cx.focus_handle().tab_stop(true)],
@@ -530,8 +594,8 @@ impl Jobs {
             output_follows: true,
             question_scroll: ScrollHandle::new(),
             output_scroll: ScrollHandle::new(),
-            question_focus: cx.focus_handle().tab_stop(true),
-            output_focus: cx.focus_handle().tab_stop(true),
+            controls: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+            drawn: Cell::new(0),
             // A tracked handle carries its own tab stop.
             pane_focus: cx.focus_handle().tab_stop(true),
             refocus: false,
@@ -589,6 +653,12 @@ impl Jobs {
         }
     }
 
+    /// The focus of `control`, which the frame being built draws.
+    fn held(&self, control: usize) -> &FocusHandle {
+        self.drawn.set(self.drawn.get() | 1 << control);
+        &self.controls[control]
+    }
+
     /// A Run was asked for and it is not known yet whether a step started.
     pub fn is_starting(&self) -> bool {
         self.starting
@@ -599,10 +669,12 @@ impl Jobs {
         self.starting || self.running_operation().is_some()
     }
 
+    /// A record of an ended step, shown or of a replaced run, may change.
     fn unsettled(&self) -> bool {
-        self.steps.iter().any(|line| {
-            line.request.is_some() && line.text.word != "RUNNING" && !line.record.is_settled()
-        })
+        self.kept > 0
+            || self.steps.iter().any(|line| {
+                line.request.is_some() && line.text.word != "RUNNING" && !line.record.is_settled()
+            })
     }
 
     fn enqueue(&mut self, job: Job, cx: &mut Context<Self>) {
@@ -656,6 +728,16 @@ impl Jobs {
                 self.stale = true;
                 self.list_if_needed_later = true;
             }
+        }
+        self.kept = report.kept;
+        if let Some(reason) = report.stuck
+            && let Phase::Running {
+                cancel, unanswered, ..
+            } = &mut self.phase
+        {
+            // The step is not given up: it stays running, unanswered.
+            *unanswered = true;
+            *cancel = Some(reason);
         }
         if report.forgotten {
             // The output belonged to the run, and no late line joins it.
@@ -818,11 +900,7 @@ impl Jobs {
     }
 
     fn evidence_changed(&mut self, state: Option<EvidenceState>, cx: &mut Context<Self>) {
-        let retry = self.recording().retry;
         self.evidence = state;
-        // "Try again" goes with the state that offered it, and the focus
-        // must not go with it.
-        self.refocus |= retry && !self.recording().retry;
         if self.is_working() {
             // The rows are as the last job left them: decide when it is done.
             self.evidence_moved = true;

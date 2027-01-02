@@ -107,6 +107,14 @@ leaves open; none changes it.
   the focus is on the bar, and when the bar goes it is on the button of the
   shown surface. The output stays at its newest line until the operator
   scrolls away from it, and follows again from its end.
+- **D-18, review round 6 (2027-01-02).** Every control that comes and goes has
+  its own focus, and each frame notes which of them it draws: the focus moves
+  only from a control that is not drawn any more, so an operator reading the
+  output keeps it when the step ends. A run that is replaced while the record
+  of one of its ended steps is not saved is kept aside, and its places in the
+  host are given back once the record is saved. When the engine cannot take up
+  the answer of a running step (a poisoned lock), the step stays running and
+  unanswered, with the reason; it is never given up (D-7).
 
 ## Observable checks defined before implementation
 
@@ -216,8 +224,11 @@ draws them.
 - Two guards have no deterministic test: the refusal of the pointer-thread
   actions that need the engine while a background worker holds it, and the
   read of the step's record state just before a start.
-- When a run that has not finished is replaced by another choice, the engine
-  may keep that run's unsaved requests until the Desktop closes.
+- A replaced run whose record is never saved keeps its places in the host
+  until the Desktop closes (D-18 gives them back only after the save). The
+  keeping aside and the poisoned-lock answers have no test: the first needs a
+  journal that refuses a save, which these tests cannot arrange, and the second
+  a panic inside a lock.
 - Task 6.6 stays unchecked: it depends on 6.1, which is unchecked, and on the
   native evidence above.
 
@@ -244,7 +255,9 @@ draws them.
   round 3 (a provider choice held and lost, a held choice that outlives a
   refresh) and five in those of round 5 (a list removed by a refresh, a focused
   gate left out of view, output that does not follow, a close bar that loses
-  the focus, a focus left nowhere when the bar goes); a test failed for each.
+  the focus, a focus left nowhere when the bar goes) and four in those of
+  round 6 (the output losing the focus at a step's end, a vanished button
+  keeping it, and the two hand-overs of the close bar); a test failed for each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real
