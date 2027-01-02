@@ -156,6 +156,8 @@ leaves open; none changes it.
   neither the record nor the answer comes, closing now asks the host to stop
   and waits for that, ten seconds at most. The arrow keys in the catalog go on
   from the row that a job holds back.
+- **D-25, review round 13 (2027-01-02).** A job that could not look at the runs
+  leaves the count of unsaved records as it was; it does not read as none.
 
 ## Observable checks defined before implementation
 
@@ -284,7 +286,7 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 24 unit tests and 103 headless tests pass
+  lint pass. `cargo test --locked`: 25 unit tests and 103 headless tests pass
   (21 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
@@ -314,8 +316,9 @@ draws them.
   focus, a part that never changes, a kind of warning left behind another, an
   unverified cleanup not said, no way to close without an answer) and four in
   those of round 12 (a long warning cut, keys that forget the held row, a close
-  with an unsaved record, a close before the record is saved); a test failed
-  for each.
+  with an unsaved record, a close before the record is saved) and one in that of
+  round 13 (an unsaved record forgotten by a refused job); a test failed for
+  each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

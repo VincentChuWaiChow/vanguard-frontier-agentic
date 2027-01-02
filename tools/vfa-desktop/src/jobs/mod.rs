@@ -175,7 +175,8 @@ struct Report {
     /// Why the running step's answer could not be taken up.
     stuck: Option<String>,
     /// How many replaced runs still wait for their records to be saved.
-    kept: usize,
+    /// `None` when the job could not look: what was known stands.
+    kept: Option<usize>,
     /// How many gates the checkout defines beyond the listed ones.
     unlisted: usize,
 }
@@ -430,7 +431,7 @@ fn perform(
                     })
                     .map_err(sentence),
             );
-            report.kept = worker.kept.len();
+            report.kept = Some(worker.kept.len());
             return report;
         }
         Job::Plan(target) => {
@@ -550,7 +551,7 @@ fn perform(
                 old.release_saved();
                 holds_places(old, client)
             });
-            report.kept = worker.kept.len();
+            report.kept = Some(worker.kept.len());
             return report;
         }
         Job::Forget => {
@@ -562,7 +563,7 @@ fn perform(
         }
     }
     report.run = Some(worker.run.as_ref().map(view_of));
-    report.kept = worker.kept.len();
+    report.kept = Some(worker.kept.len());
     report
 }
 
@@ -796,7 +797,7 @@ impl Jobs {
                 self.list_if_needed_later = true;
             }
         }
-        self.kept = report.kept;
+        self.kept = report.kept.unwrap_or(self.kept);
         if let Some(reason) = report.stuck
             && let Phase::Running {
                 cancel, unanswered, ..

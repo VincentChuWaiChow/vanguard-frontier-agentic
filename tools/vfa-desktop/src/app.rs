@@ -2543,6 +2543,40 @@ mod tests {
         }
     }
 
+    /// A job that cannot look at the runs, because the engine lock is
+    /// poisoned, does not make an unsaved record look saved.
+    #[gpui_kit::test]
+    fn a_poisoned_engine_does_not_forget_an_unsaved_record(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (_, view) = open(cx, checkout(temp.path(), "forgotten"));
+        let (engine, jobs) = cx.read(|cx| {
+            let app = view.read(cx);
+            (Arc::clone(&app.engine), app.jobs.clone())
+        });
+        let joined = std::thread::spawn(move || {
+            let _guard = engine.lock().unwrap();
+            panic!("test: poison the engine lock");
+        })
+        .join();
+        assert!(joined.is_err());
+        jobs.update(cx, |jobs, cx| {
+            jobs.set_kept(1, cx);
+            jobs.choose(ValidationTarget::Full, cx);
+            assert!(jobs.is_working());
+        });
+        cx.run_until_parked();
+        cx.read(|cx| {
+            let jobs = jobs.read(cx);
+            assert!(!jobs.is_working());
+            assert!(
+                matches!(jobs.phase(), Phase::Refused(_)),
+                "{:?}",
+                jobs.phase()
+            );
+        });
+        assert!(!view.update(cx, |app, cx| app.should_close(cx)));
+    }
+
     /// A running step whose end cannot be taken up any more, because the
     /// engine lock is poisoned: the window can still be closed, and only
     /// then without the step's end.
