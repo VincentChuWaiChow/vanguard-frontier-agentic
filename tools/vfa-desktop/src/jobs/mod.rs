@@ -7,6 +7,7 @@
 //! call that reads files runs on the background executor, one at a time, and
 //! holds the source session while it does (D-6).
 
+mod drain;
 pub mod tail;
 pub mod text;
 mod view;
@@ -19,7 +20,7 @@ use std::time::Duration;
 
 use gpui_kit::{Context, EventEmitter, FocusHandle, Pixels, ScrollHandle, Task, point, px};
 use vfa_engine::engine::contracts::{Cancellation, ReportOutcome, RequestId};
-use vfa_engine::engine::evidence::EvidenceState;
+use vfa_engine::engine::evidence::{EvidenceState, RetryClass};
 use vfa_engine::engine::helper_runtime::{HelperSearch, HelperSettings};
 use vfa_engine::engine::operations::OutputStream;
 use vfa_engine::engine::runtime::{EngineClient, ReportTicket};
@@ -31,7 +32,8 @@ use vfa_engine::engine::validation::{
 };
 
 use crate::catalog::search::{self, SharedEngine};
-use tail::{Line, Stream, Tail};
+use drain::Drain;
+use tail::{Newest, Stream, Tail};
 use text::{Question, Record, Recording, StepText, recording, step_text};
 
 /// Shown when the operator answers a trust question with no.
@@ -204,6 +206,9 @@ pub struct Jobs {
     /// Counts started steps, so a late line of an earlier step is not shown.
     step_serial: u64,
     evidence: Option<EvidenceState>,
+    /// How often the engine was asked to save its records again.
+    #[cfg(test)]
+    pub(crate) retries: usize,
     queue: VecDeque<Job>,
     working: bool,
     /// A Run was asked for and its answer has not been applied. Until then
@@ -270,9 +275,6 @@ const OUTPUT: usize = 8;
 const MORE: usize = 9;
 const CONTROLS: usize = 10;
 
-/// The most lines one batch of output hands to the UI thread: what the engine
-/// queues at most, so a batch empties the queue.
-const BATCH_LINES: usize = 1024;
 /// The least time between two batches of one stream: about a frame.
 const BATCH_PAUSE: Duration = Duration::from_millis(16);
 
@@ -647,6 +649,8 @@ impl Jobs {
             _output: None,
             _streams: [None, None],
             _evidence: evidence,
+            #[cfg(test)]
+            retries: 0,
         }
     }
 
@@ -740,12 +744,33 @@ impl Jobs {
             })
     }
 
+    /// The journal refuses for good: another attempt would change nothing.
+    pub fn cannot_save(&self) -> bool {
+        matches!(
+            self.evidence,
+            Some(
+                EvidenceState::Blocked { .. }
+                    | EvidenceState::Unsaved {
+                        retry: RetryClass::Permanent,
+                        ..
+                    }
+            )
+        )
+    }
+
     /// As if a step printed `count` lines.
     #[cfg(test)]
     pub(crate) fn print(&mut self, count: usize, cx: &mut Context<Self>) {
         self.tail_gate = Some("gate".into());
-        let line = |index| Line::new(Stream::Out, &format!("line {index}"), false);
-        self.arrived((0..count).map(line).collect(), cx);
+        let mut newest = Newest::default();
+        for index in 0..count {
+            newest.push(tail::Line::new(
+                Stream::Out,
+                &format!("line {index}"),
+                false,
+            ));
+        }
+        self.arrived(newest, cx);
     }
 
     /// As if `kept` replaced runs still waited for their records.
@@ -947,36 +972,16 @@ impl Jobs {
     fn read(
         &mut self,
         stream: Stream,
-        mut records: OutputStream,
+        records: OutputStream,
         serial: u64,
         cx: &mut Context<Self>,
     ) -> Task<()> {
+        let mut drain = Drain::new(stream, records);
         cx.spawn(async move |this, cx| {
-            loop {
-                // Read and cleaned off the UI thread, which only takes the
-                // lines over. Each record goes back at once: the engine
-                // counts what it holds against its own bound.
-                let batch = cx.background_executor().spawn(async move {
-                    let mut lines = Vec::new();
-                    if let Some(first) = records.recv().await {
-                        lines.push(Line::new(stream, first.text(), first.truncated));
-                        drop(first);
-                        while lines.len() < BATCH_LINES
-                            && let Ok(next) = records.try_recv()
-                        {
-                            lines.push(Line::new(stream, next.text(), next.truncated));
-                        }
-                    }
-                    (records, lines)
-                });
-                let (rest, lines) = batch.await;
-                records = rest;
-                if lines.is_empty() {
-                    return;
-                }
+            while let Some(newest) = drain.next().await {
                 let shown = this.update(cx, |jobs, cx| {
                     if jobs.step_serial == serial {
-                        jobs.arrived(lines, cx);
+                        jobs.arrived(newest, cx);
                     }
                 });
                 if shown.is_err() {
@@ -989,11 +994,9 @@ impl Jobs {
         })
     }
 
-    /// Lines of the running step, oldest first.
-    fn arrived(&mut self, lines: Vec<Line>, cx: &mut Context<Self>) {
-        for line in lines {
-            self.tail.push(line);
-        }
+    /// The newest lines of the running step, as the engine delivered them.
+    fn arrived(&mut self, newest: Newest, cx: &mut Context<Self>) {
+        self.tail.take_over(newest);
         self.output_to_end = true;
         cx.notify();
     }
@@ -1238,6 +1241,10 @@ impl Jobs {
 
     /// Ask the engine for another attempt to save or check its records.
     pub fn retry_records(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        {
+            self.retries += 1;
+        }
         if let Some(client) = &self.client {
             client.retry_evidence();
         }

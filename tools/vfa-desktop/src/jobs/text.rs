@@ -33,6 +33,8 @@ pub struct StepText {
     /// The facts behind the word, one sentence each.
     pub details: Vec<String>,
     pub succeeded: bool,
+    /// How many lines of output the engine dropped, once it is known.
+    pub dropped: u64,
 }
 
 pub fn step_text(state: &StepState) -> StepText {
@@ -41,11 +43,13 @@ pub fn step_text(state: &StepState) -> StepText {
             word: "WAITING",
             details: Vec::new(),
             succeeded: false,
+            dropped: 0,
         },
         StepState::Running { operation, .. } => StepText {
             word: "RUNNING",
             details: vec![format!("Operation {operation}.")],
             succeeded: false,
+            dropped: 0,
         },
         StepState::NotStarted { waited_for } => StepText {
             word: "NOT_STARTED",
@@ -54,6 +58,7 @@ pub fn step_text(state: &StepState) -> StepText {
                 brief(waited_for)
             )],
             succeeded: false,
+            dropped: 0,
         },
         StepState::Ended(result) => ended_text(result),
     }
@@ -78,6 +83,9 @@ fn ended_text(result: &StepResult) -> StepText {
         word: status_word(result.status),
         details,
         succeeded: result.status == OperationStatus::Succeeded,
+        dropped: result.facts.as_ref().map_or(0, |facts| {
+            facts.stdout.dropped_records + facts.stderr.dropped_records
+        }),
     }
 }
 

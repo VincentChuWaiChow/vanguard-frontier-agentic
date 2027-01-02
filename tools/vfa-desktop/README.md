@@ -130,7 +130,8 @@ whether cancellation was asked for, whether the cleanup of child processes is
 verified, and how much output was lost. Whether the step's record is saved is a
 separate line. The output pane keeps the last 200 lines the engine delivered and says
 how many earlier lines it no longer shows; while you read further up, the lines stay
-still and newer ones wait at the end. The engine has already replaced the secrets
+still and newer ones wait at the end. When lines came too fast to be kept, it says so
+after the step. The engine has already replaced the secrets
 whose form it knows; others can remain.
 
 The tests in `tests/ui/jobs.rs` run real `npm` scripts in a temporary checkout through

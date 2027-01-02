@@ -428,6 +428,17 @@ impl Jobs {
                  shown; at most {TAIL_LINES} are kept."
             ),
         };
+        let dropped = self
+            .steps()
+            .iter()
+            .find(|step| step.gate == *gate)
+            .map_or(0, |step| step.text.dropped);
+        if dropped > 0 {
+            note.push_str(&format!(
+                " {dropped} lines were dropped because they came too fast; the last lines can \
+                 be among them."
+            ));
+        }
         if self.tail.newer() > 0 {
             note.push_str(&format!(
                 " {} newer lines wait below; go to the end to see them.",

@@ -50,14 +50,36 @@ impl Line {
 
 /// The newest of some lines, under both bounds, and how many went.
 #[derive(Debug, Default)]
-struct Newest {
+pub struct Newest {
     lines: VecDeque<Line>,
     bytes: usize,
     forgotten: u64,
 }
 
 impl Newest {
-    fn push(&mut self, line: Line) {
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    /// How many lines came in all.
+    pub fn taken(&self) -> u64 {
+        self.lines.len() as u64 + self.forgotten
+    }
+
+    /// Add lines that came after these. Where some between the two are gone,
+    /// so are these: what is kept is one unbroken piece of the output.
+    pub fn join(&mut self, later: Newest) {
+        if later.forgotten > 0 {
+            self.forgotten += self.lines.len() as u64 + later.forgotten;
+            self.lines.clear();
+            self.bytes = 0;
+        }
+        for line in later.lines {
+            self.push(line);
+        }
+    }
+
+    pub fn push(&mut self, line: Line) {
         self.bytes += line.text.len();
         self.lines.push_back(line);
         while self.lines.len() > TAIL_LINES || (self.bytes > TAIL_BYTES && self.lines.len() > 1) {
@@ -79,13 +101,23 @@ pub struct Tail {
 }
 
 impl Tail {
-    /// Take one delivered line and forget the oldest ones over the bounds.
-    pub fn push(&mut self, line: Line) {
-        if self.held {
-            self.waiting.push(line);
-        } else {
-            self.shown.push(line);
+    /// Take delivered lines over, and forget the oldest ones over the bounds.
+    pub fn take_over(&mut self, mut newest: Newest) {
+        for line in &mut newest.lines {
+            *line = Line::new(line.stream, &line.text, line.truncated);
         }
+        if self.held {
+            self.waiting.join(newest);
+        } else {
+            self.shown.join(newest);
+        }
+    }
+
+    #[cfg(test)]
+    fn push(&mut self, line: Line) {
+        let mut newest = Newest::default();
+        newest.push(line);
+        self.take_over(newest);
     }
 
     /// Keep the shown lines as they are, or let the waiting ones join them.
@@ -95,16 +127,7 @@ impl Tail {
         if held || self.waiting.lines.is_empty() {
             return false;
         }
-        let waiting = std::mem::take(&mut self.waiting);
-        if waiting.forgotten > 0 {
-            // Lines between the shown and the waiting ones are gone: what is
-            // shown stays one unbroken piece of the output.
-            let shown = std::mem::take(&mut self.shown);
-            self.shown.forgotten = shown.forgotten + shown.lines.len() as u64 + waiting.forgotten;
-        }
-        for line in waiting.lines {
-            self.shown.push(line);
-        }
+        self.shown.join(std::mem::take(&mut self.waiting));
         true
     }
 
@@ -127,7 +150,7 @@ impl Tail {
 
     /// Lines delivered since the shown ones are held.
     pub fn newer(&self) -> u64 {
-        self.waiting.lines.len() as u64 + self.waiting.forgotten
+        self.waiting.taken()
     }
 
     pub fn clear(&mut self) {

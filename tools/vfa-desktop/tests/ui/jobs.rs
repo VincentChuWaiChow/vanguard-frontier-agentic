@@ -1486,3 +1486,52 @@ fn a_step_that_floods_its_output_can_be_cancelled(cx: &mut TestAppContext) {
     });
     stop(start);
 }
+
+// The last lines of a step say why it failed. A burst longer than the engine's
+// queue still ends with them, because the queue is emptied at once. Where a
+// busy machine cannot keep up, the output says that lines are missing.
+#[gpui_kit::test]
+fn the_last_lines_of_a_burst_are_shown(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    write(
+        &temp.path().join("checkout").join("scripts/loud.mjs"),
+        "console.log(\"begin\");\n\
+         setTimeout(() => {\n\
+           let text = \"\";\n\
+           for (let line = 0; line < 3000; line += 1) text += \"error \" + line + \"\\n\";\n\
+           process.stdout.write(text + \"3 gates failed\\n\");\n\
+           process.exitCode = 1;\n\
+         }, 300);\n",
+    );
+    let complete = (0..5).any(|_| {
+        click(cx, handle, LOUD_GATE);
+        wait_until(cx, "the plan", |cx| {
+            settled(cx, &view) && matches!(phase(cx, &view), Phase::Question(_) | Phase::Trusted)
+        });
+        if matches!(phase(cx, &view), Phase::Question(_)) {
+            click(cx, handle, "jobs-trust");
+            wait_until(cx, "the step is trusted", |cx| {
+                phase(cx, &view) == Phase::Trusted
+            });
+        }
+        click(cx, handle, "jobs-run");
+        let last = |cx: &mut TestAppContext| {
+            let lines = output(cx, &view);
+            lines
+                .windows(2)
+                .any(|pair| pair == ["error 2999", "3 gates failed"])
+        };
+        let note = |cx: &mut TestAppContext| {
+            shown(cx, handle, "jobs-output-note").is_some_and(|note| note.contains("were dropped"))
+        };
+        wait_until(cx, "the end, or that lines are missing", |cx| {
+            settled(cx, &view) && phase(cx, &view) == Phase::Done && (last(cx) || note(cx))
+        });
+        last(cx)
+    });
+    assert!(complete, "one run of five is shown to its end");
+    stop(start);
+}

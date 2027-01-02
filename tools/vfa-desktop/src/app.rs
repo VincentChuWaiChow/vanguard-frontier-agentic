@@ -75,6 +75,9 @@ pub enum Closing {
 /// outlive the Desktop after that.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
 
+/// How often a window that waits for a record asks the engine to save it.
+const RETRY_PAUSE: Duration = Duration::from_secs(2);
+
 /// What the main area shows. The context bar and the checkout stay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Surface {
@@ -207,6 +210,8 @@ pub struct DesktopApp {
     /// it at once (R13.1).
     closing_focus: FocusHandle,
     closing_asked: bool,
+    /// Asks for the record that a close waits for, again and again.
+    record_retries: Option<Task<()>>,
     /// The focus of the close question's three buttons: wait, cancel, stay.
     closing_buttons: [FocusHandle; 4],
     /// The focus of the two surface buttons, in the order of `Surface::ALL`.
@@ -346,6 +351,7 @@ impl DesktopApp {
             closing: None,
             closing_focus: cx.focus_handle().tab_stop(true),
             closing_asked: false,
+            record_retries: None,
             closing_buttons: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             nav_focus: [
                 cx.focus_handle().tab_stop(true),
@@ -466,7 +472,8 @@ impl DesktopApp {
                     self.closing = None;
                     self.remove_window(cx);
                 }
-                _ => {}
+                Some(Closing::Waiting | Closing::Cancelling) => self.ask_for_record(cx),
+                Some(Closing::Stopping) | None => {}
             }
         }
         // What a job held back happens now: the search (which also settles
@@ -519,6 +526,7 @@ impl DesktopApp {
             (false, false) => return true,
         };
         self.closing.get_or_insert(ask);
+        self.ask_for_record(cx);
         self.closing_asked = true;
         cx.notify();
         false
@@ -537,6 +545,38 @@ impl DesktopApp {
             Closing::Waiting
         });
         cx.notify();
+    }
+
+    /// A close waits for nothing but a record. The engine saves an end once
+    /// by itself and then only when it is asked.
+    fn waits_for_record(&self, cx: &App) -> bool {
+        let jobs = self.jobs.read(cx);
+        matches!(self.closing, Some(Closing::Waiting | Closing::Cancelling))
+            && !jobs.is_active()
+            && jobs.has_unsaved_records()
+    }
+
+    fn ask_for_record(&mut self, cx: &mut Context<Self>) {
+        if self.record_retries.is_some() || !self.waits_for_record(cx) {
+            return;
+        }
+        self.record_retries = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let asked = this.update(cx, |app, cx| {
+                    let waits = app.waits_for_record(cx);
+                    if waits {
+                        app.jobs.update(cx, |jobs, cx| jobs.retry_records(cx));
+                    } else {
+                        app.record_retries = None;
+                    }
+                    waits
+                });
+                if !matches!(asked, Ok(true)) {
+                    return;
+                }
+                cx.background_executor().timer(RETRY_PAUSE).await;
+            }
+        }));
     }
 
     fn remove_window(&self, cx: &mut Context<Self>) {
@@ -604,6 +644,10 @@ impl DesktopApp {
             Closing::Stopping => {
                 "The engine was asked to stop. The window closes when it has, after 10 seconds \
                  at the latest."
+            }
+            _ if now && ended && jobs.cannot_save() => {
+                "The step has ended and its record cannot be saved by this Desktop now. Closing \
+                 leaves the step without a recorded end."
             }
             _ if now && ended => {
                 "The step has ended and its record is not saved yet. The window closes when it \
@@ -2529,6 +2573,13 @@ mod tests {
             jobs.update(cx, |_, cx| cx.emit(JobsEvent::Changed));
             cx.run_until_parked();
             assert!(cx.windows().contains(&handle), "still not saved");
+            // The engine saves again only when asked: the window asks at
+            // once and goes on asking while it waits.
+            let retries = |cx: &mut TestAppContext| cx.read(|cx| jobs.read(cx).retries);
+            assert_eq!(retries(cx), 1);
+            cx.executor().advance_clock(RETRY_PAUSE);
+            cx.run_until_parked();
+            assert_eq!(retries(cx), 2);
             if wait {
                 jobs.update(cx, |jobs, cx| jobs.set_kept(0, cx));
             } else {
