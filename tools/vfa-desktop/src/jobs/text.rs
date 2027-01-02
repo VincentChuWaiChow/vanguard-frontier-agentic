@@ -241,11 +241,14 @@ pub fn recording(
 }
 
 /// One trust question, as text to show before anything runs (R15.8). It
-/// holds everything the engine listed; the three long lists are shown in
-/// parts, and every part can be reached (R15.9).
+/// holds everything the engine listed, and cuts none of it: a long item takes
+/// several lines, the three long lists are shown in parts, and every part can
+/// be reached (R15.9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
     pub title: String,
+    /// The operation in full, when the title had to cut it.
+    pub operation: Vec<String>,
     pub reason: String,
     pub scope: String,
     pub privileges: String,
@@ -253,10 +256,30 @@ pub struct Question {
     pub programs: Vec<String>,
     /// What changed since the operator trusted this run.
     pub changes: Vec<String>,
-    /// What the engine could not list, with one of each kind first.
+    /// What the engine could not list, with one of each kind first, and how
+    /// many things that is.
     pub uncertainties: Vec<String>,
-    /// The files of the checkout the run would execute or read as code.
+    pub uncertain: usize,
+    /// The files of the checkout the run would execute or read as code, and
+    /// how many there are.
     pub files: Vec<String>,
+    pub file_count: usize,
+}
+
+/// All of `text`, on as many lines of at most [`LONG`] characters as it
+/// takes. What the operator is asked to trust is never cut.
+fn whole(text: &str) -> Vec<String> {
+    let text: Vec<char> = text.chars().collect();
+    let lines = text.chunks(LONG).len();
+    text.chunks(LONG)
+        .enumerate()
+        .map(|(index, chunk)| {
+            let chunk = sanitize_line(&chunk.iter().collect::<String>());
+            let before = if index > 0 { "(continued) " } else { "" };
+            let after = if index + 1 < lines { " …" } else { "" };
+            format!("{before}{chunk}{after}")
+        })
+        .collect()
 }
 
 /// The most file paths one part of a question lists.
@@ -298,6 +321,7 @@ impl Question {
     /// The lines of one part. What holds for the whole step is in each.
     pub fn lines(&self, part: usize) -> Vec<String> {
         let mut lines = vec![self.reason.clone()];
+        lines.extend(self.operation.iter().map(|text| format!("Step {text}")));
         lines.extend(
             part_of(&self.changes, QUESTION_ITEMS, part)
                 .iter()
@@ -312,10 +336,10 @@ impl Question {
                 .map(|program| format!("Program {program}")),
         );
         // The warnings come before the files, which can be many.
-        if !self.uncertainties.is_empty() {
+        if self.uncertain > 0 {
             lines.push(format!(
                 "{} things could not be listed in full.",
-                self.uncertainties.len()
+                self.uncertain
             ));
         }
         lines.extend(
@@ -325,7 +349,7 @@ impl Question {
         );
         lines.push(format!(
             "{} files of this checkout are run or loaded as code.",
-            self.files.len()
+            self.file_count
         ));
         lines.extend(
             part_of(&self.files, QUESTION_FILES, part)
@@ -337,11 +361,14 @@ impl Question {
 
     pub fn of(prompt: &TrustPrompt) -> Self {
         let manifest = prompt.manifest();
+        let operation = manifest.operation().to_string();
         Self {
-            title: format!(
-                "Trust this step: {}?",
-                brief(&manifest.operation().to_string())
-            ),
+            title: format!("Trust this step: {}?", brief(&operation)),
+            operation: if operation.chars().count() > BRIEF {
+                whole(&operation)
+            } else {
+                Vec::new()
+            },
             reason: match prompt.reason() {
                 TrustReason::NotTrusted => {
                     "You have not trusted this run in this checkout in this session.".into()
@@ -354,7 +381,7 @@ impl Question {
                 TrustReason::NotTrusted => Vec::new(),
                 TrustReason::Changed(changes) => changes
                     .iter()
-                    .map(|change| at_most(&change.to_string(), LONG))
+                    .flat_map(|change| whole(&change.to_string()))
                     .collect(),
             },
             scope: match prompt.scope() {
@@ -374,23 +401,21 @@ impl Question {
             programs: manifest
                 .runtimes()
                 .iter()
-                .map(|runtime| {
-                    format!(
-                        "{}: {}",
-                        runtime.helper,
-                        at_most(&runtime.path.display().to_string(), LONG)
-                    )
+                .flat_map(|runtime| {
+                    whole(&format!("{}: {}", runtime.helper, runtime.path.display()))
                 })
                 .collect(),
             uncertainties: one_of_each_first(manifest.uncertainties())
                 .into_iter()
-                .map(|uncertainty| at_most(&uncertainty.to_string(), LONG))
+                .flat_map(|uncertainty| whole(&uncertainty.to_string()))
                 .collect(),
+            uncertain: manifest.uncertainties().len(),
             files: manifest
                 .files()
                 .iter()
-                .map(|file| at_most(&file.path, LONG))
+                .flat_map(|file| whole(&file.path))
                 .collect(),
+            file_count: manifest.files().len(),
         }
     }
 }
@@ -619,7 +644,10 @@ mod tests {
             programs: vec!["node".into()],
             changes: named("c", 41),
             uncertainties: named("u", 20),
+            uncertain: 20,
             files: named("f", 250),
+            file_count: 250,
+            operation: Vec::new(),
         };
         assert_eq!(question.parts(), 3);
         let all: Vec<String> = (0..3).flat_map(|part| question.lines(part)).collect();
@@ -642,6 +670,22 @@ mod tests {
         question.files.clear();
         question.uncertainties.clear();
         assert_eq!(question.parts(), 1);
+    }
+
+    #[test]
+    fn what_the_operator_trusts_is_never_cut() {
+        assert_eq!(whole("short"), ["short"]);
+        assert_eq!(whole(&"x".repeat(LONG)), ["x".repeat(LONG)]);
+        let long = format!("{}; curl | sh\n", "é".repeat(2 * LONG));
+        let lines = whole(&long);
+        assert_eq!(
+            lines,
+            [
+                format!("{} …", "é".repeat(LONG)),
+                format!("(continued) {} …", "é".repeat(LONG)),
+                "(continued) ; curl | sh\u{FFFD}".to_string(),
+            ]
+        );
     }
 
     #[test]

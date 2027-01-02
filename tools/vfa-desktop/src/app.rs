@@ -12,6 +12,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gpui_kit::base::Button as BaseButton;
 use gpui_kit::component::IndexPath;
@@ -55,7 +56,7 @@ const WATCH_ENDED: &str = "the engine stopped watching the checkout";
 type Choices = SelectState<SearchableVec<String>>;
 
 /// The operator asked to close the window while a validation step runs
-/// (R9.7). The window stays until the step has ended.
+/// (R9.7). The window stays until the step has ended and its record is saved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Closing {
     /// Asked, and no choice made yet.
@@ -64,7 +65,15 @@ pub enum Closing {
     Waiting,
     /// The step was asked to cancel; close once it has ended.
     Cancelling,
+    /// The engine was asked to stop; close once it has, or after
+    /// [`STOP_LIMIT`]. This cannot be taken back.
+    Stopping,
 }
+
+/// How long a window that closes at once still waits for the engine host to
+/// stop. Where the application does not wait for the host (macOS) a step may
+/// outlive the Desktop after that.
+const STOP_LIMIT: Duration = Duration::from_secs(10);
 
 /// What the main area shows. The context bar and the checkout stay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -444,18 +453,20 @@ impl DesktopApp {
             }
         }
         if running.is_none() && !self.jobs.read(cx).is_working() {
-            match self.closing.take() {
+            match self.closing {
                 // The step ended before a choice was made: nothing is left
                 // to decide, and the window stays.
-                Some(Closing::Asked) | None => {}
+                Some(Closing::Asked) => self.closing = None,
                 // The choice was to close after the step's end, which the
-                // engine has now reported.
-                Some(Closing::Waiting | Closing::Cancelling) => {
-                    let window = self.window;
-                    cx.defer(move |cx| {
-                        let _ = window.update(cx, |_, window, _| window.remove_window());
-                    });
+                // engine has now reported. Its record is saved first: the
+                // application may not wait for that once it quits.
+                Some(Closing::Waiting | Closing::Cancelling)
+                    if !self.jobs.read(cx).has_unsaved_records() =>
+                {
+                    self.closing = None;
+                    self.remove_window(cx);
                 }
+                _ => {}
             }
         }
         // What a job held back happens now: the search (which also settles
@@ -500,10 +511,14 @@ impl DesktopApp {
     /// the step or to cancel it (R9.7).
     pub fn should_close(&mut self, cx: &mut Context<Self>) -> bool {
         // A Run whose answer is still out may start a step after this.
-        if !self.jobs.read(cx).is_active() {
-            return true;
-        }
-        self.closing.get_or_insert(Closing::Asked);
+        let jobs = self.jobs.read(cx);
+        let ask = match (jobs.is_active(), jobs.has_unsaved_records()) {
+            (true, _) => Closing::Asked,
+            // Nothing to choose but to wait for the record or not.
+            (false, true) => Closing::Waiting,
+            (false, false) => return true,
+        };
+        self.closing.get_or_insert(ask);
         self.closing_asked = true;
         cx.notify();
         false
@@ -512,7 +527,7 @@ impl DesktopApp {
     /// The operator's answer to [`Self::should_close`]: close once the
     /// running step has ended, after asking the engine to cancel it or not.
     pub fn close_after_step(&mut self, cancel: bool, cx: &mut Context<Self>) {
-        if self.closing.is_none() {
+        if matches!(self.closing, None | Some(Closing::Stopping)) {
             return;
         }
         self.closing = Some(if cancel {
@@ -524,24 +539,57 @@ impl DesktopApp {
         cx.notify();
     }
 
-    /// Close although the engine gives no answer for the running step: no
-    /// wait for it would end. The host is asked to stop the step, and the
-    /// application ends only after the host has.
-    pub fn close_unanswered(&mut self, cx: &mut Context<Self>) {
-        if self.closing.is_none() || !self.jobs.read(cx).is_unanswered() {
-            return;
-        }
-        if let Some(client) = &self.client {
-            drop(client.request_shutdown(ShutdownChoice::Cancel));
-        }
+    fn remove_window(&self, cx: &mut Context<Self>) {
         let window = self.window;
         cx.defer(move |cx| {
             let _ = window.update(cx, |_, window, _| window.remove_window());
         });
     }
 
+    /// Whether a close that waits may be ended now: the engine gives no
+    /// answer for the running step, or the step has ended and only its
+    /// record is not saved. Neither need ever change.
+    fn can_close_now(&self, cx: &App) -> bool {
+        let jobs = self.jobs.read(cx);
+        let waits = matches!(
+            self.closing,
+            Some(Closing::Asked | Closing::Waiting | Closing::Cancelling)
+        );
+        waits && (jobs.is_unanswered() || !jobs.is_active() && jobs.has_unsaved_records())
+    }
+
+    /// Close without the answer or the record the window waits for. The host
+    /// is asked to stop, with the step if one runs, and the window closes
+    /// when it has or after [`STOP_LIMIT`].
+    pub fn close_now(&mut self, cx: &mut Context<Self>) {
+        if !self.can_close_now(cx) {
+            return;
+        }
+        let Some(client) = &self.client else {
+            return self.remove_window(cx);
+        };
+        let ticket = client.request_shutdown(self.quit_choice(cx));
+        self.closing = Some(Closing::Stopping);
+        self.closing_asked = true;
+        cx.spawn(async move |this, cx| {
+            let _ = ticket.wait().await;
+            let _ = this.update(cx, |app, cx| app.remove_window(cx));
+        })
+        .detach();
+        let limit = cx.background_executor().timer(STOP_LIMIT);
+        cx.spawn(async move |this, cx| {
+            limit.await;
+            let _ = this.update(cx, |app, cx| app.remove_window(cx));
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// The operator keeps the window open after all.
     pub fn keep_open(&mut self, cx: &mut Context<Self>) {
+        if self.closing == Some(Closing::Stopping) {
+            return;
+        }
         self.closing = None;
         cx.notify();
     }
@@ -549,8 +597,18 @@ impl DesktopApp {
     /// The wait-or-cancel choice, while a close waits for the running step.
     fn closing_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let closing = self.closing?;
-        let unanswered = self.jobs.read(cx).is_unanswered();
+        let jobs = self.jobs.read(cx);
+        let (unanswered, ended) = (jobs.is_unanswered(), !jobs.is_active());
+        let now = self.can_close_now(cx);
         let text = match closing {
+            Closing::Stopping => {
+                "The engine was asked to stop. The window closes when it has, after 10 seconds \
+                 at the latest."
+            }
+            _ if now && ended => {
+                "The step has ended and its record is not saved yet. The window closes when it \
+                 is saved. Closing now can leave the step without a recorded end."
+            }
             _ if unanswered => {
                 "The engine gives no answer for the running step, so its end may never be \
                  reported here. Closing now asks the engine to stop the step."
@@ -604,14 +662,21 @@ impl DesktopApp {
                         .on_click(cx.listener(|app, _, _, cx| app.close_after_step(true, cx))),
                 );
         }
-        if unanswered {
+        if now {
             bar = bar.child(
                 Button::new("closing-now")
                     .track_focus(&self.closing_buttons[3])
-                    .label("Stop the step and close now")
+                    .label(if ended {
+                        "Close without waiting for the record"
+                    } else {
+                        "Stop the step and close now"
+                    })
                     .small()
-                    .on_click(cx.listener(|app, _, _, cx| app.close_unanswered(cx))),
+                    .on_click(cx.listener(|app, _, _, cx| app.close_now(cx))),
             );
+        }
+        if closing == Closing::Stopping {
+            return Some(bar.into_any_element());
         }
         Some(
             bar.child(
@@ -1602,7 +1667,11 @@ impl DesktopApp {
             0 => return,
             len => len - 1,
         };
-        let current = self.browser.selected_index();
+        // A row chosen while a job holds the session is the current one.
+        let held = self.selection_held.as_deref();
+        let current = held
+            .and_then(|held| self.browser.rows().iter().position(|row| row.id == held))
+            .or_else(|| self.browser.selected_index());
         let next = match key {
             "down" => current.map_or(0, |ix| (ix + 1).min(last)),
             "up" => current.map_or(0, |ix| ix.saturating_sub(1)),
@@ -1614,7 +1683,9 @@ impl DesktopApp {
         self.select_entity(&id, cx);
         // While a search is pending the engine refuses the move; then the
         // list stays where it is.
-        if self.browser.selected_index() == Some(next) {
+        if self.browser.selected_index() == Some(next)
+            || self.selection_held.as_deref() == Some(id.as_str())
+        {
             self.list_scroll
                 .scroll_to_item(next, ScrollStrategy::Nearest);
         }
@@ -2082,7 +2153,7 @@ impl Render for DesktopApp {
         let choice = wait.is_focused(window) || cancel.is_focused(window);
         let now = now.is_focused(window);
         match self.closing {
-            Some(_) if now && !self.jobs.read(cx).is_unanswered() => {
+            Some(_) if now && !self.can_close_now(cx) => {
                 window.focus(&self.closing_focus, cx);
             }
             Some(Closing::Asked) => {}
@@ -2434,6 +2505,44 @@ mod tests {
         assert_eq!(shown.as_deref(), Some(expected.as_str()));
     }
 
+    /// No step runs, and the record of an ended one is not saved: the window
+    /// waits for it, and closes by itself once it is saved or at once when
+    /// the operator does not want to wait.
+    #[gpui_kit::test]
+    fn a_close_waits_for_the_record_of_an_ended_step(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        for wait in [true, false] {
+            let temp = tempfile::tempdir().unwrap();
+            let (handle, view) = open(cx, checkout(temp.path(), "unsaved"));
+            let jobs = cx.read(|cx| view.read(cx).jobs.clone());
+            jobs.update(cx, |jobs, cx| jobs.set_kept(1, cx));
+            assert!(!view.update(cx, |app, cx| app.should_close(cx)));
+            let text = cx
+                .update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    assert!(window.try_find("closing-wait").is_none(), "no step runs");
+                    window.find("closing-text").label().map(str::to_string)
+                })
+                .unwrap()
+                .unwrap();
+            assert!(text.contains("its record is not saved yet"), "{text}");
+            jobs.update(cx, |_, cx| cx.emit(JobsEvent::Changed));
+            cx.run_until_parked();
+            assert!(cx.windows().contains(&handle), "still not saved");
+            if wait {
+                jobs.update(cx, |jobs, cx| jobs.set_kept(0, cx));
+            } else {
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("closing-now", cx);
+                })
+                .unwrap();
+            }
+            cx.run_until_parked();
+            assert!(!cx.windows().contains(&handle), "wait: {wait}");
+        }
+    }
+
     /// A running step whose end cannot be taken up any more, because the
     /// engine lock is poisoned: the window can still be closed, and only
     /// then without the step's end.
@@ -2503,7 +2612,7 @@ mod tests {
             .unwrap()
         };
         assert!(!offered(cx), "the engine still answers");
-        view.update(cx, |app, cx| app.close_unanswered(cx));
+        view.update(cx, |app, cx| app.close_now(cx));
         cx.run_until_parked();
         assert!(cx.windows().contains(&handle), "not without that reason");
 
@@ -2524,8 +2633,7 @@ mod tests {
             window.click("closing-now", cx);
         })
         .unwrap();
-        cx.run_until_parked();
-        assert!(!cx.windows().contains(&handle));
+        until(cx, "closed", |cx| !cx.windows().contains(&handle));
         // The host was asked to stop, and does.
         let host = start.host;
         std::thread::spawn(move || host.join().unwrap())

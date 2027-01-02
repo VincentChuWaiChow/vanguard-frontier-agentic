@@ -146,6 +146,16 @@ leaves open; none changes it.
   have unverified children wherever the engine could not verify them, which on
   Linux and macOS is always. The button of a gate that is no longer listed
   passes its focus to the first button of the list.
+- **D-24, review round 12 (2027-01-02).** Nothing in a trust question is cut but
+  the operation in its title, which then follows in full: a command, a change, a
+  program or a path longer than 1,000 characters goes on over more lines, so
+  its end cannot be hidden by its length (this replaces the cut of D-21). A
+  window that waits for a step closes only when the step's record is saved,
+  because an application on macOS does not wait for the engine host after it
+  quits. A close with no running step waits for an unsaved record too. Where
+  neither the record nor the answer comes, closing now asks the host to stop
+  and waits for that, ten seconds at most. The arrow keys in the catalog go on
+  from the row that a job holds back.
 
 ## Observable checks defined before implementation
 
@@ -274,7 +284,7 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 22 unit tests and 103 headless tests pass
+  lint pass. `cargo test --locked`: 24 unit tests and 103 headless tests pass
   (21 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
@@ -302,8 +312,10 @@ draws them.
   round 10 (a list not read again when shown, a scroll past the top that stops
   the following) and five in those of round 11 (a vanished gate keeping the
   focus, a part that never changes, a kind of warning left behind another, an
-  unverified cleanup not said, no way to close without an answer); a test
-  failed for each.
+  unverified cleanup not said, no way to close without an answer) and four in
+  those of round 12 (a long warning cut, keys that forget the held row, a close
+  with an unsaved record, a close before the record is saved); a test failed
+  for each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

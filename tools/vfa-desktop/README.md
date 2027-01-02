@@ -111,9 +111,10 @@ with its files, programs and declared effects, a long one in parts; "Trust this 
 and starts nothing. Only "Run" starts a step, and each later step of the same run
 needs its own review and its own Run. A running step can be cancelled. While it runs,
 another checkout cannot be loaded, and closing the window asks whether to wait for the
-step or to cancel it; the window closes after the engine has reported the step's end.
-If the engine gives no answer for the step, the same question offers to stop the step
-and close at once.
+step or to cancel it; the window closes after the engine has reported the step's end
+and its record is saved.
+If the engine gives no answer for the step, or the record is not saved, the same
+question offers to close without it.
 A quit that does not go through the window's close (the Dock or the application menu on
 macOS) cannot be refused with this GPUI version: no choice is shown there, the running
 step is asked to stop, and the Desktop exits without waiting for its end.

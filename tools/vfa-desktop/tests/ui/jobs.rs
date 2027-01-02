@@ -1006,6 +1006,41 @@ fn catalog_actions_during_a_job_happen_after_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(selection(cx).as_deref(), Some("alpha-agent"));
 
+    // Keys pressed in the list meanwhile each move one row, as without a job.
+    let (ids, last) = cx.read(|cx| {
+        let rows = view.read(cx).browser().rows();
+        let ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
+        let last = ids.len() - 1;
+        (ids, last)
+    });
+    assert!(last >= 2, "{ids:?}");
+    for (keys, row) in [
+        (&["home", "down", "down"][..], 2),
+        (&["end", "up"], last - 1),
+    ] {
+        tab_to(cx, handle, "entity-list-region");
+        look(cx, handle, |window, cx| {
+            view.update(cx, |app, cx| {
+                app.jobs()
+                    .clone()
+                    .update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+            });
+            for key in keys {
+                window.press(key, cx);
+            }
+            let app = view.read(cx);
+            assert!(app.jobs().read(cx).is_working());
+            assert_eq!(app.engine_selection(), None, "not on this thread, not now");
+        });
+        wait_until(cx, "the job is done", |cx| idle(cx));
+        cx.run_until_parked();
+        assert_eq!(
+            selection(cx).as_deref(),
+            Some(ids[row].as_str()),
+            "{keys:?}"
+        );
+    }
+
     // Leaving for Providers while a job holds the session clears the
     // engine's selection afterwards: it holds one only while one is shown.
     view.update(cx, |app, cx| {
@@ -1271,6 +1306,8 @@ fn every_part_of_a_long_trust_question_can_be_read(cx: &mut TestAppContext) {
     let root = project(temp.path());
     let mut commands: Vec<String> = (10..50).map(|index| format!("tool{index}")).collect();
     commands.push("node scripts/loads.mjs".into());
+    // Longer than a line of the question: its end is shown all the same.
+    commands.push(format!("tool {} the-hidden-end", "x".repeat(2500)));
     let package = serde_json::json!({
         "name": "@raishin/vanguard-frontier-agentic",
         "scripts": { "validate": commands.join(" && ") },
@@ -1318,6 +1355,10 @@ fn every_part_of_a_long_trust_question_can_be_read(cx: &mut TestAppContext) {
     for warning in &question.uncertainties {
         assert!(all.contains(&format!("Not listed: {warning}")), "{warning}");
     }
+    assert!(
+        all.iter().any(|line| line.contains("the-hidden-end")),
+        "{all:?}"
+    );
     click(cx, handle, "jobs-question-more");
     assert_eq!(lines(cx), first, "after the last part the first");
     assert_eq!(ran(temp.path()), "");

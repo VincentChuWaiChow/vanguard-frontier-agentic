@@ -65,7 +65,7 @@ pub enum Phase {
     /// No run is chosen.
     Idle,
     /// The engine asks for trust in the next step.
-    Question(Question),
+    Question(Box<Question>),
     /// The next step is trusted. Only an explicit Run starts it (R7.6).
     Trusted,
     /// The next step cannot be started now, and why.
@@ -348,7 +348,7 @@ fn reviewed(worker: &mut Worker, session: &SourceSession) -> Phase {
     match run.review(session, ledger, &search, &settings) {
         Ok(()) => Phase::Trusted,
         Err(StartRefusal::Trust(TrustRefusal::TrustRequired(asked))) => {
-            let question = Question::of(&asked);
+            let question = Box::new(Question::of(&asked));
             *prompt = Some(*asked);
             Phase::Question(question)
         }
@@ -503,7 +503,7 @@ fn perform(
                             phase
                         }
                         Err(StartRefusal::Trust(TrustRefusal::TrustRequired(asked))) => {
-                            let question = Question::of(&asked);
+                            let question = Box::new(Question::of(&asked));
                             *prompt = Some(*asked);
                             Phase::Question(question)
                         }
@@ -714,6 +714,25 @@ impl Jobs {
                 ..
             }
         )
+    }
+
+    /// The record of an ended step is not saved and may still be. A record the
+    /// host answers nothing for any more is not waited for.
+    pub fn has_unsaved_records(&self) -> bool {
+        self.kept > 0
+            || self.steps.iter().any(|line| {
+                line.request.is_some()
+                    && line.text.word != "RUNNING"
+                    && !line.record.is_settled()
+                    && !matches!(line.record, Record::Unanswered(_))
+            })
+    }
+
+    /// As if `kept` replaced runs still waited for their records.
+    #[cfg(test)]
+    pub(crate) fn set_kept(&mut self, kept: usize, cx: &mut Context<Self>) {
+        self.kept = kept;
+        cx.emit(JobsEvent::Changed);
     }
 
     /// A record of an ended step, shown or of a replaced run, may change.
