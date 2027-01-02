@@ -13,12 +13,13 @@ use gpui_kit::{
     WindowOptions, px, size,
 };
 use vfa_desktop::app::{Closing, DesktopApp, Surface, open_desktop_recording};
+use vfa_desktop::catalog::Collection;
 use vfa_desktop::engine_start::{EngineStart, start_engine};
 use vfa_desktop::jobs::tail::TAIL_LINES;
 use vfa_desktop::jobs::{NOT_TRUSTED, Phase};
 use vfa_engine::engine::contracts::ShutdownChoice;
 use vfa_engine::engine::runtime::EngineHost;
-use vfa_engine::engine::validation::RunState;
+use vfa_engine::engine::validation::{RunState, ValidationTarget};
 
 use super::catalog::{click, text_of};
 use super::context::{checkout, look};
@@ -626,6 +627,38 @@ fn the_output_is_a_bounded_tail_without_the_token(cx: &mut TestAppContext) {
     assert!(note.contains("earlier lines are not shown"), "{note}");
     let title = text_of(cx, handle, "jobs-output-title");
     assert!(title.starts_with("Output of loud"), "{title}");
+
+    // The output scrolls by keyboard alone (R13.1).
+    let scrolled =
+        |cx: &mut TestAppContext| cx.read(|cx| view.read(cx).jobs().read(cx).scrolled().1);
+    look(cx, handle, |window, cx| {
+        for _ in 0..40 {
+            if window.find("jobs-output").focused() == Some(true) {
+                break;
+            }
+            window.press("tab", cx);
+        }
+        assert_eq!(window.find("jobs-output").focused(), Some(true));
+    });
+    assert_eq!(scrolled(cx), 0.0);
+    look(cx, handle, |window, cx| window.press("pagedown", cx));
+    let page = scrolled(cx);
+    assert!(page > 0.0, "Page Down scrolls the output");
+    look(cx, handle, |window, cx| window.press("end", cx));
+    assert!(scrolled(cx) > page, "End goes further");
+    look(cx, handle, |window, cx| window.press("home", cx));
+    assert_eq!(scrolled(cx), 0.0);
+
+    // Another checkout: the output was of a run that is gone with the first.
+    let other = checkout(temp.path(), "other");
+    view.update(cx, |app, cx| app.load(other.clone(), cx));
+    wait_until(cx, "the run is forgotten", |cx| {
+        settled(cx, &view)
+            && phase(cx, &view) == Phase::Idle
+            && cx.read(|cx| view.read(cx).state().loaded().is_some())
+            && shown(cx, handle, "jobs-output-title").is_none()
+    });
+    assert!(output(cx, &view).is_empty(), "no line of the old run stays");
     stop(start);
 }
 
@@ -938,5 +971,49 @@ fn a_quit_asks_a_running_step_to_stop(cx: &mut TestAppContext) {
         phase(cx, &view) == Phase::Done && settled(cx, &view)
     });
     assert!(matches!(choice(cx), ShutdownChoice::Wait));
+    stop(start);
+}
+
+// What the catalog asks of the engine while a validation job holds the
+// session is done when the job lets go, not lost.
+#[gpui_kit::test]
+fn catalog_actions_during_a_job_happen_after_it(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    click(cx, handle, "nav-catalog");
+    let selection = |cx: &mut TestAppContext| {
+        cx.read(|cx| view.read(cx).engine_selection().map(|entity| entity.id))
+    };
+    let idle = |cx: &mut TestAppContext| cx.read(|cx| !view.read(cx).jobs().read(cx).is_working());
+
+    // A row chosen while a job holds the session is chosen afterwards.
+    view.update(cx, |app, cx| {
+        app.jobs()
+            .clone()
+            .update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+        assert!(app.jobs().read(cx).is_working());
+        app.select_entity("alpha-agent", cx);
+        assert_eq!(app.engine_selection(), None, "not on this thread, not now");
+    });
+    wait_until(cx, "the job is done", |cx| idle(cx));
+    cx.run_until_parked();
+    assert_eq!(selection(cx).as_deref(), Some("alpha-agent"));
+
+    // Leaving for Providers while a job holds the session clears the
+    // engine's selection afterwards: it holds one only while one is shown.
+    view.update(cx, |app, cx| {
+        app.jobs()
+            .clone()
+            .update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+        assert!(app.jobs().read(cx).is_working());
+        app.show_collection(Collection::Providers, cx);
+    });
+    wait_until(cx, "the job is done", |cx| idle(cx));
+    cx.run_until_parked();
+    assert_eq!(selection(cx), None);
+    assert!(cx.read(|cx| view.read(cx).browser().selected().is_none()));
+    assert_eq!(ran(temp.path()), "", "a chosen target starts nothing");
     stop(start);
 }

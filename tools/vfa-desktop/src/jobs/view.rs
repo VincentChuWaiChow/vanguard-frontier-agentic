@@ -7,9 +7,9 @@ use gpui_kit::component::theme::ActiveTheme as _;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
-    Window, div, rems,
+    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _, Window, div, rems,
 };
 use vfa_engine::engine::validation::ValidationTarget;
 
@@ -182,22 +182,26 @@ impl Jobs {
             .child(
                 div()
                     .id("jobs-question-facts")
+                    .test_support()
+                    .track_focus(&self.question_focus)
                     .role(Role::Region)
                     .aria_label("What this step runs. Scrolls.")
-                    .tab_index(0)
                     .w_full()
                     .max_h(rems(QUESTION_HEIGHT))
                     .border_1()
                     .border_color(gpui_kit::transparent_black())
                     .focus(move |style| style.border_color(ring))
+                    .track_scroll(&self.question_scroll)
                     .overflow_y_scroll()
+                    .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
+                        Self::scroll_key(&jobs.question_scroll.clone(), &event.keystroke.key, cx)
+                    }))
                     .flex()
                     .flex_col()
                     .gap_1()
                     .children(lines.into_iter().enumerate().map(|(index, line)| {
                         said(format!("jobs-question-{index}"), line, Role::Label)
-                    }))
-                    .test_support(),
+                    })),
             )
             .child(
                 div()
@@ -380,9 +384,10 @@ impl Jobs {
                 .child(
                     div()
                         .id("jobs-output")
+                        .test_support()
+                        .track_focus(&self.output_focus)
                         .role(Role::Region)
-                        .aria_label("Output lines")
-                        .tab_index(0)
+                        .aria_label("Output lines. Scrolls.")
                         .h(rems(OUTPUT_HEIGHT))
                         .flex_none()
                         .min_w_0()
@@ -390,7 +395,11 @@ impl Jobs {
                         .border_1()
                         .border_color(border)
                         .focus(move |style| style.border_color(ring))
+                        .track_scroll(&self.output_scroll)
                         .overflow_y_scroll()
+                        .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
+                            Self::scroll_key(&jobs.output_scroll.clone(), &event.keystroke.key, cx)
+                        }))
                         .text_xs()
                         .children(self.tail.lines().enumerate().map(|(index, line)| {
                             let mark = if line.truncated { " [cut short]" } else { "" };
@@ -409,8 +418,7 @@ impl Jobs {
                                 )
                                 .child(div().min_w_0().child(format!("{}{mark}", line.text)))
                                 .test_support()
-                        }))
-                        .test_support(),
+                        })),
                 )
                 .into_any_element(),
         )

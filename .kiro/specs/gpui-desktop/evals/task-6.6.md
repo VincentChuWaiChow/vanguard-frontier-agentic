@@ -82,6 +82,15 @@ leaves open; none changes it.
   host's record state that arrives while a job runs is looked at again when the
   job is done, so a saved end is not left shown as unsaved. A quit that is not
   the window's close asks a running step to stop (see Limits).
+- **D-14, review round 2 (2027-01-02).** A search or a row choice the catalog
+  makes while a validation job holds the session is done when the job lets go;
+  a row chosen in a result that is being replaced is not chosen. The close
+  question is drawn above the scrolling area. The trust question's facts and
+  the output scroll with the arrow, page, Home and End keys when focused. The
+  output goes with the run when another checkout is loaded. A Run or a gate
+  list that the engine cannot even take up (a poisoned lock) still ends as an
+  answered Run and a failed list. A source change during a read of the gate
+  definitions causes one more read.
 
 ## Observable checks defined before implementation
 
@@ -169,7 +178,10 @@ draws them.
   4.6). Started from Finder or a desktop launcher, every step may be refused as
   "not found". The README says to start from a shell until then.
 - The second look at the records after a job (D-13) has no deterministic test:
-  it needs the host to save between two reads of one background job.
+  it needs the host to save between two reads of one background job. Nor have
+  the answers to a poisoned lock and the second read of the gate definitions
+  (D-14). Keyboard scrolling is tested on the output only; the trust question
+  uses the same function, and the fixture's question is too short to scroll.
 - A step whose host never reports its end keeps a window that was asked to
   close open. "Keep open" is not offered once a choice is made; the operator
   can still cancel.
@@ -191,8 +203,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 13 unit tests and 97 headless tests pass
-  (15 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 13 unit tests and 98 headless tests pass
+  (16 of them in `tests/ui/jobs.rs`), with the other targets.
 - Engine workspace: format and lint pass; every test passes except the two
   `governance_contracts` tests that fail only because the container runs as
   root.
@@ -205,7 +217,9 @@ draws them.
   and is covered by the assertions on the question's content only. Four more
   faults were planted in the fixes of review round 1 (a close that ignores a
   pending Run, a dropped pending cancel, a quit that never cancels, unsanitized
-  gate text); a test failed for each.
+  gate text) and four in those of round 2 (a held search lost, a held row
+  choice lost, old output kept, keys that do not scroll); a test failed for
+  each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

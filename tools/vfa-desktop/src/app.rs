@@ -198,6 +198,9 @@ pub struct DesktopApp {
     /// it at once (R13.1).
     closing_focus: FocusHandle,
     closing_asked: bool,
+    /// A search and a row choice that a validation job held back.
+    search_held: bool,
+    selection_held: Option<String>,
     window: AnyWindowHandle,
     _load: Option<Task<()>>,
     _prompt: Option<Task<()>>,
@@ -330,6 +333,8 @@ impl DesktopApp {
             closing: None,
             closing_focus: cx.focus_handle().tab_stop(true),
             closing_asked: false,
+            search_held: false,
+            selection_held: None,
             window: window.window_handle(),
             _load: None,
             _prompt: None,
@@ -404,6 +409,11 @@ impl DesktopApp {
 
     /// A load, a refresh or a validation job holds the source session on a
     /// background worker. Nothing takes it on the UI thread then (R14.5).
+    /// Only a validation job holds the session: the data stays as it is.
+    fn jobs_hold_session(&self) -> bool {
+        !self.state.is_loading() && !self.refreshing && self.session_held.load(Ordering::Acquire)
+    }
+
     fn session_busy(&self) -> bool {
         self.state.is_loading() || self.refreshing || self.session_held.load(Ordering::Acquire)
     }
@@ -439,9 +449,21 @@ impl DesktopApp {
                 }
             }
         }
-        // A search that a job held back runs now.
-        if !self.session_busy() && self.browser.is_pending() {
-            self.start_search(cx);
+        // What a job held back happens now: the search (which also settles
+        // the engine's selection for a view without one), then the choice
+        // of a row, if the new result still shows it.
+        if !self.session_busy() {
+            let searched = std::mem::take(&mut self.search_held) || self.browser.is_pending();
+            if searched {
+                self.start_search(cx);
+            }
+            // A row chosen in a result that is being replaced is not chosen.
+            if let Some(id) = self.selection_held.take()
+                && !searched
+                && self.browser.entity(&id).is_some()
+            {
+                self.select_entity(&id, cx);
+            }
         }
         cx.notify();
     }
@@ -618,8 +640,15 @@ impl DesktopApp {
     /// a load or refresh is replacing the data.
     pub fn select_entity(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.session_busy() {
+            // A validation job holds the session for a moment: the choice is
+            // made when it lets go. A load or refresh replaces the data, and
+            // a choice made in the old data is dropped with it.
+            if self.jobs_hold_session() {
+                self.selection_held = Some(id.to_string());
+            }
             return;
         }
+        self.selection_held = None;
         match self.browser.entity(id) {
             Some(entity) => {
                 let chosen = search::lock(&self.engine)
@@ -648,9 +677,11 @@ impl DesktopApp {
             self.browser.await_search();
         }
         if self.session_busy() {
+            self.search_held = true;
             cx.notify();
             return;
         }
+        self.search_held = false;
         // The engine holds a selection only while the Desktop shows one, so
         // leaving a view, Providers included, never keeps it or brings it
         // back. Showing a view clears the Desktop's selection first.
@@ -1334,8 +1365,7 @@ impl DesktopApp {
             .gap_2()
             .p_3()
             .min_h_0()
-            .overflow_y_scroll()
-            .children(self.closing_bar(cx));
+            .overflow_y_scroll();
         if let Some((text, role)) = self.notice_text() {
             main = main.child(
                 div()
@@ -1370,13 +1400,26 @@ impl DesktopApp {
                 )
                 .child(self.freshness_row(snapshot, cx));
         }
-        match (self.surface, self.state.loaded()) {
+        let main = match (self.surface, self.state.loaded()) {
             (Surface::Validation, _) => main.child(self.jobs.clone()),
             (Surface::Catalog, Some(snapshot)) => {
                 main.child(self.catalog_surface(snapshot, stacked, cx))
             }
             (Surface::Catalog, None) => main,
-        }
+        };
+        // The close question stays above the scrolling area, so it is in
+        // view wherever that area is scrolled to.
+        div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .children(
+                self.closing_bar(cx)
+                    .map(|bar| div().flex_none().p_3().pb_0().child(bar)),
+            )
+            .child(main)
     }
 
     /// Revision, observation time, every file that is not current, the last

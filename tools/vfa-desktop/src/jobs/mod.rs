@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use gpui_kit::{Context, EventEmitter, FocusHandle, Task};
+use gpui_kit::{Context, EventEmitter, FocusHandle, ScrollHandle, Task, point, px};
 use vfa_engine::engine::contracts::{Cancellation, ReportOutcome, RequestId};
 use vfa_engine::engine::evidence::EvidenceState;
 use vfa_engine::engine::helper_runtime::{HelperSearch, HelperSettings};
@@ -136,6 +136,8 @@ struct Report {
     again: Option<ReportTicket>,
     /// This is the answer to a Run, whatever came of it.
     start: bool,
+    /// The run was dropped with its checkout.
+    forgotten: bool,
 }
 
 pub struct Jobs {
@@ -170,6 +172,14 @@ pub struct Jobs {
     /// The host's record state changed while a job ran, so what that job
     /// read about the records may already be old.
     evidence_moved: bool,
+    /// The source changed while the gate definitions were being read.
+    relist: bool,
+    list_if_needed_later: bool,
+    /// The scroll positions of the two regions that scroll by keyboard.
+    question_scroll: ScrollHandle,
+    output_scroll: ScrollHandle,
+    question_focus: FocusHandle,
+    output_focus: FocusHandle,
     /// The run pane's own focus, and whether the next frame must look for a
     /// focus that a vanished control left behind (R13.1).
     pane_focus: FocusHandle,
@@ -288,8 +298,12 @@ fn perform(
     worker: &Mutex<Worker>,
     client: Option<&EngineClient>,
 ) -> Report {
+    // A refusal still answers the job: the Run is over, the list has failed.
+    let (start, list) = (matches!(job, Job::Start), matches!(job, Job::List));
     let refused = |reason: String| Report {
-        phase: Some(Phase::Refused(reason)),
+        listing: list.then(|| Err(reason.clone())),
+        phase: (!list).then_some(Phase::Refused(reason)),
+        start,
         ..Report::default()
     };
     let mut engine = match search::lock(engine) {
@@ -428,6 +442,7 @@ fn perform(
                 }
                 worker.prompt = None;
                 report.phase = Some(Phase::Idle);
+                report.forgotten = true;
             }
         }
     }
@@ -480,6 +495,12 @@ impl Jobs {
             starting: false,
             cancel_wanted: false,
             evidence_moved: false,
+            relist: false,
+            list_if_needed_later: false,
+            question_scroll: ScrollHandle::new(),
+            output_scroll: ScrollHandle::new(),
+            question_focus: cx.focus_handle().tab_stop(true),
+            output_focus: cx.focus_handle().tab_stop(true),
             // A tracked handle carries its own tab stop.
             pane_focus: cx.focus_handle().tab_stop(true),
             refocus: false,
@@ -590,6 +611,18 @@ impl Jobs {
                 Ok(gates) => Listing::Loaded(gates),
                 Err(reason) => Listing::Failed(reason),
             };
+            // The source changed while this was read: read it again.
+            if std::mem::take(&mut self.relist) {
+                self.listing = Listing::NotLoaded;
+                self.list_if_needed_later = true;
+            }
+        }
+        if report.forgotten {
+            // The output belonged to the run, and no late line joins it.
+            self.tail.clear();
+            self.tail_gate = None;
+            self.step_serial += 1;
+            self._streams = [None, None];
         }
         if let Some(run) = report.run {
             let mut known = std::mem::take(&mut self.steps);
@@ -660,6 +693,14 @@ impl Jobs {
         // them may be old, and no further change need follow.
         if std::mem::take(&mut self.evidence_moved) && self.unsettled() {
             self.queue.push_back(Job::Settle);
+        }
+        if std::mem::take(&mut self.list_if_needed_later)
+            && self.visible
+            && self.context.is_some()
+            && self.listing == Listing::NotLoaded
+        {
+            self.listing = Listing::Loading;
+            self.queue.push_back(Job::List);
         }
         self.pump(cx);
         cx.emit(JobsEvent::Changed);
@@ -743,6 +784,31 @@ impl Jobs {
         cx.notify();
     }
 
+    /// Arrow, page, Home and End keys scroll a focused region (R13.1).
+    fn scroll_key(handle: &ScrollHandle, key: &str, cx: &mut Context<Self>) {
+        let offset = handle.offset();
+        let max = handle.max_offset().y;
+        let page = (handle.bounds().size.height - px(24.)).max(px(24.));
+        let y = match key {
+            "down" => offset.y - px(24.),
+            "up" => offset.y + px(24.),
+            "pagedown" => offset.y - page,
+            "pageup" => offset.y + page,
+            "home" => px(0.),
+            "end" => -max,
+            _ => return,
+        };
+        handle.set_offset(point(offset.x, y.clamp(-max, px(0.))));
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// How far the trust question and the output are scrolled, downwards.
+    pub fn scrolled(&self) -> (f32, f32) {
+        let down = |handle: &ScrollHandle| f32::from(-handle.offset().y);
+        (down(&self.question_scroll), down(&self.output_scroll))
+    }
+
     /// The shell shows or hides this surface. Shown, it reads the gate
     /// definitions of the loaded checkout once.
     pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
@@ -765,7 +831,10 @@ impl Jobs {
             self.context = context.cloned();
             self.enqueue(Job::Forget, cx);
         }
-        if self.listing != Listing::Loading {
+        if self.listing == Listing::Loading {
+            // The read in flight may have seen the source before it changed.
+            self.relist = true;
+        } else {
             self.listing = Listing::NotLoaded;
         }
         self.list_if_needed(cx);
