@@ -129,7 +129,8 @@ What the surface shows is the engine's own report: the status word, the exit cod
 whether cancellation was asked for, whether the cleanup of child processes is
 verified, and how much output was lost. Whether the step's record is saved is a
 separate line. The output pane keeps the last 200 lines the engine delivered and says
-how many earlier lines it no longer shows. The engine has already replaced the secrets
+how many earlier lines it no longer shows; while you read further up, the lines stay
+still and newer ones wait at the end. The engine has already replaced the secrets
 whose form it knows; others can remain.
 
 The tests in `tests/ui/jobs.rs` run real `npm` scripts in a temporary checkout through

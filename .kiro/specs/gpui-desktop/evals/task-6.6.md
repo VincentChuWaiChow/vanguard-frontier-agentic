@@ -161,6 +161,10 @@ leaves open; none changes it.
 - **D-26, review round 14 (2027-01-02).** The output says that the engine
   replaces the secrets whose form it knows and that others can remain; the
   heading no longer reads as if the output were clean.
+- **D-27, review round 15 (2027-01-02).** While the operator has scrolled up in
+  the output, its lines stay as they are. The newer ones wait under the same
+  bounds, the note counts them, and they join when the output is at its end
+  again; lines that went meanwhile are counted, and what is shown has no gap.
 
 ## Observable checks defined before implementation
 
@@ -289,8 +293,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 25 unit tests and 103 headless tests pass
-  (21 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 26 unit tests and 104 headless tests pass
+  (22 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
   cargo-deny. Later commits are judged by their own runs.
@@ -320,8 +324,8 @@ draws them.
   unverified cleanup not said, no way to close without an answer) and four in
   those of round 12 (a long warning cut, keys that forget the held row, a close
   with an unsaved record, a close before the record is saved) and one in that of
-  round 13 (an unsaved record forgotten by a refused job); a test failed for
-  each.
+  round 13 (an unsaved record forgotten by a refused job) and one in that of
+  round 15 (output that moves while it is read); a test failed for each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

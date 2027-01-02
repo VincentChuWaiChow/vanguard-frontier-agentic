@@ -35,11 +35,34 @@ pub struct Line {
     pub truncated: bool,
 }
 
+/// The newest of some lines, under both bounds, and how many went.
 #[derive(Debug, Default)]
-pub struct Tail {
+struct Newest {
     lines: VecDeque<Line>,
     bytes: usize,
     forgotten: u64,
+}
+
+impl Newest {
+    fn push(&mut self, line: Line) {
+        self.bytes += line.text.len();
+        self.lines.push_back(line);
+        while self.lines.len() > TAIL_LINES || (self.bytes > TAIL_BYTES && self.lines.len() > 1) {
+            if let Some(line) = self.lines.pop_front() {
+                self.bytes -= line.text.len();
+                self.forgotten += 1;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Tail {
+    shown: Newest,
+    /// The operator reads the shown lines: they stay as they are, and the
+    /// ones that arrive wait, under the same bounds.
+    held: bool,
+    waiting: Newest,
 }
 
 impl Tail {
@@ -48,35 +71,58 @@ impl Tail {
         // The engine keeps tabs on purpose. A space keeps the columns apart;
         // the sanitizer's mark would read as bytes that were no text.
         let text = sanitize_line(&text.replace('\t', "    "));
-        self.bytes += text.len();
-        self.lines.push_back(Line {
+        let line = Line {
             stream,
             text,
             truncated,
-        });
-        while self.lines.len() > TAIL_LINES || (self.bytes > TAIL_BYTES && self.lines.len() > 1) {
-            if let Some(line) = self.lines.pop_front() {
-                self.bytes -= line.text.len();
-                self.forgotten += 1;
-            }
+        };
+        if self.held {
+            self.waiting.push(line);
+        } else {
+            self.shown.push(line);
         }
     }
 
+    /// Keep the shown lines as they are, or let the waiting ones join them.
+    /// Returns whether any did.
+    pub fn hold(&mut self, held: bool) -> bool {
+        self.held = held;
+        if held || self.waiting.lines.is_empty() {
+            return false;
+        }
+        let waiting = std::mem::take(&mut self.waiting);
+        if waiting.forgotten > 0 {
+            // Lines between the shown and the waiting ones are gone: what is
+            // shown stays one unbroken piece of the output.
+            let shown = std::mem::take(&mut self.shown);
+            self.shown.forgotten = shown.forgotten + shown.lines.len() as u64 + waiting.forgotten;
+        }
+        for line in waiting.lines {
+            self.shown.push(line);
+        }
+        true
+    }
+
     pub fn lines(&self) -> impl Iterator<Item = &Line> {
-        self.lines.iter()
+        self.shown.lines.iter()
     }
 
     pub fn len(&self) -> usize {
-        self.lines.len()
+        self.shown.lines.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lines.is_empty()
+        self.shown.lines.is_empty()
     }
 
-    /// Delivered lines that are no longer kept.
+    /// Delivered lines before the shown ones that are no longer kept.
     pub fn forgotten(&self) -> u64 {
-        self.forgotten
+        self.shown.forgotten
+    }
+
+    /// Lines delivered since the shown ones are held.
+    pub fn newer(&self) -> u64 {
+        self.waiting.lines.len() as u64 + self.waiting.forgotten
     }
 
     pub fn clear(&mut self) {
@@ -109,6 +155,38 @@ mod tests {
         assert_eq!(tail.forgotten(), 1);
         let kept = tail.lines().next().unwrap();
         assert_eq!((kept.stream, kept.truncated), (Stream::Err, true));
+    }
+
+    #[test]
+    fn held_lines_stay_and_newer_ones_join_later() {
+        let mut tail = Tail::default();
+        let mut number = 0;
+        let mut push = |tail: &mut Tail, count: usize| {
+            for _ in 0..count {
+                tail.push(Stream::Out, &format!("line {number}"), false);
+                number += 1;
+            }
+        };
+        let first = |tail: &Tail| tail.lines().next().unwrap().text.clone();
+        push(&mut tail, TAIL_LINES);
+        assert!(!tail.hold(true));
+        push(&mut tail, 5);
+        assert_eq!((first(&tail).as_str(), tail.newer()), ("line 0", 5));
+        assert!(tail.hold(false));
+        assert_eq!((first(&tail).as_str(), tail.newer()), ("line 5", 0));
+        assert_eq!((tail.len(), tail.forgotten()), (TAIL_LINES, 5));
+        assert!(!tail.hold(false), "nothing waited");
+
+        // More than the bound arrives meanwhile: no gap inside what is shown,
+        // and every line that is not shown is counted.
+        tail.clear();
+        push(&mut tail, 3);
+        tail.hold(true);
+        push(&mut tail, TAIL_LINES + 7);
+        assert_eq!((tail.len(), tail.newer()), (3, TAIL_LINES as u64 + 7));
+        assert!(tail.hold(false));
+        assert_eq!((tail.len(), tail.forgotten()), (TAIL_LINES, 10));
+        assert_eq!(first(&tail), "line 215");
     }
 
     #[test]

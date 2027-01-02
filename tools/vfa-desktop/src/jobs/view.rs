@@ -420,7 +420,7 @@ impl Jobs {
         let gate = self.tail_gate.as_ref()?;
         let theme = cx.theme();
         let (border, muted, ring) = (theme.border, theme.muted_foreground, theme.ring);
-        let note = match (self.tail.len(), self.tail.forgotten()) {
+        let mut note = match (self.tail.len(), self.tail.forgotten()) {
             (0, _) => "No output line was delivered so far.".to_string(),
             (shown, 0) => format!("Showing {shown} delivered lines."),
             (shown, forgotten) => format!(
@@ -428,6 +428,12 @@ impl Jobs {
                  shown; at most {TAIL_LINES} are kept."
             ),
         };
+        if self.tail.newer() > 0 {
+            note.push_str(&format!(
+                " {} newer lines wait below; go to the end to see them.",
+                self.tail.newer()
+            ));
+        }
         Some(
             div()
                 .flex()

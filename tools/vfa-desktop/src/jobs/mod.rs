@@ -1005,7 +1005,7 @@ impl Jobs {
     /// A key in the output: it follows its newest line only while at its end.
     fn output_key(&mut self, key: &str, cx: &mut Context<Self>) {
         if let Some(at_end) = Self::scroll_key(&self.output_scroll.clone(), key, cx) {
-            self.output_follows = at_end;
+            self.set_follows(at_end, cx);
         }
     }
 
@@ -1015,13 +1015,24 @@ impl Jobs {
     fn output_wheel(&mut self, cx: &mut Context<Self>) {
         let this = cx.entity().downgrade();
         cx.defer(move |cx| {
-            let _ = this.update(cx, |jobs, _| jobs.output_settled());
+            let _ = this.update(cx, |jobs, cx| jobs.output_settled(cx));
         });
     }
 
-    fn output_settled(&mut self) {
+    fn output_settled(&mut self, cx: &mut Context<Self>) {
         let handle = &self.output_scroll;
-        self.output_follows = at_end(handle.offset().y, handle.max_offset().y);
+        let follows = at_end(handle.offset().y, handle.max_offset().y);
+        self.set_follows(follows, cx);
+    }
+
+    /// While the output does not follow, its lines stay as they are, so what
+    /// the operator reads does not move; the newer ones join at the end.
+    fn set_follows(&mut self, follows: bool, cx: &mut Context<Self>) {
+        self.output_follows = follows;
+        if self.tail.hold(!follows) {
+            self.output_scroll.scroll_to_bottom();
+        }
+        cx.notify();
     }
 
     /// How far the trust question and the output are scrolled, downwards.

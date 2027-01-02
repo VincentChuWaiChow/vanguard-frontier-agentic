@@ -1401,3 +1401,54 @@ fn a_gate_that_goes_away_passes_its_focus_to_the_list(cx: &mut TestAppContext) {
     }
     stop(start);
 }
+
+// Output that the operator scrolled up to read stays where it is while the
+// step goes on printing, and the newer lines come at the end.
+#[gpui_kit::test]
+fn output_that_is_being_read_does_not_move(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    // Slower than a frame takes here: the harness draws after every line.
+    write(
+        &temp.path().join("checkout").join("scripts/slow.mjs"),
+        "for (let line = 0; line < 260; line += 1) console.log(\"early \" + line);\n\
+         let next = 0;\n\
+         setInterval(() => console.log(\"late \" + next++), 300);\n",
+    );
+    asked(cx, handle, &view, SLOW_GATE);
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted
+    });
+    click(cx, handle, "jobs-run");
+    wait_until(cx, "the step prints", |cx| {
+        output(cx, &view)
+            .iter()
+            .any(|line| line.starts_with("late"))
+    });
+    tab_to(cx, handle, "jobs-output");
+    look(cx, handle, |window, cx| window.press("home", cx));
+    let read = output(cx, &view);
+    let note = |cx: &mut TestAppContext| text_of(cx, handle, "jobs-output-note");
+    // A few lines' time; each look draws the whole output.
+    let waits = (0..100).any(|_| {
+        thread::sleep(Duration::from_millis(100));
+        cx.run_until_parked();
+        note(cx).contains("newer lines wait below")
+    });
+    assert!(waits, "newer lines wait: {}", note(cx));
+    assert_eq!(output(cx, &view), read, "nothing moves under the reader");
+    look(cx, handle, |window, cx| window.press("end", cx));
+    assert_ne!(output(cx, &view), read);
+    assert!(
+        cx.read(|cx| view.read(cx).jobs().read(cx).tail().newer()) == 0,
+        "the newer lines joined"
+    );
+    click(cx, handle, "jobs-cancel");
+    wait_until(cx, "the step has ended", |cx| {
+        settled(cx, &view) && phase(cx, &view) == Phase::Done
+    });
+    stop(start);
+}
