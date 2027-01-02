@@ -1231,3 +1231,31 @@ fn a_checkout_with_very_many_gates_is_listed_in_part(cx: &mut TestAppContext) {
     assert_eq!(ran(temp.path()), "");
     stop(start);
 }
+
+// The engine's watch does not cover `gates.toml`, so the list is read again
+// each time the surface is shown, a list that could not be read included.
+#[gpui_kit::test]
+fn an_edit_of_the_definitions_shows_when_the_surface_is_shown_again(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, _view) = opened(cx, temp.path(), &start);
+    let gates = temp.path().join("checkout").join("gates.toml");
+    let again = |cx: &mut TestAppContext, text: &str, listing: &str| {
+        write(&gates, text);
+        click(cx, handle, "nav-catalog");
+        click(cx, handle, "nav-validation");
+        wait_until(cx, "the edit is listed", |cx| {
+            shown(cx, handle, "jobs-listing").is_some_and(|text| text.contains(listing))
+        });
+    };
+    again(cx, "[[gate]\n", "The gate definitions cannot be read");
+    again(
+        cx,
+        "[[gate]]\nname = \"only\"\ncommand = \"npm\"\nargs = [\"run\", \"validate:first\"]\n",
+        "1 gates are defined",
+    );
+    assert!(shown(cx, handle, "jobs-target-gate-0").is_some());
+    assert_eq!(shown(cx, handle, "jobs-target-gate-1"), None);
+    stop(start);
+}

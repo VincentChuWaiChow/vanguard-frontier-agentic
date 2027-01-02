@@ -416,13 +416,13 @@ impl DesktopApp {
         cx.notify();
     }
 
-    /// A load, a refresh or a validation job holds the source session on a
-    /// background worker. Nothing takes it on the UI thread then (R14.5).
     /// Only a validation job holds the session: the data stays as it is.
     fn jobs_hold_session(&self) -> bool {
         !self.state.is_loading() && !self.refreshing && self.session_held.load(Ordering::Acquire)
     }
 
+    /// A load, a refresh or a validation job holds the source session on a
+    /// background worker. Nothing takes it on the UI thread then (R14.5).
     fn session_busy(&self) -> bool {
         self.state.is_loading() || self.refreshing || self.session_held.load(Ordering::Acquire)
     }

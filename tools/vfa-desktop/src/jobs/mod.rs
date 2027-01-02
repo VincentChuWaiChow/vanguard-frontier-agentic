@@ -304,9 +304,11 @@ fn view_of(run: &ValidationRun) -> RunView {
 }
 
 /// Whether a region scrolled to `offset` (zero at the top, negative below)
-/// of at most `max` shows its last line.
+/// of at most `max` shows its last line. A scroll event can leave the offset
+/// past either end until the next layout brings it back: that counts as the
+/// end it is past.
 fn at_end(offset: Pixels, max: Pixels) -> bool {
-    offset <= -max + px(1.)
+    offset.clamp(-max, px(0.)) <= -max + px(1.)
 }
 
 /// The step that runs, if one does.
@@ -989,11 +991,25 @@ impl Jobs {
         (down(&self.question_scroll), down(&self.output_scroll))
     }
 
-    /// The shell shows or hides this surface. Shown, it reads the gate
-    /// definitions of the loaded checkout once.
+    /// The shell shows or hides this surface. Each time it is shown it reads
+    /// the gate definitions again: the engine's watch does not cover
+    /// `gates.toml`, so an edit there brings no refresh by itself.
     pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if visible && !self.visible {
+            self.outdated();
+        }
         self.visible = visible;
         self.list_if_needed(cx);
+    }
+
+    /// The gate definitions may have changed since they were read.
+    fn outdated(&mut self) {
+        if self.listing == Listing::Loading || self.rereading {
+            // The read in flight may have seen them before they changed.
+            self.relist = true;
+        } else {
+            self.stale = true;
+        }
     }
 
     /// Whether the gate definitions must be read now, noted as being read.
@@ -1034,12 +1050,7 @@ impl Jobs {
                 self.listing = Listing::NotLoaded;
             }
         }
-        if self.listing == Listing::Loading || self.rereading {
-            // The read in flight may have seen the source before it changed.
-            self.relist = true;
-        } else {
-            self.stale = true;
-        }
+        self.outdated();
         self.list_if_needed(cx);
         cx.notify();
     }
@@ -1175,5 +1186,9 @@ mod tests {
         assert!(at_end(px(-400.), px(400.)));
         assert!(!at_end(px(-300.), px(400.)), "scrolled away");
         assert!(!at_end(px(0.), px(400.)));
+        // Past an end, before the next layout brings the offset back.
+        assert!(at_end(px(50.), px(0.)), "up, over output that fits");
+        assert!(at_end(px(-450.), px(400.)));
+        assert!(!at_end(px(50.), px(400.)), "past the top of long output");
     }
 }

@@ -27,7 +27,7 @@ use super::contracts::{
 use super::evidence::{ActionEnd, EvidenceState};
 use super::execution_manifest::HelperOperation;
 use super::helper_runtime::{validate_script_name, HelperSearch, HelperSettings};
-use super::operations::{ProcessFacts, ProcessOutput};
+use super::operations::{ProcessFacts, ProcessOutput, ProcessTerminal};
 use super::runtime::{EngineClient, ReportTicket};
 use super::session::{ContextTag, OperationId, SessionError, SourceSession};
 use super::trust::{TrustLedger, TrustRefusal};
@@ -638,6 +638,9 @@ impl ValidationRun {
     }
 }
 
+/// The reason of a step whose process the host could not start.
+const LAUNCH_FAILED: &str = "the process could not be started";
+
 /// A step's status, process facts, cancel request and reason, as the host's
 /// answer gives them. The status is the one the journal records for that end.
 fn observed(
@@ -655,7 +658,10 @@ fn observed(
                 facts: facts.clone(),
                 cancellation_requested: *cancellation_requested,
             };
-            (end.status(), facts.clone(), *cancellation_requested, None)
+            // The one process end that leaves no facts to read it from.
+            let reason = matches!(terminal, ProcessTerminal::LaunchFailed)
+                .then(|| LAUNCH_FAILED.to_string());
+            (end.status(), facts.clone(), *cancellation_requested, reason)
         }
         ReportCompletion::CancelledBeforeStart if !start_unknown => {
             (ActionEnd::CancelledBeforeLaunch.status(), None, true, None)
@@ -703,7 +709,6 @@ fn end_operation(session: &mut SourceSession, operation: OperationId, status: Op
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::operations::ProcessTerminal;
 
     #[test]
     fn an_answer_without_an_observed_process_is_never_a_success() {
@@ -744,5 +749,13 @@ mod tests {
         };
         assert_eq!(observed(&launch, false).0, OperationStatus::Failed);
         assert!(observed(&launch, false).2);
+        // No facts say it, so the reason does.
+        assert_eq!(observed(&launch, false).3.as_deref(), Some(LAUNCH_FAILED));
+        let ended = ReportCompletion::Process {
+            terminal: ProcessTerminal::Exited { code: Some(0) },
+            facts: None,
+            cancellation_requested: false,
+        };
+        assert_eq!(observed(&ended, false).3, None);
     }
 }

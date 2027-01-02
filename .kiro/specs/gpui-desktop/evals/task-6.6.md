@@ -130,6 +130,11 @@ leaves open; none changes it.
   is cut like a name, and each uncertainty, change, program and file like a
   detail; what the operator trusts is the engine's whole manifest, not the cut
   text. A tab in the output is shown as four spaces.
+- **D-22, review round 10 (2027-01-02).** The list of gates is read again each
+  time the surface is shown: the engine's watch covers `catalog/` and
+  `package.json`, not `gates.toml`, so an edit there brings no refresh. A step
+  whose process could not be started says so, through the engine's reason. A
+  scroll past either end of the output counts as being at that end.
 
 ## Observable checks defined before implementation
 
@@ -236,6 +241,9 @@ draws them.
   can still cancel.
 - Opening the profile happens before the window, on the host's thread. A slow
   disk delays the window; nothing shows progress for it.
+- An edit of `gates.toml` while the surface is shown appears only when the
+  surface is shown again or the sources are refreshed. A plan made before is
+  unaffected by what is listed: the engine reads the definitions itself.
 - The trust question lists at most 100 files and says how many more there are.
 - On Linux and macOS the engine reports a cancelled step as FAILED with
   "cleanup not verified", because it cannot prove that every child process has
@@ -255,8 +263,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 18 unit tests and 100 headless tests pass
-  (18 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 18 unit tests and 101 headless tests pass
+  (19 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
   cargo-deny. Later commits are judged by their own runs.
@@ -279,7 +287,9 @@ draws them.
   gate left out of view, output that does not follow, a close bar that loses
   the focus, a focus left nowhere when the bar goes) and four in those of
   round 6 (the output losing the focus at a step's end, a vanished button
-  keeping it, and the two hand-overs of the close bar); a test failed for each.
+  keeping it, and the two hand-overs of the close bar) and two in those of
+  round 10 (a list not read again when shown, a scroll past the top that stops
+  the following); a test failed for each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

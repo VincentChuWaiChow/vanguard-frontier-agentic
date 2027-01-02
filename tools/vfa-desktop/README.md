@@ -104,7 +104,8 @@ a relative `--profile` path, a profile another running Desktop owns, and a journ
 that cannot be read. Nothing falls back to another directory.
 
 The Validation surface lists the gates the checkout defines (`gates.toml`, or the
-`validate:*` scripts of `package.json`) and the full validation. Choosing one plans a
+`validate:*` scripts of `package.json`) and the full validation. It reads them each
+time it is shown and after a refresh, not while `gates.toml` is being edited. Choosing one plans a
 run and asks the engine to review its next step. The engine's trust question is shown
 with its files, programs and declared effects; "Trust this step" records the answer
 and starts nothing. Only "Run" starts a step, and each later step of the same run
