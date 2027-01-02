@@ -1,3 +1,166 @@
+## 🛡️ v4.0.0-alpha.8 — *Provenance · Policy · Portability*
+_Released 2027-01-02_
+
+> _Curated multi-cloud, zero-trust agent marketplace — `AWS` · `Azure` · `OCI` · `GCP` · `Terraform`._
+> Least privilege, live evidence, safe rollback paths.
+
+**Release type:** New capabilities — review the sections below before upgrading.
+
+### ✨ Features
+
+* **gpui-desktop:** add the validation surface and open the profile at startup ([`5761d7c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5761d7c502cc7f28db6b5b71ed440e595b60f19a))
+  The Desktop opens its private profile and the operations journal when it
+  starts (--profile <directory> names another one) and browses only, with
+  the reason shown, when that fails. A Validation surface plans a gate run
+  through the engine, shows the engine's trust question, starts each step
+  only on its own Run, shows the engine's status, exit, cleanup and
+  output-loss facts with a bounded redacted tail, cancels a running step,
+  and asks wait-or-cancel when the window is closed during one (R9.7).
+
+  Task 6.6 stays unchecked. Record: .kiro/specs/gpui-desktop/evals/task-6.6.md
+
+### 🐛 Bug Fixes
+
+* **gpui-desktop:** bound the gate list and the checkout's text in it ([`16fb7b1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/16fb7b1a25dcb54f0e2813ff5d071c905d13914a))
+  The validation surface lists the first 200 gates of a checkout and says
+  how many it defines, cuts a name or description to 300 characters and
+  names at most 20 prerequisites.
+* **gpui-desktop:** bound what a checkout can make the run pane draw ([`3dba803`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3dba803f09cb5084d777ffe6d45f5e064ff103b3))
+  A gate's name is cut wherever the validation surface shows it, a reason
+  or detail is cut to 1,000 characters, and a run with more than 50 steps
+  draws the 50 rows around the step that is next. Gate buttons choose by
+  their place in the list, so no frame copies a long name.
+* **gpui-desktop:** choose a provider at once and drop a held row choice on reload ([`ee39255`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ee39255566e5485cf1700aa4ec8b8fa3a036e216))
+  A provider row needs no session, so a validation job does not hold its
+  choice back. A held row choice is dropped when a load or refresh starts,
+  so it is never applied to other data later.
+* **gpui-desktop:** close the gaps the first review found in the validation surface ([`0408054`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/04080544c8193b91ccbe2af9d906ffed93484f98))
+  A close right after Run now asks, because the Run may still start a step,
+  and a cancel chosen then is sent once there is a step to name. Gate
+  descriptions and dependency names from the checkout are sanitized like
+  every other checkout text. A record-state change that arrives while a job
+  runs is read again when the job is done. A quit that is not the window's
+  close asks a running step to stop; GPUI cannot refuse such a quit, which
+  the record lists as a limit with the PATH lookup for node.
+* **gpui-desktop:** close the gaps the second review found in the validation surface ([`a92aad1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a92aad181a3f9bc1edae6366be9779a180b37da9))
+  Catalog searches and row choices made while a validation job holds the
+  session are done when it lets go. The close question sits above the
+  scrolling area. The trust question and the output scroll by keyboard.
+  The output goes with the run when another checkout is loaded. A Run or
+  gate list refused at the lock still ends as answered, and a source change
+  during a read of the gate definitions causes one more read.
+* **gpui-desktop:** cut nothing in a trust question and close after the record ([`9ce9b67`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9ce9b6795615f0bb7934c7c7afccdae7d4ecd7ee))
+  A long command, change or path in a trust question goes on over more lines,
+  so its end cannot be hidden by its length. A window that waits for a step
+  closes only when the step's record is saved, or at once when the operator
+  says so. The arrow keys in the catalog go on from the row a job holds back.
+* **gpui-desktop:** follow the output by its position and cut the trust question's text ([`8686655`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/86866559c7914418a562fb32c96c40dfcbb58b1e))
+  The output follows its newest line whenever it is at its end after a
+  scroll, so a scroll that moved nothing does not stop it. The trust
+  question's title, changes, uncertainties, programs and files are cut to a
+  bound. A tab in the output is shown as spaces, not as unreadable bytes.
+  The record says which native scenarios no CI job runs.
+* **gpui-desktop:** keep the count of unsaved records when a job is refused ([`ad57f0f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ad57f0f0ce5c116f0bf574b1b2f141826498f4ac))
+  A job that could not take the engine lock reported no waiting records, so
+  a window could close as if they were saved. What was known stands now.
+* **gpui-desktop:** keep the keyboard focus and the newest output in view ([`a0bfe85`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a0bfe85be0a28c5cedd629cbb3aaea53edc4a18a))
+  The gate list stays drawn while its definitions are read again, each
+  target button has its own focus and the list scrolls to the one that
+  takes it. An answer to the close question leaves the focus on the bar,
+  and the shown surface's button takes it when the bar goes. The output
+  follows its newest line until the operator scrolls away.
+* **gpui-desktop:** keep the last lines of a burst and ask again for a record ([`44b17b4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/44b17b4b809a6be891d86834c7c2349ae66dda3a))
+  The engine drops the newest lines when its queue is full, so each stream is
+  emptied on a thread of its own and the output says when lines are missing.
+  A window that waits for a record asks the engine to save it again, and says
+  when the journal refuses for good.
+* **gpui-desktop:** keep the output still while it is read ([`74bf14a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/74bf14a767ef63aace4fef2c21faf501a898325f))
+  With more than 200 lines, each new line moved the output under an operator
+  who had scrolled up. The lines stay as they are now, the newer ones are
+  counted and wait, and they join when the output is at its end again.
+* **gpui-desktop:** keep the window usable while a step floods its output ([`af7018f`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/af7018fd9d7e8e7ff6cae6300d731cf47ef258a2))
+  The output was read on the UI thread in a loop that never yielded while
+  lines were queued, so a step that printed without a pause froze the window,
+  Cancel included. It is read on a background worker now, in paced batches.
+  A scroll up no longer loses against lines that arrived just before it.
+* **gpui-desktop:** move the focus only from a control that is gone ([`a0b66c8`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a0b66c8498d8af536f31207eac9807f91f761b58))
+  Every control of the validation surface and of the close question that
+  comes and goes has its own focus, and the focus moves only when its
+  control is not drawn any more. A replaced run whose record is not saved
+  is kept aside until it is, so its places in the host are given back. A
+  running step whose answer cannot be taken up stays running, unanswered.
+* **gpui-desktop:** read the gates again when shown and name a failed launch ([`32efe62`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/32efe62f6ff6ff3ce0a733b6dbf41381e94ce2b3))
+  The engine's watch does not cover gates.toml, so the list of gates is read
+  again each time the surface is shown. A step whose process could not be
+  started carries that as its reason. A scroll past the top of output that
+  fits does not stop it from following.
+* **gpui-desktop:** say what the output's redaction does not cover ([`576cfba`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/576cfba4513ffe136e660077f55fc7e3bea1516f))
+  The engine replaces the secrets whose form it knows, and the heading read
+  as if the output were clean. A test closed the window before the step's
+  record was saved, where the window waits; it waits for the record now.
+* **gpui-desktop:** show all of a trust question and close without an answer ([`be1c73e`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/be1c73ef2798dd2e61f249a22379e1f822e0edc6))
+  A long trust question is shown in parts, with one of each kind of warning
+  first, so nothing the engine listed is out of reach. When the engine gives
+  no answer for a running step, the close question offers to stop the step
+  and close at once. A step that ended by itself says when the end of its
+  child processes is not verified. The button of a gate that is no longer
+  listed passes its focus to the list.
+* **gpui-desktop:** show the audit a release read, and bound the trust question ([`30504c7`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/30504c79d7369b1297d183315898f24af4659b96))
+  The engine's release of an ended step now returns the audit it read just
+  before, and the validation surface shows it, so a save between two reads
+  cannot leave a saved record shown as unknown. A trust question names at
+  most 20 changes and uncertainties and counts the rest, and opens at its
+  first line.
+* **gpui-desktop:** show where a program was found and never close unseen ([`3df1351`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/3df1351543cdaaf56c9986cbb09d34b3ae51068d))
+  A program in a trust question is shown with the name it was found under,
+  because a change of that name asks for trust again. A window that closes at
+  once stays until the engine has stopped and says when that takes long.
+* **gpui-desktop:** update zbus and zvariant past three new advisories ([`a0a9ef9`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/a0a9ef98a69c0e0f517f70a1558fd3ef70782e98))
+  RUSTSEC-2026-0740 and RUSTSEC-2026-0752 (zbus) and RUSTSEC-2026-0741
+  (zvariant) were published after the last update and fail the Desktop
+  cargo-deny check on every branch. zbus 5.19.1 to 5.19.3, zbus 6.9.0 to
+  6.12.0, zvariant 5.15.1 to 5.15.3, with the provenance lock hash.
+* **gpui-desktop:** update zbus past RUSTSEC-2026-0724 ([`5f4c3f1`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/5f4c3f197525cdc8e1a14e56be3d508bc8dc23a4))
+  The Desktop dependency check fails on develop since the advisory was
+* **vfa-desktop:** bring what the keyboard reaches into view ([`2169508`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/2169508b47a350fa306fe95cd4cd5639d110eec9))
+  Tab could move the focus to Trust, Run or Cancel while the button was scrolled
+  out of view. The control now comes into view, and Page Up and Page Down scroll
+  the surface. Trackpad steps below one pixel count as steps, so they no longer
+  move the surface as well, and any step up in the output stops the following.
+* **vfa-desktop:** hold the window while the engine stops ([`0c45493`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/0c454933f551dd517aa5929ed2368c5f6a463dc5))
+  A second use of the window's close button closed the window as soon as the last
+  record was saved, before the engine had stopped.
+* **vfa-desktop:** keep the focus with its gate and show it on the close bar ([`8733686`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/873368644e134deddc65d7364340226e8b113a2d))
+  A list of gates that is read again could put the focus, and so Enter, on
+  another gate. The focus now follows the gate's name. The close question takes
+  the focus by itself and now shows that.
+* **vfa-desktop:** keep the last error lines and the wheel in its region ([`9895f5a`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/9895f5a1b9c04f4447b0b717a1be625e8920cc34))
+  Much normal output could push out the last lines of the error stream, because
+  both streams share one bounded tail. A quarter of it is now each stream's own.
+  The wheel over the gate list, the trust question or the output also moved the
+  surface around it; now the surface moves only from the region's end on.
+* **vfa-desktop:** measure a wheel's movement from the region's own places ([`ff01fe4`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ff01fe4505fde7e3bc1f3283de2a67477427d780))
+  A mouse wheel counts in lines, and the lines of the output are lower than the
+  window's. Working the movement out from the event therefore kept the wheel at
+  the output's end and stopped the following of output that fits.
+* **vfa-desktop:** wait for the running step when the application quits ([`ba6d10c`](https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/commit/ba6d10cdd495fdee4a1938801a25a8a0d6f5c131))
+  A quit that cannot be refused, as from the macOS Dock, gave the engine 200 ms
+  to stop the running step. It now waits up to five seconds for the step's end
+  and its record. The engine's selection is also cleared when a provider is
+  chosen while a validation job holds the session.
+
+---
+
+### 📥 Install
+```bash
+npm install @raishin/vanguard-frontier-agentic@4.0.0-alpha.8
+```
+
+### 🔐 Supply-chain provenance
+Every release ships a build attestation (SLSA provenance) and an SBOM. Verify the tag with `gh attestation verify` before installing.
+
+**Full changelog:** https://github.com/VincentChuWaiChow/vanguard-frontier-agentic/compare/v4.0.0-alpha.7...v4.0.0-alpha.8
+
 ## 🛡️ v4.0.0-alpha.7 — *Provenance · Policy · Portability*
 _Released 2026-12-28_
 
