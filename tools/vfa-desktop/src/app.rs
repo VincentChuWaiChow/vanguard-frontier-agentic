@@ -2543,6 +2543,41 @@ mod tests {
         }
     }
 
+    /// Lines arrive and the operator scrolls up before the next frame: the
+    /// scroll wins, and the output does not jump back to its end.
+    #[gpui_kit::test]
+    fn a_scroll_up_wins_over_lines_that_arrived_before_it(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (handle, view) = open(cx, checkout(temp.path(), "scrolled"));
+        view.update(cx, |app, cx| app.show_surface(Surface::Validation, cx));
+        let jobs = cx.read(|cx| view.read(cx).jobs.clone());
+        jobs.update(cx, |jobs, cx| jobs.print(100, cx));
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            for _ in 0..60 {
+                if window.find("jobs-output").focused() == Some(true) {
+                    break;
+                }
+                window.press("tab", cx);
+                window.render_frame(cx);
+            }
+            assert_eq!(window.find("jobs-output").focused(), Some(true));
+            assert!(jobs.read(cx).scrolled().1 > 0.0, "it follows at first");
+            jobs.update(cx, |jobs, cx| jobs.print(10, cx));
+            window.press("home", cx);
+            window.render_frame(cx);
+            window.render_frame(cx);
+            assert_eq!(jobs.read(cx).scrolled().1, 0.0);
+            jobs.update(cx, |jobs, cx| jobs.print(10, cx));
+            window.render_frame(cx);
+            assert_eq!(jobs.read(cx).scrolled().1, 0.0);
+            assert_eq!(jobs.read(cx).tail().newer(), 10);
+        })
+        .unwrap();
+    }
+
     /// A job that cannot look at the runs, because the engine lock is
     /// poisoned, does not make an unsaved record look saved.
     #[gpui_kit::test]
@@ -2588,7 +2623,8 @@ mod tests {
                 if cx.read(&done) {
                     return;
                 }
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                std::thread::sleep(Duration::from_millis(5));
+                cx.executor().advance_clock(Duration::from_millis(16));
             }
             panic!("{what} within 60 s");
         }

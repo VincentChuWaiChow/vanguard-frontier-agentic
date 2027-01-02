@@ -15,6 +15,7 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gpui_kit::{Context, EventEmitter, FocusHandle, Pixels, ScrollHandle, Task, point, px};
 use vfa_engine::engine::contracts::{Cancellation, ReportOutcome, RequestId};
@@ -30,7 +31,7 @@ use vfa_engine::engine::validation::{
 };
 
 use crate::catalog::search::{self, SharedEngine};
-use tail::{Stream, Tail};
+use tail::{Line, Stream, Tail};
 use text::{Question, Record, Recording, StepText, recording, step_text};
 
 /// Shown when the operator answers a trust question with no.
@@ -229,6 +230,9 @@ pub struct Jobs {
     targets_scroll: ScrollHandle,
     /// The output stays at its newest line until the operator scrolls away.
     output_follows: bool,
+    /// Lines came since the last frame, so the next one goes to the end, if
+    /// the output still follows then: a scroll in between wins.
+    output_to_end: bool,
     kept: usize,
     unlisted: usize,
     /// The scroll positions of the two regions that scroll by keyboard.
@@ -265,6 +269,12 @@ const QUESTION: usize = 7;
 const OUTPUT: usize = 8;
 const MORE: usize = 9;
 const CONTROLS: usize = 10;
+
+/// The most lines one batch of output hands to the UI thread: what the engine
+/// queues at most, so a batch empties the queue.
+const BATCH_LINES: usize = 1024;
+/// The least time between two batches of one stream: about a frame.
+const BATCH_PAUSE: Duration = Duration::from_millis(16);
 
 fn tools() -> (HelperSearch, HelperSettings) {
     (HelperSearch::from_process_path(), HelperSettings::default())
@@ -623,6 +633,7 @@ impl Jobs {
             targets_drawn: Cell::new(0),
             targets_scroll: ScrollHandle::new(),
             output_follows: true,
+            output_to_end: false,
             question_scroll: ScrollHandle::new(),
             question_part: 0,
             output_scroll: ScrollHandle::new(),
@@ -727,6 +738,14 @@ impl Jobs {
                     && !line.record.is_settled()
                     && !matches!(line.record, Record::Unanswered(_))
             })
+    }
+
+    /// As if a step printed `count` lines.
+    #[cfg(test)]
+    pub(crate) fn print(&mut self, count: usize, cx: &mut Context<Self>) {
+        self.tail_gate = Some("gate".into());
+        let line = |index| Line::new(Stream::Out, &format!("line {index}"), false);
+        self.arrived((0..count).map(line).collect(), cx);
     }
 
     /// As if `kept` replaced runs still waited for their records.
@@ -933,32 +952,50 @@ impl Jobs {
         cx: &mut Context<Self>,
     ) -> Task<()> {
         cx.spawn(async move |this, cx| {
-            while let Some(first) = records.recv().await {
-                // Copy and give each record back at once: the engine counts
-                // what it holds against its own bound.
-                let mut lines = vec![(first.text().to_string(), first.truncated)];
-                drop(first);
-                while lines.len() < 64
-                    && let Ok(next) = records.try_recv()
-                {
-                    lines.push((next.text().to_string(), next.truncated));
+            loop {
+                // Read and cleaned off the UI thread, which only takes the
+                // lines over. Each record goes back at once: the engine
+                // counts what it holds against its own bound.
+                let batch = cx.background_executor().spawn(async move {
+                    let mut lines = Vec::new();
+                    if let Some(first) = records.recv().await {
+                        lines.push(Line::new(stream, first.text(), first.truncated));
+                        drop(first);
+                        while lines.len() < BATCH_LINES
+                            && let Ok(next) = records.try_recv()
+                        {
+                            lines.push(Line::new(stream, next.text(), next.truncated));
+                        }
+                    }
+                    (records, lines)
+                });
+                let (rest, lines) = batch.await;
+                records = rest;
+                if lines.is_empty() {
+                    return;
                 }
                 let shown = this.update(cx, |jobs, cx| {
                     if jobs.step_serial == serial {
-                        for (text, truncated) in &lines {
-                            jobs.tail.push(stream, text, *truncated);
-                        }
-                        if jobs.output_follows {
-                            jobs.output_scroll.scroll_to_bottom();
-                        }
-                        cx.notify();
+                        jobs.arrived(lines, cx);
                     }
                 });
                 if shown.is_err() {
                     return;
                 }
+                // A step that prints without a pause leaves the UI thread
+                // free for input and frames between two batches (R14.5).
+                cx.background_executor().timer(BATCH_PAUSE).await;
             }
         })
+    }
+
+    /// Lines of the running step, oldest first.
+    fn arrived(&mut self, lines: Vec<Line>, cx: &mut Context<Self>) {
+        for line in lines {
+            self.tail.push(line);
+        }
+        self.output_to_end = true;
+        cx.notify();
     }
 
     fn wait_for(&mut self, ticket: ReportTicket, cx: &mut Context<Self>) {
@@ -1029,9 +1066,7 @@ impl Jobs {
     /// the operator reads does not move; the newer ones join at the end.
     fn set_follows(&mut self, follows: bool, cx: &mut Context<Self>) {
         self.output_follows = follows;
-        if self.tail.hold(!follows) {
-            self.output_scroll.scroll_to_bottom();
-        }
+        self.output_to_end |= self.tail.hold(!follows);
         cx.notify();
     }
 

@@ -35,6 +35,19 @@ pub struct Line {
     pub truncated: bool,
 }
 
+impl Line {
+    /// `text` as the screen shows it.
+    pub fn new(stream: Stream, text: &str, truncated: bool) -> Self {
+        // The engine keeps tabs on purpose. A space keeps the columns apart;
+        // the sanitizer's mark would read as bytes that were no text.
+        Self {
+            stream,
+            text: sanitize_line(&text.replace('\t', "    ")),
+            truncated,
+        }
+    }
+}
+
 /// The newest of some lines, under both bounds, and how many went.
 #[derive(Debug, Default)]
 struct Newest {
@@ -67,15 +80,7 @@ pub struct Tail {
 
 impl Tail {
     /// Take one delivered line and forget the oldest ones over the bounds.
-    pub fn push(&mut self, stream: Stream, text: &str, truncated: bool) {
-        // The engine keeps tabs on purpose. A space keeps the columns apart;
-        // the sanitizer's mark would read as bytes that were no text.
-        let text = sanitize_line(&text.replace('\t', "    "));
-        let line = Line {
-            stream,
-            text,
-            truncated,
-        };
+    pub fn push(&mut self, line: Line) {
         if self.held {
             self.waiting.push(line);
         } else {
@@ -138,7 +143,7 @@ mod tests {
     fn the_oldest_lines_are_forgotten_and_counted() {
         let mut tail = Tail::default();
         for number in 0..TAIL_LINES + 3 {
-            tail.push(Stream::Out, &format!("line {number}"), false);
+            tail.push(Line::new(Stream::Out, &format!("line {number}"), false));
         }
         assert_eq!(tail.len(), TAIL_LINES);
         assert_eq!(tail.forgotten(), 3);
@@ -149,8 +154,8 @@ mod tests {
     fn the_byte_bound_holds_and_the_newest_line_is_kept() {
         let mut tail = Tail::default();
         let long = "x".repeat(TAIL_BYTES / 2 + 1);
-        tail.push(Stream::Out, &long, false);
-        tail.push(Stream::Err, &long, true);
+        tail.push(Line::new(Stream::Out, &long, false));
+        tail.push(Line::new(Stream::Err, &long, true));
         assert_eq!(tail.len(), 1, "two such lines are over the bound");
         assert_eq!(tail.forgotten(), 1);
         let kept = tail.lines().next().unwrap();
@@ -163,7 +168,7 @@ mod tests {
         let mut number = 0;
         let mut push = |tail: &mut Tail, count: usize| {
             for _ in 0..count {
-                tail.push(Stream::Out, &format!("line {number}"), false);
+                tail.push(Line::new(Stream::Out, &format!("line {number}"), false));
                 number += 1;
             }
         };
@@ -192,7 +197,7 @@ mod tests {
     #[test]
     fn a_line_cannot_carry_control_characters() {
         let mut tail = Tail::default();
-        tail.push(Stream::Out, "a\u{1b}[31mred\rb\u{202e}c", false);
+        tail.push(Line::new(Stream::Out, "a\u{1b}[31mred\rb\u{202e}c", false));
         let text = &tail.lines().next().unwrap().text;
         assert!(!text.contains(['\u{1b}', '\r', '\u{202e}']), "{text:?}");
     }
@@ -200,7 +205,7 @@ mod tests {
     #[test]
     fn a_tab_reads_as_space_and_not_as_undecodable_bytes() {
         let mut tail = Tail::default();
-        tail.push(Stream::Out, "ok\tpkg/a\t0.012s", false);
+        tail.push(Line::new(Stream::Out, "ok\tpkg/a\t0.012s", false));
         assert_eq!(tail.lines().next().unwrap().text, "ok    pkg/a    0.012s");
     }
 }

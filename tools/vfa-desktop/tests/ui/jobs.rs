@@ -180,6 +180,8 @@ fn wait_until(
             return;
         }
         thread::sleep(Duration::from_millis(5));
+        // The timers of the app run on the harness's own clock.
+        cx.executor().advance_clock(Duration::from_millis(16));
     }
     panic!("{what} within 60 s");
 }
@@ -1435,6 +1437,7 @@ fn output_that_is_being_read_does_not_move(cx: &mut TestAppContext) {
     // A few lines' time; each look draws the whole output.
     let waits = (0..100).any(|_| {
         thread::sleep(Duration::from_millis(100));
+        cx.executor().advance_clock(Duration::from_millis(100));
         cx.run_until_parked();
         note(cx).contains("newer lines wait below")
     });
@@ -1446,6 +1449,37 @@ fn output_that_is_being_read_does_not_move(cx: &mut TestAppContext) {
         cx.read(|cx| view.read(cx).jobs().read(cx).tail().newer()) == 0,
         "the newer lines joined"
     );
+    click(cx, handle, "jobs-cancel");
+    wait_until(cx, "the step has ended", |cx| {
+        settled(cx, &view) && phase(cx, &view) == Phase::Done
+    });
+    stop(start);
+}
+
+// R14.5: a step that prints without a pause leaves the window usable; above
+// all it can be cancelled. Without the pause between two batches the harness
+// never gets back here, so a failure is a test that does not end.
+#[gpui_kit::test]
+fn a_step_that_floods_its_output_can_be_cancelled(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    write(
+        &temp.path().join("checkout").join("scripts/slow.mjs"),
+        "const many = \"noise\\n\".repeat(2000);\n\
+         const print = () => process.stdout.write(many, () => setImmediate(print));\n\
+         print();\n",
+    );
+    asked(cx, handle, &view, SLOW_GATE);
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted
+    });
+    click(cx, handle, "jobs-run");
+    wait_until(cx, "much was printed", |cx| {
+        cx.read(|cx| view.read(cx).jobs().read(cx).tail().forgotten()) > 5_000
+    });
     click(cx, handle, "jobs-cancel");
     wait_until(cx, "the step has ended", |cx| {
         settled(cx, &view) && phase(cx, &view) == Phase::Done

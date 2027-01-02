@@ -533,6 +533,9 @@ impl Render for Jobs {
 
 impl Jobs {
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if std::mem::take(&mut self.output_to_end) && self.output_follows {
+            self.output_scroll.scroll_to_bottom();
+        }
         // The list scrolls to the target button that took the focus. The
         // title and the count come before the buttons.
         let focused = self
