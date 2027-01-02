@@ -201,6 +201,10 @@ leaves open; none changes it.
   difference between its places before and after the event. It was worked out
   from the event, which is wrong for a mouse wheel: that counts in lines, and
   the lines of the output are lower than those of the window.
+- **D-34, review round 22 (2027-01-02).** The focus in the gate list belongs to
+  the gate's name, not to its place, so a list that is read again cannot put
+  Enter on another gate. The close question shows a border while it has the
+  focus (R13.2); no test looks at the border.
 
 ## Observable checks defined before implementation
 
@@ -377,7 +381,8 @@ draws them.
   region and not a button, because Kit's buttons take no focus from a press. Of
   round 21, two did: a movement measured wrong for the output alone, and places
   not noted before the event; the older wheel faults were planted again in the
-  changed code and failed again.
+  changed code and failed again. Of round 22, two did: a focus that stays at
+  its place in the list, and the focus of a vanished gate dropped.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

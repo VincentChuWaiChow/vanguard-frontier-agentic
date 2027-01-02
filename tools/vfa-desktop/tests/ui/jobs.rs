@@ -1199,6 +1199,29 @@ fn the_keyboard_focus_is_kept_and_kept_in_view(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(within(cx), "the focused gate is scrolled into view");
 
+    // A refresh finds another gate in front: the focus stays with its gate.
+    let other =
+        "[[gate]]\nname = \"new\"\ncommand = \"npm\"\nargs = [\"run\", \"validate:first\"]\n";
+    let root = temp.path().join("checkout");
+    let reread = |cx: &mut TestAppContext, text: String, count: usize| {
+        write(&root.join("gates.toml"), &text);
+        view.update(cx, |app, cx| app.refresh(cx));
+        wait_until(cx, "the changed list", |cx| {
+            settled(cx, &view)
+                && cx.read(|cx| match view.read(cx).jobs().read(cx).listing() {
+                    Listing::Loaded(gates) => gates.len() == count,
+                    _ => false,
+                })
+        });
+        cx.run_until_parked();
+    };
+    tab_to(cx, handle, SECOND);
+    reread(cx, format!("{other}{GATES}"), gates + 1);
+    assert!(focused(cx, handle, "jobs-target-gate-2"), "still `second`");
+    assert!(!focused(cx, handle, SECOND), "which `first` is now");
+    reread(cx, GATES.to_string(), gates);
+    assert!(focused(cx, handle, SECOND), "and back");
+
     // The close question: the focus stays on the bar after a choice, and
     // goes to a control that stays when the bar goes.
     slow_step(cx, temp.path(), handle, &view);

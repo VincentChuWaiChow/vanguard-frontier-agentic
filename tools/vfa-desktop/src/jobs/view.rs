@@ -578,6 +578,9 @@ impl Render for Jobs {
         } else if gone || nowhere || unlisted {
             window.focus(&self.pane_focus, cx);
         }
+        if targets > 0 {
+            self.target_focus.truncate(targets);
+        }
         surface
     }
 }

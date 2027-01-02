@@ -843,12 +843,7 @@ impl Jobs {
         if let Some(listing) = report.listing {
             self.listing = match listing {
                 Ok(gates) => {
-                    // One handle for each button. A handle without a button
-                    // stays (the list is bounded), so the next frame can see
-                    // that it had the focus and pass it on.
-                    while self.target_focus.len() <= gates.len() {
-                        self.target_focus.push(cx.focus_handle().tab_stop(true));
-                    }
+                    self.keep_target_focus(&gates, cx);
                     Listing::Loaded(gates)
                 }
                 Err(reason) => Listing::Failed(reason),
@@ -959,6 +954,33 @@ impl Jobs {
         self.pump(cx);
         cx.emit(JobsEvent::Changed);
         cx.notify();
+    }
+
+    /// One handle for each button, by the gate's name: a list that is read
+    /// again can have other gates in front of the focused one. The handles of
+    /// gates that are gone come last, so the next frame can see that one had
+    /// the focus and pass it on; that frame drops them.
+    fn keep_target_focus(&mut self, gates: &[GateChoice], cx: &mut Context<Self>) {
+        let mut names: Vec<Option<String>> = match &self.listing {
+            Listing::Loaded(known) => known.iter().map(|gate| Some(gate.name.clone())).collect(),
+            _ => Vec::new(),
+        };
+        // The first is the full validation's.
+        let mut known = self.target_focus.split_off(1);
+        names.resize(known.len(), None);
+        for gate in gates {
+            let place = names
+                .iter()
+                .position(|name| name.as_ref() == Some(&gate.name));
+            self.target_focus.push(match place {
+                Some(place) => {
+                    names.remove(place);
+                    known.remove(place)
+                }
+                None => cx.focus_handle().tab_stop(true),
+            });
+        }
+        self.target_focus.append(&mut known);
     }
 
     /// Follow a started step: its output, then its answer.

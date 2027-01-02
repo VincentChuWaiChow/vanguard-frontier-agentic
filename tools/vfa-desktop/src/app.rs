@@ -686,6 +686,7 @@ impl DesktopApp {
                 "The running step was asked to cancel. The window closes when it has ended."
             }
         };
+        let ring = cx.theme().ring;
         let mut bar = div()
             .id("closing-bar")
             .test_support()
@@ -700,6 +701,8 @@ impl DesktopApp {
             .p_2()
             .border_1()
             .border_color(cx.theme().border)
+            // It takes the focus by itself, so it shows that (R13.2).
+            .focus(move |style| style.border_color(ring))
             .child(
                 div()
                     .id("closing-text")
