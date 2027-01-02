@@ -528,6 +528,13 @@ impl DesktopApp {
     /// validation step runs it stays, and the operator is asked to wait for
     /// the step or to cancel it (R9.7).
     pub fn should_close(&mut self, cx: &mut Context<Self>) -> bool {
+        // The choice is made, and the window goes when the host has stopped.
+        // The last record can be saved long before that.
+        if self.closing == Some(Closing::Stopping) {
+            self.closing_asked = true;
+            cx.notify();
+            return false;
+        }
         // A Run whose answer is still out may start a step after this.
         let jobs = self.jobs.read(cx);
         let ask = match (jobs.is_active(), jobs.has_unsaved_records()) {
@@ -2697,6 +2704,8 @@ mod tests {
         assert!(text(cx).starts_with("The engine was asked to stop."));
         cx.executor().advance_clock(STOP_LIMIT);
         assert!(text(cx).starts_with("The engine has not stopped"));
+        // No step runs and no record waits; the host is what has not ended.
+        assert!(!view.update(cx, |app, cx| app.should_close(cx)));
         view.update(cx, |app, cx| app.keep_open(cx));
         assert_eq!(
             cx.read(|cx| view.read(cx).closing()),

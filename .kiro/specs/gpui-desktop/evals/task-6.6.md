@@ -205,6 +205,9 @@ leaves open; none changes it.
   the gate's name, not to its place, so a list that is read again cannot put
   Enter on another gate. The close question shows a border while it has the
   focus (R13.2); no test looks at the border.
+- **D-35, review round 23 (2027-01-02).** While the engine stops, a second use
+  of the window's close button does not close the window either, also when the
+  last record was saved meanwhile.
 
 ## Observable checks defined before implementation
 
@@ -382,7 +385,8 @@ draws them.
   round 21, two did: a movement measured wrong for the output alone, and places
   not noted before the event; the older wheel faults were planted again in the
   changed code and failed again. Of round 22, two did: a focus that stays at
-  its place in the list, and the focus of a vanished gate dropped.
+  its place in the list, and the focus of a vanished gate dropped. Of round 23,
+  a second close that is not held back while the engine stops did.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real
