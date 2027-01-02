@@ -10,9 +10,10 @@
 
 use std::ops::Range;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::base::Button as BaseButton;
 use gpui_kit::component::IndexPath;
@@ -75,6 +76,8 @@ pub enum Closing {
 /// stays all the same: without it the Desktop would go on unseen and keep the
 /// profile, or on macOS end and leave the step running.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
+/// How long a quit that cannot be refused waits for the running step's end.
+const QUIT_LIMIT: Duration = Duration::from_secs(5);
 
 /// How often a window that waits for a record asks the engine to save it.
 const RETRY_PAUSE: Duration = Duration::from_secs(2);
@@ -232,6 +235,24 @@ pub struct DesktopApp {
     _refresh: Option<Task<()>>,
     _source_feed: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// Ready when the host has stopped.
+type Stopped = Pin<Box<dyn Future<Output = ()>>>;
+
+/// Wait on this thread until `stopped` is ready, for at most [`QUIT_LIMIT`].
+/// The application is ending: there is no frame or input left to delay.
+/// Returns what is not ready then.
+fn wait_here(mut stopped: Stopped) -> Option<Stopped> {
+    let until = Instant::now() + QUIT_LIMIT;
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    while stopped.as_mut().poll(&mut context).is_pending() {
+        if Instant::now() >= until {
+            return Some(stopped);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    None
 }
 
 impl DesktopApp {
@@ -401,13 +422,24 @@ impl DesktopApp {
             // shutdown timeout (200 ms); the future owns the ticket.
             app._subscriptions.push(cx.on_app_quit(|app, cx| {
                 let choice = app.quit_choice(cx);
-                let ticket = app
-                    .client
-                    .as_ref()
-                    .map(|client| client.request_shutdown(choice));
-                async move {
-                    if let Some(ticket) = ticket {
+                let jobs = app.jobs.read(cx);
+                let needed = jobs.is_active() || jobs.has_unsaved_records();
+                let stopped = app.client.as_ref().map(|client| -> Stopped {
+                    let ticket = client.request_shutdown(choice);
+                    Box::pin(async move {
                         let _ = ticket.wait().await;
+                    })
+                });
+                // A running step needs longer than that to stop and to have
+                // its end saved, and on macOS nothing runs after this.
+                let stopped = if needed {
+                    stopped.and_then(wait_here)
+                } else {
+                    stopped
+                };
+                async move {
+                    if let Some(stopped) = stopped {
+                        stopped.await;
                     }
                 }
             }));
@@ -872,7 +904,8 @@ impl DesktopApp {
         // The engine holds a selection only while the Desktop shows one, so
         // leaving a view, Providers included, never keeps it or brings it
         // back. Showing a view clears the Desktop's selection first.
-        let cleared = self.browser.selected().is_none();
+        // A provider can be chosen before this, and the engine knows none.
+        let cleared = kind.is_none() || self.browser.selected().is_none();
         let request = search::lock(&self.engine).map(|mut engine| {
             if cleared {
                 engine.controller.clear_selection();
@@ -2682,6 +2715,24 @@ mod tests {
             assert_eq!(jobs.read(cx).tail().newer(), 10);
         })
         .unwrap();
+    }
+
+    /// A quit waits longer than GPUI would for a host that is still stopping.
+    #[test]
+    fn a_quit_waits_for_a_host_that_needs_a_moment() {
+        let started = Instant::now();
+        let mut polls = 0;
+        let slow: Stopped = Box::pin(std::future::poll_fn(move |_| {
+            polls += 1;
+            if started.elapsed() > gpui_kit::SHUTDOWN_TIMEOUT * 2 {
+                assert!(polls > 1);
+                std::task::Poll::Ready(())
+            } else {
+                std::task::Poll::Pending
+            }
+        }));
+        assert!(wait_here(slow).is_none());
+        assert!(started.elapsed() > gpui_kit::SHUTDOWN_TIMEOUT * 2);
     }
 
     /// The engine does not stop: the window stays and says so, instead of a

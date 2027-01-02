@@ -208,6 +208,10 @@ leaves open; none changes it.
 - **D-35, review round 23 (2027-01-02).** While the engine stops, a second use
   of the window's close button does not close the window either, also when the
   last record was saved meanwhile.
+- **D-36, review round 24 (2027-01-02).** A quit that cannot be refused waits
+  up to five seconds, on the UI thread, for a running step to stop and its end
+  to be saved. The engine's selection is cleared when a provider was chosen
+  while a job held the session.
 
 ## Observable checks defined before implementation
 
@@ -293,9 +297,11 @@ draws them.
 - A quit that does not go through the window's close (the Dock or the
   application menu on macOS) cannot be refused: GPUI 0.9.1 gives its quit
   observers 200 ms and no veto. No wait-or-cancel choice is shown on that path,
-  so R9.7 is not met there. The running step is asked to stop, and the Desktop
-  exits without its end; the next start finds the step's start without an end
-  in the journal. Not exercised on a Mac.
+  so R9.7 is not met there. The running step is asked to stop, and the quit
+  waits up to five seconds for its end (D-36). When that is not enough, the
+  next start finds the step's start without an end in the journal. Not
+  exercised on a Mac. Here a step stops faster than GPUI's own 200 ms, so the
+  wait is tested by itself, and that the quit uses it is not forced by a test.
 - The engine finds `node` only on the `PATH` of the Desktop process, and the
   Desktop has no setting for another place (the preferences writer is task
   4.6). Started from Finder or a desktop launcher, every step may be refused as
@@ -336,8 +342,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 31 unit tests and 108 headless tests pass
-  (26 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 32 unit tests and 109 headless tests pass
+  (27 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
   cargo-deny. Later commits are judged by their own runs.
@@ -386,7 +392,9 @@ draws them.
   not noted before the event; the older wheel faults were planted again in the
   changed code and failed again. Of round 22, two did: a focus that stays at
   its place in the list, and the focus of a vanished gate dropped. Of round 23,
-  a second close that is not held back while the engine stops did.
+  a second close that is not held back while the engine stops did. Of round 24,
+  a selection left in the engine did; a quit that does not wait did not (see the
+  limits).
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

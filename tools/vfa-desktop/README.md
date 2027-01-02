@@ -117,7 +117,7 @@ If the engine gives no answer for the step, or the record is not saved, the same
 question offers to close without it.
 A quit that does not go through the window's close (the Dock or the application menu on
 macOS) cannot be refused with this GPUI version: no choice is shown there, the running
-step is asked to stop, and the Desktop exits without waiting for its end.
+step is asked to stop, and the Desktop waits at most five seconds for its end.
 
 The engine looks for `node` on the `PATH` of the Desktop process and nowhere else, and
 the Desktop has no setting for another place yet. A Desktop started from Finder, the

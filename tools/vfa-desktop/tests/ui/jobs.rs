@@ -6,6 +6,7 @@
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::task::{Context, Waker};
 use std::thread;
 use std::time::Duration;
 
@@ -1005,6 +1006,23 @@ fn a_quit_asks_a_running_step_to_stop(cx: &mut TestAppContext) {
     stop(start);
 }
 
+// On macOS nothing runs after the quit hooks: when they return, the running
+// step has ended and the host has stopped.
+#[gpui_kit::test]
+fn a_quit_returns_after_the_running_step_has_ended(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    slow_step(cx, temp.path(), handle, &view);
+    drop(view);
+    cx.quit();
+    let mut stopped = Box::pin(start.client.request_shutdown(ShutdownChoice::Wait).wait());
+    let mut context = Context::from_waker(Waker::noop());
+    assert!(stopped.as_mut().poll(&mut context).is_ready());
+    stop(start);
+}
+
 // What the catalog asks of the engine while a validation job holds the
 // session is done when the job lets go, not lost.
 #[gpui_kit::test]
@@ -1095,6 +1113,25 @@ fn catalog_actions_during_a_job_happen_after_it(cx: &mut TestAppContext) {
     });
     assert_eq!(chosen.as_deref(), Some(provider.as_str()));
     wait_until(cx, "the job is done", |cx| idle(cx));
+
+    // The same, and a provider chosen before the job ends: the engine must
+    // not keep the agent, which the screen does not show any more.
+    view.update(cx, |app, cx| app.show_collection(Collection::Agents, cx));
+    wait_until(cx, "the agents are shown", |cx| {
+        cx.read(|cx| !view.read(cx).browser().is_pending())
+    });
+    view.update(cx, |app, cx| app.select_entity("alpha-agent", cx));
+    assert_eq!(selection(cx).as_deref(), Some("alpha-agent"));
+    view.update(cx, |app, cx| {
+        app.jobs()
+            .clone()
+            .update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+        app.show_collection(Collection::Providers, cx);
+        app.select_entity(&provider, cx);
+    });
+    wait_until(cx, "the job is done", |cx| idle(cx));
+    cx.run_until_parked();
+    assert_eq!(selection(cx), None);
 
     // A row chosen during a job, then a refresh before the job ends: the
     // choice was made in data that is being replaced, and is not made later.
