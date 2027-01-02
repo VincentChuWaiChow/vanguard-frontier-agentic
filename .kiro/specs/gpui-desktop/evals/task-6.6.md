@@ -189,6 +189,14 @@ leaves open; none changes it.
   wheel moves the region under the pointer, and the surface only from the
   region's end on. The details of the catalog, which are older than this task,
   still move together with the surface.
+- **D-32, review round 20 (2027-01-02).** A control that the keyboard moves to
+  comes into view, by the least scrolling that shows it, once per move of the
+  focus; GPUI does not do that. A focus set by the pointer moves nothing. Page
+  Up and Page Down scroll the surface unless the focused region takes them, so
+  text that nothing focuses can be read too. This covers this screen and the
+  Refresh button above it, not the catalog's own controls. Steps of a trackpad
+  below one pixel count as steps, and any step up in the output stops the
+  following.
 
 ## Observable checks defined before implementation
 
@@ -317,8 +325,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 30 unit tests and 107 headless tests pass
-  (25 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 31 unit tests and 108 headless tests pass
+  (26 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
   cargo-deny. Later commits are judged by their own runs.
@@ -357,7 +365,12 @@ draws them.
   from it at the end too, or past the end; the list or the question left out of
   it; a question not read from its first line; three ways one stream loses its
   last lines to the other; the error stream not read. One of the ten was missed
-  at first, and the test then sent two wheel steps within one frame.
+  at first, and the test then sent two wheel steps within one frame. Of round
+  20, eight did: small steps not counted, or not leaving the end; a control not
+  brought into view, brought there again and again, or by the pointer too; a
+  focus not noticed; no page keys; a control higher than the window shown from
+  its middle. The one about the pointer was missed until the test pressed a
+  region and not a button, because Kit's buttons take no focus from a press.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

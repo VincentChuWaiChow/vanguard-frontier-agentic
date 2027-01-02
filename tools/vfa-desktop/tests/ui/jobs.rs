@@ -25,7 +25,7 @@ use vfa_engine::engine::validation::{RunState, ValidationTarget};
 
 use super::catalog::{click, text_of};
 use super::context::{checkout, look};
-use super::watch::wheel_main;
+use super::watch::{main_region, wheel_main};
 
 /// Appends its name to a log beside the checkout, prints a line and exits
 /// with the code it was given.
@@ -1468,6 +1468,16 @@ fn output_that_is_being_read_does_not_move(cx: &mut TestAppContext) {
         cx.read(|cx| view.read(cx).jobs().read(cx).tail().newer()) == 0,
         "the newer lines joined"
     );
+
+    // The smallest step up of a trackpad leaves the end as well.
+    wheel(cx, handle, "jobs-output", &[-0.6]);
+    let waits = (0..100).any(|_| {
+        thread::sleep(Duration::from_millis(100));
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        note(cx).contains("newer lines wait below")
+    });
+    assert!(waits, "newer lines wait again: {}", note(cx));
     click(cx, handle, "jobs-cancel");
     wait_until(cx, "the step has ended", |cx| {
         settled(cx, &view) && phase(cx, &view) == Phase::Done
@@ -1599,6 +1609,11 @@ fn the_wheel_moves_the_region_under_it_and_then_the_surface(cx: &mut TestAppCont
         assert_eq!(places(cx), (top, start + px(20.)), "{region}: down");
         wheel(cx, handle, region, &[-10.]);
         assert_eq!(places(cx), (top, start + px(10.)), "{region}: up");
+        // A slow trackpad: steps of less than a pixel are steps too.
+        wheel(cx, handle, region, &[0.4; 20]);
+        assert_eq!(places(cx).0, top, "{region}: slowly down");
+        wheel(cx, handle, region, &[-0.4; 20]);
+        assert_eq!(places(cx).0, top, "{region}: slowly up");
         wheel(cx, handle, region, &[9_000.]);
         let (still, end) = places(cx);
         assert_eq!(still, top, "{region}: the step that reaches the end");
@@ -1629,6 +1644,85 @@ fn the_wheel_moves_the_region_under_it_and_then_the_surface(cx: &mut TestAppCont
             }
         }
     }
+    stop(start);
+}
+
+/// Whether all of `id` is inside the area that scrolls.
+fn in_view(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> bool {
+    look(cx, handle, |window, cx| {
+        window.render_frame(cx);
+        let (area, control) = (main_region(window), window.find(id).bounds());
+        control.top() >= area.top() && control.bottom() <= area.bottom()
+    })
+}
+
+// R13.1: the keyboard alone reaches every action, and what it reaches can be
+// seen: GPUI leaves a region where it is when the focus moves out of view.
+#[gpui_kit::test]
+fn what_the_keyboard_reaches_is_in_view(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let low = size(px(1280.), px(340.));
+    let (handle, view) = opened_in(cx, temp.path(), &start, low);
+    let reach = |cx: &mut TestAppContext, id: &'static str| {
+        tab_to(cx, handle, id);
+        assert!(in_view(cx, handle, id), "{id} is in view");
+    };
+    let press = |cx: &mut TestAppContext, key: &'static str| {
+        look(cx, handle, |window, cx| window.press(key, cx));
+    };
+
+    reach(cx, LOUD_GATE);
+    press(cx, "enter");
+    wait_until(cx, "the trust question", |cx| {
+        matches!(phase(cx, &view), Phase::Question(_))
+    });
+    look(cx, handle, |window, cx| wheel_main(window, 9_000., cx));
+    assert!(
+        !in_view(cx, handle, "jobs-trust"),
+        "the window is too high for this test"
+    );
+    reach(cx, "jobs-question-facts");
+    reach(cx, "jobs-trust");
+    press(cx, "enter");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted
+    });
+    reach(cx, "jobs-run");
+    press(cx, "enter");
+    wait_until(cx, "the step has ended", |cx| {
+        settled(cx, &view) && phase(cx, &view) == Phase::Done
+    });
+    reach(cx, "jobs-output");
+
+    // It moves once: the operator can look elsewhere without losing the focus.
+    look(cx, handle, |window, cx| wheel_main(window, 9_000., cx));
+    assert!(!in_view(cx, handle, "jobs-output"), "scrolled away from it");
+    // Around the window, to what is above.
+    look(cx, handle, |window, cx| wheel_main(window, -9_000., cx));
+    assert!(!in_view(cx, handle, "refresh-catalog"));
+    reach(cx, "refresh-catalog");
+
+    // Text that nothing focuses is read with the page keys.
+    let top = top_of(cx, handle, "jobs-run-state");
+    press(cx, "pagedown");
+    let down = top_of(cx, handle, "jobs-run-state");
+    assert!(down < top, "{down:?} {top:?}");
+    press(cx, "pageup");
+    assert_eq!(top_of(cx, handle, "jobs-run-state"), top);
+
+    // A region that the pointer focuses stays where it was pressed.
+    raise(cx, handle, SLOW_GATE);
+    asked(cx, handle, &view, SLOW_GATE);
+    raise(cx, handle, "jobs-trust");
+    let facts = "jobs-question-facts";
+    assert!(!in_view(cx, handle, facts));
+    let at = top_of(cx, handle, facts);
+    click(cx, handle, facts);
+    assert!(focused(cx, handle, facts));
+    assert!(!in_view(cx, handle, facts));
+    assert_eq!(top_of(cx, handle, facts), at);
     stop(start);
 }
 

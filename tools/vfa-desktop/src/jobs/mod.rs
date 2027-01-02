@@ -19,8 +19,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui_kit::{
-    App, Context, EventEmitter, FocusHandle, Pixels, ScrollEvent, ScrollHandle, Task, Window,
-    point, px,
+    App, Context, Div, EventEmitter, FocusHandle, IntoElement, Pixels, ScrollEvent, ScrollHandle,
+    Task, Window, point, px,
 };
 use vfa_engine::engine::contracts::{Cancellation, ReportOutcome, RequestId};
 use vfa_engine::engine::evidence::{EvidenceState, RetryClass};
@@ -34,6 +34,7 @@ use vfa_engine::engine::validation::{
 };
 
 use crate::catalog::search::{self, SharedEngine};
+use crate::in_view::InView;
 use drain::Drain;
 use tail::{Newest, Tail};
 use text::{Question, Record, Recording, StepText, recording, step_text};
@@ -194,6 +195,8 @@ pub struct Jobs {
     client: Option<EngineClient>,
     unrecorded: Option<String>,
     worker: Arc<Mutex<Worker>>,
+    /// The shell's scrolling area, which shows this surface.
+    in_view: InView,
     context: Option<ContextTag>,
     visible: bool,
     listing: Listing,
@@ -334,7 +337,8 @@ fn at_end(offset: Pixels, max: Pixels) -> bool {
 /// whether that is another place than before.
 fn wheeled(offset: Pixels, moved: Pixels, max: Pixels) -> (Pixels, bool) {
     let rest = offset.clamp(-max, px(0.));
-    (rest, (rest - (offset - moved)).abs() > px(0.5))
+    // However little it is: a trackpad sends steps of less than a pixel.
+    (rest, (rest - (offset - moved)).abs() > px(0.01))
 }
 
 /// The step that runs, if one does.
@@ -594,6 +598,7 @@ impl Jobs {
         held: Arc<AtomicBool>,
         client: Option<EngineClient>,
         unrecorded: Option<String>,
+        in_view: InView,
         cx: &mut Context<Self>,
     ) -> Self {
         let feed = client.as_ref().map(EngineClient::evidence_changes);
@@ -614,6 +619,7 @@ impl Jobs {
             held,
             client,
             unrecorded,
+            in_view,
             worker: Arc::default(),
             context: None,
             visible: false,
@@ -716,6 +722,12 @@ impl Jobs {
     fn held(&self, control: usize) -> &FocusHandle {
         self.drawn.set(self.drawn.get() | 1 << control);
         &self.controls[control]
+    }
+
+    /// `element`, which has the focus of `control`: it comes into view when the
+    /// keyboard moves there.
+    fn seen(&self, control: usize, element: impl IntoElement) -> Div {
+        self.in_view.around(&self.controls[control], element)
     }
 
     /// A Run was asked for and it is not known yet whether a step started.
@@ -1041,7 +1053,8 @@ impl Jobs {
     /// The pointer scrolled over `region`, which has moved already, maybe past
     /// an end. While it had room to move the event is its own; at an end the
     /// surface around it scrolls on. Without this both would move at once.
-    fn wheel(region: &ScrollHandle, event: &ScrollEvent, window: &Window, cx: &mut App) {
+    /// Returns whether it moved up.
+    fn wheel(region: &ScrollHandle, event: &ScrollEvent, window: &Window, cx: &mut App) -> bool {
         let offset = region.offset();
         // A region that scrolls one way only also takes a sideways wheel.
         let delta = event.delta.pixel_delta(window.line_height());
@@ -1051,14 +1064,17 @@ impl Jobs {
         if room {
             cx.stop_propagation();
         }
+        room && moved > px(0.)
     }
 
     /// The pointer scrolled over the output: it follows its newest line while
-    /// it is at its end, which output that fits always is.
+    /// it is at its end, which output that fits always is. Any step up leaves
+    /// the end, or the next lines would undo slow ones one by one.
     fn output_wheel(&mut self, event: &ScrollEvent, window: &Window, cx: &mut Context<Self>) {
         let region = self.output_scroll.clone();
-        Self::wheel(&region, event, window, cx);
-        self.set_follows(at_end(region.offset().y, region.max_offset().y), cx);
+        let up = Self::wheel(&region, event, window, cx);
+        let at_end = at_end(region.offset().y, region.max_offset().y);
+        self.set_follows(at_end && !up, cx);
     }
 
     /// While the output does not follow, its lines stay as they are, so what

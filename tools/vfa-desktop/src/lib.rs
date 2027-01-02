@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod checkout_picker;
 pub mod engine_bridge;
 pub mod engine_start;
+mod in_view;
 pub mod jobs;
 
 use std::ffi::OsString;

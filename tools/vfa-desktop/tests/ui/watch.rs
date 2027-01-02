@@ -551,7 +551,7 @@ pub(super) fn wheel_main(window: &mut Window, delta: f32, cx: &mut gpui_kit::App
 }
 
 /// The viewport right of and below the navigation: `context-main`'s region.
-fn main_region(window: &Window) -> Bounds<Pixels> {
+pub(super) fn main_region(window: &Window) -> Bounds<Pixels> {
     let viewport = window.viewport_size();
     let nav = window.find("surface-nav").bounds();
     let left = nav.origin.x + nav.size.width;

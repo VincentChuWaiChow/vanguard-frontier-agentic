@@ -69,7 +69,7 @@ impl Jobs {
         // no frame copies a name that the checkout made long.
         let mut choice =
             |id: SharedString, label: String, listed: Option<usize>, cx: &mut Context<Self>| {
-                let mut button = Button::new(id)
+                let button = Button::new(id)
                     .label(label)
                     .small()
                     .disabled(locked)
@@ -79,9 +79,10 @@ impl Jobs {
                     }));
                 // Its own handle, so the focus stays when the list is read again
                 // and the list can scroll to the button that has it.
-                if let Some(handle) = handles.get(order) {
-                    button = button.track_focus(handle);
-                }
+                let button = match handles.get(order) {
+                    Some(handle) => self.in_view.around(handle, button.track_focus(handle)),
+                    None => div().child(button),
+                };
                 order += 1;
                 self.targets_drawn.set(order);
                 button
@@ -97,7 +98,7 @@ impl Jobs {
             .track_scroll(&self.targets_scroll)
             .overflow_y_scroll()
             .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
-                Self::wheel(&jobs.targets_scroll, event, window, cx)
+                Self::wheel(&jobs.targets_scroll, event, window, cx);
             }))
             .flex()
             .flex_col()
@@ -187,11 +188,14 @@ impl Jobs {
                     Role::Status,
                 ))
                 .child(
-                    Button::new("jobs-question-more")
-                        .track_focus(self.held(MORE))
-                        .label(format!("Show part {} of {parts}", (part + 1) % parts + 1))
-                        .small()
-                        .on_click(cx.listener(|jobs, _, _, cx| jobs.next_part(cx))),
+                    self.seen(
+                        MORE,
+                        Button::new("jobs-question-more")
+                            .track_focus(self.held(MORE))
+                            .label(format!("Show part {} of {parts}", (part + 1) % parts + 1))
+                            .small()
+                            .on_click(cx.listener(|jobs, _, _, cx| jobs.next_part(cx))),
+                    ),
                 )
         });
         div()
@@ -211,35 +215,39 @@ impl Jobs {
                 Role::Heading,
             ))
             .child(
-                div()
-                    .id("jobs-question-facts")
-                    .test_support()
-                    .track_focus(self.held(QUESTION))
-                    .role(Role::Region)
-                    .aria_label("What this step runs. Scrolls.")
-                    .w_full()
-                    .max_h(rems(QUESTION_HEIGHT))
-                    .border_1()
-                    .border_color(gpui_kit::transparent_black())
-                    .focus(move |style| style.border_color(ring))
-                    .track_scroll(&self.question_scroll)
-                    .overflow_y_scroll()
-                    .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
-                        Self::wheel(&jobs.question_scroll, event, window, cx)
-                    }))
-                    .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
-                        let _ = Self::scroll_key(
-                            &jobs.question_scroll.clone(),
-                            &event.keystroke.key,
-                            cx,
-                        );
-                    }))
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .children(lines.into_iter().enumerate().map(|(index, line)| {
-                        said(format!("jobs-question-{index}"), line, Role::Label)
-                    })),
+                self.seen(
+                    QUESTION,
+                    div()
+                        .id("jobs-question-facts")
+                        .test_support()
+                        .track_focus(self.held(QUESTION))
+                        .role(Role::Region)
+                        .aria_label("What this step runs. Scrolls.")
+                        .w_full()
+                        .max_h(rems(QUESTION_HEIGHT))
+                        .border_1()
+                        .border_color(gpui_kit::transparent_black())
+                        .focus(move |style| style.border_color(ring))
+                        .track_scroll(&self.question_scroll)
+                        .overflow_y_scroll()
+                        .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
+                            Self::wheel(&jobs.question_scroll, event, window, cx);
+                        }))
+                        .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
+                            let _ = Self::scroll_key(
+                                &jobs.question_scroll.clone(),
+                                &event.keystroke.key,
+                                cx,
+                            );
+                        }))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .children(lines.into_iter().enumerate().map(|(index, line)| {
+                            said(format!("jobs-question-{index}"), line, Role::Label)
+                        })),
+                )
+                .w_full(),
             )
             .children(more)
             .child(
@@ -248,22 +256,28 @@ impl Jobs {
                     .flex_row()
                     .gap_2()
                     .child(
-                        Button::new("jobs-trust")
-                            .track_focus(self.held(TRUST))
-                            .label("Trust this step")
-                            .primary()
-                            .small()
-                            .border_1()
-                            .disabled(waiting)
-                            .on_click(cx.listener(|jobs, _, _, cx| jobs.trust(cx))),
+                        self.seen(
+                            TRUST,
+                            Button::new("jobs-trust")
+                                .track_focus(self.held(TRUST))
+                                .label("Trust this step")
+                                .primary()
+                                .small()
+                                .border_1()
+                                .disabled(waiting)
+                                .on_click(cx.listener(|jobs, _, _, cx| jobs.trust(cx))),
+                        ),
                     )
                     .child(
-                        Button::new("jobs-distrust")
-                            .track_focus(self.held(DISTRUST))
-                            .label("Do not trust")
-                            .small()
-                            .disabled(waiting)
-                            .on_click(cx.listener(|jobs, _, _, cx| jobs.distrust(cx))),
+                        self.seen(
+                            DISTRUST,
+                            Button::new("jobs-distrust")
+                                .track_focus(self.held(DISTRUST))
+                                .label("Do not trust")
+                                .small()
+                                .disabled(waiting)
+                                .on_click(cx.listener(|jobs, _, _, cx| jobs.distrust(cx))),
+                        ),
                     ),
             )
             .test_support()
@@ -275,12 +289,15 @@ impl Jobs {
         let waiting = self.is_working();
         let gate = self.next_gate().unwrap_or_default().to_string();
         let review = |cx: &mut Context<Self>| {
-            Button::new("jobs-review")
-                .track_focus(self.held(REVIEW))
-                .label("Review again")
-                .small()
-                .disabled(waiting)
-                .on_click(cx.listener(|jobs, _, _, cx| jobs.review(cx)))
+            self.seen(
+                REVIEW,
+                Button::new("jobs-review")
+                    .track_focus(self.held(REVIEW))
+                    .label("Review again")
+                    .small()
+                    .disabled(waiting)
+                    .on_click(cx.listener(|jobs, _, _, cx| jobs.review(cx))),
+            )
         };
         Some(match &self.phase {
             Phase::Idle | Phase::Done => return None,
@@ -299,14 +316,17 @@ impl Jobs {
                     .gap_1()
                     .child(said("jobs-trusted", note, Role::Status))
                     .child(
-                        Button::new("jobs-run")
-                            .track_focus(self.held(RUN))
-                            .label(format!("Run {gate}"))
-                            .primary()
-                            .small()
-                            .border_1()
-                            .disabled(waiting || !ready)
-                            .on_click(cx.listener(|jobs, _, _, cx| jobs.run(cx))),
+                        self.seen(
+                            RUN,
+                            Button::new("jobs-run")
+                                .track_focus(self.held(RUN))
+                                .label(format!("Run {gate}"))
+                                .primary()
+                                .small()
+                                .border_1()
+                                .disabled(waiting || !ready)
+                                .on_click(cx.listener(|jobs, _, _, cx| jobs.run(cx))),
+                        ),
                     )
                     .into_any_element()
             }
@@ -336,11 +356,14 @@ impl Jobs {
                         Role::Status,
                     ))
                     .child(
-                        Button::new("jobs-cancel")
-                            .track_focus(self.held(CANCEL))
-                            .label("Cancel")
-                            .small()
-                            .on_click(cx.listener(|jobs, _, _, cx| jobs.cancel(cx))),
+                        self.seen(
+                            CANCEL,
+                            Button::new("jobs-cancel")
+                                .track_focus(self.held(CANCEL))
+                                .label("Cancel")
+                                .small()
+                                .on_click(cx.listener(|jobs, _, _, cx| jobs.cancel(cx))),
+                        ),
                     );
                 if let Some(cancel) = cancel {
                     block = block.child(said("jobs-cancel-note", cancel.clone(), Role::Status));
@@ -353,12 +376,15 @@ impl Jobs {
                             Role::Alert,
                         ))
                         .child(
-                            Button::new("jobs-check")
-                                .track_focus(self.held(CHECK))
-                                .label("Check again")
-                                .small()
-                                .disabled(waiting)
-                                .on_click(cx.listener(|jobs, _, _, cx| jobs.check(cx))),
+                            self.seen(
+                                CHECK,
+                                Button::new("jobs-check")
+                                    .track_focus(self.held(CHECK))
+                                    .label("Check again")
+                                    .small()
+                                    .disabled(waiting)
+                                    .on_click(cx.listener(|jobs, _, _, cx| jobs.check(cx))),
+                            ),
                         );
                 }
                 block.into_any_element()
@@ -470,46 +496,53 @@ impl Jobs {
                 ))
                 .child(said("jobs-output-note", note, Role::Status))
                 .child(
-                    div()
-                        .id("jobs-output")
-                        .test_support()
-                        .track_focus(self.held(OUTPUT))
-                        .role(Role::Region)
-                        .aria_label("Output lines. Scrolls.")
-                        .h(rems(OUTPUT_HEIGHT))
-                        .flex_none()
-                        .min_w_0()
-                        .p_1()
-                        .border_1()
-                        .border_color(border)
-                        .focus(move |style| style.border_color(ring))
-                        .track_scroll(&self.output_scroll)
-                        .overflow_y_scroll()
-                        .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
-                            jobs.output_key(&event.keystroke.key, cx)
-                        }))
-                        .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
-                            jobs.output_wheel(event, window, cx)
-                        }))
-                        .text_xs()
-                        .children(self.tail.lines().enumerate().map(|(index, line)| {
-                            let mark = if line.truncated { " [cut short]" } else { "" };
-                            div()
-                                .id(SharedString::from(format!("jobs-line-{index}")))
-                                .role(Role::Label)
-                                .aria_value(format!("{}: {}{mark}", line.stream.word(), line.text))
-                                .flex()
-                                .flex_row()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .text_color(muted)
-                                        .child(line.stream.word()),
-                                )
-                                .child(div().min_w_0().child(format!("{}{mark}", line.text)))
-                                .test_support()
-                        })),
+                    self.seen(
+                        OUTPUT,
+                        div()
+                            .id("jobs-output")
+                            .test_support()
+                            .track_focus(self.held(OUTPUT))
+                            .role(Role::Region)
+                            .aria_label("Output lines. Scrolls.")
+                            .h(rems(OUTPUT_HEIGHT))
+                            .flex_none()
+                            .min_w_0()
+                            .p_1()
+                            .border_1()
+                            .border_color(border)
+                            .focus(move |style| style.border_color(ring))
+                            .track_scroll(&self.output_scroll)
+                            .overflow_y_scroll()
+                            .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
+                                jobs.output_key(&event.keystroke.key, cx)
+                            }))
+                            .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
+                                jobs.output_wheel(event, window, cx)
+                            }))
+                            .text_xs()
+                            .children(self.tail.lines().enumerate().map(|(index, line)| {
+                                let mark = if line.truncated { " [cut short]" } else { "" };
+                                div()
+                                    .id(SharedString::from(format!("jobs-line-{index}")))
+                                    .role(Role::Label)
+                                    .aria_value(format!(
+                                        "{}: {}{mark}",
+                                        line.stream.word(),
+                                        line.text
+                                    ))
+                                    .flex()
+                                    .flex_row()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .text_color(muted)
+                                            .child(line.stream.word()),
+                                    )
+                                    .child(div().min_w_0().child(format!("{}{mark}", line.text)))
+                                    .test_support()
+                            })),
+                    ),
                 )
                 .into_any_element(),
         )
@@ -589,11 +622,14 @@ impl Jobs {
         if recording.retry {
             surface = surface.child(
                 div().flex().flex_row().child(
-                    Button::new("jobs-retry-records")
-                        .track_focus(self.held(RETRY))
-                        .label("Try again")
-                        .small()
-                        .on_click(cx.listener(|jobs, _, _, cx| jobs.retry_records(cx))),
+                    self.seen(
+                        RETRY,
+                        Button::new("jobs-retry-records")
+                            .track_focus(self.held(RETRY))
+                            .label("Try again")
+                            .small()
+                            .on_click(cx.listener(|jobs, _, _, cx| jobs.retry_records(cx))),
+                    ),
                 ),
             );
         }

@@ -45,6 +45,7 @@ use crate::checkout_picker::{
     DataStatus, PickerState, context_status, failure_text, is_nonterminal,
 };
 use crate::engine_bridge;
+use crate::in_view::InView;
 use crate::jobs::{Jobs, JobsEvent};
 
 const LOCKED_TEXT: &str = "Source changes are locked until every running operation finishes.";
@@ -167,6 +168,9 @@ pub struct DesktopApp {
     list_scroll: UniformListScrollHandle,
     details_focus: FocusHandle,
     details_scroll: ScrollHandle,
+    /// The main scrolling area, and the focus in it.
+    in_view: InView,
+    refresh_focus: FocusHandle,
     filters: Filters,
     options: Options,
     /// Filter choices changed with the data; the selects take them at the
@@ -308,12 +312,14 @@ impl DesktopApp {
             controller: Default::default(),
         }));
         let session_held = Arc::new(AtomicBool::new(false));
+        let in_view = InView::default();
         let jobs = cx.new(|cx| {
             Jobs::new(
                 Arc::clone(&engine),
                 Arc::clone(&session_held),
                 client.clone(),
                 unrecorded,
+                in_view.clone(),
                 cx,
             )
         });
@@ -331,6 +337,8 @@ impl DesktopApp {
             list_scroll: UniformListScrollHandle::new(),
             details_focus: cx.focus_handle().tab_stop(true),
             details_scroll: ScrollHandle::new(),
+            in_view,
+            refresh_focus: cx.focus_handle().tab_stop(true),
             filters: Filters::default(),
             options: Options::default(),
             options_dirty: false,
@@ -1538,7 +1546,11 @@ impl DesktopApp {
             .gap_2()
             .p_3()
             .min_h_0()
-            .overflow_y_scroll();
+            .track_scroll(self.in_view.region())
+            .overflow_y_scroll()
+            .on_key_down(cx.listener(|app, event: &KeyDownEvent, _, cx| {
+                app.page_key(&event.keystroke.key, cx)
+            }));
         if let Some((text, role)) = self.notice_text() {
             main = main.child(
                 div()
@@ -1630,20 +1642,24 @@ impl DesktopApp {
                             .test_support(),
                     )
                     .child(
-                        Button::new("refresh-catalog")
-                            .label(if self.refreshing {
-                                "Refreshing…"
-                            } else {
-                                "Refresh"
-                            })
-                            .accessibility_label(if self.refreshing {
-                                "Refresh: refreshing"
-                            } else {
-                                "Refresh the catalog from this checkout"
-                            })
-                            .small()
-                            .disabled(busy)
-                            .on_click(cx.listener(|app, _, _, cx| app.refresh(cx))),
+                        self.in_view.around(
+                            &self.refresh_focus,
+                            Button::new("refresh-catalog")
+                                .track_focus(&self.refresh_focus)
+                                .label(if self.refreshing {
+                                    "Refreshing…"
+                                } else {
+                                    "Refresh"
+                                })
+                                .accessibility_label(if self.refreshing {
+                                    "Refresh: refreshing"
+                                } else {
+                                    "Refresh the catalog from this checkout"
+                                })
+                                .small()
+                                .disabled(busy)
+                                .on_click(cx.listener(|app, _, _, cx| app.refresh(cx))),
+                        ),
                     ),
             )
             .when(!problems.is_empty(), |row| {
@@ -1765,6 +1781,22 @@ impl DesktopApp {
         };
         self.details_scroll
             .set_offset(point(offset.x, y.clamp(-max, px(0.))));
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// Page Up and Page Down scroll the main area, unless the focused region
+    /// took the key: its text has no other way into view by keyboard (R13.1).
+    fn page_key(&mut self, key: &str, cx: &mut Context<Self>) {
+        let region = self.in_view.region();
+        let offset = region.offset();
+        let page = (region.bounds().size.height - px(48.)).max(px(24.));
+        let y = match key {
+            "pagedown" => offset.y - page,
+            "pageup" => offset.y + page,
+            _ => return,
+        };
+        region.set_offset(point(offset.x, y.clamp(-region.max_offset().y, px(0.))));
         cx.stop_propagation();
         cx.notify();
     }
@@ -2228,6 +2260,7 @@ impl Render for DesktopApp {
             }
             None => {}
         }
+        self.in_view.frame(window, cx);
         let stacked = stacked(window);
         let theme = cx.theme();
         let (background, foreground, border, accent, accent_fg, ring) = (
