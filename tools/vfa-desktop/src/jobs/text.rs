@@ -4,7 +4,7 @@
 
 use vfa_engine::engine::contracts::AuditPersistenceStatus;
 use vfa_engine::engine::evidence::{EvidenceState, RetryClass};
-use vfa_engine::engine::execution_manifest::Uncertainty;
+use vfa_engine::engine::execution_manifest::{RuntimeFile, Uncertainty};
 use vfa_engine::engine::operations::{ProcessFacts, ProcessTerminal, terminal};
 use vfa_engine::engine::trust::{TrustPrompt, TrustReason, TrustScope};
 use vfa_engine::engine::validation::{RunState, StepResult, StepState};
@@ -249,7 +249,7 @@ pub fn recording(
 }
 
 /// One trust question, as text to show before anything runs (R15.8). It
-/// holds everything the engine listed, and cuts none of it: a long item takes
+/// names everything the engine listed, and cuts none of it: a long item takes
 /// several lines, the three long lists are shown in parts, and every part can
 /// be reached (R15.9).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -313,6 +313,16 @@ fn one_of_each_first(uncertainties: &[Uncertainty]) -> Vec<&Uncertainty> {
     });
     first.extend(rest);
     first
+}
+
+/// A program the step starts: its file, and the name it was found under when
+/// that is another one. A change of either asks for trust again.
+fn program(runtime: &RuntimeFile) -> Vec<String> {
+    let mut text = format!("{}: {}", runtime.helper, runtime.path.display());
+    if runtime.found != runtime.path {
+        text.push_str(&format!(", found at {}", runtime.found.display()));
+    }
+    whole(&text)
 }
 
 impl Question {
@@ -406,13 +416,7 @@ impl Question {
                 .iter()
                 .map(|effect| effect.to_string())
                 .collect(),
-            programs: manifest
-                .runtimes()
-                .iter()
-                .flat_map(|runtime| {
-                    whole(&format!("{}: {}", runtime.helper, runtime.path.display()))
-                })
-                .collect(),
+            programs: manifest.runtimes().iter().flat_map(program).collect(),
             uncertainties: one_of_each_first(manifest.uncertainties())
                 .into_iter()
                 .flat_map(|uncertainty| whole(&uncertainty.to_string()))
@@ -497,6 +501,7 @@ pub fn step_window(steps: usize, current: usize) -> std::ops::Range<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vfa_engine::engine::helper_runtime::Helper;
     use vfa_engine::subprocess::bounded::StreamStats;
 
     fn facts(exit_code: Option<i32>) -> ProcessFacts {
@@ -693,6 +698,23 @@ mod tests {
                 format!("(continued) {} …", "é".repeat(LONG)),
                 "(continued) ; curl | sh\u{FFFD}".to_string(),
             ]
+        );
+    }
+
+    #[test]
+    fn a_program_says_where_it_was_found() {
+        let mut node = RuntimeFile {
+            helper: Helper::Node,
+            path: "/opt/node/bin/node".into(),
+            found: "/opt/node/bin/node".into(),
+            sha256: String::new(),
+            bytes: 0,
+        };
+        assert_eq!(program(&node), ["Node.js (node): /opt/node/bin/node"]);
+        node.found = "/home/u/shims/node".into();
+        assert_eq!(
+            program(&node),
+            ["Node.js (node): /opt/node/bin/node, found at /home/u/shims/node"]
         );
     }
 

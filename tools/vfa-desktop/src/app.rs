@@ -65,14 +65,14 @@ pub enum Closing {
     Waiting,
     /// The step was asked to cancel; close once it has ended.
     Cancelling,
-    /// The engine was asked to stop; close once it has, or after
-    /// [`STOP_LIMIT`]. This cannot be taken back.
+    /// The engine was asked to stop; close once it has. This cannot be taken
+    /// back.
     Stopping,
 }
 
-/// How long a window that closes at once still waits for the engine host to
-/// stop. Where the application does not wait for the host (macOS) a step may
-/// outlive the Desktop after that.
+/// After this time the window says that the engine host has not stopped. It
+/// stays all the same: without it the Desktop would go on unseen and keep the
+/// profile, or on macOS end and leave the step running.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
 
 /// How often a window that waits for a record asks the engine to save it.
@@ -212,6 +212,8 @@ pub struct DesktopApp {
     closing_asked: bool,
     /// Asks for the record that a close waits for, again and again.
     record_retries: Option<Task<()>>,
+    /// The engine was asked to stop [`STOP_LIMIT`] ago and has not.
+    stop_overdue: bool,
     /// The focus of the close question's three buttons: wait, cancel, stay.
     closing_buttons: [FocusHandle; 4],
     /// The focus of the two surface buttons, in the order of `Surface::ALL`.
@@ -352,6 +354,7 @@ impl DesktopApp {
             closing_focus: cx.focus_handle().tab_stop(true),
             closing_asked: false,
             record_retries: None,
+            stop_overdue: false,
             closing_buttons: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             nav_focus: [
                 cx.focus_handle().tab_stop(true),
@@ -600,7 +603,7 @@ impl DesktopApp {
 
     /// Close without the answer or the record the window waits for. The host
     /// is asked to stop, with the step if one runs, and the window closes
-    /// when it has or after [`STOP_LIMIT`].
+    /// when it has.
     pub fn close_now(&mut self, cx: &mut Context<Self>) {
         if !self.can_close_now(cx) {
             return;
@@ -609,17 +612,24 @@ impl DesktopApp {
             return self.remove_window(cx);
         };
         let ticket = client.request_shutdown(self.quit_choice(cx));
-        self.closing = Some(Closing::Stopping);
-        self.closing_asked = true;
         cx.spawn(async move |this, cx| {
             let _ = ticket.wait().await;
             let _ = this.update(cx, |app, cx| app.remove_window(cx));
         })
         .detach();
+        self.stopping(cx);
+    }
+
+    fn stopping(&mut self, cx: &mut Context<Self>) {
+        self.closing = Some(Closing::Stopping);
+        self.closing_asked = true;
         let limit = cx.background_executor().timer(STOP_LIMIT);
         cx.spawn(async move |this, cx| {
             limit.await;
-            let _ = this.update(cx, |app, cx| app.remove_window(cx));
+            let _ = this.update(cx, |app, cx| {
+                app.stop_overdue = true;
+                cx.notify();
+            });
         })
         .detach();
         cx.notify();
@@ -641,10 +651,12 @@ impl DesktopApp {
         let (unanswered, ended) = (jobs.is_unanswered(), !jobs.is_active());
         let now = self.can_close_now(cx);
         let text = match closing {
-            Closing::Stopping => {
-                "The engine was asked to stop. The window closes when it has, after 10 seconds \
-                 at the latest."
+            Closing::Stopping if self.stop_overdue => {
+                "The engine has not stopped yet. The window closes when it has. If you end the \
+                 Desktop by force, a process of the step can go on running and a record can \
+                 stay unsaved."
             }
+            Closing::Stopping => "The engine was asked to stop. The window closes when it has.",
             _ if now && ended && jobs.cannot_save() => {
                 "The step has ended and its record cannot be saved by this Desktop now. Closing \
                  leaves the step without a recorded end."
@@ -2627,6 +2639,33 @@ mod tests {
             assert_eq!(jobs.read(cx).tail().newer(), 10);
         })
         .unwrap();
+    }
+
+    /// The engine does not stop: the window stays and says so, instead of a
+    /// Desktop that goes on without one.
+    #[gpui_kit::test]
+    fn a_window_stays_while_the_engine_does_not_stop(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (handle, view) = open(cx, checkout(temp.path(), "stopping"));
+        view.update(cx, |app, cx| app.stopping(cx));
+        let text = |cx: &mut TestAppContext| {
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                assert!(window.try_find("closing-stay").is_none(), "no way back");
+                window.find("closing-text").label().map(str::to_string)
+            })
+            .unwrap()
+            .unwrap()
+        };
+        assert!(text(cx).starts_with("The engine was asked to stop."));
+        cx.executor().advance_clock(STOP_LIMIT);
+        assert!(text(cx).starts_with("The engine has not stopped"));
+        view.update(cx, |app, cx| app.keep_open(cx));
+        assert_eq!(
+            cx.read(|cx| view.read(cx).closing()),
+            Some(Closing::Stopping)
+        );
     }
 
     /// A job that cannot look at the runs, because the engine lock is

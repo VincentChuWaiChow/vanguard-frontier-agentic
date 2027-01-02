@@ -154,7 +154,7 @@ leaves open; none changes it.
   because an application on macOS does not wait for the engine host after it
   quits. A close with no running step waits for an unsaved record too. Where
   neither the record nor the answer comes, closing now asks the host to stop
-  and waits for that, ten seconds at most. The arrow keys in the catalog go on
+  and waits for that. The arrow keys in the catalog go on
   from the row that a job holds back.
 - **D-25, review round 13 (2027-01-02).** A job that could not look at the runs
   leaves the count of unsaved records as it was; it does not read as none.
@@ -176,6 +176,11 @@ leaves open; none changes it.
   output says so and that the last lines can be among them. A window that waits
   for a record asks the engine to save it, at once and then every two seconds,
   and says when the journal refuses for good.
+- **D-30, review round 18 (2027-01-02).** A program in a trust question is shown
+  with the name it was found under when that differs from its file, because a
+  change of either asks again. A window that closes at once stays until the
+  engine has stopped, and says after ten seconds that it has not: a Desktop
+  without a window would keep the profile, or on macOS leave the step running.
 
 ## Observable checks defined before implementation
 
@@ -284,6 +289,8 @@ draws them.
 - An edit of `gates.toml` while the surface is shown appears only when the
   surface is shown again or the sources are refreshed. A plan made before is
   unaffected by what is listed: the engine reads the definitions itself.
+- A process of the step that cannot be ended at all keeps the window open; only
+  ending the Desktop by force helps then.
 - On a machine too busy to run the reading thread, a burst can still outrun the
   engine's queue and lose its last lines; the output says it after the step.
 - Nothing makes the operator open every part of a long trust question before
@@ -306,7 +313,7 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 27 unit tests and 106 headless tests pass
+  lint pass. `cargo test --locked`: 29 unit tests and 106 headless tests pass
   (24 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
