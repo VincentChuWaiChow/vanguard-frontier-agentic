@@ -45,7 +45,9 @@ pub struct Tail {
 impl Tail {
     /// Take one delivered line and forget the oldest ones over the bounds.
     pub fn push(&mut self, stream: Stream, text: &str, truncated: bool) {
-        let text = sanitize_line(text);
+        // The engine keeps tabs on purpose. A space keeps the columns apart;
+        // the sanitizer's mark would read as bytes that were no text.
+        let text = sanitize_line(&text.replace('\t', "    "));
         self.bytes += text.len();
         self.lines.push_back(Line {
             stream,
@@ -115,5 +117,12 @@ mod tests {
         tail.push(Stream::Out, "a\u{1b}[31mred\rb\u{202e}c", false);
         let text = &tail.lines().next().unwrap().text;
         assert!(!text.contains(['\u{1b}', '\r', '\u{202e}']), "{text:?}");
+    }
+
+    #[test]
+    fn a_tab_reads_as_space_and_not_as_undecodable_bytes() {
+        let mut tail = Tail::default();
+        tail.push(Stream::Out, "ok\tpkg/a\t0.012s", false);
+        assert_eq!(tail.lines().next().unwrap().text, "ok    pkg/a    0.012s");
     }
 }

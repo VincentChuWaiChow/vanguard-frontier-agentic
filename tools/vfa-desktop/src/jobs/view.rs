@@ -9,7 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, Render, Role, ScrollEvent, SharedString, StatefulInteractiveElement as _,
-    Styled as _, TestSupportExt as _, Window, div, px, rems,
+    Styled as _, TestSupportExt as _, Window, div, rems,
 };
 use vfa_engine::engine::validation::ValidationTarget;
 
@@ -457,9 +457,9 @@ impl Jobs {
                         .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
                             jobs.output_key(&event.keystroke.key, cx)
                         }))
-                        .on_scroll(cx.listener(|jobs, event: &ScrollEvent, _, _| {
-                            jobs.output_wheel(event.delta.pixel_delta(px(20.)).y > px(0.))
-                        }))
+                        .on_scroll(
+                            cx.listener(|jobs, _: &ScrollEvent, _, cx| jobs.output_wheel(cx)),
+                        )
                         .text_xs()
                         .children(self.tail.lines().enumerate().map(|(index, line)| {
                             let mark = if line.truncated { " [cut short]" } else { "" };

@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use gpui_kit::{Context, EventEmitter, FocusHandle, ScrollHandle, Task, point, px};
+use gpui_kit::{Context, EventEmitter, FocusHandle, Pixels, ScrollHandle, Task, point, px};
 use vfa_engine::engine::contracts::{Cancellation, ReportOutcome, RequestId};
 use vfa_engine::engine::evidence::EvidenceState;
 use vfa_engine::engine::helper_runtime::{HelperSearch, HelperSettings};
@@ -301,6 +301,12 @@ fn view_of(run: &ValidationRun) -> RunView {
         state: run.state(),
         next: run.next_step().map(|step| text::brief(&step.gate)),
     }
+}
+
+/// Whether a region scrolled to `offset` (zero at the top, negative below)
+/// of at most `max` shows its last line.
+fn at_end(offset: Pixels, max: Pixels) -> bool {
+    offset <= -max + px(1.)
 }
 
 /// The step that runs, if one does.
@@ -952,7 +958,7 @@ impl Jobs {
         handle.set_offset(point(offset.x, y));
         cx.stop_propagation();
         cx.notify();
-        Some(y <= -max + px(1.))
+        Some(at_end(y, max))
     }
 
     /// A key in the output: it follows its newest line only while at its end.
@@ -962,11 +968,19 @@ impl Jobs {
         }
     }
 
-    /// The pointer scrolled the output: up leaves the newest line, and down
-    /// to the end (as last laid out) follows it again.
-    fn output_wheel(&mut self, up: bool) {
+    /// The pointer scrolled over the output. Where that left the region
+    /// decides, once the scroll is applied: it follows its newest line while
+    /// it is at its end, which output that fits always is.
+    fn output_wheel(&mut self, cx: &mut Context<Self>) {
+        let this = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            let _ = this.update(cx, |jobs, _| jobs.output_settled());
+        });
+    }
+
+    fn output_settled(&mut self) {
         let handle = &self.output_scroll;
-        self.output_follows = !up && handle.offset().y <= -handle.max_offset().y + px(24.);
+        self.output_follows = at_end(handle.offset().y, handle.max_offset().y);
     }
 
     /// How far the trust question and the output are scrolled, downwards.
@@ -1148,5 +1162,18 @@ impl Jobs {
             ValidationTarget::Full => format!("Full validation (npm run {FULL_VALIDATION})"),
             ValidationTarget::Gate(name) => Self::gate_label(name),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_that_fits_or_is_at_its_end_follows_the_newest_line() {
+        assert!(at_end(px(0.), px(0.)), "it fits: nothing can be scrolled");
+        assert!(at_end(px(-400.), px(400.)));
+        assert!(!at_end(px(-300.), px(400.)), "scrolled away");
+        assert!(!at_end(px(0.), px(400.)));
     }
 }

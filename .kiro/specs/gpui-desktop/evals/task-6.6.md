@@ -124,6 +124,12 @@ leaves open; none changes it.
   characters, and of a run with more than 50 steps the 50 rows around the step
   that is next are drawn, with the count of all. No frame copies a name that
   the checkout made long.
+- **D-21, review round 9 (2027-01-02).** Where the pointer leaves the output
+  decides whether it follows its newest line, after the scroll is applied, so
+  a scroll that moved nothing does not stop it. In a trust question the title
+  is cut like a name, and each uncertainty, change, program and file like a
+  detail; what the operator trusts is the engine's whole manifest, not the cut
+  text. A tab in the output is shown as four spaces.
 
 ## Observable checks defined before implementation
 
@@ -194,11 +200,15 @@ draws them.
 - Headless evidence on Linux x86_64 only, plus what GitHub's Linux, Windows and
   macOS jobs compile and run. No native acceptance: no real window, no screen
   reader, no keyboard on a real desktop (R13.4 and R13.7 stay open).
-- `tests/native_smoke.rs` and the Windows start-up test in `tests/startup.rs`
-  were changed for the new sidebar buttons and the `--profile` argument and
-  cannot run in the container that wrote them. That the sidebar entries are
+- `tests/native_smoke.rs` was changed for the new sidebar buttons and the
+  `--profile` argument and cannot run in the container that wrote it. (The
+  Windows start-up test in `tests/startup.rs`, changed for `--profile` too, ran
+  and passed on GitHub's Windows runner.) That the sidebar entries are
   reported to assistive technology as buttons named "Catalog, current surface"
-  and "Validation" is an inference until the Windows probe shows it.
+  and "Validation" is an inference: the scenarios that check it (`a11y` and
+  `app_launch`) run in no CI job. The Windows and macOS probes run only
+  `bootstrap`, so their success says nothing about it. It needs one run of both
+  scenarios on a Windows machine.
 - The window's close hook is registered in `open_desktop_recording`; the
   headless harness cannot close a window, so the tests call the same decision
   (`should_close`) directly. That the platform calls the hook is not shown here.
@@ -219,8 +229,8 @@ draws them.
   uses the same function, and the fixture's question is too short to scroll,
   so its return to the first line (D-16) is untested too. What a release read
   is tested in the engine; that the screen shows it is not forced by a test.
-  That the pointer's scrolling stops and resumes the output's following
-  (D-17) is untested: the harness sends no scroll events here.
+  For the pointer's scrolling of the output (D-17, D-21) only the rule that
+  decides is tested, not an event: the harness sends no scroll events here.
 - A step whose host never reports its end keeps a window that was asked to
   close open. "Keep open" is not offered once a choice is made; the operator
   can still cancel.
@@ -245,8 +255,11 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 16 unit tests and 100 headless tests pass
+  lint pass. `cargo test --locked`: 18 unit tests and 100 headless tests pass
   (18 of them in `tests/ui/jobs.rs`), with the other targets.
+- GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
+  and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
+  cargo-deny. Later commits are judged by their own runs.
 - Engine workspace: format and lint pass; every test passes except the two
   `governance_contracts` tests that fail only because the container runs as
   root.

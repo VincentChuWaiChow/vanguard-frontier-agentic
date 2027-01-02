@@ -256,7 +256,7 @@ impl Question {
         Self {
             title: format!(
                 "Trust this step: {}?",
-                sanitize_line(&manifest.operation().to_string())
+                brief(&manifest.operation().to_string())
             ),
             reason: match prompt.reason() {
                 TrustReason::NotTrusted => {
@@ -264,7 +264,12 @@ impl Question {
                 }
                 TrustReason::Changed(changes) => format!(
                     "What this run executes changed since you trusted it: {}.",
-                    some_of(changes.iter().map(|change| change.to_string()), "; ")
+                    some_of(
+                        changes
+                            .iter()
+                            .map(|change| at_most(&change.to_string(), LONG)),
+                        "; "
+                    )
                 ),
             },
             scope: match prompt.scope() {
@@ -288,7 +293,7 @@ impl Question {
                     format!(
                         "{}: {}",
                         runtime.helper,
-                        sanitize_line(&runtime.path.display().to_string())
+                        at_most(&runtime.path.display().to_string(), LONG)
                     )
                 })
                 .collect(),
@@ -297,7 +302,7 @@ impl Question {
                 let mut shown: Vec<String> = all
                     .iter()
                     .take(QUESTION_ITEMS)
-                    .map(|uncertainty| uncertainty.to_string())
+                    .map(|uncertainty| at_most(&uncertainty.to_string(), LONG))
                     .collect();
                 if all.len() > QUESTION_ITEMS {
                     shown.push(format!("and {} more", all.len() - QUESTION_ITEMS));
@@ -309,7 +314,7 @@ impl Question {
                 .files()
                 .iter()
                 .take(QUESTION_FILES)
-                .map(|file| sanitize_line(&file.path))
+                .map(|file| at_most(&file.path, LONG))
                 .collect(),
         }
     }
