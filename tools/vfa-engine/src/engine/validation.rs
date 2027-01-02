@@ -333,6 +333,9 @@ pub struct ValidationRun {
     /// The host that took the last start. A step ends where it started, so
     /// nobody can end it with the answers of another host.
     host: Option<EngineClient>,
+    /// What [`Self::start`] released and the audit it read for each, until
+    /// [`Self::take_released`] hands it over.
+    released: Vec<(RequestId, AuditPersistenceStatus)>,
 }
 
 impl std::fmt::Debug for ValidationRun {
@@ -351,6 +354,7 @@ impl ValidationRun {
             plan,
             states,
             host: None,
+            released: Vec::new(),
         }
     }
 
@@ -415,11 +419,14 @@ impl ValidationRun {
     /// Give back the host's place for every ended step whose record is
     /// complete, or that has none. Its audit cannot be asked after that. The
     /// host keeps few requests, and refuses a start when they are all taken:
-    /// call this once a run is over and its audits are read. [`Self::start`]
-    /// does it for the earlier steps of its own run.
-    pub fn release_saved(&self) {
+    /// call this once a run is over. [`Self::start`] does it for the earlier
+    /// steps of its own run. Returns each request it released with the audit
+    /// it read for it just before: the last word on that record, because an
+    /// audit read earlier may be older than the save that allowed the release.
+    pub fn release_saved(&self) -> Vec<(RequestId, AuditPersistenceStatus)> {
+        let mut released = Vec::new();
         let Some(host) = &self.host else {
-            return;
+            return released;
         };
         let saved = [
             AuditPersistenceStatus::Durable,
@@ -432,14 +439,21 @@ impl ValidationRun {
             let Some(request) = result.request else {
                 continue;
             };
-            if host
-                .audit(request)
-                .is_ok_and(|audit| saved.contains(&audit))
-            {
+            match host.audit(request) {
                 // Already released is the only refusal, and it is the aim.
-                let _ = host.release(request);
+                Ok(audit) if saved.contains(&audit) && host.release(request).is_ok() => {
+                    released.push((request, audit));
+                }
+                _ => {}
             }
         }
+        released
+    }
+
+    /// What [`Self::start`] released since this was last asked, with the
+    /// audit read for each (see [`Self::release_saved`]).
+    pub fn take_released(&mut self) -> Vec<(RequestId, AuditPersistenceStatus)> {
+        std::mem::take(&mut self.released)
     }
 
     /// `Ok` when the next step could be started now. Otherwise the refusal
@@ -472,7 +486,8 @@ impl ValidationRun {
         environment: impl IntoIterator<Item = (OsString, OsString)>,
     ) -> Result<StartedStep, StartRefusal> {
         let index = self.startable(session)?;
-        self.release_saved();
+        let released = self.release_saved();
+        self.released.extend(released);
         // Both are asked before the trust: a refused launch uses the approval up.
         match client.evidence() {
             Some(EvidenceState::Ready) => {}

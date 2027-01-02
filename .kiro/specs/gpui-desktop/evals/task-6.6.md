@@ -94,6 +94,12 @@ leaves open; none changes it.
 - **D-15, review round 3 (2027-01-02).** A provider row needs no session and
   is chosen at once. A held row choice is dropped when a load or a refresh
   starts, so it cannot be applied to other data at a later moment.
+- **D-16, review round 4 (2027-01-02).** When the engine releases an ended
+  step it says which audit it read for it just before, and the screen shows
+  that: a save that lands between the screen's own read and the release can no
+  longer leave a saved record shown as unknown. A trust question names at most
+  20 changes and 20 uncertainties and counts the rest, as it does with files.
+  A new question is shown from its first line.
 
 ## Observable checks defined before implementation
 
@@ -149,8 +155,10 @@ what the screen relies on. No native acceptance: see Limits.
   close (D-12).
 - `tools/vfa-engine`: `EvidenceController::new_session` (the session identity is
   made in the engine, so the Desktop needs no identifier library of its own) and
-  two names for the output streams a started step returns. No behaviour of the
-  engine changed.
+  two names for the output streams a started step returns.
+  `ValidationRun::release_saved` now returns what it released with the audit it
+  read, and `take_released` hands over what a start released (D-16). Nothing
+  else in the engine changed.
 
 The Desktop decides nothing about a run. Which gates exist, their order, what a
 step's program and files are, whether it may start, how it ended and whether
@@ -184,7 +192,9 @@ draws them.
   it needs the host to save between two reads of one background job. Nor have
   the answers to a poisoned lock and the second read of the gate definitions
   (D-14). Keyboard scrolling is tested on the output only; the trust question
-  uses the same function, and the fixture's question is too short to scroll.
+  uses the same function, and the fixture's question is too short to scroll,
+  so its return to the first line (D-16) is untested too. What a release read
+  is tested in the engine; that the screen shows it is not forced by a test.
 - A step whose host never reports its end keeps a window that was asked to
   close open. "Keep open" is not offered once a choice is made; the operator
   can still cancel.
@@ -206,7 +216,7 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 13 unit tests and 98 headless tests pass
+  lint pass. `cargo test --locked`: 14 unit tests and 98 headless tests pass
   (16 of them in `tests/ui/jobs.rs`), with the other targets.
 - Engine workspace: format and lint pass; every test passes except the two
   `governance_contracts` tests that fail only because the container runs as

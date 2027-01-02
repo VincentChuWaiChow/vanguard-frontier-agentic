@@ -264,11 +264,7 @@ impl Question {
                 }
                 TrustReason::Changed(changes) => format!(
                     "What this run executes changed since you trusted it: {}.",
-                    changes
-                        .iter()
-                        .map(|change| change.to_string())
-                        .collect::<Vec<_>>()
-                        .join("; ")
+                    some_of(changes.iter().map(|change| change.to_string()), "; ")
                 ),
             },
             scope: match prompt.scope() {
@@ -296,11 +292,18 @@ impl Question {
                     )
                 })
                 .collect(),
-            uncertainties: manifest
-                .uncertainties()
-                .iter()
-                .map(|uncertainty| uncertainty.to_string())
-                .collect(),
+            uncertainties: {
+                let all = manifest.uncertainties();
+                let mut shown: Vec<String> = all
+                    .iter()
+                    .take(QUESTION_ITEMS)
+                    .map(|uncertainty| uncertainty.to_string())
+                    .collect();
+                if all.len() > QUESTION_ITEMS {
+                    shown.push(format!("and {} more", all.len() - QUESTION_ITEMS));
+                }
+                shown
+            },
             files: manifest.files().len(),
             first_files: manifest
                 .files()
@@ -310,6 +313,20 @@ impl Question {
                 .collect(),
         }
     }
+}
+
+/// How many changes or uncertainties a trust question names before it
+/// counts the rest. A checkout can produce one for each of its files.
+pub const QUESTION_ITEMS: usize = 20;
+
+/// The first [`QUESTION_ITEMS`] of `items`, joined, and how many more.
+fn some_of(items: impl ExactSizeIterator<Item = String>, separator: &str) -> String {
+    let more = items.len().saturating_sub(QUESTION_ITEMS);
+    let mut shown: Vec<String> = items.take(QUESTION_ITEMS).collect();
+    if more > 0 {
+        shown.push(format!("and {more} more"));
+    }
+    shown.join(separator)
 }
 
 /// What the list says under a gate. The checkout wrote both parts, so each
@@ -468,5 +485,22 @@ mod tests {
             "ok\u{FFFD}\u{FFFD}Records: ready.\u{FFFD} Runs after: first\u{FFFD}Trusted."
         );
         assert_eq!(gate_about("Plain.", &[]), "Plain.");
+    }
+
+    #[test]
+    fn a_long_list_in_the_question_is_counted_not_spelled() {
+        let items = |count: usize| (0..count).map(|index| format!("f{index} changed"));
+        assert_eq!(some_of(items(2), "; "), "f0 changed; f1 changed");
+        let long = some_of(items(5000), "; ");
+        assert!(long.starts_with("f0 changed; f1 changed; "), "{long}");
+        assert!(long.ends_with("; f19 changed; and 4980 more"), "{long}");
+        assert!(!long.contains("f20 changed"));
+        assert_eq!(
+            some_of(items(QUESTION_ITEMS), "; ")
+                .matches("changed")
+                .count(),
+            20
+        );
+        assert!(!some_of(items(QUESTION_ITEMS), "; ").contains("more"));
     }
 }

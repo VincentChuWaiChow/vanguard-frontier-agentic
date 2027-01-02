@@ -420,6 +420,12 @@ async fn a_gate_runs_after_its_prerequisite_each_under_its_own_record() {
     assert_eq!(second.status, OperationStatus::Succeeded, "{second:?}");
     assert_eq!(checkout.ran(), "first\nsecond\n");
     assert_eq!(run.state(), RunState::Succeeded);
+    // The second start released the first step, and says what it read.
+    assert_eq!(
+        run.take_released(),
+        vec![(first.request.unwrap(), AuditPersistenceStatus::Durable)]
+    );
+    assert_eq!(run.take_released(), Vec::new(), "handed over once");
 
     until_ready(&recorded.client).await;
     assert_ne!(first.operation, second.operation);
@@ -1044,7 +1050,7 @@ async fn a_step_whose_end_is_not_saved_is_not_released() {
     let mut feed = recorded.client.evidence_changes();
     within(async { while !matches!(feed.next().await, Some(EvidenceState::Unsaved { .. })) {} })
         .await;
-    run.release_saved();
+    assert_eq!(run.release_saved(), Vec::new(), "nothing is released");
     assert_eq!(
         recorded.client.audit(request),
         Ok(AuditPersistenceStatus::Failed)
@@ -1057,11 +1063,16 @@ async fn a_step_whose_end_is_not_saved_is_not_released() {
         recorded.client.audit(request),
         Ok(AuditPersistenceStatus::Durable)
     );
-    run.release_saved();
+    // The release says what it read, which nobody can ask afterwards.
+    assert_eq!(
+        run.release_saved(),
+        vec![(request, AuditPersistenceStatus::Durable)]
+    );
     assert!(matches!(
         recorded.client.audit(request),
         Err(EngineError::UnknownRequest(_))
     ));
+    assert_eq!(run.release_saved(), Vec::new(), "released once");
     checkout.assert_free();
     recorded.host.join().unwrap();
 }

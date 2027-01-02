@@ -384,7 +384,16 @@ fn perform(
                     report.records = records_of(run, Some(client));
                     let (search, settings) = tools();
                     let environment = std::env::vars_os();
-                    match run.start(session, ledger, client, &search, &settings, environment) {
+                    let started =
+                        run.start(session, ledger, client, &search, &settings, environment);
+                    // What the start released, with the audit the engine read
+                    // for it then: later than the read above, and the last.
+                    report.records.extend(
+                        run.take_released()
+                            .into_iter()
+                            .map(|(request, audit)| (request, Record::Status(audit))),
+                    );
+                    match started {
                         Ok(started) => {
                             let phase = Phase::Running {
                                 operation: started.operation,
@@ -430,7 +439,12 @@ fn perform(
             if let Some(run) = worker.run.as_ref() {
                 report.records = records_of(run, client);
                 if run.state() != RunState::Unfinished {
-                    run.release_saved();
+                    // The release's own read is the last word on a record.
+                    report.records.extend(
+                        run.release_saved()
+                            .into_iter()
+                            .map(|(request, audit)| (request, Record::Status(audit))),
+                    );
                 }
             }
             return report;
@@ -673,6 +687,11 @@ impl Jobs {
         if let Some(phase) = report.phase {
             // The control that was used may be gone with the old phase.
             self.refocus |= phase != self.phase;
+            if matches!(phase, Phase::Question(_)) {
+                // A question is read from its first line, wherever the last
+                // one was left.
+                self.question_scroll.set_offset(point(px(0.), px(0.)));
+            }
             self.phase = phase;
         }
         if let Some(started) = report.started {
