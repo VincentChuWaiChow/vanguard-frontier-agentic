@@ -119,6 +119,11 @@ leaves open; none changes it.
   a checkout and says how many it defines; a name or a description is cut to
   300 characters with a mark, and at most 20 prerequisites are named. A gate
   beyond the first 200 cannot be chosen here; the full validation can.
+- **D-20, review round 8 (2027-01-02).** The same holds in the run: a gate's
+  name is cut wherever it is shown, a reason or a detail is cut to 1,000
+  characters, and of a run with more than 50 steps the 50 rows around the step
+  that is next are drawn, with the count of all. No frame copies a name that
+  the checkout made long.
 
 ## Observable checks defined before implementation
 
@@ -240,7 +245,7 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 15 unit tests and 100 headless tests pass
+  lint pass. `cargo test --locked`: 16 unit tests and 100 headless tests pass
   (18 of them in `tests/ui/jobs.rs`), with the other targets.
 - Engine workspace: format and lint pass; every test passes except the two
   `governance_contracts` tests that fail only because the container runs as

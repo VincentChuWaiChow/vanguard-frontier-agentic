@@ -28,7 +28,6 @@ use vfa_engine::engine::validation::{
     FULL_VALIDATION, NotLost, RunState, StartRefusal, StartedStep, StepState, ValidationPlan,
     ValidationRun, ValidationTarget, gate_definitions,
 };
-use vfa_engine::security::sanitize::sanitize_line;
 
 use crate::catalog::search::{self, SharedEngine};
 use tail::{Stream, Tail};
@@ -266,7 +265,8 @@ fn tools() -> (HelperSearch, HelperSettings) {
 }
 
 fn sentence(error: impl std::fmt::Display) -> String {
-    let text = sanitize_line(&error.to_string());
+    // An error can quote what the checkout wrote, at any length.
+    let text = text::at_most(&error.to_string(), text::LONG);
     let mut text = text.trim_end_matches('.').to_string();
     if let Some(first) = text.chars().next() {
         let upper: String = first.to_uppercase().collect();
@@ -287,14 +287,19 @@ fn view_of(run: &ValidationRun) -> RunView {
                 StepState::Ended(result) => result.request,
                 StepState::Waiting | StepState::NotStarted { .. } => None,
             };
-            (step.gate.clone(), step_text(state), request)
+            // The checkout wrote the name and may be quoted in a detail.
+            let mut text = step_text(state);
+            for detail in &mut text.details {
+                *detail = text::at_most(detail, text::LONG);
+            }
+            (text::brief(&step.gate), text, request)
         })
         .collect();
     RunView {
         target: run.plan().target().clone(),
         steps,
         state: run.state(),
-        next: run.next_step().map(|step| step.gate.clone()),
+        next: run.next_step().map(|step| text::brief(&step.gate)),
     }
 }
 
@@ -1030,6 +1035,16 @@ impl Jobs {
         !self.is_working() && self.context.is_some()
     }
 
+    /// [`Self::choose`] for the listed gate at `index`.
+    pub fn choose_listed(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Listing::Loaded(gates) = &self.listing else {
+            return;
+        };
+        if let Some(gate) = gates.get(index) {
+            self.choose(ValidationTarget::Gate(gate.name.clone()), cx);
+        }
+    }
+
     /// Plan a run of `target` and review its first step. Starts nothing.
     pub fn choose(&mut self, target: ValidationTarget, cx: &mut Context<Self>) {
         if self.ready_for_action() && self.running_operation().is_none() {
@@ -1123,11 +1138,15 @@ impl Jobs {
         NO_ANSWER
     }
 
+    fn gate_label(name: &str) -> String {
+        format!("Gate {}", text::brief(name))
+    }
+
     /// The label of the target, as the list and the run show it.
     pub fn target_name(target: &ValidationTarget) -> String {
         match target {
             ValidationTarget::Full => format!("Full validation (npm run {FULL_VALIDATION})"),
-            ValidationTarget::Gate(name) => format!("Gate {}", text::brief(name)),
+            ValidationTarget::Gate(name) => Self::gate_label(name),
         }
     }
 }

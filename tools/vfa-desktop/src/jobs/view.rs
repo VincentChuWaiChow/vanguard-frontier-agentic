@@ -14,7 +14,7 @@ use gpui_kit::{
 use vfa_engine::engine::validation::ValidationTarget;
 
 use super::tail::TAIL_LINES;
-use super::text::{QUESTION_FILES, Question, gate_about, record_text, run_text};
+use super::text::{QUESTION_FILES, Question, gate_about, record_text, run_text, step_window};
 use super::{
     CANCEL, CHECK, DISTRUST, Jobs, Listing, OUTPUT, Phase, QUESTION, RETRY, REVIEW, RUN, TRUST,
 };
@@ -64,20 +64,26 @@ impl Jobs {
         let locked = self.is_working() || self.running_operation().is_some();
         let handles = self.target_focus.clone();
         let mut order = 0;
-        let mut choice = |id: SharedString, target: ValidationTarget, cx: &mut Context<Self>| {
-            let mut button = Button::new(id)
-                .label(Self::target_name(&target))
-                .small()
-                .disabled(locked)
-                .on_click(cx.listener(move |jobs, _, _, cx| jobs.choose(target.clone(), cx)));
-            // Its own handle, so the focus stays when the list is read again
-            // and the list can scroll to the button that has it.
-            if let Some(handle) = handles.get(order) {
-                button = button.track_focus(handle);
-            }
-            order += 1;
-            button
-        };
+        // `None` is the full validation, `Some` a listed gate by its place:
+        // no frame copies a name that the checkout made long.
+        let mut choice =
+            |id: SharedString, label: String, listed: Option<usize>, cx: &mut Context<Self>| {
+                let mut button = Button::new(id)
+                    .label(label)
+                    .small()
+                    .disabled(locked)
+                    .on_click(cx.listener(move |jobs, _, _, cx| match listed {
+                        Some(index) => jobs.choose_listed(index, cx),
+                        None => jobs.choose(ValidationTarget::Full, cx),
+                    }));
+                // Its own handle, so the focus stays when the list is read again
+                // and the list can scroll to the button that has it.
+                if let Some(handle) = handles.get(order) {
+                    button = button.track_focus(handle);
+                }
+                order += 1;
+                button
+            };
         let mut list = div()
             .id("jobs-targets")
             .role(Role::Group)
@@ -110,7 +116,8 @@ impl Jobs {
                     ))
                     .child(choice(
                         "jobs-target-full".into(),
-                        ValidationTarget::Full,
+                        Self::target_name(&ValidationTarget::Full),
+                        None,
                         cx,
                     ));
             }
@@ -130,11 +137,11 @@ impl Jobs {
                     ))
                     .child(choice(
                         "jobs-target-full".into(),
-                        ValidationTarget::Full,
+                        Self::target_name(&ValidationTarget::Full),
+                        None,
                         cx,
                     ));
                 for (index, gate) in gates.iter().enumerate() {
-                    let target = ValidationTarget::Gate(gate.name.clone());
                     let about = gate_about(&gate.description, &gate.dependencies);
                     list = list.child(
                         div()
@@ -143,7 +150,8 @@ impl Jobs {
                             .items_start()
                             .child(choice(
                                 format!("jobs-target-gate-{index}").into(),
-                                target,
+                                Self::gate_label(&gate.name),
+                                Some(index),
                                 cx,
                             ))
                             .child(div().text_sm().text_color(muted).min_w_0().child(about)),
@@ -369,7 +377,27 @@ impl Jobs {
                 Role::Status,
             ))
             .test_support();
-        for (index, step) in self.steps().iter().enumerate() {
+        // A gate can have any number of prerequisites: the rows around the
+        // step that is next are drawn, and the rest is counted.
+        let steps = self.steps();
+        let current = steps
+            .iter()
+            .position(|step| !step.text.succeeded)
+            .unwrap_or(steps.len().saturating_sub(1));
+        let window = step_window(steps.len(), current);
+        if window.len() < steps.len() {
+            block = block.child(said(
+                "jobs-steps-shown",
+                format!(
+                    "Steps {} to {} of {} are shown.",
+                    window.start + 1,
+                    window.end,
+                    steps.len()
+                ),
+                Role::Label,
+            ));
+        }
+        for (index, step) in steps.iter().enumerate().take(window.end).skip(window.start) {
             let mut text = format!("Step {}, {}: {}.", index + 1, step.gate, step.text.word);
             for detail in &step.text.details {
                 text.push(' ');

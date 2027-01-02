@@ -50,7 +50,7 @@ pub fn step_text(state: &StepState) -> StepText {
             word: "NOT_STARTED",
             details: vec![format!(
                 "Not started, because {} did not succeed.",
-                sanitize_line(waited_for)
+                brief(waited_for)
             )],
             succeeded: false,
         },
@@ -349,11 +349,35 @@ pub const BRIEF: usize = 300;
 /// `text` on one line without control or direction characters, cut to
 /// [`BRIEF`] characters with a mark when it was longer.
 pub fn brief(text: &str) -> String {
-    let mut shown: String = text.chars().take(BRIEF).collect();
-    if text.chars().nth(BRIEF).is_some() {
+    at_most(text, BRIEF)
+}
+
+/// How many characters of a reason or a detail are shown.
+pub const LONG: usize = 1000;
+
+/// `text` on one line without control or direction characters, cut to
+/// `limit` characters with a mark when it was longer.
+pub fn at_most(text: &str, limit: usize) -> String {
+    let mut shown: String = text.chars().take(limit).collect();
+    if text.chars().nth(limit).is_some() {
         shown.push('…');
     }
     sanitize_line(&shown)
+}
+
+/// How many steps of a run are drawn at once. A gate can have any number of
+/// prerequisites.
+pub const STEPS_SHOWN: usize = 50;
+
+/// Which of `steps` rows to draw, when `current` is the one to keep in view.
+pub fn step_window(steps: usize, current: usize) -> std::ops::Range<usize> {
+    if steps <= STEPS_SHOWN {
+        return 0..steps;
+    }
+    let start = current
+        .saturating_sub(STEPS_SHOWN / 2)
+        .min(steps - STEPS_SHOWN);
+    start..start + STEPS_SHOWN
 }
 
 #[cfg(test)]
@@ -528,5 +552,18 @@ mod tests {
         let many: Vec<String> = (0..50).map(|index| format!("g{index}")).collect();
         let about = gate_about("About.", &many);
         assert!(about.ends_with("g19, and 30 more."), "{about}");
+    }
+
+    #[test]
+    fn a_long_run_is_drawn_around_its_current_step() {
+        assert_eq!(step_window(3, 2), 0..3);
+        assert_eq!(step_window(STEPS_SHOWN, 0), 0..STEPS_SHOWN);
+        assert_eq!(step_window(1000, 0), 0..50);
+        assert_eq!(step_window(1000, 500), 475..525);
+        assert_eq!(step_window(1000, 999), 950..1000);
+        assert_eq!(
+            at_most(&"z".repeat(LONG + 1), LONG).chars().count(),
+            LONG + 1
+        );
     }
 }

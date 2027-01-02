@@ -1173,7 +1173,15 @@ fn a_checkout_with_very_many_gates_is_listed_in_part(cx: &mut TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let start = recorded(temp.path());
     let root = project(temp.path());
-    let mut gates = String::new();
+    // The first gate runs after 60 others, which come next in the list.
+    let mut gates = format!(
+        "[[gate]]\nname = \"deep\"\ncommand = \"npm\"\nargs = [\"run\", \"validate:first\"]\n\
+         depends_on = [{}]\n\n",
+        (0..60)
+            .map(|index| format!("\"g{index}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     for index in 0..GATES_LISTED + 5 {
         gates.push_str(&format!(
             "[[gate]]\nname = \"g{index}\"\ndescription = \"{}\"\ncommand = \"npm\"\n\
@@ -1194,7 +1202,7 @@ fn a_checkout_with_very_many_gates_is_listed_in_part(cx: &mut TestAppContext) {
         text_of(cx, handle, "jobs-listing"),
         format!(
             "{} gates are defined in this checkout. The first {GATES_LISTED} are listed.",
-            GATES_LISTED + 5
+            GATES_LISTED + 6
         )
     );
     let jobs = cx.read(|cx| view.read(cx).jobs().clone());
@@ -1204,11 +1212,22 @@ fn a_checkout_with_very_many_gates_is_listed_in_part(cx: &mut TestAppContext) {
             panic!("{:?}", jobs.listing());
         };
         assert_eq!(listed.len(), GATES_LISTED);
-        assert_eq!(jobs.unlisted(), 5);
+        assert_eq!(jobs.unlisted(), 6);
     });
     let last = SharedString::from(format!("jobs-target-gate-{}", GATES_LISTED));
     assert!(look(cx, handle, |window, _| window
         .try_find(last)
         .is_none()));
+
+    // A run of 61 steps draws the 50 rows around the step that is next.
+    asked(cx, handle, &view, "jobs-target-gate-0");
+    assert_eq!(cx.read(|cx| jobs.read(cx).steps().len()), 61);
+    assert_eq!(
+        text_of(cx, handle, "jobs-steps-shown"),
+        "Steps 1 to 50 of 61 are shown."
+    );
+    assert!(shown(cx, handle, "jobs-step-49").is_some());
+    assert_eq!(shown(cx, handle, "jobs-step-50"), None);
+    assert_eq!(ran(temp.path()), "");
     stop(start);
 }
