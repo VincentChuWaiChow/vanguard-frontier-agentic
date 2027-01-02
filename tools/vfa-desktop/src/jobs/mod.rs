@@ -175,6 +175,17 @@ pub struct Jobs {
     /// The source changed while the gate definitions were being read.
     relist: bool,
     list_if_needed_later: bool,
+    /// The list that is drawn may be older than the source. It stays drawn
+    /// while it is read again, so its buttons and their focus stay (R13.1).
+    stale: bool,
+    rereading: bool,
+    /// The focus of "Full validation" and of each gate's button, in order,
+    /// and which of them had it in the last frame.
+    target_focus: Vec<FocusHandle>,
+    target_seen: Option<usize>,
+    targets_scroll: ScrollHandle,
+    /// The output stays at its newest line until the operator scrolls away.
+    output_follows: bool,
     /// The scroll positions of the two regions that scroll by keyboard.
     question_scroll: ScrollHandle,
     output_scroll: ScrollHandle,
@@ -511,6 +522,12 @@ impl Jobs {
             evidence_moved: false,
             relist: false,
             list_if_needed_later: false,
+            stale: false,
+            rereading: false,
+            target_focus: vec![cx.focus_handle().tab_stop(true)],
+            target_seen: None,
+            targets_scroll: ScrollHandle::new(),
+            output_follows: true,
             question_scroll: ScrollHandle::new(),
             output_scroll: ScrollHandle::new(),
             question_focus: cx.focus_handle().tab_stop(true),
@@ -622,12 +639,21 @@ impl Jobs {
         self.working = false;
         if let Some(listing) = report.listing {
             self.listing = match listing {
-                Ok(gates) => Listing::Loaded(gates),
+                Ok(gates) => {
+                    // One handle for each button; the ones that exist stay.
+                    let wanted = gates.len() + 1;
+                    self.target_focus.truncate(wanted);
+                    while self.target_focus.len() < wanted {
+                        self.target_focus.push(cx.focus_handle().tab_stop(true));
+                    }
+                    Listing::Loaded(gates)
+                }
                 Err(reason) => Listing::Failed(reason),
             };
+            self.rereading = false;
             // The source changed while this was read: read it again.
             if std::mem::take(&mut self.relist) {
-                self.listing = Listing::NotLoaded;
+                self.stale = true;
                 self.list_if_needed_later = true;
             }
         }
@@ -713,12 +739,7 @@ impl Jobs {
         if std::mem::take(&mut self.evidence_moved) && self.unsettled() {
             self.queue.push_back(Job::Settle);
         }
-        if std::mem::take(&mut self.list_if_needed_later)
-            && self.visible
-            && self.context.is_some()
-            && self.listing == Listing::NotLoaded
-        {
-            self.listing = Listing::Loading;
+        if std::mem::take(&mut self.list_if_needed_later) && self.wants_listing() {
             self.queue.push_back(Job::List);
         }
         self.pump(cx);
@@ -732,6 +753,7 @@ impl Jobs {
         self.step_serial += 1;
         let serial = self.step_serial;
         self.tail.clear();
+        self.output_follows = true;
         self.tail_gate = self
             .steps
             .iter()
@@ -775,6 +797,9 @@ impl Jobs {
                         for (text, truncated) in &lines {
                             jobs.tail.push(stream, text, *truncated);
                         }
+                        if jobs.output_follows {
+                            jobs.output_scroll.scroll_to_bottom();
+                        }
                         cx.notify();
                     }
                 });
@@ -793,7 +818,11 @@ impl Jobs {
     }
 
     fn evidence_changed(&mut self, state: Option<EvidenceState>, cx: &mut Context<Self>) {
+        let retry = self.recording().retry;
         self.evidence = state;
+        // "Try again" goes with the state that offered it, and the focus
+        // must not go with it.
+        self.refocus |= retry && !self.recording().retry;
         if self.is_working() {
             // The rows are as the last job left them: decide when it is done.
             self.evidence_moved = true;
@@ -804,7 +833,9 @@ impl Jobs {
     }
 
     /// Arrow, page, Home and End keys scroll a focused region (R13.1).
-    fn scroll_key(handle: &ScrollHandle, key: &str, cx: &mut Context<Self>) {
+    /// Returns whether the region is at its end afterwards, or `None` for a
+    /// key that scrolls nothing.
+    fn scroll_key(handle: &ScrollHandle, key: &str, cx: &mut Context<Self>) -> Option<bool> {
         let offset = handle.offset();
         let max = handle.max_offset().y;
         let page = (handle.bounds().size.height - px(24.)).max(px(24.));
@@ -815,11 +846,27 @@ impl Jobs {
             "pageup" => offset.y + page,
             "home" => px(0.),
             "end" => -max,
-            _ => return,
+            _ => return None,
         };
-        handle.set_offset(point(offset.x, y.clamp(-max, px(0.))));
+        let y = y.clamp(-max, px(0.));
+        handle.set_offset(point(offset.x, y));
         cx.stop_propagation();
         cx.notify();
+        Some(y <= -max + px(1.))
+    }
+
+    /// A key in the output: it follows its newest line only while at its end.
+    fn output_key(&mut self, key: &str, cx: &mut Context<Self>) {
+        if let Some(at_end) = Self::scroll_key(&self.output_scroll.clone(), key, cx) {
+            self.output_follows = at_end;
+        }
+    }
+
+    /// The pointer scrolled the output: up leaves the newest line, and down
+    /// to the end (as last laid out) follows it again.
+    fn output_wheel(&mut self, up: bool) {
+        let handle = &self.output_scroll;
+        self.output_follows = !up && handle.offset().y <= -handle.max_offset().y + px(24.);
     }
 
     /// How far the trust question and the output are scrolled, downwards.
@@ -835,9 +882,28 @@ impl Jobs {
         self.list_if_needed(cx);
     }
 
+    /// Whether the gate definitions must be read now, noted as being read.
+    /// A list that is drawn stays drawn until the new one replaces it.
+    fn wants_listing(&mut self) -> bool {
+        if !self.visible || self.context.is_none() || self.rereading {
+            return false;
+        }
+        match self.listing {
+            Listing::Loading => false,
+            Listing::NotLoaded => {
+                self.listing = Listing::Loading;
+                self.stale = false;
+                true
+            }
+            Listing::Loaded(_) | Listing::Failed(_) => {
+                self.rereading = std::mem::take(&mut self.stale);
+                self.rereading
+            }
+        }
+    }
+
     fn list_if_needed(&mut self, cx: &mut Context<Self>) {
-        if self.visible && self.context.is_some() && self.listing == Listing::NotLoaded {
-            self.listing = Listing::Loading;
+        if self.wants_listing() {
             self.enqueue(Job::List, cx);
         }
     }
@@ -849,12 +915,16 @@ impl Jobs {
         if self.context.as_ref() != context {
             self.context = context.cloned();
             self.enqueue(Job::Forget, cx);
+            // Another checkout's gates are not offered for this one.
+            if self.listing != Listing::Loading {
+                self.listing = Listing::NotLoaded;
+            }
         }
-        if self.listing == Listing::Loading {
+        if self.listing == Listing::Loading || self.rereading {
             // The read in flight may have seen the source before it changed.
             self.relist = true;
         } else {
-            self.listing = Listing::NotLoaded;
+            self.stale = true;
         }
         self.list_if_needed(cx);
         cx.notify();

@@ -8,8 +8,8 @@ use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    TestSupportExt as _, Window, div, rems,
+    ParentElement as _, Render, Role, ScrollEvent, SharedString, StatefulInteractiveElement as _,
+    Styled as _, TestSupportExt as _, Window, div, px, rems,
 };
 use vfa_engine::engine::validation::ValidationTarget;
 
@@ -60,12 +60,21 @@ impl Jobs {
     fn targets(&self, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let locked = self.is_working() || self.running_operation().is_some();
-        let choice = |id: SharedString, target: ValidationTarget, cx: &mut Context<Self>| {
-            Button::new(id)
+        let handles = self.target_focus.clone();
+        let mut order = 0;
+        let mut choice = |id: SharedString, target: ValidationTarget, cx: &mut Context<Self>| {
+            let mut button = Button::new(id)
                 .label(Self::target_name(&target))
                 .small()
                 .disabled(locked)
-                .on_click(cx.listener(move |jobs, _, _, cx| jobs.choose(target.clone(), cx)))
+                .on_click(cx.listener(move |jobs, _, _, cx| jobs.choose(target.clone(), cx)));
+            // Its own handle, so the focus stays when the list is read again
+            // and the list can scroll to the button that has it.
+            if let Some(handle) = handles.get(order) {
+                button = button.track_focus(handle);
+            }
+            order += 1;
+            button
         };
         let mut list = div()
             .id("jobs-targets")
@@ -74,6 +83,7 @@ impl Jobs {
             .w(rems(TARGETS_WIDTH))
             .flex_none()
             .max_h(rems(TARGETS_HEIGHT))
+            .track_scroll(&self.targets_scroll)
             .overflow_y_scroll()
             .flex()
             .flex_col()
@@ -194,7 +204,11 @@ impl Jobs {
                     .track_scroll(&self.question_scroll)
                     .overflow_y_scroll()
                     .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
-                        Self::scroll_key(&jobs.question_scroll.clone(), &event.keystroke.key, cx)
+                        let _ = Self::scroll_key(
+                            &jobs.question_scroll.clone(),
+                            &event.keystroke.key,
+                            cx,
+                        );
                     }))
                     .flex()
                     .flex_col()
@@ -398,7 +412,10 @@ impl Jobs {
                         .track_scroll(&self.output_scroll)
                         .overflow_y_scroll()
                         .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
-                            Self::scroll_key(&jobs.output_scroll.clone(), &event.keystroke.key, cx)
+                            jobs.output_key(&event.keystroke.key, cx)
+                        }))
+                        .on_scroll(cx.listener(|jobs, event: &ScrollEvent, _, _| {
+                            jobs.output_wheel(event.delta.pixel_delta(px(20.)).y > px(0.))
                         }))
                         .text_xs()
                         .children(self.tail.lines().enumerate().map(|(index, line)| {
@@ -435,6 +452,18 @@ impl Render for Jobs {
             && (self.pane_focus.contains_focused(window, cx) || window.focused(cx).is_none())
         {
             window.focus(&self.pane_focus, cx);
+        }
+        // The list scrolls to the target button that took the focus. The
+        // title and the count come before the buttons.
+        let focused = self
+            .target_focus
+            .iter()
+            .position(|handle| handle.is_focused(window));
+        if focused != self.target_seen {
+            self.target_seen = focused;
+            if let Some(index) = focused {
+                self.targets_scroll.scroll_to_item(index + 2);
+            }
         }
         let ring = cx.theme().ring;
         let recording = self.recording();

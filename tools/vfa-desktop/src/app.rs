@@ -198,6 +198,10 @@ pub struct DesktopApp {
     /// it at once (R13.1).
     closing_focus: FocusHandle,
     closing_asked: bool,
+    /// The close question was removed, perhaps with the focus in it.
+    closing_gone: bool,
+    /// The focus of the two surface buttons, in the order of `Surface::ALL`.
+    nav_focus: [FocusHandle; 2],
     /// A search and a row choice that a validation job held back.
     search_held: bool,
     selection_held: Option<String>,
@@ -333,6 +337,11 @@ impl DesktopApp {
             closing: None,
             closing_focus: cx.focus_handle().tab_stop(true),
             closing_asked: false,
+            closing_gone: false,
+            nav_focus: [
+                cx.focus_handle().tab_stop(true),
+                cx.focus_handle().tab_stop(true),
+            ],
             search_held: false,
             selection_held: None,
             window: window.window_handle(),
@@ -438,7 +447,8 @@ impl DesktopApp {
             match self.closing.take() {
                 // The step ended before a choice was made: nothing is left
                 // to decide, and the window stays.
-                Some(Closing::Asked) | None => {}
+                Some(Closing::Asked) => self.closing_gone = true,
+                None => {}
                 // The choice was to close after the step's end, which the
                 // engine has now reported.
                 Some(Closing::Waiting | Closing::Cancelling) => {
@@ -512,12 +522,15 @@ impl DesktopApp {
         } else {
             Closing::Waiting
         });
+        // The button that was used is gone: the bar keeps the focus.
+        self.closing_asked = true;
         cx.notify();
     }
 
     /// The operator keeps the window open after all.
     pub fn keep_open(&mut self, cx: &mut Context<Self>) {
         self.closing = None;
+        self.closing_gone = true;
         cx.notify();
     }
 
@@ -2031,6 +2044,18 @@ impl Render for DesktopApp {
         if std::mem::take(&mut self.closing_asked) && self.closing.is_some() {
             window.focus(&self.closing_focus, cx);
         }
+        // The close question went away with the focus in it: the button of
+        // the surface that is shown stays, and takes it (R13.1).
+        if std::mem::take(&mut self.closing_gone)
+            && (self.closing_focus.is_focused(window) || window.focused(cx).is_none())
+        {
+            let shown = Surface::ALL
+                .iter()
+                .position(|surface| *surface == self.surface);
+            if let Some(handle) = shown.and_then(|index| self.nav_focus.get(index)) {
+                window.focus(handle, cx);
+            }
+        }
         let stacked = stacked(window);
         let theme = cx.theme();
         let (background, foreground, border, accent, accent_fg, ring) = (
@@ -2147,7 +2172,12 @@ impl Render for DesktopApp {
                                 // the Tab stop and Enter/Space activation
                                 // (R13.1). The name says which one is shown;
                                 // the accent only repeats it (R13.3).
+                                let index = Surface::ALL
+                                    .iter()
+                                    .position(|other| *other == surface)
+                                    .unwrap_or_default();
                                 BaseButton::new(surface.id())
+                                    .track_focus(&self.nav_focus[index])
                                     .accessibility_label(if current {
                                         format!("{}, current surface", surface.name())
                                     } else {

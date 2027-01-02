@@ -3,7 +3,9 @@
 //! in a temporary checkout (record evals/task-6.6.md, checks 1 to 14).
 //! Headless: not native rendering, input or AT evidence.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::thread;
 use std::time::Duration;
 
@@ -16,7 +18,7 @@ use vfa_desktop::app::{Closing, DesktopApp, Surface, open_desktop_recording};
 use vfa_desktop::catalog::Collection;
 use vfa_desktop::engine_start::{EngineStart, start_engine};
 use vfa_desktop::jobs::tail::TAIL_LINES;
-use vfa_desktop::jobs::{NOT_TRUSTED, Phase};
+use vfa_desktop::jobs::{Listing, NOT_TRUSTED, Phase};
 use vfa_engine::engine::contracts::ShutdownChoice;
 use vfa_engine::engine::runtime::EngineHost;
 use vfa_engine::engine::validation::{RunState, ValidationTarget};
@@ -640,14 +642,16 @@ fn the_output_is_a_bounded_tail_without_the_token(cx: &mut TestAppContext) {
         }
         assert_eq!(window.find("jobs-output").focused(), Some(true));
     });
+    // The output followed its newest line while it arrived.
+    let end = scrolled(cx);
+    assert!(end > 0.0, "the newest line is in view");
+    look(cx, handle, |window, cx| window.press("home", cx));
     assert_eq!(scrolled(cx), 0.0);
     look(cx, handle, |window, cx| window.press("pagedown", cx));
     let page = scrolled(cx);
-    assert!(page > 0.0, "Page Down scrolls the output");
+    assert!(page > 0.0 && page < end, "Page Down scrolls by a page");
     look(cx, handle, |window, cx| window.press("end", cx));
-    assert!(scrolled(cx) > page, "End goes further");
-    look(cx, handle, |window, cx| window.press("home", cx));
-    assert_eq!(scrolled(cx), 0.0);
+    assert_eq!(scrolled(cx), end, "End is where the newest line is");
 
     // Another checkout: the output was of a run that is gone with the first.
     let other = checkout(temp.path(), "other");
@@ -1056,5 +1060,99 @@ fn catalog_actions_during_a_job_happen_after_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(selection(cx), None);
     assert_eq!(ran(temp.path()), "", "a chosen target starts nothing");
+    stop(start);
+}
+
+fn focused(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) -> bool {
+    let id = SharedString::from(id.to_string());
+    look(cx, handle, |window, _| window.find(id).focused()) == Some(true)
+}
+
+/// Tab until `id` has the focus.
+fn tab_to(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str) {
+    for _ in 0..60 {
+        if focused(cx, handle, id) {
+            return;
+        }
+        look(cx, handle, |window, cx| window.press("tab", cx));
+    }
+    panic!("Tab never reached {id}");
+}
+
+// R13.1: the focus survives what the screen does by itself, and a focused
+// gate is in view.
+#[gpui_kit::test]
+fn the_keyboard_focus_is_kept_and_kept_in_view(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+
+    // A refresh reads the gate definitions again: the list stays drawn and
+    // the focused button keeps the focus.
+    tab_to(cx, handle, "jobs-target-full");
+    let jobs = cx.read(|cx| view.read(cx).jobs().clone());
+    let removed = Rc::new(Cell::new(false));
+    let seen = removed.clone();
+    let watch = cx.update(|cx| {
+        cx.observe(&jobs, move |jobs, cx| {
+            if !matches!(jobs.read(cx).listing(), Listing::Loaded(_)) {
+                seen.set(true);
+            }
+        })
+    });
+    view.update(cx, |app, cx| app.refresh(cx));
+    assert!(cx.read(|cx| view.read(cx).is_refreshing()));
+    wait_until(cx, "the refresh and the second read are done", |cx| {
+        cx.read(|cx| {
+            let app = view.read(cx);
+            !app.is_refreshing() && !app.jobs().read(cx).is_working()
+        })
+    });
+    cx.run_until_parked();
+    assert!(focused(cx, handle, "jobs-target-full"));
+    assert!(
+        shown(cx, handle, "jobs-listing").is_some_and(|text| text.contains("gates are defined"))
+    );
+    assert!(!removed.get(), "the list was never taken away meanwhile");
+    drop(watch);
+
+    // The last gate is below the fold until it takes the focus.
+    let gates = cx.read(|cx| match view.read(cx).jobs().read(cx).listing() {
+        Listing::Loaded(gates) => gates.len(),
+        other => panic!("{other:?}"),
+    });
+    let last = format!("jobs-target-gate-{}", gates - 1);
+    let within = |cx: &mut TestAppContext| {
+        look(cx, handle, |window, _| {
+            let (list, button) = (
+                window.find("jobs-targets").bounds(),
+                window.find(SharedString::from(last.clone())).bounds(),
+            );
+            button.top() >= list.top() && button.bottom() <= list.bottom()
+        })
+    };
+    assert!(!within(cx), "the fixture's list is longer than its region");
+    tab_to(cx, handle, &last);
+    cx.run_until_parked();
+    assert!(within(cx), "the focused gate is scrolled into view");
+
+    // The close question: the focus stays on the bar after a choice, and
+    // goes to a control that stays when the bar goes.
+    slow_step(cx, temp.path(), handle, &view);
+    assert!(!close(cx, &view));
+    tab_to(cx, handle, "closing-wait");
+    look(cx, handle, |window, cx| window.press("enter", cx));
+    assert_eq!(closing(cx, &view), Some(Closing::Waiting));
+    assert!(focused(cx, handle, "closing-bar"));
+    view.update(cx, |app, cx| app.keep_open(cx));
+    cx.run_until_parked();
+    assert_eq!(shown(cx, handle, "closing-bar"), None);
+    assert!(focused(cx, handle, "nav-validation"));
+    tab_to(cx, handle, "jobs-cancel");
+    look(cx, handle, |window, cx| window.press("enter", cx));
+    wait_until(cx, "the step has ended", |cx| {
+        phase(cx, &view) == Phase::Done && settled(cx, &view)
+    });
     stop(start);
 }

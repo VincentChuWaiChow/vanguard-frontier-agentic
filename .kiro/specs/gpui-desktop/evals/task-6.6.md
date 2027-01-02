@@ -100,6 +100,13 @@ leaves open; none changes it.
   longer leave a saved record shown as unknown. A trust question names at most
   20 changes and 20 uncertainties and counts the rest, as it does with files.
   A new question is shown from its first line.
+- **D-17, review round 5 (2027-01-02).** What the screen does by itself never
+  takes the keyboard focus away. The gate list stays drawn while its
+  definitions are read again; each target button has its own focus, and the
+  list scrolls to the one that takes it. After an answer to the close question
+  the focus is on the bar, and when the bar goes it is on the button of the
+  shown surface. The output stays at its newest line until the operator
+  scrolls away from it, and follows again from its end.
 
 ## Observable checks defined before implementation
 
@@ -195,6 +202,8 @@ draws them.
   uses the same function, and the fixture's question is too short to scroll,
   so its return to the first line (D-16) is untested too. What a release read
   is tested in the engine; that the screen shows it is not forced by a test.
+  That the pointer's scrolling stops and resumes the output's following
+  (D-17) is untested: the harness sends no scroll events here.
 - A step whose host never reports its end keeps a window that was asked to
   close open. "Keep open" is not offered once a choice is made; the operator
   can still cancel.
@@ -216,8 +225,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 14 unit tests and 98 headless tests pass
-  (16 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 14 unit tests and 99 headless tests pass
+  (17 of them in `tests/ui/jobs.rs`), with the other targets.
 - Engine workspace: format and lint pass; every test passes except the two
   `governance_contracts` tests that fail only because the container runs as
   root.
@@ -233,7 +242,9 @@ draws them.
   gate text) and four in those of round 2 (a held search lost, a held row
   choice lost, old output kept, keys that do not scroll) and two in those of
   round 3 (a provider choice held and lost, a held choice that outlives a
-  refresh); a test failed for each.
+  refresh) and five in those of round 5 (a list removed by a refresh, a focused
+  gate left out of view, output that does not follow, a close bar that loses
+  the focus, a focus left nowhere when the bar goes); a test failed for each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real
