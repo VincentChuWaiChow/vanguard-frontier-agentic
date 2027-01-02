@@ -18,7 +18,7 @@ use vfa_desktop::app::{Closing, DesktopApp, Surface, open_desktop_recording};
 use vfa_desktop::catalog::Collection;
 use vfa_desktop::engine_start::{EngineStart, start_engine};
 use vfa_desktop::jobs::tail::TAIL_LINES;
-use vfa_desktop::jobs::{Listing, NOT_TRUSTED, Phase};
+use vfa_desktop::jobs::{GATES_LISTED, Listing, NOT_TRUSTED, Phase};
 use vfa_engine::engine::contracts::ShutdownChoice;
 use vfa_engine::engine::runtime::EngineHost;
 use vfa_engine::engine::validation::{RunState, ValidationTarget};
@@ -1162,5 +1162,53 @@ fn the_keyboard_focus_is_kept_and_kept_in_view(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(focused(cx, handle, "jobs-output"));
+    stop(start);
+}
+
+// A checkout decides how many gates it defines and how long their text is:
+// the list shows the first of them, counts the rest and cuts long text.
+#[gpui_kit::test]
+fn a_checkout_with_very_many_gates_is_listed_in_part(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let root = project(temp.path());
+    let mut gates = String::new();
+    for index in 0..GATES_LISTED + 5 {
+        gates.push_str(&format!(
+            "[[gate]]\nname = \"g{index}\"\ndescription = \"{}\"\ncommand = \"npm\"\n\
+             args = [\"run\", \"validate:first\"]\n\n",
+            "d".repeat(400)
+        ));
+    }
+    write(&root.join("gates.toml"), &gates);
+    let (handle, view) = open_with(cx, root, &start);
+    wait_until(cx, "the checkout is loaded", |cx| {
+        cx.read(|cx| view.read(cx).state().loaded().is_some())
+    });
+    click(cx, handle, "nav-validation");
+    wait_until(cx, "the gates are listed", |cx| {
+        shown(cx, handle, "jobs-listing").is_some_and(|text| text.contains("gates are defined"))
+    });
+    assert_eq!(
+        text_of(cx, handle, "jobs-listing"),
+        format!(
+            "{} gates are defined in this checkout. The first {GATES_LISTED} are listed.",
+            GATES_LISTED + 5
+        )
+    );
+    let jobs = cx.read(|cx| view.read(cx).jobs().clone());
+    cx.read(|cx| {
+        let jobs = jobs.read(cx);
+        let Listing::Loaded(listed) = jobs.listing() else {
+            panic!("{:?}", jobs.listing());
+        };
+        assert_eq!(listed.len(), GATES_LISTED);
+        assert_eq!(jobs.unlisted(), 5);
+    });
+    let last = SharedString::from(format!("jobs-target-gate-{}", GATES_LISTED));
+    assert!(look(cx, handle, |window, _| window
+        .try_find(last)
+        .is_none()));
     stop(start);
 }

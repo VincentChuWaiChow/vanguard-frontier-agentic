@@ -332,15 +332,28 @@ fn some_of(items: impl ExactSizeIterator<Item = String>, separator: &str) -> Str
 /// What the list says under a gate. The checkout wrote both parts, so each
 /// is kept to one line without control or direction characters (R15.5).
 pub fn gate_about(description: &str, dependencies: &[String]) -> String {
-    let about = sanitize_line(description);
+    let about = brief(description);
     if dependencies.is_empty() {
         return about;
     }
-    let after: Vec<String> = dependencies
-        .iter()
-        .map(|name| sanitize_line(name))
-        .collect();
-    format!("{about} Runs after: {}.", after.join(", "))
+    format!(
+        "{about} Runs after: {}.",
+        some_of(dependencies.iter().map(|name| brief(name)), ", ")
+    )
+}
+
+/// How many characters of a name or a description from the checkout are
+/// shown. The checkout decides how long they are.
+pub const BRIEF: usize = 300;
+
+/// `text` on one line without control or direction characters, cut to
+/// [`BRIEF`] characters with a mark when it was longer.
+pub fn brief(text: &str) -> String {
+    let mut shown: String = text.chars().take(BRIEF).collect();
+    if text.chars().nth(BRIEF).is_some() {
+        shown.push('…');
+    }
+    sanitize_line(&shown)
 }
 
 #[cfg(test)]
@@ -502,5 +515,18 @@ mod tests {
             20
         );
         assert!(!some_of(items(QUESTION_ITEMS), "; ").contains("more"));
+    }
+
+    #[test]
+    fn long_text_from_the_checkout_is_cut_and_marked() {
+        assert_eq!(brief("short"), "short");
+        let long = "x".repeat(BRIEF + 5);
+        let shown = brief(&long);
+        assert_eq!(shown.chars().count(), BRIEF + 1);
+        assert!(shown.ends_with('…'));
+        assert_eq!(brief(&"y".repeat(BRIEF)), "y".repeat(BRIEF));
+        let many: Vec<String> = (0..50).map(|index| format!("g{index}")).collect();
+        let about = gate_about("About.", &many);
+        assert!(about.ends_with("g19, and 30 more."), "{about}");
     }
 }

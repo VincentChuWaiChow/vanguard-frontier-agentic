@@ -118,7 +118,14 @@ impl Jobs {
                 list = list
                     .child(said(
                         "jobs-listing",
-                        format!("{} gates are defined in this checkout.", gates.len()),
+                        match self.unlisted {
+                            0 => format!("{} gates are defined in this checkout.", gates.len()),
+                            more => format!(
+                                "{} gates are defined in this checkout. The first {} are listed.",
+                                gates.len() + more,
+                                gates.len()
+                            ),
+                        },
                         Role::Label,
                     ))
                     .child(choice(

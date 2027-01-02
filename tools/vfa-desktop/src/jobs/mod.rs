@@ -40,6 +40,9 @@ const NO_ENGINE: &str = "The engine is not available, so nothing can be started.
 const NO_ANSWER: &str =
     "The engine gave no answer for this step. It may still be running; check again.";
 
+/// How many gates the list shows. The checkout decides how many it defines.
+pub const GATES_LISTED: usize = 200;
+
 /// One gate the checkout defines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GateChoice {
@@ -174,6 +177,8 @@ struct Report {
     stuck: Option<String>,
     /// How many replaced runs still wait for their records to be saved.
     kept: usize,
+    /// How many gates the checkout defines beyond the listed ones.
+    unlisted: usize,
 }
 
 pub struct Jobs {
@@ -223,6 +228,7 @@ pub struct Jobs {
     /// The output stays at its newest line until the operator scrolls away.
     output_follows: bool,
     kept: usize,
+    unlisted: usize,
     /// The scroll positions of the two regions that scroll by keyboard.
     question_scroll: ScrollHandle,
     output_scroll: ScrollHandle,
@@ -391,8 +397,12 @@ fn perform(
             report.listing = Some(
                 gate_definitions(session)
                     .map(|gates| {
+                        // A checkout can define any number of gates: the
+                        // list shows the first of them and counts the rest.
+                        report.unlisted = gates.len().saturating_sub(GATES_LISTED);
                         gates
                             .into_iter()
+                            .take(GATES_LISTED)
                             .map(|gate| GateChoice {
                                 name: gate.name,
                                 description: gate.description,
@@ -586,6 +596,7 @@ impl Jobs {
             relist: false,
             list_if_needed_later: false,
             kept: 0,
+            unlisted: 0,
             stale: false,
             rereading: false,
             target_focus: vec![cx.focus_handle().tab_stop(true)],
@@ -625,6 +636,11 @@ impl Jobs {
     pub fn tail(&self) -> &Tail {
         &self.tail
     }
+    /// How many gates the checkout defines beyond the listed ones.
+    pub fn unlisted(&self) -> usize {
+        self.unlisted
+    }
+
     /// The gate the next Run would start.
     pub fn next_gate(&self) -> Option<&str> {
         self.next_gate.as_deref()
@@ -722,6 +738,7 @@ impl Jobs {
                 }
                 Err(reason) => Listing::Failed(reason),
             };
+            self.unlisted = report.unlisted;
             self.rereading = false;
             // The source changed while this was read: read it again.
             if std::mem::take(&mut self.relist) {
@@ -1110,7 +1127,7 @@ impl Jobs {
     pub fn target_name(target: &ValidationTarget) -> String {
         match target {
             ValidationTarget::Full => format!("Full validation (npm run {FULL_VALIDATION})"),
-            ValidationTarget::Gate(name) => format!("Gate {}", sanitize_line(name)),
+            ValidationTarget::Gate(name) => format!("Gate {}", text::brief(name)),
         }
     }
 }

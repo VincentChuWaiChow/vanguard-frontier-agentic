@@ -115,6 +115,10 @@ leaves open; none changes it.
   host are given back once the record is saved. When the engine cannot take up
   the answer of a running step (a poisoned lock), the step stays running and
   unanswered, with the reason; it is never given up (D-7).
+- **D-19, review round 7 (2027-01-02).** The list shows the first 200 gates of
+  a checkout and says how many it defines; a name or a description is cut to
+  300 characters with a mark, and at most 20 prerequisites are named. A gate
+  beyond the first 200 cannot be chosen here; the full validation can.
 
 ## Observable checks defined before implementation
 
@@ -236,8 +240,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 14 unit tests and 99 headless tests pass
-  (17 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 15 unit tests and 100 headless tests pass
+  (18 of them in `tests/ui/jobs.rs`), with the other targets.
 - Engine workspace: format and lint pass; every test passes except the two
   `governance_contracts` tests that fail only because the container runs as
   root.
