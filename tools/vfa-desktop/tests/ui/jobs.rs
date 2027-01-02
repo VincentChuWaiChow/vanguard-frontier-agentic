@@ -323,11 +323,12 @@ fn a_full_run_by_pointer_succeeds_only_as_the_engine_reports(cx: &mut TestAppCon
     );
     for file in ["package.json", "scripts/mark.mjs"] {
         assert!(
-            question.first_files.iter().any(|path| path == file),
+            question.files.iter().any(|path| path == file),
             "{question:?}"
         );
     }
-    assert!(question.files >= question.first_files.len());
+    assert_eq!(question.parts(), 1, "{question:?}");
+    assert_eq!(shown(cx, handle, "jobs-question-more"), None);
     let lines: Vec<String> = (0..40)
         .filter_map(|index| shown(cx, handle, &format!("jobs-question-{index}")))
         .collect();
@@ -1257,5 +1258,100 @@ fn an_edit_of_the_definitions_shows_when_the_surface_is_shown_again(cx: &mut Tes
     );
     assert!(shown(cx, handle, "jobs-target-gate-0").is_some());
     assert_eq!(shown(cx, handle, "jobs-target-gate-1"), None);
+    stop(start);
+}
+
+// A long question is shown in parts: each is reached before the answer, and
+// no kind of warning is hidden behind another.
+#[gpui_kit::test]
+fn every_part_of_a_long_trust_question_can_be_read(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let root = project(temp.path());
+    let mut commands: Vec<String> = (10..50).map(|index| format!("tool{index}")).collect();
+    commands.push("node scripts/loads.mjs".into());
+    let package = serde_json::json!({
+        "name": "@raishin/vanguard-frontier-agentic",
+        "scripts": { "validate": commands.join(" && ") },
+    });
+    write(&root.join("package.json"), &package.to_string());
+    write(
+        &root.join("scripts/loads.mjs"),
+        "await import(process.argv[2]);\n",
+    );
+    let (handle, view) = open_with(cx, root, &start);
+    wait_until(cx, "the checkout is loaded", |cx| {
+        cx.read(|cx| view.read(cx).state().loaded().is_some())
+    });
+    click(cx, handle, "nav-validation");
+    wait_until(cx, "the targets are listed", |cx| {
+        shown(cx, handle, FULL).is_some() && settled(cx, &view)
+    });
+    asked(cx, handle, &view, FULL);
+    let lines = |cx: &mut TestAppContext| -> Vec<String> {
+        (0..60)
+            .filter_map(|index| shown(cx, handle, &format!("jobs-question-{index}")))
+            .collect()
+    };
+    let first = lines(cx);
+    assert!(
+        first
+            .iter()
+            .any(|line| line.starts_with("Not listed: ") && line.contains("loads.mjs")),
+        "{first:?}"
+    );
+    let Phase::Question(question) = phase(cx, &view) else {
+        unreachable!("asked above")
+    };
+    let parts = question.parts();
+    assert!(parts >= 3, "{question:?}");
+    let mut all = first.clone();
+    for part in 2..=parts {
+        click(cx, handle, "jobs-question-more");
+        assert_eq!(
+            shown(cx, handle, "jobs-question-part"),
+            Some(format!("Part {part} of {parts} is shown."))
+        );
+        all.extend(lines(cx));
+    }
+    for warning in &question.uncertainties {
+        assert!(all.contains(&format!("Not listed: {warning}")), "{warning}");
+    }
+    click(cx, handle, "jobs-question-more");
+    assert_eq!(lines(cx), first, "after the last part the first");
+    assert_eq!(ran(temp.path()), "");
+    stop(start);
+}
+
+// The button of a gate that is not listed any more had the focus: the list
+// keeps it (R13.1).
+#[gpui_kit::test]
+fn a_gate_that_goes_away_passes_its_focus_to_the_list(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    let (handle, view) = opened(cx, temp.path(), &start);
+    let gates = temp.path().join("checkout").join("gates.toml");
+    for (text, listing) in [
+        (
+            "[[gate]]\nname = \"only\"\ncommand = \"npm\"\nargs = [\"run\", \"validate:first\"]\n",
+            "1 gates are defined",
+        ),
+        ("[[gate]\n", "The gate definitions cannot be read"),
+    ] {
+        write(&gates, GATES);
+        cx.update(|cx| view.update(cx, |app, cx| app.refresh(cx)));
+        wait_until(cx, "all gates are listed", |cx| {
+            shown(cx, handle, TYPO).is_some()
+        });
+        tab_to(cx, handle, SECOND);
+        write(&gates, text);
+        cx.update(|cx| view.update(cx, |app, cx| app.refresh(cx)));
+        wait_until(cx, "the new list is shown", |cx| {
+            shown(cx, handle, "jobs-listing").is_some_and(|text| text.contains(listing))
+        });
+        assert!(focused(cx, handle, FULL), "{listing}");
+    }
     stop(start);
 }

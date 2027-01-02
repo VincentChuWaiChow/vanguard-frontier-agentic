@@ -135,6 +135,17 @@ leaves open; none changes it.
   `package.json`, not `gates.toml`, so an edit there brings no refresh. A step
   whose process could not be started says so, through the engine's reason. A
   scroll past either end of the output counts as being at that end.
+- **D-23, review round 11 (2027-01-02).** A long trust question is shown in
+  parts of at most 20 changes, 20 uncertainties and 100 files, and a button
+  shows the next part, so nothing the engine listed is out of reach (R15.9;
+  this replaces the counting of D-16). The warnings come before the files, with
+  one of each kind first. The answer can be given from any part. When the
+  engine gives no answer for a running step, the close question offers to ask
+  the engine to stop it and to close at once; only then does the window close
+  before the step's end is known. A process that ended by itself is said to
+  have unverified children wherever the engine could not verify them, which on
+  Linux and macOS is always. The button of a gate that is no longer listed
+  passes its focus to the first button of the list.
 
 ## Observable checks defined before implementation
 
@@ -228,23 +239,23 @@ draws them.
   4.6). Started from Finder or a desktop launcher, every step may be refused as
   "not found". The README says to start from a shell until then.
 - The second look at the records after a job (D-13) has no deterministic test:
-  it needs the host to save between two reads of one background job. Nor have
-  the answers to a poisoned lock and the second read of the gate definitions
-  (D-14). Keyboard scrolling is tested on the output only; the trust question
+  it needs the host to save between two reads of one background job. Nor has
+  the second read of the gate definitions (D-14). Of the answers to a poisoned
+  lock only the one for a running step is tested (D-23). Keyboard scrolling is tested on the output only; the trust question
   uses the same function, and the fixture's question is too short to scroll,
   so its return to the first line (D-16) is untested too. What a release read
   is tested in the engine; that the screen shows it is not forced by a test.
   For the pointer's scrolling of the output (D-17, D-21) only the rule that
   decides is tested, not an event: the harness sends no scroll events here.
-- A step whose host never reports its end keeps a window that was asked to
-  close open. "Keep open" is not offered once a choice is made; the operator
-  can still cancel.
+- A step whose process never ends, even after a cancel, keeps a window that was
+  asked to close open, for as long as the engine still answers for the step.
 - Opening the profile happens before the window, on the host's thread. A slow
   disk delays the window; nothing shows progress for it.
 - An edit of `gates.toml` while the surface is shown appears only when the
   surface is shown again or the sources are refreshed. A plan made before is
   unaffected by what is listed: the engine reads the definitions itself.
-- The trust question lists at most 100 files and says how many more there are.
+- Nothing makes the operator open every part of a long trust question before
+  the answer; the screen says which part of how many is shown.
 - On Linux and macOS the engine reports a cancelled step as FAILED with
   "cleanup not verified", because it cannot prove that every child process has
   gone. The screen repeats that; it does not say CANCELLED there.
@@ -263,8 +274,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 18 unit tests and 101 headless tests pass
-  (19 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 22 unit tests and 103 headless tests pass
+  (21 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
   cargo-deny. Later commits are judged by their own runs.
@@ -289,7 +300,10 @@ draws them.
   round 6 (the output losing the focus at a step's end, a vanished button
   keeping it, and the two hand-overs of the close bar) and two in those of
   round 10 (a list not read again when shown, a scroll past the top that stops
-  the following); a test failed for each.
+  the following) and five in those of round 11 (a vanished gate keeping the
+  focus, a part that never changes, a kind of warning left behind another, an
+  unverified cleanup not said, no way to close without an answer); a test
+  failed for each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

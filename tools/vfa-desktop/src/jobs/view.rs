@@ -14,9 +14,10 @@ use gpui_kit::{
 use vfa_engine::engine::validation::ValidationTarget;
 
 use super::tail::TAIL_LINES;
-use super::text::{QUESTION_FILES, Question, gate_about, record_text, run_text, step_window};
+use super::text::{Question, gate_about, record_text, run_text, step_window};
 use super::{
-    CANCEL, CHECK, DISTRUST, Jobs, Listing, OUTPUT, Phase, QUESTION, RETRY, REVIEW, RUN, TRUST,
+    CANCEL, CHECK, DISTRUST, Jobs, Listing, MORE, OUTPUT, Phase, QUESTION, RETRY, REVIEW, RUN,
+    TRUST,
 };
 
 /// The output pane's height: some sixteen lines at the default text size.
@@ -82,6 +83,7 @@ impl Jobs {
                     button = button.track_focus(handle);
                 }
                 order += 1;
+                self.targets_drawn.set(order);
                 button
             };
         let mut list = div()
@@ -165,31 +167,29 @@ impl Jobs {
     fn question(&self, question: &Question, cx: &mut Context<Self>) -> AnyElement {
         let waiting = self.is_working();
         let ring = cx.theme().ring;
-        let mut lines = vec![question.reason.clone(), question.scope.clone()];
-        lines.push(format!("It {}.", question.effects.join("; it ")));
-        for program in &question.programs {
-            lines.push(format!("Program {program}"));
-        }
-        lines.push(format!(
-            "{} files of this checkout are run or loaded as code.",
-            question.files
-        ));
-        lines.extend(
-            question
-                .first_files
-                .iter()
-                .map(|path| format!("File {path}")),
-        );
-        if question.files > QUESTION_FILES {
-            lines.push(format!(
-                "…and {} more files.",
-                question.files - QUESTION_FILES
-            ));
-        }
-        for uncertainty in &question.uncertainties {
-            lines.push(format!("Not listed: {uncertainty}"));
-        }
-        lines.push(question.privileges.clone());
+        let (part, parts) = (self.question_part, question.parts());
+        let lines = question.lines(part);
+        // Everything can be read before the answer, one part after another.
+        let more = (parts > 1).then(|| {
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(said(
+                    "jobs-question-part",
+                    format!("Part {} of {parts} is shown.", part + 1),
+                    Role::Status,
+                ))
+                .child(
+                    Button::new("jobs-question-more")
+                        .track_focus(self.held(MORE))
+                        .label(format!("Show part {} of {parts}", (part + 1) % parts + 1))
+                        .small()
+                        .on_click(cx.listener(|jobs, _, _, cx| jobs.next_part(cx))),
+                )
+        });
         div()
             .id("jobs-question")
             .role(Role::Group)
@@ -234,6 +234,7 @@ impl Jobs {
                         said(format!("jobs-question-{index}"), line, Role::Label)
                     })),
             )
+            .children(more)
             .child(
                 div()
                     .flex()
@@ -488,6 +489,7 @@ impl Jobs {
 impl Render for Jobs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn.set(0);
+        self.targets_drawn.set(0);
         let surface = self.draw(window, cx);
         // A control that had the focus is not drawn in this frame, and with
         // it the place Tab continues from is gone: the pane takes the focus,
@@ -500,7 +502,17 @@ impl Render for Jobs {
             .enumerate()
             .any(|(control, handle)| drawn & (1 << control) == 0 && handle.is_focused(window));
         let nowhere = std::mem::take(&mut self.refocus) && window.focused(cx).is_none();
-        if gone || nowhere {
+        // A gate that is not listed any more: the list still has its first
+        // button, unless another checkout's list is being read.
+        let targets = self.targets_drawn.get();
+        let unlisted = self
+            .target_focus
+            .iter()
+            .skip(targets)
+            .any(|handle| handle.is_focused(window));
+        if unlisted && targets > 0 {
+            window.focus(&self.target_focus[0], cx);
+        } else if gone || nowhere || unlisted {
             window.focus(&self.pane_focus, cx);
         }
         surface
@@ -553,7 +565,9 @@ impl Jobs {
             );
         }
         if self.context.is_none() {
+            // There is no run pane here: its focus is on the surface.
             return surface
+                .track_focus(&self.pane_focus)
                 .child(said(
                     "jobs-no-checkout",
                     "Load a checkout first. Its gates are listed here.",

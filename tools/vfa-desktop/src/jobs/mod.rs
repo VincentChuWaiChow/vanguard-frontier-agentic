@@ -223,6 +223,8 @@ pub struct Jobs {
     /// and which of them had it in the last frame.
     target_focus: Vec<FocusHandle>,
     target_seen: Option<usize>,
+    /// How many of those buttons the frame being built draws.
+    targets_drawn: Cell<usize>,
     targets_scroll: ScrollHandle,
     /// The output stays at its newest line until the operator scrolls away.
     output_follows: bool,
@@ -230,6 +232,8 @@ pub struct Jobs {
     unlisted: usize,
     /// The scroll positions of the two regions that scroll by keyboard.
     question_scroll: ScrollHandle,
+    /// Which part of the trust question is shown.
+    question_part: usize,
     output_scroll: ScrollHandle,
     /// The focus of every control of this surface that comes and goes, by
     /// the indexes above, and which of them the frame being built draws.
@@ -258,7 +262,8 @@ const CHECK: usize = 5;
 const RETRY: usize = 6;
 const QUESTION: usize = 7;
 const OUTPUT: usize = 8;
-const CONTROLS: usize = 9;
+const MORE: usize = 9;
+const CONTROLS: usize = 10;
 
 fn tools() -> (HelperSearch, HelperSettings) {
     (HelperSearch::from_process_path(), HelperSettings::default())
@@ -614,9 +619,11 @@ impl Jobs {
             rereading: false,
             target_focus: vec![cx.focus_handle().tab_stop(true)],
             target_seen: None,
+            targets_drawn: Cell::new(0),
             targets_scroll: ScrollHandle::new(),
             output_follows: true,
             question_scroll: ScrollHandle::new(),
+            question_part: 0,
             output_scroll: ScrollHandle::new(),
             controls: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             drawn: Cell::new(0),
@@ -698,6 +705,17 @@ impl Jobs {
         self.starting || self.running_operation().is_some()
     }
 
+    /// A step is shown as running and the engine gives no answer for it.
+    pub fn is_unanswered(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Running {
+                unanswered: true,
+                ..
+            }
+        )
+    }
+
     /// A record of an ended step, shown or of a replaced run, may change.
     fn unsettled(&self) -> bool {
         self.kept > 0
@@ -741,10 +759,10 @@ impl Jobs {
         if let Some(listing) = report.listing {
             self.listing = match listing {
                 Ok(gates) => {
-                    // One handle for each button; the ones that exist stay.
-                    let wanted = gates.len() + 1;
-                    self.target_focus.truncate(wanted);
-                    while self.target_focus.len() < wanted {
+                    // One handle for each button. A handle without a button
+                    // stays (the list is bounded), so the next frame can see
+                    // that it had the focus and pass it on.
+                    while self.target_focus.len() <= gates.len() {
                         self.target_focus.push(cx.focus_handle().tab_stop(true));
                     }
                     Listing::Loaded(gates)
@@ -829,6 +847,7 @@ impl Jobs {
                 // A question is read from its first line, wherever the last
                 // one was left.
                 self.question_scroll.set_offset(point(px(0.), px(0.)));
+                self.question_part = 0;
             }
             self.phase = phase;
         }
@@ -1093,6 +1112,15 @@ impl Jobs {
         }
     }
 
+    /// Show the next part of the question, after the last one the first.
+    pub fn next_part(&mut self, cx: &mut Context<Self>) {
+        if let Phase::Question(question) = &self.phase {
+            self.question_part = (self.question_part + 1) % question.parts();
+            self.question_scroll.set_offset(point(px(0.), px(0.)));
+            cx.notify();
+        }
+    }
+
     pub fn distrust(&mut self, cx: &mut Context<Self>) {
         if self.ready_for_action() && matches!(self.phase, Phase::Question(_)) {
             self.enqueue(Job::Distrust, cx);
@@ -1137,15 +1165,7 @@ impl Jobs {
 
     /// The engine stopped answering for the running step: ask once more.
     pub fn check(&mut self, cx: &mut Context<Self>) {
-        if !self.is_working()
-            && matches!(
-                self.phase,
-                Phase::Running {
-                    unanswered: true,
-                    ..
-                }
-            )
-        {
+        if !self.is_working() && self.is_unanswered() {
             self.enqueue(Job::Finish(None), cx);
         }
     }

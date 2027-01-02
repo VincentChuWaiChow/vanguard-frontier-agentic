@@ -4,6 +4,7 @@
 
 use vfa_engine::engine::contracts::AuditPersistenceStatus;
 use vfa_engine::engine::evidence::{EvidenceState, RetryClass};
+use vfa_engine::engine::execution_manifest::Uncertainty;
 use vfa_engine::engine::operations::{ProcessFacts, ProcessTerminal, terminal};
 use vfa_engine::engine::trust::{TrustPrompt, TrustReason, TrustScope};
 use vfa_engine::engine::validation::{RunState, StepResult, StepState};
@@ -97,7 +98,15 @@ fn fact_lines(facts: &ProcessFacts) -> Vec<String> {
         None => "no exit code".to_string(),
     };
     lines.push(match terminal(facts) {
-        ProcessTerminal::Exited { code: exit } => format!("The process ended with {}.", code(exit)),
+        ProcessTerminal::Exited { code: exit } if facts.descendant_cleanup_verified => {
+            format!("The process ended with {}.", code(exit))
+        }
+        // The engine can prove this only where the system tells it: a
+        // process that ended by itself may have left others running.
+        ProcessTerminal::Exited { code: exit } => format!(
+            "The process ended with {}. It is not verified that its child processes ended.",
+            code(exit)
+        ),
         ProcessTerminal::Stopped { reason } => format!(
             "The engine stopped the process {}; its child processes were cleaned up.",
             stop_words(reason)
@@ -231,7 +240,9 @@ pub fn recording(
     }
 }
 
-/// One trust question, as text to show before anything runs (R15.8).
+/// One trust question, as text to show before anything runs (R15.8). It
+/// holds everything the engine listed; the three long lists are shown in
+/// parts, and every part can be reached (R15.9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
     pub title: String,
@@ -240,17 +251,90 @@ pub struct Question {
     pub privileges: String,
     pub effects: Vec<String>,
     pub programs: Vec<String>,
+    /// What changed since the operator trusted this run.
+    pub changes: Vec<String>,
+    /// What the engine could not list, with one of each kind first.
     pub uncertainties: Vec<String>,
-    /// How many files of the checkout the run would execute or read as code.
-    pub files: usize,
-    /// The first of them, by path.
-    pub first_files: Vec<String>,
+    /// The files of the checkout the run would execute or read as code.
+    pub files: Vec<String>,
 }
 
-/// The most file paths a question lists; the rest are counted.
+/// The most file paths one part of a question lists.
 pub const QUESTION_FILES: usize = 100;
 
+/// Which `size` of `items` the part at `part` shows.
+fn part_of(items: &[String], size: usize, part: usize) -> &[String] {
+    let start = part.saturating_mul(size).min(items.len());
+    &items[start..items.len().min(start + size)]
+}
+
+/// The first of each kind, then the rest, each in the engine's order: a kind
+/// of warning is never behind many of another.
+fn one_of_each_first(uncertainties: &[Uncertainty]) -> Vec<&Uncertainty> {
+    let mut kinds = Vec::new();
+    let (mut first, rest): (Vec<_>, Vec<_>) = uncertainties.iter().partition(|uncertainty| {
+        let kind = std::mem::discriminant(*uncertainty);
+        let new = !kinds.contains(&kind);
+        if new {
+            kinds.push(kind);
+        }
+        new
+    });
+    first.extend(rest);
+    first
+}
+
 impl Question {
+    /// How many parts it takes to show everything; at least one.
+    pub fn parts(&self) -> usize {
+        self.changes
+            .len()
+            .div_ceil(QUESTION_ITEMS)
+            .max(self.uncertainties.len().div_ceil(QUESTION_ITEMS))
+            .max(self.files.len().div_ceil(QUESTION_FILES))
+            .max(1)
+    }
+
+    /// The lines of one part. What holds for the whole step is in each.
+    pub fn lines(&self, part: usize) -> Vec<String> {
+        let mut lines = vec![self.reason.clone()];
+        lines.extend(
+            part_of(&self.changes, QUESTION_ITEMS, part)
+                .iter()
+                .map(|change| format!("Changed: {change}")),
+        );
+        lines.push(self.scope.clone());
+        lines.push(self.privileges.clone());
+        lines.push(format!("It {}.", self.effects.join("; it ")));
+        lines.extend(
+            self.programs
+                .iter()
+                .map(|program| format!("Program {program}")),
+        );
+        // The warnings come before the files, which can be many.
+        if !self.uncertainties.is_empty() {
+            lines.push(format!(
+                "{} things could not be listed in full.",
+                self.uncertainties.len()
+            ));
+        }
+        lines.extend(
+            part_of(&self.uncertainties, QUESTION_ITEMS, part)
+                .iter()
+                .map(|uncertainty| format!("Not listed: {uncertainty}")),
+        );
+        lines.push(format!(
+            "{} files of this checkout are run or loaded as code.",
+            self.files.len()
+        ));
+        lines.extend(
+            part_of(&self.files, QUESTION_FILES, part)
+                .iter()
+                .map(|path| format!("File {path}")),
+        );
+        lines
+    }
+
     pub fn of(prompt: &TrustPrompt) -> Self {
         let manifest = prompt.manifest();
         Self {
@@ -262,15 +346,16 @@ impl Question {
                 TrustReason::NotTrusted => {
                     "You have not trusted this run in this checkout in this session.".into()
                 }
-                TrustReason::Changed(changes) => format!(
-                    "What this run executes changed since you trusted it: {}.",
-                    some_of(
-                        changes
-                            .iter()
-                            .map(|change| at_most(&change.to_string(), LONG)),
-                        "; "
-                    )
-                ),
+                TrustReason::Changed(_) => {
+                    "What this run executes changed since you trusted it.".into()
+                }
+            },
+            changes: match prompt.reason() {
+                TrustReason::NotTrusted => Vec::new(),
+                TrustReason::Changed(changes) => changes
+                    .iter()
+                    .map(|change| at_most(&change.to_string(), LONG))
+                    .collect(),
             },
             scope: match prompt.scope() {
                 TrustScope::Revision => "Your answer covers every start of this run in this \
@@ -297,31 +382,22 @@ impl Question {
                     )
                 })
                 .collect(),
-            uncertainties: {
-                let all = manifest.uncertainties();
-                let mut shown: Vec<String> = all
-                    .iter()
-                    .take(QUESTION_ITEMS)
-                    .map(|uncertainty| at_most(&uncertainty.to_string(), LONG))
-                    .collect();
-                if all.len() > QUESTION_ITEMS {
-                    shown.push(format!("and {} more", all.len() - QUESTION_ITEMS));
-                }
-                shown
-            },
-            files: manifest.files().len(),
-            first_files: manifest
+            uncertainties: one_of_each_first(manifest.uncertainties())
+                .into_iter()
+                .map(|uncertainty| at_most(&uncertainty.to_string(), LONG))
+                .collect(),
+            files: manifest
                 .files()
                 .iter()
-                .take(QUESTION_FILES)
                 .map(|file| at_most(&file.path, LONG))
                 .collect(),
         }
     }
 }
 
-/// How many changes or uncertainties a trust question names before it
-/// counts the rest. A checkout can produce one for each of its files.
+/// How many changes and uncertainties one part of a trust question names, and
+/// how many prerequisites the list names under a gate. A checkout can produce
+/// one for each of its files.
 pub const QUESTION_ITEMS: usize = 20;
 
 /// The first [`QUESTION_ITEMS`] of `items`, joined, and how many more.
@@ -530,7 +606,80 @@ mod tests {
     }
 
     #[test]
-    fn a_long_list_in_the_question_is_counted_not_spelled() {
+    fn every_line_of_a_question_is_in_one_of_its_parts() {
+        let named = |name: &str, count: usize| -> Vec<String> {
+            (0..count).map(|index| format!("{name}{index}")).collect()
+        };
+        let mut question = Question {
+            title: "Trust?".into(),
+            reason: "Why.".into(),
+            scope: "Scope.".into(),
+            privileges: "Privileges.".into(),
+            effects: vec!["writes".into()],
+            programs: vec!["node".into()],
+            changes: named("c", 41),
+            uncertainties: named("u", 20),
+            files: named("f", 250),
+        };
+        assert_eq!(question.parts(), 3);
+        let all: Vec<String> = (0..3).flat_map(|part| question.lines(part)).collect();
+        for (word, items) in [
+            ("Changed: ", &question.changes),
+            ("Not listed: ", &question.uncertainties),
+            ("File ", &question.files),
+        ] {
+            let listed: Vec<&str> = all.iter().filter_map(|l| l.strip_prefix(word)).collect();
+            assert_eq!(listed, items.iter().collect::<Vec<_>>(), "once, in order");
+        }
+        for part in 0..3 {
+            let lines = question.lines(part);
+            assert!(lines.contains(&"20 things could not be listed in full.".to_string()));
+            assert!(lines.contains(&"Privileges.".to_string()));
+        }
+        question.changes.clear();
+        question.files.truncate(QUESTION_FILES);
+        assert_eq!(question.parts(), 1, "one full part has no second");
+        question.files.clear();
+        question.uncertainties.clear();
+        assert_eq!(question.parts(), 1);
+    }
+
+    #[test]
+    fn no_kind_of_warning_is_behind_many_of_another() {
+        let command = |index: usize| Uncertainty::Command {
+            script: "validate".into(),
+            command: format!("tool{index}"),
+        };
+        let loads = Uncertainty::Loads {
+            path: "a.mjs".into(),
+            what: "import()".into(),
+        };
+        let mut all: Vec<Uncertainty> = (0..30).map(command).collect();
+        all.push(loads.clone());
+        let ordered = one_of_each_first(&all);
+        assert_eq!(ordered.len(), 31, "nothing is lost");
+        assert_eq!(ordered[..3], [&command(0), &loads, &command(1)]);
+        assert_eq!(ordered[30], &command(29));
+    }
+
+    #[test]
+    fn a_process_that_ended_by_itself_says_when_its_children_may_still_run() {
+        let unproven = step_text(&ended(OperationStatus::Succeeded, Some(facts(Some(0)))));
+        assert_eq!(
+            unproven.details,
+            [
+                "The process ended with exit code 0. It is not verified that its child \
+              processes ended."
+            ]
+        );
+        let mut proven = facts(Some(0));
+        proven.descendant_cleanup_verified = true;
+        let proven = step_text(&ended(OperationStatus::Succeeded, Some(proven)));
+        assert_eq!(proven.details, ["The process ended with exit code 0."]);
+    }
+
+    #[test]
+    fn a_long_list_of_prerequisites_is_counted_not_spelled() {
         let items = |count: usize| (0..count).map(|index| format!("f{index} changed"));
         assert_eq!(some_of(items(2), "; "), "f0 changed; f1 changed");
         let long = some_of(items(5000), "; ");

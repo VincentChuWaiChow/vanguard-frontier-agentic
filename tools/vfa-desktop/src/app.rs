@@ -199,7 +199,7 @@ pub struct DesktopApp {
     closing_focus: FocusHandle,
     closing_asked: bool,
     /// The focus of the close question's three buttons: wait, cancel, stay.
-    closing_buttons: [FocusHandle; 3],
+    closing_buttons: [FocusHandle; 4],
     /// The focus of the two surface buttons, in the order of `Surface::ALL`.
     nav_focus: [FocusHandle; 2],
     /// A search and a row choice that a validation job held back.
@@ -524,6 +524,22 @@ impl DesktopApp {
         cx.notify();
     }
 
+    /// Close although the engine gives no answer for the running step: no
+    /// wait for it would end. The host is asked to stop the step, and the
+    /// application ends only after the host has.
+    pub fn close_unanswered(&mut self, cx: &mut Context<Self>) {
+        if self.closing.is_none() || !self.jobs.read(cx).is_unanswered() {
+            return;
+        }
+        if let Some(client) = &self.client {
+            drop(client.request_shutdown(ShutdownChoice::Cancel));
+        }
+        let window = self.window;
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+        });
+    }
+
     /// The operator keeps the window open after all.
     pub fn keep_open(&mut self, cx: &mut Context<Self>) {
         self.closing = None;
@@ -533,7 +549,12 @@ impl DesktopApp {
     /// The wait-or-cancel choice, while a close waits for the running step.
     fn closing_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let closing = self.closing?;
+        let unanswered = self.jobs.read(cx).is_unanswered();
         let text = match closing {
+            _ if unanswered => {
+                "The engine gives no answer for the running step, so its end may never be \
+                 reported here. Closing now asks the engine to stop the step."
+            }
             Closing::Asked => {
                 "A validation step is running. The window stays open until it has ended. Wait \
                  for it, or cancel it?"
@@ -582,6 +603,15 @@ impl DesktopApp {
                         .small()
                         .on_click(cx.listener(|app, _, _, cx| app.close_after_step(true, cx))),
                 );
+        }
+        if unanswered {
+            bar = bar.child(
+                Button::new("closing-now")
+                    .track_focus(&self.closing_buttons[3])
+                    .label("Stop the step and close now")
+                    .small()
+                    .on_click(cx.listener(|app, _, _, cx| app.close_unanswered(cx))),
+            );
         }
         Some(
             bar.child(
@@ -2048,13 +2078,21 @@ impl Render for DesktopApp {
         // A control of the close question that had the focus is not drawn
         // any more: the bar takes it while it is there, and the button of
         // the shown surface when it is gone (R13.1).
-        let [wait, cancel, stay] = &self.closing_buttons;
+        let [wait, cancel, stay, now] = &self.closing_buttons;
         let choice = wait.is_focused(window) || cancel.is_focused(window);
+        let now = now.is_focused(window);
         match self.closing {
+            Some(_) if now && !self.jobs.read(cx).is_unanswered() => {
+                window.focus(&self.closing_focus, cx);
+            }
             Some(Closing::Asked) => {}
             Some(_) if choice => window.focus(&self.closing_focus, cx),
             Some(_) => {}
-            None if choice || stay.is_focused(window) || self.closing_focus.is_focused(window) => {
+            None if choice
+                || now
+                || stay.is_focused(window)
+                || self.closing_focus.is_focused(window) =>
+            {
                 let shown = Surface::ALL
                     .iter()
                     .position(|surface| *surface == self.surface)
@@ -2271,8 +2309,10 @@ mod tests {
 
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{Bounds, TestAppContext, WindowBounds, size};
+    use vfa_engine::engine::validation::ValidationTarget;
 
     use super::*;
+    use crate::jobs::Phase;
 
     /// Bound for every loop that ticks the scheduler.
     const STEP_BOUND: usize = 200;
@@ -2392,6 +2432,105 @@ mod tests {
             })
             .unwrap();
         assert_eq!(shown.as_deref(), Some(expected.as_str()));
+    }
+
+    /// A running step whose end cannot be taken up any more, because the
+    /// engine lock is poisoned: the window can still be closed, and only
+    /// then without the step's end.
+    #[gpui_kit::test]
+    fn a_window_closes_although_the_engine_never_answers(cx: &mut TestAppContext) {
+        fn until(cx: &mut TestAppContext, what: &str, done: impl Fn(&App) -> bool) {
+            for _ in 0..12_000 {
+                cx.run_until_parked();
+                if cx.read(&done) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("{what} within 60 s");
+        }
+        cx.executor().allow_parking();
+        cx.update(gpui_kit::init);
+        let temp = tempfile::tempdir().unwrap();
+        let root = checkout(temp.path(), "unanswered");
+        for (file, text) in [
+            (
+                "package.json",
+                r#"{"name":"@raishin/vanguard-frontier-agentic",
+                    "scripts":{"validate":"node slow.mjs"}}"#,
+            ),
+            ("package-lock.json", "{}"),
+            ("slow.mjs", "setInterval(() => {}, 1000);\n"),
+        ] {
+            std::fs::write(root.join(file), text).unwrap();
+        }
+        let start = crate::engine_start::start_engine(Some(&temp.path().join("profile"))).unwrap();
+        let engine = Ok((start.client.clone(), start.unrecorded.clone()));
+        let (handle, view) = cx.update(|cx| {
+            let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            };
+            open_desktop_recording(cx, options, Some(root), engine).unwrap()
+        });
+        let jobs = cx.read(|cx| view.read(cx).jobs.clone());
+        until(cx, "ready", |cx| {
+            view.read(cx).state.loaded().is_some()
+                && jobs.read(cx).recording().ready
+                && !view.read(cx).session_busy()
+        });
+        view.update(cx, |app, cx| app.show_surface(Surface::Validation, cx));
+        until(cx, "listed", |cx| !jobs.read(cx).is_working());
+        jobs.update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+        until(cx, "asked", |cx| {
+            matches!(jobs.read(cx).phase(), Phase::Question(_)) && !jobs.read(cx).is_working()
+        });
+        jobs.update(cx, |jobs, cx| jobs.trust(cx));
+        until(cx, "trusted", |cx| {
+            *jobs.read(cx).phase() == Phase::Trusted && !jobs.read(cx).is_working()
+        });
+        jobs.update(cx, |jobs, cx| jobs.run(cx));
+        until(cx, "running", |cx| {
+            jobs.read(cx).running_operation().is_some() && !jobs.read(cx).is_working()
+        });
+        assert!(!view.update(cx, |app, cx| app.should_close(cx)));
+        let offered = |cx: &mut TestAppContext| {
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find("closing-now").is_some()
+            })
+            .unwrap()
+        };
+        assert!(!offered(cx), "the engine still answers");
+        view.update(cx, |app, cx| app.close_unanswered(cx));
+        cx.run_until_parked();
+        assert!(cx.windows().contains(&handle), "not without that reason");
+
+        let engine = cx.read(|cx| Arc::clone(&view.read(cx).engine));
+        let holder = Arc::clone(&engine);
+        let joined = std::thread::spawn(move || {
+            let _guard = holder.lock().unwrap();
+            panic!("test: poison the engine lock");
+        })
+        .join();
+        assert!(joined.is_err());
+        view.update(cx, |app, cx| app.close_after_step(true, cx));
+        until(cx, "unanswered", |cx| jobs.read(cx).is_unanswered());
+        assert!(cx.windows().contains(&handle), "the operator decides");
+        assert!(offered(cx));
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("closing-now", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(!cx.windows().contains(&handle));
+        // The host was asked to stop, and does.
+        let host = start.host;
+        std::thread::spawn(move || host.join().unwrap())
+            .join()
+            .unwrap();
     }
 
     /// A change observed after the engine lock was poisoned: one alert, the

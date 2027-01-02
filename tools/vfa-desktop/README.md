@@ -107,11 +107,13 @@ The Validation surface lists the gates the checkout defines (`gates.toml`, or th
 `validate:*` scripts of `package.json`) and the full validation. It reads them each
 time it is shown and after a refresh, not while `gates.toml` is being edited. Choosing one plans a
 run and asks the engine to review its next step. The engine's trust question is shown
-with its files, programs and declared effects; "Trust this step" records the answer
+with its files, programs and declared effects, a long one in parts; "Trust this step" records the answer
 and starts nothing. Only "Run" starts a step, and each later step of the same run
 needs its own review and its own Run. A running step can be cancelled. While it runs,
 another checkout cannot be loaded, and closing the window asks whether to wait for the
 step or to cancel it; the window closes after the engine has reported the step's end.
+If the engine gives no answer for the step, the same question offers to stop the step
+and close at once.
 A quit that does not go through the window's close (the Dock or the application menu on
 macOS) cannot be refused with this GPUI version: no choice is shown there, the running
 step is asked to stop, and the Desktop exits without waiting for its end.
