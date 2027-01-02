@@ -88,6 +88,7 @@ impl Jobs {
             };
         let mut list = div()
             .id("jobs-targets")
+            .test_support()
             .role(Role::Group)
             .aria_label("What to validate")
             .w(rems(TARGETS_WIDTH))
@@ -95,6 +96,9 @@ impl Jobs {
             .max_h(rems(TARGETS_HEIGHT))
             .track_scroll(&self.targets_scroll)
             .overflow_y_scroll()
+            .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
+                Self::wheel(&jobs.targets_scroll, event, window, cx)
+            }))
             .flex()
             .flex_col()
             .items_start()
@@ -220,6 +224,9 @@ impl Jobs {
                     .focus(move |style| style.border_color(ring))
                     .track_scroll(&self.question_scroll)
                     .overflow_y_scroll()
+                    .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
+                        Self::wheel(&jobs.question_scroll, event, window, cx)
+                    }))
                     .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
                         let _ = Self::scroll_key(
                             &jobs.question_scroll.clone(),
@@ -425,7 +432,7 @@ impl Jobs {
             (shown, 0) => format!("Showing {shown} delivered lines."),
             (shown, forgotten) => format!(
                 "Showing the last {shown} delivered lines. {forgotten} earlier lines are not \
-                 shown; at most {TAIL_LINES} are kept."
+                 shown; at most {TAIL_LINES} are kept, the newest of each stream."
             ),
         };
         let dropped = self
@@ -481,9 +488,9 @@ impl Jobs {
                         .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
                             jobs.output_key(&event.keystroke.key, cx)
                         }))
-                        .on_scroll(
-                            cx.listener(|jobs, _: &ScrollEvent, _, cx| jobs.output_wheel(cx)),
-                        )
+                        .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
+                            jobs.output_wheel(event, window, cx)
+                        }))
                         .text_xs()
                         .children(self.tail.lines().enumerate().map(|(index, line)| {
                             let mark = if line.truncated { " [cut short]" } else { "" };

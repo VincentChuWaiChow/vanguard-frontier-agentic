@@ -9,10 +9,10 @@ use std::rc::Rc;
 use std::thread;
 use std::time::Duration;
 
-use gpui_kit::test::TestWindowExt;
+use gpui_kit::test::{TestEventExt as _, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext as _, Bounds, Entity, SharedString, TestAppContext, WindowBounds,
-    WindowOptions, px, size,
+    AnyWindowHandle, AppContext as _, Bounds, Entity, InputEvent as _, Pixels, ScrollDelta,
+    ScrollEvent, SharedString, Size, TestAppContext, WindowBounds, WindowOptions, point, px, size,
 };
 use vfa_desktop::app::{Closing, DesktopApp, Surface, open_desktop_recording};
 use vfa_desktop::catalog::Collection;
@@ -25,6 +25,7 @@ use vfa_engine::engine::validation::{RunState, ValidationTarget};
 
 use super::catalog::{click, text_of};
 use super::context::{checkout, look};
+use super::watch::wheel_main;
 
 /// Appends its name to a log beside the checkout, prints a line and exits
 /// with the code it was given.
@@ -148,10 +149,19 @@ fn open_with(
     root: PathBuf,
     start: &EngineStart,
 ) -> (AnyWindowHandle, Entity<DesktopApp>) {
+    open_in(cx, root, start, size(px(1280.), px(800.)))
+}
+
+fn open_in(
+    cx: &mut TestAppContext,
+    root: PathBuf,
+    start: &EngineStart,
+    size: Size<Pixels>,
+) -> (AnyWindowHandle, Entity<DesktopApp>) {
     cx.update(gpui_kit::init);
     let engine = Ok((start.client.clone(), start.unrecorded.clone()));
     let opened = cx.update(|cx| {
-        let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+        let bounds = Bounds::centered(None, size, cx);
         open_desktop_recording(
             cx,
             WindowOptions {
@@ -243,7 +253,16 @@ fn opened(
     temp: &Path,
     start: &EngineStart,
 ) -> (AnyWindowHandle, Entity<DesktopApp>) {
-    let (handle, view) = open_with(cx, project(temp), start);
+    opened_in(cx, temp, start, size(px(1280.), px(800.)))
+}
+
+fn opened_in(
+    cx: &mut TestAppContext,
+    temp: &Path,
+    start: &EngineStart,
+    size: Size<Pixels>,
+) -> (AnyWindowHandle, Entity<DesktopApp>) {
+    let (handle, view) = open_in(cx, project(temp), start, size);
     wait_until(cx, "the checkout is loaded", |cx| {
         cx.read(|cx| view.read(cx).state().loaded().is_some())
     });
@@ -1487,6 +1506,132 @@ fn a_step_that_floods_its_output_can_be_cancelled(cx: &mut TestAppContext) {
     stop(start);
 }
 
+/// Wheel steps over the middle of `id`, all before the next frame.
+fn wheel(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str, down: &[f32]) {
+    look(cx, handle, |window, cx| {
+        let position = window.find(id).bounds().center();
+        window.pointer_move(position, None, cx);
+        for down in down {
+            window.dispatch_event(
+                ScrollEvent {
+                    position,
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-down))),
+                    modifiers: window.modifiers(),
+                    ..Default::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+        }
+        window.render_frame(cx);
+    });
+}
+
+/// Scroll the surface, by a wheel beside its content, until the middle of `id`
+/// is in the middle of the window, or as near as it comes.
+fn raise(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) {
+    look(cx, handle, |window, cx| {
+        let middle = window.find(id).bounds().center().y;
+        let wanted = window.viewport_size().height * 0.6;
+        wheel_main(window, f32::from(wanted - middle), cx);
+    });
+}
+
+fn top_of(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str) -> Pixels {
+    look(cx, handle, |window, _| window.find(id).bounds().origin.y)
+}
+
+// A region that scrolls inside the surface takes the wheel for itself until
+// its end; then the surface scrolls on. Both at once moved the lines away
+// from under the pointer.
+#[gpui_kit::test]
+fn the_wheel_moves_the_region_under_it_and_then_the_surface(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let temp = tempfile::tempdir().unwrap();
+    let start = recorded(temp.path());
+    // So low that the surface overflows, and so does the list of gates.
+    let low = size(px(1280.), px(480.));
+    let (handle, view) = opened_in(cx, temp.path(), &start, low);
+    let token = |line: &String| line.starts_with("token ");
+
+    for (region, first) in [
+        ("jobs-targets", "jobs-targets-title"),
+        ("jobs-question-facts", "jobs-question-0"),
+        ("jobs-output", "jobs-line-0"),
+    ] {
+        match region {
+            "jobs-question-facts" => {
+                raise(cx, handle, LOUD_GATE);
+                asked(cx, handle, &view, LOUD_GATE);
+            }
+            "jobs-output" => {
+                raise(cx, handle, "jobs-trust");
+                click(cx, handle, "jobs-trust");
+                wait_until(cx, "the step is trusted", |cx| {
+                    phase(cx, &view) == Phase::Trusted
+                });
+                raise(cx, handle, "jobs-run");
+                click(cx, handle, "jobs-run");
+                wait_until(cx, "the last line arrived", |cx| {
+                    phase(cx, &view) == Phase::Done && output(cx, &view).iter().any(token)
+                });
+                tab_to(cx, handle, region);
+                look(cx, handle, |window, cx| window.press("home", cx));
+            }
+            _ => {}
+        }
+        raise(cx, handle, region);
+        // Off the surface's own end, where the output is.
+        look(cx, handle, |window, cx| wheel_main(window, 20., cx));
+        // Where the region is, and how far its content is scrolled in it.
+        let places = |cx: &mut TestAppContext| {
+            let top = top_of(cx, handle, region);
+            (top, top - top_of(cx, handle, first))
+        };
+        // The surface can move both ways, so that it stays is no accident.
+        let (top, start) = places(cx);
+        look(cx, handle, |window, cx| wheel_main(window, -5., cx));
+        assert_eq!(places(cx).0, top - px(5.), "{region}: room below");
+        look(cx, handle, |window, cx| wheel_main(window, 5., cx));
+        assert_eq!(places(cx), (top, start), "{region}: room above");
+
+        wheel(cx, handle, region, &[20.]);
+        assert_eq!(places(cx), (top, start + px(20.)), "{region}: down");
+        wheel(cx, handle, region, &[-10.]);
+        assert_eq!(places(cx), (top, start + px(10.)), "{region}: up");
+        wheel(cx, handle, region, &[9_000.]);
+        let (still, end) = places(cx);
+        assert_eq!(still, top, "{region}: the step that reaches the end");
+        wheel(cx, handle, region, &[5.]);
+        assert_eq!(places(cx), (top - px(5.), end), "{region}: at its end");
+        wheel(cx, handle, region, &[-5.]);
+        assert_eq!(
+            places(cx),
+            (top - px(5.), end - px(5.)),
+            "{region}: back up, no more than asked"
+        );
+        wheel(cx, handle, region, &[9_000., -5.]);
+        assert_eq!(
+            places(cx),
+            (top - px(5.), end - px(5.)),
+            "{region}: two steps in one frame"
+        );
+        if region == "jobs-question-facts" {
+            // The next question is read from its first line.
+            for gate in [SLOW_GATE, LOUD_GATE] {
+                raise(cx, handle, gate);
+                click(cx, handle, gate);
+                wait_until(cx, "the next question", |cx| {
+                    settled(cx, &view) && matches!(phase(cx, &view), Phase::Question(_))
+                });
+                let question = cx.read(|cx| view.read(cx).jobs().read(cx).scrolled().0);
+                assert_eq!(question, 0., "{gate}: from its first line");
+            }
+        }
+    }
+    stop(start);
+}
+
 // The last lines of a step say why it failed. A burst longer than the engine's
 // queue still ends with them, because the queue is emptied at once. Where a
 // busy machine cannot keep up, the output says that lines are missing.
@@ -1503,6 +1648,7 @@ fn the_last_lines_of_a_burst_are_shown(cx: &mut TestAppContext) {
            let text = \"\";\n\
            for (let line = 0; line < 3000; line += 1) text += \"error \" + line + \"\\n\";\n\
            process.stdout.write(text + \"3 gates failed\\n\");\n\
+           process.stderr.write(\"fatal: see above\\n\");\n\
            process.exitCode = 1;\n\
          }, 300);\n",
     );
@@ -1519,10 +1665,14 @@ fn the_last_lines_of_a_burst_are_shown(cx: &mut TestAppContext) {
         }
         click(cx, handle, "jobs-run");
         let last = |cx: &mut TestAppContext| {
-            let lines = output(cx, &view);
-            lines
-                .windows(2)
-                .any(|pair| pair == ["error 2999", "3 gates failed"])
+            // The two streams are two pipes: each is complete in itself.
+            let mut lines = output(cx, &view);
+            let fatal = lines.iter().any(|line| line == "fatal: see above");
+            lines.retain(|line| line != "fatal: see above");
+            fatal
+                && lines
+                    .windows(2)
+                    .any(|pair| pair == ["error 2999", "3 gates failed"])
         };
         let note = |cx: &mut TestAppContext| {
             shown(cx, handle, "jobs-output-note").is_some_and(|note| note.contains("were dropped"))

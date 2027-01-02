@@ -529,7 +529,7 @@ fn a_search_a_refresh_and_a_change_racing_never_show_stale_rows(cx: &mut TestApp
 
 /// One wheel step over `context-main`'s left padding (as scale.rs does),
 /// so the wheel reaches `context-main` and no nested scroll container.
-fn wheel_main(window: &mut Window, delta: f32, cx: &mut gpui_kit::App) {
+pub(super) fn wheel_main(window: &mut Window, delta: f32, cx: &mut gpui_kit::App) {
     let main = main_region(window);
     let content = window.find("context-identity").bounds();
     let position = point(

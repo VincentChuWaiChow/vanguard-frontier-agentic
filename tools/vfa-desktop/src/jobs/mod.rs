@@ -18,11 +18,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use gpui_kit::{Context, EventEmitter, FocusHandle, Pixels, ScrollHandle, Task, point, px};
+use gpui_kit::{
+    App, Context, EventEmitter, FocusHandle, Pixels, ScrollEvent, ScrollHandle, Task, Window,
+    point, px,
+};
 use vfa_engine::engine::contracts::{Cancellation, ReportOutcome, RequestId};
 use vfa_engine::engine::evidence::{EvidenceState, RetryClass};
 use vfa_engine::engine::helper_runtime::{HelperSearch, HelperSettings};
-use vfa_engine::engine::operations::OutputStream;
 use vfa_engine::engine::runtime::{EngineClient, ReportTicket};
 use vfa_engine::engine::session::{ContextTag, OperationId, SourceSession};
 use vfa_engine::engine::trust::{TrustLedger, TrustPrompt, TrustRefusal};
@@ -33,7 +35,7 @@ use vfa_engine::engine::validation::{
 
 use crate::catalog::search::{self, SharedEngine};
 use drain::Drain;
-use tail::{Newest, Stream, Tail};
+use tail::{Newest, Tail};
 use text::{Question, Record, Recording, StepText, recording, step_text};
 
 /// Shown when the operator answers a trust question with no.
@@ -256,7 +258,6 @@ pub struct Jobs {
     _work: Option<Task<()>>,
     _wait: Option<Task<()>>,
     _output: Option<Task<()>>,
-    _streams: [Option<Task<()>>; 2],
     _evidence: Option<Task<()>>,
 }
 
@@ -327,6 +328,13 @@ fn view_of(run: &ValidationRun) -> RunView {
 /// end it is past.
 fn at_end(offset: Pixels, max: Pixels) -> bool {
     offset.clamp(-max, px(0.)) <= -max + px(1.)
+}
+
+/// Where a region that a wheel moved by `moved` to `offset` comes to rest, and
+/// whether that is another place than before.
+fn wheeled(offset: Pixels, moved: Pixels, max: Pixels) -> (Pixels, bool) {
+    let rest = offset.clamp(-max, px(0.));
+    (rest, (rest - (offset - moved)).abs() > px(0.5))
 }
 
 /// The step that runs, if one does.
@@ -647,7 +655,6 @@ impl Jobs {
             _work: None,
             _wait: None,
             _output: None,
-            _streams: [None, None],
             _evidence: evidence,
             #[cfg(test)]
             retries: 0,
@@ -765,7 +772,7 @@ impl Jobs {
         let mut newest = Newest::default();
         for index in 0..count {
             newest.push(tail::Line::new(
-                Stream::Out,
+                tail::Stream::Out,
                 &format!("line {index}"),
                 false,
             ));
@@ -856,7 +863,6 @@ impl Jobs {
             self.tail.clear();
             self.tail_gate = None;
             self.step_serial += 1;
-            self._streams = [None, None];
         }
         if let Some(run) = report.run {
             let mut known = std::mem::take(&mut self.steps);
@@ -954,30 +960,12 @@ impl Jobs {
             .iter()
             .find(|line| line.request == Some(ticket.id()))
             .map(|line| line.gate.clone());
-        self._streams = [None, None];
         self._output = Some(cx.spawn(async move |this, cx| {
             // `None`: nothing was launched, so there is no output to show.
-            if let Some((out, err)) = output.streams().await {
-                let _ = this.update(cx, |jobs, cx| {
-                    jobs._streams = [
-                        Some(jobs.read(Stream::Out, out, serial, cx)),
-                        Some(jobs.read(Stream::Err, err, serial, cx)),
-                    ];
-                });
-            }
-        }));
-        self.wait_for(ticket, cx);
-    }
-
-    fn read(
-        &mut self,
-        stream: Stream,
-        records: OutputStream,
-        serial: u64,
-        cx: &mut Context<Self>,
-    ) -> Task<()> {
-        let mut drain = Drain::new(stream, records);
-        cx.spawn(async move |this, cx| {
+            let Some(streams) = output.streams().await else {
+                return;
+            };
+            let mut drain = Drain::new(streams);
             while let Some(newest) = drain.next().await {
                 let shown = this.update(cx, |jobs, cx| {
                     if jobs.step_serial == serial {
@@ -991,7 +979,8 @@ impl Jobs {
                 // free for input and frames between two batches (R14.5).
                 cx.background_executor().timer(BATCH_PAUSE).await;
             }
-        })
+        }));
+        self.wait_for(ticket, cx);
     }
 
     /// The newest lines of the running step, as the engine delivered them.
@@ -1049,20 +1038,27 @@ impl Jobs {
         }
     }
 
-    /// The pointer scrolled over the output. Where that left the region
-    /// decides, once the scroll is applied: it follows its newest line while
-    /// it is at its end, which output that fits always is.
-    fn output_wheel(&mut self, cx: &mut Context<Self>) {
-        let this = cx.entity().downgrade();
-        cx.defer(move |cx| {
-            let _ = this.update(cx, |jobs, cx| jobs.output_settled(cx));
-        });
+    /// The pointer scrolled over `region`, which has moved already, maybe past
+    /// an end. While it had room to move the event is its own; at an end the
+    /// surface around it scrolls on. Without this both would move at once.
+    fn wheel(region: &ScrollHandle, event: &ScrollEvent, window: &Window, cx: &mut App) {
+        let offset = region.offset();
+        // A region that scrolls one way only also takes a sideways wheel.
+        let delta = event.delta.pixel_delta(window.line_height());
+        let moved = if delta.y == px(0.) { delta.x } else { delta.y };
+        let (y, room) = wheeled(offset.y, moved, region.max_offset().y);
+        region.set_offset(point(offset.x, y));
+        if room {
+            cx.stop_propagation();
+        }
     }
 
-    fn output_settled(&mut self, cx: &mut Context<Self>) {
-        let handle = &self.output_scroll;
-        let follows = at_end(handle.offset().y, handle.max_offset().y);
-        self.set_follows(follows, cx);
+    /// The pointer scrolled over the output: it follows its newest line while
+    /// it is at its end, which output that fits always is.
+    fn output_wheel(&mut self, event: &ScrollEvent, window: &Window, cx: &mut Context<Self>) {
+        let region = self.output_scroll.clone();
+        Self::wheel(&region, event, window, cx);
+        self.set_follows(at_end(region.offset().y, region.max_offset().y), cx);
     }
 
     /// While the output does not follow, its lines stay as they are, so what

@@ -181,6 +181,14 @@ leaves open; none changes it.
   change of either asks again. A window that closes at once stays until the
   engine has stopped, and says after ten seconds that it has not: a Desktop
   without a window would keep the profile, or on macOS leave the step running.
+- **D-31, review round 19 (2027-01-02).** A quarter of both bounds of the kept
+  output is each stream's own, so much normal output cannot push out the last
+  lines of the error stream, in whatever order the two pipes are read. What is
+  kept of each stream is one unbroken piece of it (this replaces "no gap" in
+  D-27); the order between the streams is about the order of arrival. The
+  wheel moves the region under the pointer, and the surface only from the
+  region's end on. The details of the catalog, which are older than this task,
+  still move together with the surface.
 
 ## Observable checks defined before implementation
 
@@ -276,12 +284,9 @@ draws them.
 - The second look at the records after a job (D-13) has no deterministic test:
   it needs the host to save between two reads of one background job. Nor has
   the second read of the gate definitions (D-14). Of the answers to a poisoned
-  lock only the one for a running step is tested (D-23). Keyboard scrolling is tested on the output only; the trust question
-  uses the same function, and the fixture's question is too short to scroll,
-  so its return to the first line (D-16) is untested too. What a release read
-  is tested in the engine; that the screen shows it is not forced by a test.
-  For the pointer's scrolling of the output (D-17, D-21) only the rule that
-  decides is tested, not an event: the harness sends no scroll events here.
+  lock only the one for a running step is tested (D-23). Keyboard scrolling is
+  tested on the output only; the trust question uses the same function. What a
+  release read is tested in the engine; that the screen shows it is not forced by a test.
 - A step whose process never ends, even after a cancel, keeps a window that was
   asked to close open, for as long as the engine still answers for the step.
 - Opening the profile happens before the window, on the host's thread. A slow
@@ -303,9 +308,8 @@ draws them.
   read of the step's record state just before a start.
 - A replaced run whose record is never saved keeps its places in the host
   until the Desktop closes (D-18 gives them back only after the save). The
-  keeping aside and the poisoned-lock answers have no test: the first needs a
-  journal that refuses a save, which these tests cannot arrange, and the second
-  a panic inside a lock.
+  keeping aside has no test: it needs a journal that refuses a save, which
+  these tests cannot arrange.
 - Task 6.6 stays unchecked: it depends on 6.1, which is unchecked, and on the
   native evidence above.
 
@@ -313,8 +317,8 @@ draws them.
 
 - Desktop: `cargo fmt --all --check`, `cargo check --locked --all-targets`,
   `cargo clippy --locked --all-targets -- -D warnings` and the `native_smoke`
-  lint pass. `cargo test --locked`: 29 unit tests and 106 headless tests pass
-  (24 of them in `tests/ui/jobs.rs`), with the other targets.
+  lint pass. `cargo test --locked`: 30 unit tests and 107 headless tests pass
+  (25 of them in `tests/ui/jobs.rs`), with the other targets.
 - GitHub, commit `3dba803f`: the headless Desktop tests pass on Linux, Windows
   and macOS, all of `tests/ui/jobs.rs` with real `npm` among them, and so does
   cargo-deny. Later commits are judged by their own runs.
@@ -349,7 +353,11 @@ draws them.
   the two in those of round 16, a jump back to the end failed its test, and
   without the pause between batches the flood test did not end in 150 seconds.
   Of round 17, a slow reading thread and a record never asked for again each
-  failed a test.
+  failed a test. Of round 19, ten did: the wheel not kept from the surface, kept
+  from it at the end too, or past the end; the list or the question left out of
+  it; a question not read from its first line; three ways one stream loses its
+  last lines to the other; the error stream not read. One of the ten was missed
+  at first, and the test then sent two wheel steps within one frame.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real
