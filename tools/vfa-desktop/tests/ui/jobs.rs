@@ -1518,14 +1518,30 @@ fn a_step_that_floods_its_output_can_be_cancelled(cx: &mut TestAppContext) {
 
 /// Wheel steps over the middle of `id`, all before the next frame.
 fn wheel(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str, down: &[f32]) {
+    let steps = down.iter().map(|down| point(px(0.), px(-down)));
+    wheel_by(cx, handle, id, steps.map(ScrollDelta::Pixels).collect());
+}
+
+/// One notch of a mouse wheel: it counts in lines, not in pixels.
+fn notch(cx: &mut TestAppContext, handle: AnyWindowHandle, id: &'static str, down: f32) {
+    let delta = ScrollDelta::Lines(point(0., -3. * down));
+    wheel_by(cx, handle, id, vec![delta]);
+}
+
+fn wheel_by(
+    cx: &mut TestAppContext,
+    handle: AnyWindowHandle,
+    id: &'static str,
+    steps: Vec<ScrollDelta>,
+) {
     look(cx, handle, |window, cx| {
         let position = window.find(id).bounds().center();
         window.pointer_move(position, None, cx);
-        for down in down {
+        for delta in steps {
             window.dispatch_event(
                 ScrollEvent {
                     position,
-                    delta: ScrollDelta::Pixels(point(px(0.), px(-down))),
+                    delta,
                     modifiers: window.modifiers(),
                     ..Default::default()
                 }
@@ -1631,6 +1647,17 @@ fn the_wheel_moves_the_region_under_it_and_then_the_surface(cx: &mut TestAppCont
             (top - px(5.), end - px(5.)),
             "{region}: two steps in one frame"
         );
+        // A mouse wheel at the region's end.
+        wheel(cx, handle, region, &[9_000.]);
+        let (top, end) = places(cx);
+        notch(cx, handle, region, 1.);
+        let (moved, still) = places(cx);
+        assert!(moved < top, "{region}: a notch at its end");
+        assert_eq!(still, end, "{region}: a notch at its end");
+        // And back from there, for the region alone.
+        notch(cx, handle, region, -1.);
+        assert!(places(cx).1 < end, "{region}: a notch up");
+        assert_eq!(places(cx).0, moved, "{region}: a notch up");
         if region == "jobs-question-facts" {
             // The next question is read from its first line.
             for gate in [SLOW_GATE, LOUD_GATE] {
@@ -1644,6 +1671,24 @@ fn the_wheel_moves_the_region_under_it_and_then_the_surface(cx: &mut TestAppCont
             }
         }
     }
+
+    // Output that fits has no room, so a notch up is the surface's.
+    raise(cx, handle, BAD);
+    asked(cx, handle, &view, BAD);
+    raise(cx, handle, "jobs-trust");
+    click(cx, handle, "jobs-trust");
+    wait_until(cx, "the step is trusted", |cx| {
+        phase(cx, &view) == Phase::Trusted
+    });
+    raise(cx, handle, "jobs-run");
+    click(cx, handle, "jobs-run");
+    wait_until(cx, "the step has ended", |cx| {
+        settled(cx, &view) && phase(cx, &view) == Phase::Done && !output(cx, &view).is_empty()
+    });
+    raise(cx, handle, "jobs-output");
+    let top = top_of(cx, handle, "jobs-output");
+    notch(cx, handle, "jobs-output", -1.);
+    assert!(top_of(cx, handle, "jobs-output") > top);
     stop(start);
 }
 

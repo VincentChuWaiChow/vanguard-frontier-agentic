@@ -16,8 +16,8 @@ use vfa_engine::engine::validation::ValidationTarget;
 use super::tail::TAIL_LINES;
 use super::text::{Question, gate_about, record_text, run_text, step_window};
 use super::{
-    CANCEL, CHECK, DISTRUST, Jobs, Listing, MORE, OUTPUT, Phase, QUESTION, RETRY, REVIEW, RUN,
-    TRUST,
+    CANCEL, CHECK, DISTRUST, FACTS, Jobs, Listing, MORE, OUTPUT, Phase, QUESTION, RETRY, REVIEW,
+    RUN, TARGETS, TRUST,
 };
 
 /// The output pane's height: some sixteen lines at the default text size.
@@ -97,8 +97,8 @@ impl Jobs {
             .max_h(rems(TARGETS_HEIGHT))
             .track_scroll(&self.targets_scroll)
             .overflow_y_scroll()
-            .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
-                Self::wheel(&jobs.targets_scroll, event, window, cx);
+            .on_scroll(cx.listener(|jobs, _: &ScrollEvent, _, cx| {
+                jobs.wheel(TARGETS, cx);
             }))
             .flex()
             .flex_col()
@@ -230,8 +230,8 @@ impl Jobs {
                         .focus(move |style| style.border_color(ring))
                         .track_scroll(&self.question_scroll)
                         .overflow_y_scroll()
-                        .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
-                            Self::wheel(&jobs.question_scroll, event, window, cx);
+                        .on_scroll(cx.listener(|jobs, _: &ScrollEvent, _, cx| {
+                            jobs.wheel(FACTS, cx);
                         }))
                         .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
                             let _ = Self::scroll_key(
@@ -516,9 +516,9 @@ impl Jobs {
                             .on_key_down(cx.listener(|jobs, event: &KeyDownEvent, _, cx| {
                                 jobs.output_key(&event.keystroke.key, cx)
                             }))
-                            .on_scroll(cx.listener(|jobs, event: &ScrollEvent, window, cx| {
-                                jobs.output_wheel(event, window, cx)
-                            }))
+                            .on_scroll(
+                                cx.listener(|jobs, _: &ScrollEvent, _, cx| jobs.output_wheel(cx)),
+                            )
                             .text_xs()
                             .children(self.tail.lines().enumerate().map(|(index, line)| {
                                 let mark = if line.truncated { " [cut short]" } else { "" };
@@ -605,6 +605,7 @@ impl Jobs {
             .id("jobs-surface")
             .role(Role::Region)
             .aria_label("Validation")
+            .child(self.wheel_watch())
             .flex()
             .flex_col()
             .gap_3()

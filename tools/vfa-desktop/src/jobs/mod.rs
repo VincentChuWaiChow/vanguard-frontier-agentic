@@ -14,13 +14,14 @@ mod view;
 
 use std::cell::Cell;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui_kit::{
-    App, Context, Div, EventEmitter, FocusHandle, IntoElement, Pixels, ScrollEvent, ScrollHandle,
-    Task, Window, point, px,
+    App, Context, DispatchPhase, Div, EventEmitter, FocusHandle, IntoElement, Pixels, ScrollEvent,
+    ScrollHandle, Styled as _, Task, canvas, point, px,
 };
 use vfa_engine::engine::contracts::{Cancellation, ReportOutcome, RequestId};
 use vfa_engine::engine::evidence::{EvidenceState, RetryClass};
@@ -250,6 +251,8 @@ pub struct Jobs {
     /// Which part of the trust question is shown.
     question_part: usize,
     output_scroll: ScrollHandle,
+    /// Where the regions were before the wheel event that is being handled.
+    before_wheel: Rc<Cell<[Pixels; 3]>>,
     /// The focus of every control of this surface that comes and goes, by
     /// the indexes above, and which of them the frame being built draws.
     controls: [FocusHandle; CONTROLS],
@@ -278,6 +281,11 @@ const QUESTION: usize = 7;
 const OUTPUT: usize = 8;
 const MORE: usize = 9;
 const CONTROLS: usize = 10;
+
+// The regions that scroll, as indexes of `Jobs::regions`.
+const TARGETS: usize = 0;
+const FACTS: usize = 1;
+const LINES: usize = 2;
 
 /// The least time between two batches of one stream: about a frame.
 const BATCH_PAUSE: Duration = Duration::from_millis(16);
@@ -331,14 +339,6 @@ fn view_of(run: &ValidationRun) -> RunView {
 /// end it is past.
 fn at_end(offset: Pixels, max: Pixels) -> bool {
     offset.clamp(-max, px(0.)) <= -max + px(1.)
-}
-
-/// Where a region that a wheel moved by `moved` to `offset` comes to rest, and
-/// whether that is another place than before.
-fn wheeled(offset: Pixels, moved: Pixels, max: Pixels) -> (Pixels, bool) {
-    let rest = offset.clamp(-max, px(0.));
-    // However little it is: a trackpad sends steps of less than a pixel.
-    (rest, (rest - (offset - moved)).abs() > px(0.01))
 }
 
 /// The step that runs, if one does.
@@ -653,6 +653,7 @@ impl Jobs {
             question_scroll: ScrollHandle::new(),
             question_part: 0,
             output_scroll: ScrollHandle::new(),
+            before_wheel: Rc::default(),
             controls: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             drawn: Cell::new(0),
             // A tracked handle carries its own tab stop.
@@ -1050,29 +1051,57 @@ impl Jobs {
         }
     }
 
+    /// The regions of this surface that scroll, in the order of their constants.
+    fn regions(&self) -> [&ScrollHandle; 3] {
+        [
+            &self.targets_scroll,
+            &self.question_scroll,
+            &self.output_scroll,
+        ]
+    }
+
     /// The pointer scrolled over `region`, which has moved already, maybe past
     /// an end. While it had room to move the event is its own; at an end the
     /// surface around it scrolls on. Without this both would move at once.
     /// Returns whether it moved up.
-    fn wheel(region: &ScrollHandle, event: &ScrollEvent, window: &Window, cx: &mut App) -> bool {
-        let offset = region.offset();
-        // A region that scrolls one way only also takes a sideways wheel.
-        let delta = event.delta.pixel_delta(window.line_height());
-        let moved = if delta.y == px(0.) { delta.x } else { delta.y };
-        let (y, room) = wheeled(offset.y, moved, region.max_offset().y);
-        region.set_offset(point(offset.x, y));
-        if room {
+    fn wheel(&self, region: usize, cx: &mut App) -> bool {
+        let handle = self.regions()[region];
+        let offset = handle.offset();
+        let y = offset.y.clamp(-handle.max_offset().y, px(0.));
+        handle.set_offset(point(offset.x, y));
+        // However little it is: a trackpad sends steps of less than a pixel.
+        let moved = y - self.before_wheel.get()[region];
+        if moved.abs() > px(0.01) {
             cx.stop_propagation();
         }
-        room && moved > px(0.)
+        moved > px(0.01)
+    }
+
+    /// Notes where the regions are before a wheel moves one of them. What an
+    /// event adds depends on the line height inside the region, so it is not
+    /// worked out from the event afterwards.
+    fn wheel_watch(&self) -> impl IntoElement {
+        let regions = self.regions().map(Clone::clone);
+        let before = Rc::clone(&self.before_wheel);
+        canvas(
+            |_, _, _| {},
+            move |_, (), window, _| {
+                window.on_mouse_event(move |_: &ScrollEvent, phase, _, _| {
+                    if phase == DispatchPhase::Capture {
+                        before.set([0, 1, 2].map(|region| regions[region].offset().y));
+                    }
+                });
+            },
+        )
+        .absolute()
     }
 
     /// The pointer scrolled over the output: it follows its newest line while
     /// it is at its end, which output that fits always is. Any step up leaves
     /// the end, or the next lines would undo slow ones one by one.
-    fn output_wheel(&mut self, event: &ScrollEvent, window: &Window, cx: &mut Context<Self>) {
-        let region = self.output_scroll.clone();
-        let up = Self::wheel(&region, event, window, cx);
+    fn output_wheel(&mut self, cx: &mut Context<Self>) {
+        let up = self.wheel(LINES, cx);
+        let region = &self.output_scroll;
         let at_end = at_end(region.offset().y, region.max_offset().y);
         self.set_follows(at_end && !up, cx);
     }

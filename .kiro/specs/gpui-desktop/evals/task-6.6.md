@@ -197,6 +197,10 @@ leaves open; none changes it.
   Refresh button above it, not the catalog's own controls. Steps of a trackpad
   below one pixel count as steps, and any step up in the output stops the
   following.
+- **D-33, review round 21 (2027-01-02).** How far a wheel moved a region is the
+  difference between its places before and after the event. It was worked out
+  from the event, which is wrong for a mouse wheel: that counts in lines, and
+  the lines of the output are lower than those of the window.
 
 ## Observable checks defined before implementation
 
@@ -370,7 +374,10 @@ draws them.
   brought into view, brought there again and again, or by the pointer too; a
   focus not noticed; no page keys; a control higher than the window shown from
   its middle. The one about the pointer was missed until the test pressed a
-  region and not a button, because Kit's buttons take no focus from a press.
+  region and not a button, because Kit's buttons take no focus from a press. Of
+  round 21, two did: a movement measured wrong for the output alone, and places
+  not noted before the event; the older wheel faults were planted again in the
+  changed code and failed again.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real
