@@ -435,8 +435,14 @@ impl Jobs {
                 .gap_1()
                 .child(said(
                     "jobs-output-title",
-                    format!("Output of {gate}, with secrets replaced by the engine"),
+                    format!("Output of {gate}"),
                     Role::Heading,
+                ))
+                .child(said(
+                    "jobs-output-secrets",
+                    "The engine replaces the secrets whose form it knows. Others can remain, so \
+                     read the output before you share it.",
+                    Role::Label,
                 ))
                 .child(said("jobs-output-note", note, Role::Status))
                 .child(

@@ -158,6 +158,9 @@ leaves open; none changes it.
   from the row that a job holds back.
 - **D-25, review round 13 (2027-01-02).** A job that could not look at the runs
   leaves the count of unsaved records as it was; it does not read as none.
+- **D-26, review round 14 (2027-01-02).** The output says that the engine
+  replaces the secrets whose form it knows and that others can remain; the
+  heading no longer reads as if the output were clean.
 
 ## Observable checks defined before implementation
 

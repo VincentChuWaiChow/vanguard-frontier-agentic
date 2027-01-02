@@ -917,7 +917,12 @@ fn a_close_that_was_never_answered_does_not_close_later(cx: &mut TestAppContext)
     );
     assert_eq!(closing(cx, &view), None);
     assert_eq!(shown(cx, handle, "closing-bar"), None);
-    assert!(close(cx, &view), "nothing runs now");
+    // A close before the record is saved would wait for it.
+    saved(cx, handle, "jobs-step-0-record");
+    assert!(
+        close(cx, &view),
+        "nothing runs now, and the record is saved"
+    );
     stop(start);
 }
 

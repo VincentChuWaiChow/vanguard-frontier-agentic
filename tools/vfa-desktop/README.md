@@ -128,9 +128,9 @@ Start the Desktop from a shell whose `PATH` has `node` until a setting exists.
 What the surface shows is the engine's own report: the status word, the exit code,
 whether cancellation was asked for, whether the cleanup of child processes is
 verified, and how much output was lost. Whether the step's record is saved is a
-separate line. The output pane keeps the last 200 lines the engine delivered, with
-secrets already replaced by the engine, and says how many earlier lines it no longer
-shows.
+separate line. The output pane keeps the last 200 lines the engine delivered and says
+how many earlier lines it no longer shows. The engine has already replaced the secrets
+whose form it knows; others can remain.
 
 The tests in `tests/ui/jobs.rs` run real `npm` scripts in a temporary checkout through
 a real engine host whose journal is in a temporary profile. They need `node` and `npm`
