@@ -1014,6 +1014,47 @@ fn catalog_actions_during_a_job_happen_after_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(selection(cx), None);
     assert!(cx.read(|cx| view.read(cx).browser().selected().is_none()));
+
+    // A provider is the Desktop's own row: chosen at once, job or not.
+    let provider = cx.read(|cx| view.read(cx).browser().rows()[0].id.clone());
+    let chosen = view.update(cx, |app, cx| {
+        app.jobs()
+            .clone()
+            .update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+        assert!(app.jobs().read(cx).is_working());
+        app.select_entity(&provider, cx);
+        app.browser()
+            .selected()
+            .map(|selection| selection.id.clone())
+    });
+    assert_eq!(chosen.as_deref(), Some(provider.as_str()));
+    wait_until(cx, "the job is done", |cx| idle(cx));
+
+    // A row chosen during a job, then a refresh before the job ends: the
+    // choice was made in data that is being replaced, and is not made later.
+    view.update(cx, |app, cx| app.show_collection(Collection::Agents, cx));
+    wait_until(cx, "the agents are shown", |cx| {
+        cx.read(|cx| !view.read(cx).browser().is_pending())
+    });
+    view.update(cx, |app, cx| {
+        app.jobs()
+            .clone()
+            .update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+        app.select_entity("alpha-agent", cx);
+        app.refresh(cx);
+    });
+    wait_until(cx, "the job and the refresh are done", |cx| {
+        idle(cx) && cx.read(|cx| !view.read(cx).is_refreshing())
+    });
+    // The next job's end must not bring the old choice back.
+    view.update(cx, |app, cx| {
+        app.jobs()
+            .clone()
+            .update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+    });
+    wait_until(cx, "the job is done", |cx| idle(cx));
+    cx.run_until_parked();
+    assert_eq!(selection(cx), None);
     assert_eq!(ran(temp.path()), "", "a chosen target starts nothing");
     stop(start);
 }

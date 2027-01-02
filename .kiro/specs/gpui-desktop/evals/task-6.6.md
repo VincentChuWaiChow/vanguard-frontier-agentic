@@ -91,6 +91,9 @@ leaves open; none changes it.
   list that the engine cannot even take up (a poisoned lock) still ends as an
   answered Run and a failed list. A source change during a read of the gate
   definitions causes one more read.
+- **D-15, review round 3 (2027-01-02).** A provider row needs no session and
+  is chosen at once. A held row choice is dropped when a load or a refresh
+  starts, so it cannot be applied to other data at a later moment.
 
 ## Observable checks defined before implementation
 
@@ -218,8 +221,9 @@ draws them.
   faults were planted in the fixes of review round 1 (a close that ignores a
   pending Run, a dropped pending cancel, a quit that never cancels, unsanitized
   gate text) and four in those of round 2 (a held search lost, a held row
-  choice lost, old output kept, keys that do not scroll); a test failed for
-  each.
+  choice lost, old output kept, keys that do not scroll) and two in those of
+  round 3 (a provider choice held and lost, a held choice that outlives a
+  refresh); a test failed for each.
 - Checks 1 to 15 map to the tests in `tests/ui/jobs.rs` and the unit tests in
   `src/jobs/text.rs`, `src/jobs/tail.rs` and `src/engine_start.rs`. Check 13's
   wording is tested on the engine's facts directly, not by making a real

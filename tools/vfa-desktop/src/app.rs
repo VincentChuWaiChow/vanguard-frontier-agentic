@@ -644,7 +644,13 @@ impl DesktopApp {
             // made when it lets go. A load or refresh replaces the data, and
             // a choice made in the old data is dropped with it.
             if self.jobs_hold_session() {
-                self.selection_held = Some(id.to_string());
+                if self.browser.collection().kind().is_none() {
+                    // Providers are the Desktop's own list: no session.
+                    self.browser.select_provider(id);
+                    cx.notify();
+                } else {
+                    self.selection_held = Some(id.to_string());
+                }
             }
             return;
         }
@@ -779,6 +785,8 @@ impl DesktopApp {
     /// an automatic one must not erase what the operator was told.
     fn start_refresh(&mut self, reload: Reload, cx: &mut Context<Self>) {
         self.refreshing = true;
+        // A row chosen in the data this replaces is not chosen later.
+        self.selection_held = None;
         if reload == Reload::Manual {
             self.refresh_note = None;
             // A notice about the previous data no longer applies.
@@ -1038,6 +1046,8 @@ impl DesktopApp {
 
     /// Start one load of an explicit path. Refused while locked or loading.
     pub fn load(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        // A row chosen in the data this replaces is not chosen later.
+        self.selection_held = None;
         if self.is_locked() {
             self.notice = Some(LOCKED_TEXT.into());
             cx.notify();
