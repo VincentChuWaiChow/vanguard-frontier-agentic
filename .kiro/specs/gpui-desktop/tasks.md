@@ -577,6 +577,7 @@ not listed; the checked 2.5 slice rests on it.
   - Positive: Run/cancel, redacted bounded tail and actual lifecycle/exit/evidence states work from pointer and keyboard.
   - Negative: Missing helpers, failed dependencies, output loss and incomplete cleanup cannot be painted as success or complete output.
   - Estimate: 2-4 hours; timebox, not a completion guarantee.
+  - Note (2027-01-01): built ahead of the unchecked dependency 6.1, on the owner's choice of 2026-12-26. The Desktop now opens its private profile and journal when it starts (`--profile <directory>` names another one; without a journal it browses only and says why), and a Validation surface plans a gate run, shows the engine's trust question, starts each step only on its own Run, shows the engine's status, exit code, cleanup and output-loss facts and a bounded redacted tail, cancels, and asks wait-or-cancel when the window is closed during a step. Headless tests with real `npm` runs on Linux; Windows and macOS have compile and headless CI only, and the changed native smoke expectations are unverified. Outside Paths: `src/engine_start.rs`, `src/app.rs`, `src/lib.rs`, `src/main.rs`, two small additions in `tools/vfa-engine`. Evidence and limits: evals/task-6.6.md. Full task unchecked.
 
 - [ ] 6.7 Build preview-bound export workflow
   - Depends: 5.3, 6.1

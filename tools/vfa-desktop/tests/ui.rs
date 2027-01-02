@@ -12,6 +12,8 @@ mod a11y;
 mod catalog;
 #[path = "ui/context.rs"]
 mod context;
+#[path = "ui/jobs.rs"]
+mod jobs;
 #[path = "support/reachability.rs"]
 mod reachability;
 #[path = "ui/scale.rs"]

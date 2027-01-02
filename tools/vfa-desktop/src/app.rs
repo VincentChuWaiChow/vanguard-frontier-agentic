@@ -10,7 +10,10 @@
 
 use std::ops::Range;
 use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use gpui_kit::base::Button as BaseButton;
 use gpui_kit::component::IndexPath;
@@ -43,6 +46,8 @@ use crate::checkout_picker::{
     DataStatus, PickerState, context_status, failure_text, is_nonterminal,
 };
 use crate::engine_bridge;
+use crate::in_view::InView;
+use crate::jobs::{Jobs, JobsEvent};
 
 const LOCKED_TEXT: &str = "Source changes are locked until every running operation finishes.";
 const BUSY_LOADING: &str = "A checkout is still loading. Wait for it to finish, then choose again.";
@@ -51,6 +56,56 @@ const BUSY_REFRESHING: &str = "The checkout is refreshing. Wait for it to finish
 const WATCH_ENDED: &str = "the engine stopped watching the checkout";
 
 type Choices = SelectState<SearchableVec<String>>;
+
+/// The operator asked to close the window while a validation step runs
+/// (R9.7). The window stays until the step has ended and its record is saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closing {
+    /// Asked, and no choice made yet.
+    Asked,
+    /// Close once the step has ended by itself.
+    Waiting,
+    /// The step was asked to cancel; close once it has ended.
+    Cancelling,
+    /// The engine was asked to stop; close once it has. This cannot be taken
+    /// back.
+    Stopping,
+}
+
+/// After this time the window says that the engine host has not stopped. It
+/// stays all the same: without it the Desktop would go on unseen and keep the
+/// profile, or on macOS end and leave the step running.
+const STOP_LIMIT: Duration = Duration::from_secs(10);
+/// How long a quit that cannot be refused waits for the running step's end.
+const QUIT_LIMIT: Duration = Duration::from_secs(5);
+
+/// How often a window that waits for a record asks the engine to save it.
+const RETRY_PAUSE: Duration = Duration::from_secs(2);
+
+/// What the main area shows. The context bar and the checkout stay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Surface {
+    Catalog,
+    Validation,
+}
+
+impl Surface {
+    pub const ALL: [Self; 2] = [Self::Catalog, Self::Validation];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Catalog => "Catalog",
+            Self::Validation => "Validation",
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Catalog => "nav-catalog",
+            Self::Validation => "nav-validation",
+        }
+    }
+}
 
 // Layout sizes (R13.6). Sizes beside text are in rems, so they follow the
 // theme's text size; at Kit's default 16 px rem each equals the pixel size
@@ -116,6 +171,9 @@ pub struct DesktopApp {
     list_scroll: UniformListScrollHandle,
     details_focus: FocusHandle,
     details_scroll: ScrollHandle,
+    /// The main scrolling area, and the focus in it.
+    in_view: InView,
+    refresh_focus: FocusHandle,
     filters: Filters,
     options: Options,
     /// Filter choices changed with the data; the selects take them at the
@@ -144,12 +202,57 @@ pub struct DesktopApp {
     /// A change arrived while a load or refresh held the engine; one
     /// automatic refresh follows it.
     pending_change: bool,
+    surface: Surface,
+    /// The validation surface (task 6.6). It shares the engine.
+    jobs: Entity<Jobs>,
+    /// True while a validation job may hold the source session on a
+    /// background worker; nothing here takes the session on the UI thread
+    /// then.
+    session_held: Arc<AtomicBool>,
+    /// The operation of the validation step that runs, held in `nonterminal`.
+    jobs_operation: Option<OperationId>,
+    /// A close that waits for the running step (R9.7).
+    closing: Option<Closing>,
+    /// The choice takes the focus when it appears, so a keyboard user is at
+    /// it at once (R13.1).
+    closing_focus: FocusHandle,
+    closing_asked: bool,
+    /// Asks for the record that a close waits for, again and again.
+    record_retries: Option<Task<()>>,
+    /// The engine was asked to stop [`STOP_LIMIT`] ago and has not.
+    stop_overdue: bool,
+    /// The focus of the close question's three buttons: wait, cancel, stay.
+    closing_buttons: [FocusHandle; 4],
+    /// The focus of the two surface buttons, in the order of `Surface::ALL`.
+    nav_focus: [FocusHandle; 2],
+    /// A search and a row choice that a validation job held back.
+    search_held: bool,
+    selection_held: Option<String>,
+    window: AnyWindowHandle,
     _load: Option<Task<()>>,
     _prompt: Option<Task<()>>,
     _search: Option<Task<()>>,
     _refresh: Option<Task<()>>,
     _source_feed: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// Ready when the host has stopped.
+type Stopped = Pin<Box<dyn Future<Output = ()>>>;
+
+/// Wait on this thread until `stopped` is ready, for at most [`QUIT_LIMIT`].
+/// The application is ending: there is no frame or input left to delay.
+/// Returns what is not ready then.
+fn wait_here(mut stopped: Stopped) -> Option<Stopped> {
+    let until = Instant::now() + QUIT_LIMIT;
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    while stopped.as_mut().poll(&mut context).is_pending() {
+        if Instant::now() >= until {
+            return Some(stopped);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    None
 }
 
 impl DesktopApp {
@@ -169,6 +272,18 @@ impl DesktopApp {
     pub fn with_engine(
         saved: Option<PathBuf>,
         client: Option<EngineClient>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::with_recording_engine(saved, client, None, window, cx)
+    }
+
+    /// As [`Self::with_engine`]. `unrecorded` is why the host has no journal,
+    /// when it has none: the validation surface says it and starts nothing.
+    pub fn with_recording_engine(
+        saved: Option<PathBuf>,
+        client: Option<EngineClient>,
+        unrecorded: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -213,11 +328,25 @@ impl DesktopApp {
                 this.start_search(cx);
             },
         );
+        let engine: SharedEngine = Arc::new(Mutex::new(search::Engine {
+            session: SourceSession::new(),
+            controller: Default::default(),
+        }));
+        let session_held = Arc::new(AtomicBool::new(false));
+        let in_view = InView::default();
+        let jobs = cx.new(|cx| {
+            Jobs::new(
+                Arc::clone(&engine),
+                Arc::clone(&session_held),
+                client.clone(),
+                unrecorded,
+                in_view.clone(),
+                cx,
+            )
+        });
+        let jobs_events = cx.subscribe(&jobs, |app, _, _: &JobsEvent, cx| app.jobs_changed(cx));
         let mut app = Self {
-            engine: Arc::new(Mutex::new(search::Engine {
-                session: SourceSession::new(),
-                controller: Default::default(),
-            })),
+            engine,
             state: PickerState::NotConfigured,
             notice: None,
             path_input,
@@ -229,6 +358,8 @@ impl DesktopApp {
             list_scroll: UniformListScrollHandle::new(),
             details_focus: cx.focus_handle().tab_stop(true),
             details_scroll: ScrollHandle::new(),
+            in_view,
+            refresh_focus: cx.focus_handle().tab_stop(true),
             filters: Filters::default(),
             options: Options::default(),
             options_dirty: false,
@@ -244,12 +375,35 @@ impl DesktopApp {
             watch_status: None,
             watch_disabled: false,
             pending_change: false,
+            surface: Surface::Catalog,
+            jobs,
+            session_held,
+            jobs_operation: None,
+            closing: None,
+            closing_focus: cx.focus_handle().tab_stop(true),
+            closing_asked: false,
+            record_retries: None,
+            stop_overdue: false,
+            closing_buttons: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+            nav_focus: [
+                cx.focus_handle().tab_stop(true),
+                cx.focus_handle().tab_stop(true),
+            ],
+            search_held: false,
+            selection_held: None,
+            window: window.window_handle(),
             _load: None,
             _prompt: None,
             _search: None,
             _refresh: None,
             _source_feed: None,
-            _subscriptions: vec![input_events, search_events, provider_events, harness_events],
+            _subscriptions: vec![
+                input_events,
+                search_events,
+                provider_events,
+                harness_events,
+                jobs_events,
+            ],
         };
         if let Some(client) = client {
             app._source_feed = Some(engine_bridge::deliver_source_changes(
@@ -266,14 +420,26 @@ impl DesktopApp {
             }));
             // GPUI clears the windows, then polls this for at most its
             // shutdown timeout (200 ms); the future owns the ticket.
-            app._subscriptions.push(cx.on_app_quit(|app, _| {
-                let ticket = app
-                    .client
-                    .as_ref()
-                    .map(|client| client.request_shutdown(ShutdownChoice::Wait));
-                async move {
-                    if let Some(ticket) = ticket {
+            app._subscriptions.push(cx.on_app_quit(|app, cx| {
+                let choice = app.quit_choice(cx);
+                let jobs = app.jobs.read(cx);
+                let needed = jobs.is_active() || jobs.has_unsaved_records();
+                let stopped = app.client.as_ref().map(|client| -> Stopped {
+                    let ticket = client.request_shutdown(choice);
+                    Box::pin(async move {
                         let _ = ticket.wait().await;
+                    })
+                });
+                // A running step needs longer than that to stop and to have
+                // its end saved, and on macOS nothing runs after this.
+                let stopped = if needed {
+                    stopped.and_then(wait_here)
+                } else {
+                    stopped
+                };
+                async move {
+                    if let Some(stopped) = stopped {
+                        stopped.await;
                     }
                 }
             }));
@@ -287,6 +453,357 @@ impl DesktopApp {
 
     pub fn state(&self) -> &PickerState {
         &self.state
+    }
+
+    pub fn surface(&self) -> Surface {
+        self.surface
+    }
+
+    /// The validation surface's state.
+    pub fn jobs(&self) -> &Entity<Jobs> {
+        &self.jobs
+    }
+
+    /// Show `surface` in the main area. The validation surface reads the
+    /// gate definitions when it is first shown, never before.
+    pub fn show_surface(&mut self, surface: Surface, cx: &mut Context<Self>) {
+        self.surface = surface;
+        let visible = surface == Surface::Validation;
+        self.jobs
+            .update(cx, |jobs, cx| jobs.set_visible(visible, cx));
+        cx.notify();
+    }
+
+    /// Only a validation job holds the session: the data stays as it is.
+    fn jobs_hold_session(&self) -> bool {
+        !self.state.is_loading() && !self.refreshing && self.session_held.load(Ordering::Acquire)
+    }
+
+    /// A load, a refresh or a validation job holds the source session on a
+    /// background worker. Nothing takes it on the UI thread then (R14.5).
+    fn session_busy(&self) -> bool {
+        self.state.is_loading() || self.refreshing || self.session_held.load(Ordering::Acquire)
+    }
+
+    /// The validation surface started or ended a job or a step. A running
+    /// step is one of this context's nonterminal operations (R1.6).
+    fn jobs_changed(&mut self, cx: &mut Context<Self>) {
+        let running = self.jobs.read(cx).running_operation();
+        if running != self.jobs_operation {
+            if let Some(ended) = self.jobs_operation.take() {
+                self.nonterminal.retain(|held| *held != ended);
+                if !self.is_locked() && self.notice.as_deref() == Some(LOCKED_TEXT) {
+                    self.notice = None;
+                }
+            }
+            if let Some(started) = running {
+                self.nonterminal.push(started);
+                self.jobs_operation = Some(started);
+            }
+        }
+        if running.is_none() && !self.jobs.read(cx).is_working() {
+            match self.closing {
+                // The step ended before a choice was made: nothing is left
+                // to decide, and the window stays.
+                Some(Closing::Asked) => self.closing = None,
+                // The choice was to close after the step's end, which the
+                // engine has now reported. Its record is saved first: the
+                // application may not wait for that once it quits.
+                Some(Closing::Waiting | Closing::Cancelling)
+                    if !self.jobs.read(cx).has_unsaved_records() =>
+                {
+                    self.closing = None;
+                    self.remove_window(cx);
+                }
+                Some(Closing::Waiting | Closing::Cancelling) => self.ask_for_record(cx),
+                Some(Closing::Stopping) | None => {}
+            }
+        }
+        // What a job held back happens now: the search (which also settles
+        // the engine's selection for a view without one), then the choice
+        // of a row, if the new result still shows it.
+        if !self.session_busy() {
+            let searched = std::mem::take(&mut self.search_held) || self.browser.is_pending();
+            if searched {
+                self.start_search(cx);
+            }
+            // A row chosen in a result that is being replaced is not chosen.
+            if let Some(id) = self.selection_held.take()
+                && !searched
+                && self.browser.entity(&id).is_some()
+            {
+                self.select_entity(&id, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// What the host is asked when the application quits while this view
+    /// still exists, which closing the window never does: that path has
+    /// already waited for the step. GPUI offers no way to refuse such a quit
+    /// (the Dock or the application menu on macOS), so no choice can be shown
+    /// there; a running step is asked to stop rather than left running with
+    /// nobody to see its end.
+    pub fn quit_choice(&self, cx: &App) -> ShutdownChoice {
+        if self.jobs.read(cx).is_active() {
+            ShutdownChoice::Cancel
+        } else {
+            ShutdownChoice::Wait
+        }
+    }
+
+    pub fn closing(&self) -> Option<Closing> {
+        self.closing
+    }
+
+    /// The window was asked to close. `true` lets it close. While a
+    /// validation step runs it stays, and the operator is asked to wait for
+    /// the step or to cancel it (R9.7).
+    pub fn should_close(&mut self, cx: &mut Context<Self>) -> bool {
+        // The choice is made, and the window goes when the host has stopped.
+        // The last record can be saved long before that.
+        if self.closing == Some(Closing::Stopping) {
+            self.closing_asked = true;
+            cx.notify();
+            return false;
+        }
+        // A Run whose answer is still out may start a step after this.
+        let jobs = self.jobs.read(cx);
+        let ask = match (jobs.is_active(), jobs.has_unsaved_records()) {
+            (true, _) => Closing::Asked,
+            // Nothing to choose but to wait for the record or not.
+            (false, true) => Closing::Waiting,
+            (false, false) => return true,
+        };
+        self.closing.get_or_insert(ask);
+        self.ask_for_record(cx);
+        self.closing_asked = true;
+        cx.notify();
+        false
+    }
+
+    /// The operator's answer to [`Self::should_close`]: close once the
+    /// running step has ended, after asking the engine to cancel it or not.
+    pub fn close_after_step(&mut self, cancel: bool, cx: &mut Context<Self>) {
+        if matches!(self.closing, None | Some(Closing::Stopping)) {
+            return;
+        }
+        self.closing = Some(if cancel {
+            self.jobs.update(cx, |jobs, cx| jobs.cancel(cx));
+            Closing::Cancelling
+        } else {
+            Closing::Waiting
+        });
+        cx.notify();
+    }
+
+    /// A close waits for nothing but a record. The engine saves an end once
+    /// by itself and then only when it is asked.
+    fn waits_for_record(&self, cx: &App) -> bool {
+        let jobs = self.jobs.read(cx);
+        matches!(self.closing, Some(Closing::Waiting | Closing::Cancelling))
+            && !jobs.is_active()
+            && jobs.has_unsaved_records()
+    }
+
+    fn ask_for_record(&mut self, cx: &mut Context<Self>) {
+        if self.record_retries.is_some() || !self.waits_for_record(cx) {
+            return;
+        }
+        self.record_retries = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let asked = this.update(cx, |app, cx| {
+                    let waits = app.waits_for_record(cx);
+                    if waits {
+                        app.jobs.update(cx, |jobs, cx| jobs.retry_records(cx));
+                    } else {
+                        app.record_retries = None;
+                    }
+                    waits
+                });
+                if !matches!(asked, Ok(true)) {
+                    return;
+                }
+                cx.background_executor().timer(RETRY_PAUSE).await;
+            }
+        }));
+    }
+
+    fn remove_window(&self, cx: &mut Context<Self>) {
+        let window = self.window;
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+        });
+    }
+
+    /// Whether a close that waits may be ended now: the engine gives no
+    /// answer for the running step, or the step has ended and only its
+    /// record is not saved. Neither need ever change.
+    fn can_close_now(&self, cx: &App) -> bool {
+        let jobs = self.jobs.read(cx);
+        let waits = matches!(
+            self.closing,
+            Some(Closing::Asked | Closing::Waiting | Closing::Cancelling)
+        );
+        waits && (jobs.is_unanswered() || !jobs.is_active() && jobs.has_unsaved_records())
+    }
+
+    /// Close without the answer or the record the window waits for. The host
+    /// is asked to stop, with the step if one runs, and the window closes
+    /// when it has.
+    pub fn close_now(&mut self, cx: &mut Context<Self>) {
+        if !self.can_close_now(cx) {
+            return;
+        }
+        let Some(client) = &self.client else {
+            return self.remove_window(cx);
+        };
+        let ticket = client.request_shutdown(self.quit_choice(cx));
+        cx.spawn(async move |this, cx| {
+            let _ = ticket.wait().await;
+            let _ = this.update(cx, |app, cx| app.remove_window(cx));
+        })
+        .detach();
+        self.stopping(cx);
+    }
+
+    fn stopping(&mut self, cx: &mut Context<Self>) {
+        self.closing = Some(Closing::Stopping);
+        self.closing_asked = true;
+        let limit = cx.background_executor().timer(STOP_LIMIT);
+        cx.spawn(async move |this, cx| {
+            limit.await;
+            let _ = this.update(cx, |app, cx| {
+                app.stop_overdue = true;
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The operator keeps the window open after all.
+    pub fn keep_open(&mut self, cx: &mut Context<Self>) {
+        if self.closing == Some(Closing::Stopping) {
+            return;
+        }
+        self.closing = None;
+        cx.notify();
+    }
+
+    /// The wait-or-cancel choice, while a close waits for the running step.
+    fn closing_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let closing = self.closing?;
+        let jobs = self.jobs.read(cx);
+        let (unanswered, ended) = (jobs.is_unanswered(), !jobs.is_active());
+        let now = self.can_close_now(cx);
+        let text = match closing {
+            Closing::Stopping if self.stop_overdue => {
+                "The engine has not stopped yet. The window closes when it has. If you end the \
+                 Desktop by force, a process of the step can go on running and a record can \
+                 stay unsaved."
+            }
+            Closing::Stopping => "The engine was asked to stop. The window closes when it has.",
+            _ if now && ended && jobs.cannot_save() => {
+                "The step has ended and its record cannot be saved by this Desktop now. Closing \
+                 leaves the step without a recorded end."
+            }
+            _ if now && ended => {
+                "The step has ended and its record is not saved yet. The window closes when it \
+                 is saved. Closing now can leave the step without a recorded end."
+            }
+            _ if unanswered => {
+                "The engine gives no answer for the running step, so its end may never be \
+                 reported here. Closing now asks the engine to stop the step."
+            }
+            Closing::Asked => {
+                "A validation step is running. The window stays open until it has ended. Wait \
+                 for it, or cancel it?"
+            }
+            Closing::Waiting => "The window closes when the running step has ended.",
+            Closing::Cancelling => {
+                "The running step was asked to cancel. The window closes when it has ended."
+            }
+        };
+        let ring = cx.theme().ring;
+        let mut bar = div()
+            .id("closing-bar")
+            .test_support()
+            .track_focus(&self.closing_focus)
+            .role(Role::Group)
+            .aria_label("Closing the window")
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .p_2()
+            .border_1()
+            .border_color(cx.theme().border)
+            // It takes the focus by itself, so it shows that (R13.2).
+            .focus(move |style| style.border_color(ring))
+            .child(
+                div()
+                    .id("closing-text")
+                    .role(Role::Alert)
+                    .aria_label(text)
+                    .text_sm()
+                    .child(text)
+                    .test_support(),
+            );
+        if closing == Closing::Asked {
+            bar = bar
+                .child(
+                    Button::new("closing-wait")
+                        .track_focus(&self.closing_buttons[0])
+                        .label("Close when it has ended")
+                        .small()
+                        .on_click(cx.listener(|app, _, _, cx| app.close_after_step(false, cx))),
+                )
+                .child(
+                    Button::new("closing-cancel")
+                        .track_focus(&self.closing_buttons[1])
+                        .label("Cancel the step, then close")
+                        .small()
+                        .on_click(cx.listener(|app, _, _, cx| app.close_after_step(true, cx))),
+                );
+        }
+        if now {
+            bar = bar.child(
+                Button::new("closing-now")
+                    .track_focus(&self.closing_buttons[3])
+                    .label(if ended {
+                        "Close without waiting for the record"
+                    } else {
+                        "Stop the step and close now"
+                    })
+                    .small()
+                    .on_click(cx.listener(|app, _, _, cx| app.close_now(cx))),
+            );
+        }
+        if closing == Closing::Stopping {
+            return Some(bar.into_any_element());
+        }
+        Some(
+            bar.child(
+                Button::new("closing-stay")
+                    .track_focus(&self.closing_buttons[2])
+                    .label("Keep the window open")
+                    .small()
+                    .on_click(cx.listener(|app, _, _, cx| app.keep_open(cx))),
+            )
+            .into_any_element(),
+        )
+    }
+
+    /// Tell the validation surface which checkout is loaded now.
+    fn tell_jobs(&mut self, cx: &mut Context<Self>) {
+        let context = self
+            .state
+            .loaded()
+            .map(|snapshot| snapshot.context().clone());
+        self.jobs
+            .update(cx, |jobs, cx| jobs.source_observed(context.as_ref(), cx));
     }
 
     pub fn browser(&self) -> &CatalogBrowser {
@@ -314,7 +831,7 @@ impl DesktopApp {
     /// The engine controller's selection, which a Preview's confirmation
     /// gate reads; `None` while the engine is busy or unusable.
     pub fn engine_selection(&self) -> Option<EntityId> {
-        if self.state.is_loading() || self.refreshing {
+        if self.session_busy() {
             return None;
         }
         search::lock(&self.engine)
@@ -335,9 +852,22 @@ impl DesktopApp {
     /// accepts only an ID of its current visible result (R3.6). Ignored while
     /// a load or refresh is replacing the data.
     pub fn select_entity(&mut self, id: &str, cx: &mut Context<Self>) {
-        if self.state.is_loading() || self.refreshing {
+        if self.session_busy() {
+            // A validation job holds the session for a moment: the choice is
+            // made when it lets go. A load or refresh replaces the data, and
+            // a choice made in the old data is dropped with it.
+            if self.jobs_hold_session() {
+                if self.browser.collection().kind().is_none() {
+                    // Providers are the Desktop's own list: no session.
+                    self.browser.select_provider(id);
+                    cx.notify();
+                } else {
+                    self.selection_held = Some(id.to_string());
+                }
+            }
             return;
         }
+        self.selection_held = None;
         match self.browser.entity(id) {
             Some(entity) => {
                 let chosen = search::lock(&self.engine)
@@ -365,14 +895,17 @@ impl DesktopApp {
         if kind.is_some() {
             self.browser.await_search();
         }
-        if self.state.is_loading() || self.refreshing {
+        if self.session_busy() {
+            self.search_held = true;
             cx.notify();
             return;
         }
+        self.search_held = false;
         // The engine holds a selection only while the Desktop shows one, so
         // leaving a view, Providers included, never keeps it or brings it
         // back. Showing a view clears the Desktop's selection first.
-        let cleared = self.browser.selected().is_none();
+        // A provider can be chosen before this, and the engine knows none.
+        let cleared = kind.is_none() || self.browser.selected().is_none();
         let request = search::lock(&self.engine).map(|mut engine| {
             if cleared {
                 engine.controller.clear_selection();
@@ -410,7 +943,7 @@ impl DesktopApp {
                 // A load or refresh holds the engine and searches again when
                 // it finishes: drop this result rather than wait on the lock
                 // here, on the UI thread (R14.5).
-                if self.state.is_loading() || self.refreshing {
+                if self.session_busy() {
                     cx.notify();
                     return;
                 }
@@ -466,6 +999,8 @@ impl DesktopApp {
     /// an automatic one must not erase what the operator was told.
     fn start_refresh(&mut self, reload: Reload, cx: &mut Context<Self>) {
         self.refreshing = true;
+        // A row chosen in the data this replaces is not chosen later.
+        self.selection_held = None;
         if reload == Reload::Manual {
             self.refresh_note = None;
             // A notice about the previous data no longer applies.
@@ -645,6 +1180,7 @@ impl DesktopApp {
     /// After any refresh: one automatic refresh for a change that arrived
     /// meanwhile, then the search the refresh held.
     fn after_refresh(&mut self, cx: &mut Context<Self>) {
+        self.tell_jobs(cx);
         if std::mem::take(&mut self.pending_change) && !self.watch_disabled {
             let loaded = self.state.loaded().map(|snapshot| snapshot.context());
             if let Some(context) = self.watch_requested.clone()
@@ -724,6 +1260,8 @@ impl DesktopApp {
 
     /// Start one load of an explicit path. Refused while locked or loading.
     pub fn load(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        // A row chosen in the data this replaces is not chosen later.
+        self.selection_held = None;
         if self.is_locked() {
             self.notice = Some(LOCKED_TEXT.into());
             cx.notify();
@@ -813,6 +1351,7 @@ impl DesktopApp {
         if self.state.loaded().is_some() {
             self.start_search(cx);
         }
+        self.tell_jobs(cx);
         cx.notify();
     }
 
@@ -861,7 +1400,7 @@ impl DesktopApp {
         &mut self,
         cx: &mut Context<Self>,
     ) -> Result<OperationId, SessionError> {
-        if self.state.is_loading() || self.refreshing {
+        if self.session_busy() {
             return Err(SessionError::Busy);
         }
         let id = self.with_session(|session| session.register_operation())?;
@@ -876,7 +1415,7 @@ impl DesktopApp {
         next: OperationStatus,
         cx: &mut Context<Self>,
     ) -> Result<(), SessionError> {
-        if self.state.is_loading() || self.refreshing {
+        if self.session_busy() {
             return Err(SessionError::Busy);
         }
         self.with_session(|session| session.transition_operation(id, next))?;
@@ -1050,7 +1589,11 @@ impl DesktopApp {
             .gap_2()
             .p_3()
             .min_h_0()
-            .overflow_y_scroll();
+            .track_scroll(self.in_view.region())
+            .overflow_y_scroll()
+            .on_key_down(cx.listener(|app, event: &KeyDownEvent, _, cx| {
+                app.page_key(&event.keystroke.key, cx)
+            }));
         if let Some((text, role)) = self.notice_text() {
             main = main.child(
                 div()
@@ -1083,10 +1626,28 @@ impl DesktopApp {
                         ))
                         .test_support(),
                 )
-                .child(self.freshness_row(snapshot, cx))
-                .child(self.catalog_surface(snapshot, stacked, cx));
+                .child(self.freshness_row(snapshot, cx));
         }
-        main
+        let main = match (self.surface, self.state.loaded()) {
+            (Surface::Validation, _) => main.child(self.jobs.clone()),
+            (Surface::Catalog, Some(snapshot)) => {
+                main.child(self.catalog_surface(snapshot, stacked, cx))
+            }
+            (Surface::Catalog, None) => main,
+        };
+        // The close question stays above the scrolling area, so it is in
+        // view wherever that area is scrolled to.
+        div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .children(
+                self.closing_bar(cx)
+                    .map(|bar| div().flex_none().p_3().pb_0().child(bar)),
+            )
+            .child(main)
     }
 
     /// Revision, observation time, every file that is not current, the last
@@ -1124,20 +1685,24 @@ impl DesktopApp {
                             .test_support(),
                     )
                     .child(
-                        Button::new("refresh-catalog")
-                            .label(if self.refreshing {
-                                "Refreshing…"
-                            } else {
-                                "Refresh"
-                            })
-                            .accessibility_label(if self.refreshing {
-                                "Refresh: refreshing"
-                            } else {
-                                "Refresh the catalog from this checkout"
-                            })
-                            .small()
-                            .disabled(busy)
-                            .on_click(cx.listener(|app, _, _, cx| app.refresh(cx))),
+                        self.in_view.around(
+                            &self.refresh_focus,
+                            Button::new("refresh-catalog")
+                                .track_focus(&self.refresh_focus)
+                                .label(if self.refreshing {
+                                    "Refreshing…"
+                                } else {
+                                    "Refresh"
+                                })
+                                .accessibility_label(if self.refreshing {
+                                    "Refresh: refreshing"
+                                } else {
+                                    "Refresh the catalog from this checkout"
+                                })
+                                .small()
+                                .disabled(busy)
+                                .on_click(cx.listener(|app, _, _, cx| app.refresh(cx))),
+                        ),
                     ),
             )
             .when(!problems.is_empty(), |row| {
@@ -1217,7 +1782,11 @@ impl DesktopApp {
             0 => return,
             len => len - 1,
         };
-        let current = self.browser.selected_index();
+        // A row chosen while a job holds the session is the current one.
+        let held = self.selection_held.as_deref();
+        let current = held
+            .and_then(|held| self.browser.rows().iter().position(|row| row.id == held))
+            .or_else(|| self.browser.selected_index());
         let next = match key {
             "down" => current.map_or(0, |ix| (ix + 1).min(last)),
             "up" => current.map_or(0, |ix| ix.saturating_sub(1)),
@@ -1229,7 +1798,9 @@ impl DesktopApp {
         self.select_entity(&id, cx);
         // While a search is pending the engine refuses the move; then the
         // list stays where it is.
-        if self.browser.selected_index() == Some(next) {
+        if self.browser.selected_index() == Some(next)
+            || self.selection_held.as_deref() == Some(id.as_str())
+        {
             self.list_scroll
                 .scroll_to_item(next, ScrollStrategy::Nearest);
         }
@@ -1253,6 +1824,22 @@ impl DesktopApp {
         };
         self.details_scroll
             .set_offset(point(offset.x, y.clamp(-max, px(0.))));
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// Page Up and Page Down scroll the main area, unless the focused region
+    /// took the key: its text has no other way into view by keyboard (R13.1).
+    fn page_key(&mut self, key: &str, cx: &mut Context<Self>) {
+        let region = self.in_view.region();
+        let offset = region.offset();
+        let page = (region.bounds().size.height - px(48.)).max(px(24.));
+        let y = match key {
+            "pagedown" => offset.y - page,
+            "pageup" => offset.y + page,
+            _ => return,
+        };
+        region.set_offset(point(offset.x, y.clamp(-region.max_offset().y, px(0.))));
         cx.stop_propagation();
         cx.notify();
     }
@@ -1685,14 +2272,47 @@ impl DesktopApp {
 impl Render for DesktopApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.apply_options(window, cx);
+        if std::mem::take(&mut self.closing_asked) && self.closing.is_some() {
+            window.focus(&self.closing_focus, cx);
+        }
+        // The close question went away with the focus in it: the button of
+        // the surface that is shown stays, and takes it (R13.1).
+        // A control of the close question that had the focus is not drawn
+        // any more: the bar takes it while it is there, and the button of
+        // the shown surface when it is gone (R13.1).
+        let [wait, cancel, stay, now] = &self.closing_buttons;
+        let choice = wait.is_focused(window) || cancel.is_focused(window);
+        let now = now.is_focused(window);
+        match self.closing {
+            Some(_) if now && !self.can_close_now(cx) => {
+                window.focus(&self.closing_focus, cx);
+            }
+            Some(Closing::Asked) => {}
+            Some(_) if choice => window.focus(&self.closing_focus, cx),
+            Some(_) => {}
+            None if choice
+                || now
+                || stay.is_focused(window)
+                || self.closing_focus.is_focused(window) =>
+            {
+                let shown = Surface::ALL
+                    .iter()
+                    .position(|surface| *surface == self.surface)
+                    .unwrap_or_default();
+                window.focus(&self.nav_focus[shown], cx);
+            }
+            None => {}
+        }
+        self.in_view.frame(window, cx);
         let stacked = stacked(window);
         let theme = cx.theme();
-        let (background, foreground, border, accent, accent_fg) = (
+        let (background, foreground, border, accent, accent_fg, ring) = (
             theme.background,
             theme.foreground,
             theme.border,
             theme.accent,
             theme.accent_foreground,
+            theme.ring,
         );
         div()
             .size_full()
@@ -1794,25 +2414,69 @@ impl Render for DesktopApp {
                                     )
                                     .test_support(),
                             )
-                            .child(
-                                div()
-                                    .id("nav-catalog")
-                                    .role(Role::Label)
-                                    .aria_value("Catalog, current surface")
+                            .children(Surface::ALL.map(|surface| {
+                                let current = surface == self.surface;
+                                // Kit's unstyled Button: it keeps the focus,
+                                // the Tab stop and Enter/Space activation
+                                // (R13.1). The name says which one is shown;
+                                // the accent only repeats it (R13.3).
+                                let index = Surface::ALL
+                                    .iter()
+                                    .position(|other| *other == surface)
+                                    .unwrap_or_default();
+                                BaseButton::new(surface.id())
+                                    .track_focus(&self.nav_focus[index])
+                                    .accessibility_label(if current {
+                                        format!("{}, current surface", surface.name())
+                                    } else {
+                                        surface.name().to_string()
+                                    })
                                     .px_2()
                                     .py_1()
                                     .rounded_sm()
-                                    .bg(accent)
-                                    .text_color(accent_fg)
+                                    .border_1()
+                                    .border_color(gpui_kit::transparent_black())
                                     .text_sm()
-                                    .child("Catalog")
-                                    .test_support(),
-                            )
+                                    .when(current, |item| item.bg(accent).text_color(accent_fg))
+                                    .focus(move |style| style.border_color(ring))
+                                    .child(surface.name())
+                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                        app.show_surface(surface, cx)
+                                    }))
+                            }))
                             .test_support(),
                     )
                     .child(self.context_summary(stacked, cx)),
             )
     }
+}
+
+/// As [`open_desktop_with_engine`], for a host that was started with the
+/// profile's journal, or without one and the reason (`engine_start`).
+pub fn open_desktop_recording(
+    cx: &mut App,
+    options: WindowOptions,
+    saved: Option<PathBuf>,
+    engine: Result<(EngineClient, Option<String>), String>,
+) -> Result<(AnyWindowHandle, Entity<DesktopApp>), String> {
+    gpui_kit::open_window(options, cx, move |window, cx| {
+        cx.new(|cx| {
+            let (client, unrecorded, unavailable) = match engine {
+                Ok((client, unrecorded)) => (Some(client), unrecorded, None),
+                Err(reason) => (None, None, Some(reason)),
+            };
+            let mut app = DesktopApp::with_recording_engine(saved, client, unrecorded, window, cx);
+            app.watch_unavailable = unavailable;
+            // A close while a validation step runs needs a choice (R9.7).
+            let view = cx.weak_entity();
+            window.on_window_should_close(cx, move |_, cx| {
+                view.update(cx, |app, cx| app.should_close(cx))
+                    .unwrap_or(true)
+            });
+            app
+        })
+    })
+    .map_err(|error| format!("Cannot open the native desktop window: {error:#}"))
 }
 
 /// Kit mounts its Root around this content.
@@ -1836,18 +2500,7 @@ pub fn open_desktop_with_engine(
     saved: Option<PathBuf>,
     engine: Result<EngineClient, String>,
 ) -> Result<(AnyWindowHandle, Entity<DesktopApp>), String> {
-    gpui_kit::open_window(options, cx, move |window, cx| {
-        cx.new(|cx| {
-            let (client, unavailable) = match engine {
-                Ok(client) => (Some(client), None),
-                Err(reason) => (None, Some(reason)),
-            };
-            let mut app = DesktopApp::with_engine(saved, client, window, cx);
-            app.watch_unavailable = unavailable;
-            app
-        })
-    })
-    .map_err(|error| format!("Cannot open the native desktop window: {error:#}"))
+    open_desktop_recording(cx, options, saved, engine.map(|client| (client, None)))
 }
 
 /// In-crate tests for branches the integration tests cannot reach: the engine
@@ -1859,8 +2512,10 @@ mod tests {
 
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{Bounds, TestAppContext, WindowBounds, size};
+    use vfa_engine::engine::validation::ValidationTarget;
 
     use super::*;
+    use crate::jobs::Phase;
 
     /// Bound for every loop that ticks the scheduler.
     const STEP_BOUND: usize = 200;
@@ -1980,6 +2635,266 @@ mod tests {
             })
             .unwrap();
         assert_eq!(shown.as_deref(), Some(expected.as_str()));
+    }
+
+    /// No step runs, and the record of an ended one is not saved: the window
+    /// waits for it, and closes by itself once it is saved or at once when
+    /// the operator does not want to wait.
+    #[gpui_kit::test]
+    fn a_close_waits_for_the_record_of_an_ended_step(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        for wait in [true, false] {
+            let temp = tempfile::tempdir().unwrap();
+            let (handle, view) = open(cx, checkout(temp.path(), "unsaved"));
+            let jobs = cx.read(|cx| view.read(cx).jobs.clone());
+            jobs.update(cx, |jobs, cx| jobs.set_kept(1, cx));
+            assert!(!view.update(cx, |app, cx| app.should_close(cx)));
+            let text = cx
+                .update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    assert!(window.try_find("closing-wait").is_none(), "no step runs");
+                    window.find("closing-text").label().map(str::to_string)
+                })
+                .unwrap()
+                .unwrap();
+            assert!(text.contains("its record is not saved yet"), "{text}");
+            jobs.update(cx, |_, cx| cx.emit(JobsEvent::Changed));
+            cx.run_until_parked();
+            assert!(cx.windows().contains(&handle), "still not saved");
+            // The engine saves again only when asked: the window asks at
+            // once and goes on asking while it waits.
+            let retries = |cx: &mut TestAppContext| cx.read(|cx| jobs.read(cx).retries);
+            assert_eq!(retries(cx), 1);
+            cx.executor().advance_clock(RETRY_PAUSE);
+            cx.run_until_parked();
+            assert_eq!(retries(cx), 2);
+            if wait {
+                jobs.update(cx, |jobs, cx| jobs.set_kept(0, cx));
+            } else {
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("closing-now", cx);
+                })
+                .unwrap();
+            }
+            cx.run_until_parked();
+            assert!(!cx.windows().contains(&handle), "wait: {wait}");
+        }
+    }
+
+    /// Lines arrive and the operator scrolls up before the next frame: the
+    /// scroll wins, and the output does not jump back to its end.
+    #[gpui_kit::test]
+    fn a_scroll_up_wins_over_lines_that_arrived_before_it(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (handle, view) = open(cx, checkout(temp.path(), "scrolled"));
+        view.update(cx, |app, cx| app.show_surface(Surface::Validation, cx));
+        let jobs = cx.read(|cx| view.read(cx).jobs.clone());
+        jobs.update(cx, |jobs, cx| jobs.print(100, cx));
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            for _ in 0..60 {
+                if window.find("jobs-output").focused() == Some(true) {
+                    break;
+                }
+                window.press("tab", cx);
+                window.render_frame(cx);
+            }
+            assert_eq!(window.find("jobs-output").focused(), Some(true));
+            assert!(jobs.read(cx).scrolled().1 > 0.0, "it follows at first");
+            jobs.update(cx, |jobs, cx| jobs.print(10, cx));
+            window.press("home", cx);
+            window.render_frame(cx);
+            window.render_frame(cx);
+            assert_eq!(jobs.read(cx).scrolled().1, 0.0);
+            jobs.update(cx, |jobs, cx| jobs.print(10, cx));
+            window.render_frame(cx);
+            assert_eq!(jobs.read(cx).scrolled().1, 0.0);
+            assert_eq!(jobs.read(cx).tail().newer(), 10);
+        })
+        .unwrap();
+    }
+
+    /// A quit waits longer than GPUI would for a host that is still stopping.
+    #[test]
+    fn a_quit_waits_for_a_host_that_needs_a_moment() {
+        let started = Instant::now();
+        let mut polls = 0;
+        let slow: Stopped = Box::pin(std::future::poll_fn(move |_| {
+            polls += 1;
+            if started.elapsed() > gpui_kit::SHUTDOWN_TIMEOUT * 2 {
+                assert!(polls > 1);
+                std::task::Poll::Ready(())
+            } else {
+                std::task::Poll::Pending
+            }
+        }));
+        assert!(wait_here(slow).is_none());
+        assert!(started.elapsed() > gpui_kit::SHUTDOWN_TIMEOUT * 2);
+    }
+
+    /// The engine does not stop: the window stays and says so, instead of a
+    /// Desktop that goes on without one.
+    #[gpui_kit::test]
+    fn a_window_stays_while_the_engine_does_not_stop(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (handle, view) = open(cx, checkout(temp.path(), "stopping"));
+        view.update(cx, |app, cx| app.stopping(cx));
+        let text = |cx: &mut TestAppContext| {
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                assert!(window.try_find("closing-stay").is_none(), "no way back");
+                window.find("closing-text").label().map(str::to_string)
+            })
+            .unwrap()
+            .unwrap()
+        };
+        assert!(text(cx).starts_with("The engine was asked to stop."));
+        cx.executor().advance_clock(STOP_LIMIT);
+        assert!(text(cx).starts_with("The engine has not stopped"));
+        // No step runs and no record waits; the host is what has not ended.
+        assert!(!view.update(cx, |app, cx| app.should_close(cx)));
+        view.update(cx, |app, cx| app.keep_open(cx));
+        assert_eq!(
+            cx.read(|cx| view.read(cx).closing()),
+            Some(Closing::Stopping)
+        );
+    }
+
+    /// A job that cannot look at the runs, because the engine lock is
+    /// poisoned, does not make an unsaved record look saved.
+    #[gpui_kit::test]
+    fn a_poisoned_engine_does_not_forget_an_unsaved_record(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir().unwrap();
+        let (_, view) = open(cx, checkout(temp.path(), "forgotten"));
+        let (engine, jobs) = cx.read(|cx| {
+            let app = view.read(cx);
+            (Arc::clone(&app.engine), app.jobs.clone())
+        });
+        let joined = std::thread::spawn(move || {
+            let _guard = engine.lock().unwrap();
+            panic!("test: poison the engine lock");
+        })
+        .join();
+        assert!(joined.is_err());
+        jobs.update(cx, |jobs, cx| {
+            jobs.set_kept(1, cx);
+            jobs.choose(ValidationTarget::Full, cx);
+            assert!(jobs.is_working());
+        });
+        cx.run_until_parked();
+        cx.read(|cx| {
+            let jobs = jobs.read(cx);
+            assert!(!jobs.is_working());
+            assert!(
+                matches!(jobs.phase(), Phase::Refused(_)),
+                "{:?}",
+                jobs.phase()
+            );
+        });
+        assert!(!view.update(cx, |app, cx| app.should_close(cx)));
+    }
+
+    /// A running step whose end cannot be taken up any more, because the
+    /// engine lock is poisoned: the window can still be closed, and only
+    /// then without the step's end.
+    #[gpui_kit::test]
+    fn a_window_closes_although_the_engine_never_answers(cx: &mut TestAppContext) {
+        fn until(cx: &mut TestAppContext, what: &str, done: impl Fn(&App) -> bool) {
+            for _ in 0..12_000 {
+                cx.run_until_parked();
+                if cx.read(&done) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+                cx.executor().advance_clock(Duration::from_millis(16));
+            }
+            panic!("{what} within 60 s");
+        }
+        cx.executor().allow_parking();
+        cx.update(gpui_kit::init);
+        let temp = tempfile::tempdir().unwrap();
+        let root = checkout(temp.path(), "unanswered");
+        for (file, text) in [
+            (
+                "package.json",
+                r#"{"name":"@raishin/vanguard-frontier-agentic",
+                    "scripts":{"validate":"node slow.mjs"}}"#,
+            ),
+            ("package-lock.json", "{}"),
+            ("slow.mjs", "setInterval(() => {}, 1000);\n"),
+        ] {
+            std::fs::write(root.join(file), text).unwrap();
+        }
+        let start = crate::engine_start::start_engine(Some(&temp.path().join("profile"))).unwrap();
+        let engine = Ok((start.client.clone(), start.unrecorded.clone()));
+        let (handle, view) = cx.update(|cx| {
+            let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            };
+            open_desktop_recording(cx, options, Some(root), engine).unwrap()
+        });
+        let jobs = cx.read(|cx| view.read(cx).jobs.clone());
+        until(cx, "ready", |cx| {
+            view.read(cx).state.loaded().is_some()
+                && jobs.read(cx).recording().ready
+                && !view.read(cx).session_busy()
+        });
+        view.update(cx, |app, cx| app.show_surface(Surface::Validation, cx));
+        until(cx, "listed", |cx| !jobs.read(cx).is_working());
+        jobs.update(cx, |jobs, cx| jobs.choose(ValidationTarget::Full, cx));
+        until(cx, "asked", |cx| {
+            matches!(jobs.read(cx).phase(), Phase::Question(_)) && !jobs.read(cx).is_working()
+        });
+        jobs.update(cx, |jobs, cx| jobs.trust(cx));
+        until(cx, "trusted", |cx| {
+            *jobs.read(cx).phase() == Phase::Trusted && !jobs.read(cx).is_working()
+        });
+        jobs.update(cx, |jobs, cx| jobs.run(cx));
+        until(cx, "running", |cx| {
+            jobs.read(cx).running_operation().is_some() && !jobs.read(cx).is_working()
+        });
+        assert!(!view.update(cx, |app, cx| app.should_close(cx)));
+        let offered = |cx: &mut TestAppContext| {
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find("closing-now").is_some()
+            })
+            .unwrap()
+        };
+        assert!(!offered(cx), "the engine still answers");
+        view.update(cx, |app, cx| app.close_now(cx));
+        cx.run_until_parked();
+        assert!(cx.windows().contains(&handle), "not without that reason");
+
+        let engine = cx.read(|cx| Arc::clone(&view.read(cx).engine));
+        let holder = Arc::clone(&engine);
+        let joined = std::thread::spawn(move || {
+            let _guard = holder.lock().unwrap();
+            panic!("test: poison the engine lock");
+        })
+        .join();
+        assert!(joined.is_err());
+        view.update(cx, |app, cx| app.close_after_step(true, cx));
+        until(cx, "unanswered", |cx| jobs.read(cx).is_unanswered());
+        assert!(cx.windows().contains(&handle), "the operator decides");
+        assert!(offered(cx));
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("closing-now", cx);
+        })
+        .unwrap();
+        until(cx, "closed", |cx| !cx.windows().contains(&handle));
+        // The host was asked to stop, and does.
+        let host = start.host;
+        std::thread::spawn(move || host.join().unwrap())
+            .join()
+            .unwrap();
     }
 
     /// A change observed after the engine lock was poisoned: one alert, the
